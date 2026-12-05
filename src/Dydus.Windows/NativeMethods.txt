@@ -110,3 +110,10 @@ CM_Get_Parent
 CM_Reenumerate_DevNode
 CMP_WaitNoPendingInstallEvents
 SetupUninstallOEMInf
+TaskScheduler
+ITaskService
+ITaskFolder
+IRegisteredTask
+TASK_CREATION
+TASK_LOGON_TYPE
+TASK_STATE
