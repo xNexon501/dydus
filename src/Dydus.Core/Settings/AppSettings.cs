@@ -25,8 +25,41 @@ public sealed record IgnoredUpdate(string DeviceInstanceId, string DeviceName, s
     public bool Matches(DeviceUpdateCheck check)
     {
         ArgumentNullException.ThrowIfNull(check);
-        return string.Equals(check.Device.InstanceId, DeviceInstanceId, StringComparison.OrdinalIgnoreCase)
-            && (Version is null || (check.Best is { } best && best.Candidate.Version.ToString() == Version));
+        return check.Best is { } best
+            ? Matches(check.Device.InstanceId, best.Candidate.Version.ToString())
+            : Version is null && SameDevice(check.Device.InstanceId);
+    }
+
+    /// <summary>Whether the rule hides <paramref name="version"/> offered for the device <paramref name="deviceInstanceId"/>.</summary>
+    public bool Matches(string deviceInstanceId, string version) =>
+        SameDevice(deviceInstanceId) && (Version is null || Version == version);
+
+    private bool SameDevice(string deviceInstanceId) =>
+        string.Equals(deviceInstanceId, DeviceInstanceId, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// <paramref name="rules"/> with <paramref name="rule"/> added. A rule for the whole device replaces the device's
+    /// version rules (they say less); a rule that is already covered is not added and the same list is returned.
+    /// </summary>
+    public static IReadOnlyList<IgnoredUpdate> Add(IReadOnlyList<IgnoredUpdate> rules, IgnoredUpdate rule)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        ArgumentNullException.ThrowIfNull(rule);
+        if (rules.Any(r => r.SameDevice(rule.DeviceInstanceId) && (r.Version is null || r.Version == rule.Version)))
+        {
+            return rules;
+        }
+
+        var rest = rule.Version is null ? rules.Where(r => !r.SameDevice(rule.DeviceInstanceId)) : rules;
+        return [.. rest, rule];
+    }
+
+    /// <summary><paramref name="rules"/> without <paramref name="rule"/> (device compared without case).</summary>
+    public static IReadOnlyList<IgnoredUpdate> Remove(IReadOnlyList<IgnoredUpdate> rules, IgnoredUpdate rule)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        ArgumentNullException.ThrowIfNull(rule);
+        return [.. rules.Where(r => !(r.SameDevice(rule.DeviceInstanceId) && r.Version == rule.Version))];
     }
 }
 
@@ -72,25 +105,11 @@ public sealed record AppSettings(
     /// </summary>
     public AppSettings Ignore(IgnoredUpdate rule)
     {
-        ArgumentNullException.ThrowIfNull(rule);
-        bool SameDevice(IgnoredUpdate r) => string.Equals(r.DeviceInstanceId, rule.DeviceInstanceId, StringComparison.OrdinalIgnoreCase);
-        if (Ignored.Any(r => SameDevice(r) && (r.Version is null || r.Version == rule.Version)))
-        {
-            return this;
-        }
-
-        var rest = rule.Version is null ? Ignored.Where(r => !SameDevice(r)) : Ignored;
-        return this with { Ignored = [.. rest, rule] };
+        var rules = IgnoredUpdate.Add(Ignored, rule);
+        return ReferenceEquals(rules, Ignored) ? this : this with { Ignored = rules };
     }
 
-    public AppSettings StopIgnoring(IgnoredUpdate rule)
-    {
-        ArgumentNullException.ThrowIfNull(rule);
-        return this with
-        {
-            Ignored = [.. Ignored.Where(r => !(string.Equals(r.DeviceInstanceId, rule.DeviceInstanceId, StringComparison.OrdinalIgnoreCase) && r.Version == rule.Version))],
-        };
-    }
+    public AppSettings StopIgnoring(IgnoredUpdate rule) => this with { Ignored = IgnoredUpdate.Remove(Ignored, rule) };
 
     public string Serialize() => JsonSerializer.Serialize(this, _context.AppSettings);
 
