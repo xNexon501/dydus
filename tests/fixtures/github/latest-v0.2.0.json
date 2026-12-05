@@ -1,0 +1,50 @@
+{
+  "url": "https://api.github.com/repos/xNexon501/dydus/releases/391045856",
+  "assets_url": "https://api.github.com/repos/xNexon501/dydus/releases/391045856/assets",
+  "upload_url": "https://uploads.github.com/repos/xNexon501/dydus/releases/391045856/assets{?name,label}",
+  "html_url": "https://github.com/xNexon501/dydus/releases/tag/v0.2.0",
+  "id": 391045856,
+  "author": {
+    "login": "xNexon501",
+    "type": "User",
+    "site_admin": false,
+    "html_url": "https://github.com/xNexon501"
+  },
+  "node_id": "RE_kwDOC8It-s4XTuLg",
+  "tag_name": "v0.2.0",
+  "target_commitish": "main",
+  "name": "DYDUŚ 0.2.0",
+  "draft": false,
+  "immutable": false,
+  "prerelease": false,
+  "created_at": "2026-08-17T20:47:43Z",
+  "updated_at": "2026-09-21T18:45:34Z",
+  "published_at": "2026-09-21T18:45:34Z",
+  "assets": [
+    {
+      "url": "https://api.github.com/repos/xNexon501/dydus/releases/assets/571081551",
+      "id": 571081551,
+      "node_id": "RA_kwDOC8It-s4iCgNP",
+      "name": "dydus-0.2.0-win-x64.zip",
+      "label": "",
+      "uploader": {
+        "login": "xNexon501",
+        "type": "User",
+        "site_admin": false,
+        "html_url": "https://github.com/xNexon501"
+      },
+      "content_type": "application/zip",
+      "state": "uploaded",
+      "size": 41003,
+      "digest": "sha256:a0793f0832ba540a55848deeee271c3686f2149cb4ead7fe72be2417c9f62605",
+      "download_count": 11602,
+      "created_at": "2026-09-17T20:40:21Z",
+      "updated_at": "2026-09-17T20:40:21Z",
+      "browser_download_url": "https://github.com/xNexon501/dydus/releases/download/v0.2.0/dydus-0.2.0-win-x64.zip"
+    }
+  ],
+  "tarball_url": "https://api.github.com/repos/xNexon501/dydus/tarball/v0.2.0",
+  "zipball_url": "https://api.github.com/repos/xNexon501/dydus/zipball/v0.2.0",
+  "body": "Release notes.",
+  "discussion_url": "https://github.com/xNexon501/dydus/discussions/6540"
+}
