@@ -2,9 +2,13 @@ using System.ComponentModel;
 using System.Text;
 using Dydus.Cli;
 using Dydus.Core;
+using Dydus.Windows;
 
 // Device names often contain non-ASCII characters (trademark signs, localized names), and JSON must be UTF-8.
 Console.OutputEncoding = Encoding.UTF8;
+
+// Often run from an administrator terminal: files in the user's profile are read and written as the logged-on user.
+UserProfile.UseRunner(ShellUser.Run);
 
 try
 {

@@ -32,6 +32,9 @@ public static class Program
         // security settings themselves are per process, not per thread.
         ComSecurityReady = RestorePoint.InitializeComSecurity();
 
+        // The app runs elevated: its files in the user's profile are read and written as the logged-on user.
+        UserProfile.UseRunner(ShellUser.Run);
+
         // WHY here: the override must be set before any resource loads, and an unpackaged app has to set it on every
         // launch (Windows keeps it only for packaged apps). It also switches WinUI's own control strings.
         AppConfig.Load();

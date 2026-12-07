@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Dydus.Core;
 
 namespace Dydus.Sources;
 
@@ -26,25 +27,21 @@ public sealed class ResponseCache
 
     public bool TryGet(string key, out string value)
     {
-        value = "";
         string path = PathFor(key);
         try
         {
-            var info = new FileInfo(path);
-            if (!info.Exists || DateTime.UtcNow - info.LastWriteTimeUtc > Ttl)
+            // Through UserProfile: the cache is in the user's profile, see there.
+            string? text = UserProfile.Run(() =>
             {
-                return false;
-            }
-
-            value = File.ReadAllText(path, Encoding.UTF8);
-            return true;
+                var info = new FileInfo(path);
+                return !info.Exists || DateTime.UtcNow - info.LastWriteTimeUtc > Ttl ? null : File.ReadAllText(path, Encoding.UTF8);
+            });
+            value = text ?? "";
+            return text is not null;
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return false;
-        }
-        catch (UnauthorizedAccessException)
-        {
+            value = "";
             return false;
         }
     }
@@ -54,12 +51,15 @@ public sealed class ResponseCache
         string path = PathFor(key);
         try
         {
-            System.IO.Directory.CreateDirectory(Directory);
+            UserProfile.Run(() =>
+            {
+                System.IO.Directory.CreateDirectory(Directory);
 
-            // Write then rename, so a parallel reader or a crash never sees a half-written entry.
-            string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            File.WriteAllText(temp, value, Encoding.UTF8);
-            File.Move(temp, path, overwrite: true);
+                // Write then rename, so a parallel reader or a crash never sees a half-written entry.
+                string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                File.WriteAllText(temp, value, Encoding.UTF8);
+                File.Move(temp, path, overwrite: true);
+            });
         }
         catch (IOException)
         {
