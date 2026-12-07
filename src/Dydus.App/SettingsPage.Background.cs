@@ -59,13 +59,6 @@ public sealed partial class SettingsPage
 {
     private static readonly CheckFrequency[] _frequencies = [CheckFrequency.Daily, CheckFrequency.Weekly, CheckFrequency.Monthly];
 
-    /// <summary>
-    /// Writes of the settings copy (after a save, and when the check is turned on) run one at a time, each with the
-    /// settings current when it writes. WHY: the copy is written through a fixed temporary file, and the newest settings
-    /// must win.
-    /// </summary>
-    private static readonly SemaphoreSlim _copyGate = new(1, 1);
-
     private BackgroundStatus? _background;
     private bool _backgroundBusy;
     private bool _backgroundLoading;
@@ -99,6 +92,8 @@ public sealed partial class SettingsPage
             return;
         }
 
+        // The switch is an answer too: the results screen's offer is not shown after it, even when turned off.
+        BackgroundCopy.OfferAnswered();
         if (BackgroundSwitch.IsOn)
         {
             await TurnOnAsync(CheckFrequency.Weekly);
@@ -127,14 +122,14 @@ public sealed partial class SettingsPage
 
     private async Task TurnOnAsync(CheckFrequency frequency)
     {
-        await _copyGate.WaitAsync();
+        await BackgroundCopy.Gate.WaitAsync();
         try
         {
             await RunBackgroundAsync(() => BackgroundSchedule.TurnOn(frequency, () => AppConfig.Settings));
         }
         finally
         {
-            _copyGate.Release();
+            BackgroundCopy.Gate.Release();
         }
     }
 
@@ -189,7 +184,7 @@ public sealed partial class SettingsPage
                 {
                     action();
                 }
-                catch (Exception ex) when (IsBackgroundError(ex))
+                catch (Exception ex) when (BackgroundCopy.IsError(ex))
                 {
                     error = ex.Message;
                 }
@@ -202,7 +197,7 @@ public sealed partial class SettingsPage
                         rules = NotificationFile.Read();
                     }
                 }
-                catch (Exception ex) when (IsBackgroundError(ex))
+                catch (Exception ex) when (BackgroundCopy.IsError(ex))
                 {
                     readError = ex.Message;
                 }
@@ -228,10 +223,6 @@ public sealed partial class SettingsPage
             ShowBackgroundBar(InfoBarSeverity.Warning, Strings.Get("Settings_NotifierElsewhere"));
         }
     }
-
-    private static bool IsBackgroundError(Exception ex) =>
-        ex is ScheduledTaskException or IOException or UnauthorizedAccessException or InvalidDataException or JsonException
-            or TimeoutException or InvalidOperationException;
 
     private void ShowBackground(NotificationState? rules)
     {
@@ -308,7 +299,7 @@ public sealed partial class SettingsPage
     {
         string? error = null;
         bool knownOff = _background is not { IsOn: true };
-        await _copyGate.WaitAsync();
+        await BackgroundCopy.Gate.WaitAsync();
         try
         {
             await Task.Run(() =>
@@ -322,7 +313,7 @@ public sealed partial class SettingsPage
                     // Task Scheduler could not be asked, and as far as this page knows the check is off: nothing to
                     // copy, so no warning about the background check on an unrelated save.
                 }
-                catch (Exception ex) when (IsBackgroundError(ex))
+                catch (Exception ex) when (BackgroundCopy.IsError(ex))
                 {
                     error = ex.Message;
                 }
@@ -330,7 +321,7 @@ public sealed partial class SettingsPage
         }
         finally
         {
-            _copyGate.Release();
+            BackgroundCopy.Gate.Release();
         }
 
         if (error is not null)

@@ -136,6 +136,14 @@
                         <Button x:Uid="Results_OpenGpuTab" Click="OnOpenGpuTabClick" />
                     </InfoBar.ActionButton>
                 </InfoBar>
+                <!-- Asked once (until answered): turn on the background check. Closing it counts as "No thanks". -->
+                <InfoBar x:Name="OfferBar" Severity="Informational" IsOpen="False" IsClosable="True"
+                         CloseButtonClick="OnOfferCloseClick">
+                    <StackPanel x:Name="OfferButtons" Orientation="Horizontal" Spacing="8" Margin="0,0,0,12">
+                        <Button x:Uid="Results_BackgroundTurnOn" Style="{StaticResource AccentButtonStyle}" Click="OnOfferTurnOnClick" />
+                        <Button x:Uid="Results_BackgroundNoThanks" Click="OnOfferNoThanksClick" />
+                    </StackPanel>
+                </InfoBar>
                 <!-- Acer: its catalog names one whole-model driver pack, which is checked only on request (about 2 GB). -->
                 <InfoBar x:Name="AcerBar" Severity="Informational" IsOpen="False" IsClosable="False">
                     <InfoBar.ActionButton>

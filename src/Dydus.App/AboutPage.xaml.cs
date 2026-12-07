@@ -2,6 +2,9 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using Dydus.Core;
 using Dydus.Core.Hardware;
+using Dydus.Engine;
+using Dydus.Sources;
+using Dydus.Sources.AppUpdate;
 using Dydus.Windows;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -23,6 +26,7 @@ public sealed class InfoRow(string label, string value, bool startsGroup)
 public sealed partial class AboutPage : Page
 {
     private SystemReport? _report;
+    private string? _releasePage;
     private bool _loading;
 
     public AboutPage()
@@ -135,6 +139,58 @@ public sealed partial class AboutPage : Page
     }
 
     private void OnCopyLinkClick(object sender, RoutedEventArgs e) => Copy(ProductInfo.RepositoryUrl);
+
+    /// <summary>
+    /// Asks GitHub for the latest release, only on this click. WHY it ignores the notification's "Skip this version"
+    /// and "Never notify": those stop notifications; here the user asks.
+    /// </summary>
+    private async void OnCheckReleaseClick(object sender, RoutedEventArgs e)
+    {
+        CheckReleaseButton.IsEnabled = false;
+        CopyReleaseButton.Visibility = Visibility.Collapsed;
+        ReleaseText.Text = "";
+        ReleaseRing.IsActive = true;
+        ReleaseRing.Visibility = Visibility.Visible;
+        _releasePage = null;
+        try
+        {
+            using var source = new AppReleaseSource();
+            var latest = await source.GetLatestAsync(CancellationToken.None);
+            if (latest is null)
+            {
+                ReleaseText.Text = Strings.Get("About_ReleaseNone");
+            }
+            else if (latest.Version.IsNewerThan(BackgroundCheck.RunningVersion))
+            {
+                string date = latest.Published is { } published ? published.LocalDateTime.ToString("d", CultureInfo.CurrentCulture) : "?";
+                ReleaseText.Text = Strings.Format("About_ReleaseAvailable", ProductInfo.Name, latest.Version, date);
+                _releasePage = latest.PageUrl.AbsoluteUri;
+                CopyReleaseButton.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                ReleaseText.Text = Strings.Get("About_ReleaseNewest");
+            }
+        }
+        catch (SourceException ex)
+        {
+            ReleaseText.Text = Strings.Format("About_ReleaseFailed", ex.Message);
+        }
+        finally
+        {
+            ReleaseRing.IsActive = false;
+            ReleaseRing.Visibility = Visibility.Collapsed;
+            CheckReleaseButton.IsEnabled = true;
+        }
+    }
+
+    private void OnCopyReleaseClick(object sender, RoutedEventArgs e)
+    {
+        if (_releasePage is { } page)
+        {
+            Copy(page);
+        }
+    }
 
     private void Copy(string text)
     {

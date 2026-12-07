@@ -33,6 +33,14 @@
                         <TextBlock x:Name="RepositoryText" VerticalAlignment="Center" IsTextSelectionEnabled="True" />
                         <Button x:Uid="About_CopyLink" Click="OnCopyLinkClick" />
                     </StackPanel>
+                    <!-- Only on a click: nothing is sent anywhere unless the user asks. The release page is copied, not opened
+                         (same reason as the link above). -->
+                    <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,8,0,0">
+                        <Button x:Name="CheckReleaseButton" x:Uid="About_CheckRelease" Click="OnCheckReleaseClick" />
+                        <ProgressRing x:Name="ReleaseRing" IsActive="False" Visibility="Collapsed" Width="20" Height="20" />
+                        <TextBlock x:Name="ReleaseText" VerticalAlignment="Center" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                        <Button x:Name="CopyReleaseButton" x:Uid="About_CopyReleaseLink" Visibility="Collapsed" Click="OnCopyReleaseClick" />
+                    </StackPanel>
                 </StackPanel>
             </Grid>
 

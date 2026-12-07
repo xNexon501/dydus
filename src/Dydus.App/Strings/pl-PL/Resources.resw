@@ -1149,4 +1149,34 @@
   <data name="Settings_TaskDisabled" xml:space="preserve">
     <value>Zadanie jest wyłączone w Harmonogramie zadań, więc sprawdzanie się nie uruchamia. Wyłącz sprawdzanie i włącz je ponownie, żeby je przywrócić.</value>
   </data>
+  <data name="Results_BackgroundOffer" xml:space="preserve">
+    <value>Sprawdzać aktualizacje w tle raz w tygodniu? DYDUŚ tylko powiadomi, nigdy niczego nie instaluje sam.</value>
+  </data>
+  <data name="Results_BackgroundTurnOn.Content" xml:space="preserve">
+    <value>Włącz</value>
+  </data>
+  <data name="Results_BackgroundNoThanks.Content" xml:space="preserve">
+    <value>Nie, dziękuję</value>
+  </data>
+  <data name="Results_BackgroundOn" xml:space="preserve">
+    <value>Sprawdzanie w tle jest włączone: raz w tygodniu. Możesz to zmienić w Ustawieniach.</value>
+  </data>
+  <data name="About_CheckRelease.Content" xml:space="preserve">
+    <value>Sprawdź aktualizacje</value>
+  </data>
+  <data name="About_CopyReleaseLink.Content" xml:space="preserve">
+    <value>Kopiuj link</value>
+  </data>
+  <data name="About_ReleaseNewest" xml:space="preserve">
+    <value>Masz najnowszą wersję.</value>
+  </data>
+  <data name="About_ReleaseAvailable" xml:space="preserve">
+    <value>Dostępny jest {0} {1} ({2}). Skopiuj link i otwórz go w przeglądarce.</value>
+  </data>
+  <data name="About_ReleaseNone" xml:space="preserve">
+    <value>Nie opublikowano jeszcze żadnego wydania.</value>
+  </data>
+  <data name="About_ReleaseFailed" xml:space="preserve">
+    <value>Nie udało się sprawdzić aktualizacji: {0}</value>
+  </data>
 </root>
