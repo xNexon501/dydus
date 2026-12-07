@@ -1150,4 +1150,34 @@
   <data name="Settings_TaskDisabled" xml:space="preserve">
     <value>The task is disabled in Task Scheduler, so no check runs. Turn the check off and on again to enable it.</value>
   </data>
+  <data name="Results_BackgroundOffer" xml:space="preserve">
+    <value>Check for updates in the background once a week? DYDUŚ only notifies you, it never installs anything by itself.</value>
+  </data>
+  <data name="Results_BackgroundTurnOn.Content" xml:space="preserve">
+    <value>Turn on</value>
+  </data>
+  <data name="Results_BackgroundNoThanks.Content" xml:space="preserve">
+    <value>No thanks</value>
+  </data>
+  <data name="Results_BackgroundOn" xml:space="preserve">
+    <value>The background check is on: once a week. You can change it in Settings.</value>
+  </data>
+  <data name="About_CheckRelease.Content" xml:space="preserve">
+    <value>Check for updates</value>
+  </data>
+  <data name="About_CopyReleaseLink.Content" xml:space="preserve">
+    <value>Copy link</value>
+  </data>
+  <data name="About_ReleaseNewest" xml:space="preserve">
+    <value>You have the newest version.</value>
+  </data>
+  <data name="About_ReleaseAvailable" xml:space="preserve">
+    <value>{0} {1} is available ({2}). Copy the link and open it in your browser.</value>
+  </data>
+  <data name="About_ReleaseNone" xml:space="preserve">
+    <value>No release has been published yet.</value>
+  </data>
+  <data name="About_ReleaseFailed" xml:space="preserve">
+    <value>Could not check for updates: {0}</value>
+  </data>
 </root>

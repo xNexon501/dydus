@@ -292,6 +292,7 @@ public sealed partial class DriversPage : Page
 
         UpdateSelection();
         Show(ResultsPanel);
+        ShowBackgroundOffer();
     }
 
     /// <summary>
