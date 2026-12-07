@@ -291,6 +291,9 @@ internal static class UpdateCommand
             case WaitingForDownloads w:
                 Console.Error.WriteLine($"[{w.Index + 1}] Waiting for the other downloads before the network driver (its install drops the connection)...");
                 break;
+            case CatalogQuotaWait q:
+                Console.Error.WriteLine($"[{q.Index + 1}] {CatalogWaitText(q.Wait)}");
+                break;
             case InstallStarted s:
                 Console.Error.WriteLine($"[{s.Index + 1}/{s.Count}] Installing {s.Device.DisplayName} {s.Version}...");
                 break;
@@ -299,6 +302,10 @@ internal static class UpdateCommand
                 break;
         }
     }
+
+    /// <summary>The line for a wait on the Microsoft Update Catalog request limit (shared with `gpu update`).</summary>
+    internal static string CatalogWaitText(TimeSpan wait) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Microsoft Update Catalog request limit reached, waiting {Math.Ceiling(wait.TotalSeconds):0} s (until {DateTime.Now.Add(wait):HH:mm:ss}; Ctrl+C stops)...");
 
     /// <summary>
     /// Tells what the check could not cover, so an empty or short plan doesn't read as "everything is up to date".

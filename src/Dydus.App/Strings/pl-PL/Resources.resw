@@ -210,6 +210,9 @@
   <data name="Item_WaitingForDownloads" xml:space="preserve">
     <value>Czeka na pozostałe pobierania (sieć może się rozłączyć podczas tej instalacji)</value>
   </data>
+  <data name="Item_WaitingForCatalog" xml:space="preserve">
+    <value>Osiągnięto limit zapytań do Microsoft Update Catalog, dalej o {0}</value>
+  </data>
   <data name="Item_Installing" xml:space="preserve">
     <value>Instalowanie...</value>
   </data>

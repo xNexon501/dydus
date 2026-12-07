@@ -49,8 +49,17 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
 
     /// <param name="quota">Request budget shared across runs (<see cref="CatalogQuota.Default"/>); in memory when null.</param>
     /// <param name="log">Receives one line per request and per busy page (for --verbose).</param>
-    public MicrosoftUpdateCatalogSource(ResponseCache? cache = null, CatalogQuota? quota = null, Action<string>? log = null)
-        : this(new CatalogClient(cache: cache, quota: quota, log: log))
+    /// <param name="waitForQuota">
+    /// Null (a check): a request past the budget throws <see cref="SourceQuotaException"/> at once. Set (an install the
+    /// user started): called with how long to wait until a request is free again, then the request is sent. A busy
+    /// answer still throws.
+    /// </param>
+    public MicrosoftUpdateCatalogSource(
+        ResponseCache? cache = null,
+        CatalogQuota? quota = null,
+        Action<string>? log = null,
+        Func<TimeSpan, CancellationToken, Task>? waitForQuota = null)
+        : this(new CatalogClient(cache: cache, quota: quota, log: log, waitForQuota: waitForQuota))
     {
     }
 

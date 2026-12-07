@@ -32,6 +32,12 @@ public sealed record VerifyStarted(int Index) : UpdateEvent;
 /// <summary>A network driver waits for the other downloads, since its install drops the connection.</summary>
 public sealed record WaitingForDownloads(int Index) : UpdateEvent;
 
+/// <summary>
+/// The Microsoft Update Catalog request budget is used up: the item's lookup or download waits <c>Wait</c> before its
+/// next catalog request.
+/// </summary>
+public sealed record CatalogQuotaWait(int Index, TimeSpan Wait) : UpdateEvent;
+
 public sealed record RestorePointStarted : UpdateEvent;
 
 /// <summary>The user agreed, and System Restore is being turned on for the system drive.</summary>
@@ -119,6 +125,13 @@ public static class Updater
 
     private sealed record Lookup(DriverOffer Offer, Guid UpdateId, string Source);
 
+    /// <summary>
+    /// The plan index whose lookup or download is running on this async flow. WHY: the catalog source is shared by
+    /// the parallel downloads and its quota wait doesn't know which item asked; each item's work sets this at its
+    /// start, so <see cref="CatalogQuotaWait"/> can name the item.
+    /// </summary>
+    private static readonly AsyncLocal<int> _catalogItem = new();
+
     public static Task<UpdateOutcome> RunAsync(
         IReadOnlyList<DeviceUpdateCheck> plan,
         TargetPlatform platform,
@@ -177,7 +190,15 @@ public static class Updater
         // WHY a linked source: when the installs end early (or throw), the downloads and a pending restore point
         // question must stop too.
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        using var catalog = new MicrosoftUpdateCatalogSource(ResponseCache.Default("microsoft-catalog"), CatalogQuota.Default(), log);
+        // WHY wait for the budget here and not in the check: the check runs right before, often spends the whole budget,
+        // and every catalog driver needs at least one more request (the download dialog). Failing those items made an
+        // install right after a check fail; the user asked for this install, so a wait of up to one quota window is
+        // better.
+        using var catalog = new MicrosoftUpdateCatalogSource(ResponseCache.Default("microsoft-catalog"), CatalogQuota.Default(), log, (wait, token) =>
+        {
+            progress?.Report(new CatalogQuotaWait(_catalogItem.Value, wait));
+            return Task.Delay(wait, token);
+        });
 
         // WHY bigger limits for Intel graphics: their catalog CABs are 500-760 MB (2026-12-02) and unpack to more than
         // that, close to the 1 GiB a normal driver package may have.
@@ -199,8 +220,8 @@ public static class Updater
                 plan,
                 options.MaxParallelDownloads,
                 // WHY no lookup or download with a pack: it is already unpacked; each item only points at it.
-                (item, _, token) => pack is null
-                    ? LookupAsync(catalog, item, platform, token)
+                (item, index, token) => pack is null
+                    ? LookupAsync(catalog, item, index, platform, token)
                     : Task.FromResult(new Lookup(item.Best!, Guid.Empty, MakerRefusal.HistorySource(item.Best!.Candidate))),
                 (item, index, found, token) => pack is null
                     ? DownloadAsync(catalog, found.Offer.Candidate.Download is null ? downloader : oemDownloaders[found.Offer.Candidate.Source], item, index, plan.Count, found, run.FullName, progress, token)
@@ -241,8 +262,9 @@ public static class Updater
         }
     }
 
-    private static async Task<Lookup> LookupAsync(MicrosoftUpdateCatalogSource catalog, DeviceUpdateCheck item, TargetPlatform platform, CancellationToken ct)
+    private static async Task<Lookup> LookupAsync(MicrosoftUpdateCatalogSource catalog, DeviceUpdateCheck item, int index, TargetPlatform platform, CancellationToken ct)
     {
+        _catalogItem.Value = index;
         if (item.Best!.Candidate is { Download: not null } oem)
         {
             // The PC maker's catalog named the file and its hash itself; nothing to look up.
@@ -264,6 +286,7 @@ public static class Updater
         IProgress<UpdateEvent>? progress,
         CancellationToken ct)
     {
+        _catalogItem.Value = index;
         progress?.Report(new DownloadStarted(index, count, item.Device));
         string dir = Directory.CreateDirectory(Path.Combine(runDir, (index + 1).ToString(CultureInfo.InvariantCulture))).FullName;
 

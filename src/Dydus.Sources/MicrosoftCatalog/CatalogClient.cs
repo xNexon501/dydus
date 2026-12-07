@@ -30,6 +30,7 @@ internal sealed class CatalogClient : IDisposable
     public static readonly TimeSpan DefaultMinInterval = TimeSpan.FromMilliseconds(500);
 
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan _minQuotaWait = TimeSpan.FromSeconds(1);
 
     private readonly HttpClient _http;
     private readonly ResponseCache? _cache;
@@ -37,6 +38,7 @@ internal sealed class CatalogClient : IDisposable
     private readonly TimeSpan _minInterval;
     private readonly CatalogQuota _quota;
     private readonly Action<string>? _log;
+    private readonly Func<TimeSpan, CancellationToken, Task>? _waitForQuota;
     private readonly Lock _paceLock = new();
     private DateTime _nextStartUtc = DateTime.MinValue;
 
@@ -45,7 +47,8 @@ internal sealed class CatalogClient : IDisposable
         ResponseCache? cache = null,
         TimeSpan? minInterval = null,
         CatalogQuota? quota = null,
-        Action<string>? log = null)
+        Action<string>? log = null,
+        Func<TimeSpan, CancellationToken, Task>? waitForQuota = null)
     {
         // WHY no redirects: a redirect could leave the allowlisted host; the catalog doesn't redirect
         // normal pages, so any 3xx is treated as an error.
@@ -65,6 +68,7 @@ internal sealed class CatalogClient : IDisposable
         _minInterval = minInterval ?? DefaultMinInterval;
         _quota = quota ?? new CatalogQuota();
         _log = log;
+        _waitForQuota = waitForQuota;
     }
 
     /// <summary>
@@ -148,9 +152,23 @@ internal sealed class CatalogClient : IDisposable
             for (int attempt = 1; ; attempt++)
             {
                 await PaceAsync(cancellationToken).ConfigureAwait(false);
-                if (!_quota.TryTake())
+                while (!_quota.TryTake())
                 {
-                    throw new SourceQuotaException("Microsoft Update Catalog request budget used up for now.");
+                    if (_waitForQuota is null)
+                    {
+                        throw new SourceQuotaException("Microsoft Update Catalog request budget used up for now.");
+                    }
+
+                    // WHY at least a second: TryTake and UntilNext read the clock separately, so a zero wait right at
+                    // the window's edge must not spin.
+                    var wait = _quota.UntilNext;
+                    if (wait < _minQuotaWait)
+                    {
+                        wait = _minQuotaWait;
+                    }
+
+                    _log?.Invoke($"request budget used up, waiting {wait.TotalSeconds:0} s: {uri}");
+                    await _waitForQuota(wait, cancellationToken).ConfigureAwait(false);
                 }
 
                 _log?.Invoke($"{(form is null ? "GET" : "POST")} {uri}");

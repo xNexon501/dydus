@@ -301,6 +301,9 @@ public sealed partial class GpuPage : Page
             case DownloadProgressed p:
                 card.Downloading(p.Progress);
                 break;
+            case CatalogQuotaWait q:
+                card.Busy(RunText.CatalogWait(q.Wait));
+                break;
             case DownloadFinished:
                 card.IsBusy = false;
                 card.Status = Strings.Get("Item_Downloaded");
