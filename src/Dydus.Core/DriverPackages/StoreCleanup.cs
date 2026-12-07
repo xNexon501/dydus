@@ -112,7 +112,7 @@ public static class StoreCleanup
         var usedByPresent = UsedPackages(present);
         var notPresentUsers = notPresent
             .Where(d => d.Driver?.InfPath is not null)
-            .ToLookup(d => Path.GetFileName(d.Driver!.InfPath!), StringComparer.OrdinalIgnoreCase);
+            .ToLookup(d => WindowsPath.FileName(d.Driver!.InfPath!), StringComparer.OrdinalIgnoreCase);
         var allDevices = present.Concat(notPresent).ToList();
         var removable = packages.Where(MayRemove).ToList();
         var result = new List<CleanupCandidate>();
@@ -255,7 +255,7 @@ public static class StoreCleanup
     /// <summary>Published INF names (<c>oem&lt;N&gt;.inf</c>) that are the driver of at least one of the devices.</summary>
     private static HashSet<string> UsedPackages(IEnumerable<Device> devices) =>
         new(
-            devices.Where(d => d.Driver?.InfPath is not null).Select(d => Path.GetFileName(d.Driver!.InfPath!)),
+            devices.Where(d => d.Driver?.InfPath is not null).Select(d => WindowsPath.FileName(d.Driver!.InfPath!)),
             StringComparer.OrdinalIgnoreCase);
 
     private static bool SameClass(DriverInf a, DriverInf b) =>
