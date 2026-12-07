@@ -268,6 +268,9 @@ internal static class GpuCommand
                 }
 
                 break;
+            case CatalogQuotaWait q:
+                Console.Error.WriteLine(UpdateCommand.CatalogWaitText(q.Wait));
+                break;
             case VerifyStarted:
                 Console.Error.WriteLine("Checking the signature...");
                 break;

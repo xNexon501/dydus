@@ -211,6 +211,9 @@
   <data name="Item_WaitingForDownloads" xml:space="preserve">
     <value>Waiting for the other downloads (the network may drop during this install)</value>
   </data>
+  <data name="Item_WaitingForCatalog" xml:space="preserve">
+    <value>Microsoft Update Catalog request limit reached, continues at {0}</value>
+  </data>
   <data name="Item_Installing" xml:space="preserve">
     <value>Installing...</value>
   </data>

@@ -95,6 +95,40 @@ public sealed class CatalogQuota
         }
     }
 
+    /// <summary>
+    /// How long until <see cref="TryTake"/> can succeed again: the oldest request that keeps the budget full leaves the
+    /// window, and no busy block holds. Zero when a request can be sent now. Never longer than one window.
+    /// </summary>
+    public TimeSpan UntilNext
+    {
+        get
+        {
+            lock (_lock)
+            {
+                var now = _utcNow();
+                Prune(now);
+                var free = now;
+                if (_starts.Count >= MaxRequests)
+                {
+                    free = _starts.Order().ElementAt(_starts.Count - MaxRequests) + Window;
+                }
+
+                if (_blockedUntil > free)
+                {
+                    free = _blockedUntil;
+                }
+
+                // WHY capped: as in UntilFull, a clock set back must not make the wait longer than one window.
+                if (free > now + Window)
+                {
+                    free = now + Window;
+                }
+
+                return free > now ? free - now : TimeSpan.Zero;
+            }
+        }
+    }
+
     /// <summary>Records one request about to be sent, or returns false when the budget is used up.</summary>
     public bool TryTake()
     {

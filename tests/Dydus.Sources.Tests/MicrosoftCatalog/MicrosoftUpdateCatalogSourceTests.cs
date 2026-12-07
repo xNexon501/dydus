@@ -60,6 +60,69 @@ public class MicrosoftUpdateCatalogSourceTests
     }
 
     [Fact]
+    public async Task Client_WithWait_WaitsForTheBudgetInsteadOfFailing()
+    {
+        var now = new DateTime(2026, 12, 7, 6, 0, 0, DateTimeKind.Utc);
+        var quota = new CatalogQuota(utcNow: () => now);
+        var waits = new List<TimeSpan>();
+        var handler = new FakeHandler(_ => FakeHandler.Html("ok"));
+
+        // The wait moves the fake clock instead of sleeping.
+        using var client = new CatalogClient(handler, null, TimeSpan.Zero, quota, waitForQuota: (wait, _) =>
+        {
+            waits.Add(wait);
+            now += wait;
+            return Task.CompletedTask;
+        });
+        var ct = TestContext.Current.CancellationToken;
+        for (int i = 0; i < CatalogQuota.MaxRequests; i++)
+        {
+            await client.GetAsync($"Search.aspx?q={i}", html => html, ct);
+        }
+
+        Assert.Equal("ok", await client.GetAsync("Search.aspx?q=last", html => html, ct));
+
+        Assert.Equal([CatalogQuota.Window], waits);
+        Assert.Equal(CatalogQuota.MaxRequests + 1, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Client_WithWait_CancelledWhileWaiting_SendsNothing()
+    {
+        var quota = new CatalogQuota();
+        while (quota.TryTake())
+        {
+        }
+
+        var handler = new FakeHandler(_ => FakeHandler.Html("ok"));
+        using var cancel = new CancellationTokenSource();
+        using var client = new CatalogClient(handler, null, TimeSpan.Zero, quota, waitForQuota: (wait, token) =>
+        {
+            cancel.Cancel();
+            return Task.Delay(wait, token);
+        });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.GetAsync("Search.aspx?q=x", html => html, cancel.Token));
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task Client_WithWait_BusyPageStillThrows()
+    {
+        var handler = new FakeHandler(_ => FakeHandler.Html(Fixtures.SearchBusy));
+        int waited = 0;
+        using var client = new CatalogClient(handler, null, TimeSpan.Zero, new CatalogQuota(), waitForQuota: (_, _) =>
+        {
+            waited++;
+            return Task.CompletedTask;
+        });
+
+        await Assert.ThrowsAsync<SourceQuotaException>(() => client.GetAsync("Search.aspx?q=x", CatalogParser.ParseSearch, TestContext.Current.CancellationToken));
+        Assert.Single(handler.Requests);
+        Assert.Equal(0, waited);
+    }
+
+    [Fact]
     public async Task Client_CacheHitsCostNoBudget()
     {
         string dir = Path.Combine(Path.GetTempPath(), "Dydus.Tests", Guid.NewGuid().ToString("N"));

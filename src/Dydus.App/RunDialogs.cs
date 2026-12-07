@@ -188,6 +188,14 @@ internal static class RunText
         };
     }
 
+    /// <summary>
+    /// An item's line while it waits for the Microsoft Update Catalog request limit. WHY a clock time and not a live
+    /// countdown: the wait is fixed when it starts, so the time it ends needs no timer. The 59 s round the minute up,
+    /// so the time shown is never already past while the item still waits.
+    /// </summary>
+    public static string CatalogWait(TimeSpan wait) =>
+        Strings.Format("Item_WaitingForCatalog", DateTime.Now.Add(wait).AddSeconds(59).ToString("t", System.Globalization.CultureInfo.CurrentCulture));
+
     /// <summary>The summary title and the line under it.</summary>
     public static (string Title, string Status) Summary(UpdateOutcome outcome)
     {

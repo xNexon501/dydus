@@ -75,6 +75,52 @@ public class CatalogQuotaTests
     }
 
     [Fact]
+    public void UntilNext_WaitsForTheOldestRequestToLeaveTheWindow()
+    {
+        var clock = new Clock();
+        var quota = new CatalogQuota(utcNow: () => clock.Now);
+        for (int i = 0; i < CatalogQuota.MaxRequests; i++)
+        {
+            Assert.Equal(TimeSpan.Zero, quota.UntilNext);
+            Assert.True(quota.TryTake());
+            clock.Now += TimeSpan.FromSeconds(10);
+        }
+
+        // The first request was sent 180 s ago; one slot frees when it is 5 minutes old, not when all are.
+        Assert.Equal(TimeSpan.FromSeconds(120), quota.UntilNext);
+        Assert.True(quota.UntilFull > quota.UntilNext);
+
+        clock.Now += quota.UntilNext;
+        Assert.Equal(TimeSpan.Zero, quota.UntilNext);
+        Assert.True(quota.TryTake());
+        Assert.Equal(TimeSpan.FromSeconds(10), quota.UntilNext);
+    }
+
+    [Fact]
+    public void UntilNext_CountsABusyBlock()
+    {
+        var clock = new Clock();
+        var quota = new CatalogQuota(utcNow: () => clock.Now);
+
+        quota.MarkBusy();
+        clock.Now += TimeSpan.FromMinutes(1);
+
+        Assert.Equal(TimeSpan.FromMinutes(4), quota.UntilNext);
+    }
+
+    [Fact]
+    public void UntilNext_ClockSetBack_WaitsAtMostOneWindow()
+    {
+        var clock = new Clock();
+        var quota = new CatalogQuota(utcNow: () => clock.Now);
+        quota.MarkBusy();
+
+        clock.Now -= TimeSpan.FromMinutes(4);
+
+        Assert.Equal(CatalogQuota.Window, quota.UntilNext);
+    }
+
+    [Fact]
     public void Busy_BlocksForAFullWindow()
     {
         var clock = new Clock();

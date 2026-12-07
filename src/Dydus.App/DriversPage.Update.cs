@@ -201,6 +201,9 @@ public sealed partial class DriversPage
             case WaitingForDownloads w:
                 _items[w.Index].Busy(Strings.Get("Item_WaitingForDownloads"));
                 break;
+            case CatalogQuotaWait q:
+                _items[q.Index].Busy(RunText.CatalogWait(q.Wait));
+                break;
             case InstallStarted s:
                 _items[s.Index].Busy(Strings.Get("Item_Installing"));
                 UpdateStatus.Text = Strings.Format("Update_Installing", s.Device.DisplayName);
