@@ -1,3 +1,4 @@
+using Dydus.Core;
 using Dydus.Core.DriverPackages;
 using Dydus.Core.Hardware;
 using Dydus.Core.Inf;
@@ -191,7 +192,7 @@ public static class StoreCleaner
         var (present, notPresent) = DeviceScanner.ScanWithNotPresent();
         return present
             .Concat(notPresent.Where(d => !uninstalledWithIt.Contains(d.InstanceId)))
-            .FirstOrDefault(d => string.Equals(Path.GetFileName(d.Driver?.InfPath), publishedName, StringComparison.OrdinalIgnoreCase));
+            .FirstOrDefault(d => d.Driver?.InfPath is { } inf && string.Equals(WindowsPath.FileName(inf), publishedName, StringComparison.OrdinalIgnoreCase));
     }
 }
 
