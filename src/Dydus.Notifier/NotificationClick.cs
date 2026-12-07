@@ -16,11 +16,11 @@ internal static class NotificationClick
     /// </summary>
     private const string ReleasePage = ProductInfo.RepositoryUrl + "/releases/latest";
 
-    public static ExitCode Handle(IDictionary<string, string> arguments)
+    public static NotifierExit Handle(IDictionary<string, string> arguments)
     {
         if (NotificationAction.Parse(new Dictionary<string, string>(arguments, StringComparer.Ordinal)) is not { } action)
         {
-            return ExitCode.BadArguments;
+            return NotifierExit.BadArguments;
         }
 
         switch (action.Kind)
@@ -36,11 +36,11 @@ internal static class NotificationClick
         }
     }
 
-    private static ExitCode Change(NotificationAction action)
+    private static NotifierExit Change(NotificationAction action)
     {
         try
         {
-            StateFile.Update(
+            NotificationFile.Update(
                 state => action.Kind switch
                 {
                     NotificationActionKind.SkipDrivers => state.Skip(state.Found.Where(u => u.Kind == FoundKind.Driver)),
@@ -51,21 +51,21 @@ internal static class NotificationClick
                     _ => null,
                 },
                 resetUnreadable: false);
-            return ExitCode.Ok;
+            return NotifierExit.Ok;
         }
         catch (Exception ex) when (ex is InvalidDataException or JsonException or IOException or UnauthorizedAccessException or TimeoutException)
         {
-            return ExitCode.Failed;
+            return NotifierExit.Failed;
         }
     }
 
     /// <summary>Starts the app next to the notifier with <c>--install-found &lt;tab&gt;</c>.</summary>
-    private static ExitCode StartApp(string tab)
+    private static NotifierExit StartApp(string tab)
     {
         string app = Path.Combine(AppContext.BaseDirectory, BackgroundCommands.AppFileName);
         if (!File.Exists(app))
         {
-            return ExitCode.Failed;
+            return NotifierExit.Failed;
         }
 
         // WHY the shell: the app's manifest asks for admin rights, and only ShellExecute shows the UAC prompt for it
@@ -77,19 +77,19 @@ internal static class NotificationClick
     }
 
     /// <summary>Opens a page in the user's browser. The notifier isn't elevated, so neither is the browser.</summary>
-    private static ExitCode Open(string url) => Start(new ProcessStartInfo(url) { UseShellExecute = true });
+    private static NotifierExit Open(string url) => Start(new ProcessStartInfo(url) { UseShellExecute = true });
 
-    private static ExitCode Start(ProcessStartInfo start)
+    private static NotifierExit Start(ProcessStartInfo start)
     {
         try
         {
             Process.Start(start)?.Dispose();
-            return ExitCode.Ok;
+            return NotifierExit.Ok;
         }
         catch (Win32Exception)
         {
             // Also the user answering "No" to the UAC prompt (ERROR_CANCELLED).
-            return ExitCode.Failed;
+            return NotifierExit.Failed;
         }
     }
 }

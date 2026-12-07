@@ -1054,4 +1054,97 @@
   <data name="Cleanup_PartlyRemoved" xml:space="preserve">
     <value>Not everything was removed</value>
   </data>
+  <data name="Settings_BackgroundHeader.Text" xml:space="preserve">
+    <value>Background check</value>
+  </data>
+  <data name="Settings_BackgroundBody.Text" xml:space="preserve">
+    <value>On a schedule, DYDUŚ checks for driver updates and a new DYDUŚ version as you, without admin rights, and shows a Windows notification when it finds any. It never installs anything: "Install now" opens DYDUŚ. It is a task in Task Scheduler (Dydus, "Check for updates"); turning it off deletes the task and its files.</value>
+  </data>
+  <data name="Settings_Background.Header" xml:space="preserve">
+    <value>Check for updates in the background</value>
+  </data>
+  <data name="Settings_Background.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="Settings_Background.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="Settings_Frequency.Header" xml:space="preserve">
+    <value>How often</value>
+  </data>
+  <data name="Settings_FrequencyDaily.Content" xml:space="preserve">
+    <value>Every day</value>
+  </data>
+  <data name="Settings_FrequencyWeekly.Content" xml:space="preserve">
+    <value>Every week</value>
+  </data>
+  <data name="Settings_FrequencyMonthly.Content" xml:space="preserve">
+    <value>Every month</value>
+  </data>
+  <data name="Settings_CheckNow.Content" xml:space="preserve">
+    <value>Check now</value>
+  </data>
+  <data name="Settings_CheckStarted" xml:space="preserve">
+    <value>The check started. It takes a minute or two; a notification shows when it finds something.</value>
+  </data>
+  <data name="Settings_CheckRunning" xml:space="preserve">
+    <value>A check is running now.</value>
+  </data>
+  <data name="Settings_LastCheckNever" xml:space="preserve">
+    <value>Last check: not run yet.</value>
+  </data>
+  <data name="Settings_LastCheckOk" xml:space="preserve">
+    <value>Last check: {0}, done.</value>
+  </data>
+  <data name="Settings_LastCheckFailed" xml:space="preserve">
+    <value>Last check: {0}, failed.</value>
+  </data>
+  <data name="Settings_LastCheckElevated" xml:space="preserve">
+    <value>Last check: {0}, it ran with admin rights, so Windows could not show a notification.</value>
+  </data>
+  <data name="Settings_LastCheckOther" xml:space="preserve">
+    <value>Last check: {0}, ended with code 0x{1}.</value>
+  </data>
+  <data name="Settings_NextCheck" xml:space="preserve">
+    <value>Next check: {0}.</value>
+  </data>
+  <data name="Settings_TurnedOffPartly" xml:space="preserve">
+    <value>The background check is off, but its notification registration could not be removed. Turn it on and off again to try once more.</value>
+  </data>
+  <data name="Settings_CopyFailed" xml:space="preserve">
+    <value>Settings saved, but the background check could not get the new ones: {0}</value>
+  </data>
+  <data name="Error_Background" xml:space="preserve">
+    <value>The background check could not be changed: {0}</value>
+  </data>
+  <data name="Settings_RulesHeader.Text" xml:space="preserve">
+    <value>Hidden from notifications</value>
+  </data>
+  <data name="Settings_RulesBody.Text" xml:space="preserve">
+    <value>Chosen with "Skip" or "Ignore" on a notification. They only hide notifications: DYDUŚ itself still shows these updates.</value>
+  </data>
+  <data name="Settings_RulesEmpty.Text" xml:space="preserve">
+    <value>Nothing is hidden.</value>
+  </data>
+  <data name="Settings_RuleUndo.Content" xml:space="preserve">
+    <value>Undo</value>
+  </data>
+  <data name="Settings_RuleReleaseName" xml:space="preserve">
+    <value>New DYDUŚ versions</value>
+  </data>
+  <data name="Settings_RuleReleaseOff" xml:space="preserve">
+    <value>Never notify</value>
+  </data>
+  <data name="Settings_RuleReleaseSkipped" xml:space="preserve">
+    <value>Version {0} skipped</value>
+  </data>
+  <data name="Settings_OtherUser" xml:space="preserve">
+    <value>The background check is turned on for another account on this PC ({0}). Turn it off from that account to use it here.</value>
+  </data>
+  <data name="Settings_NotifierElsewhere" xml:space="preserve">
+    <value>The background check still runs DYDUŚ from the folder it was turned on in, not from this one. Turn it off and on again to use this copy.</value>
+  </data>
+  <data name="Settings_TaskDisabled" xml:space="preserve">
+    <value>The task is disabled in Task Scheduler, so no check runs. Turn the check off and on again to enable it.</value>
+  </data>
 </root>

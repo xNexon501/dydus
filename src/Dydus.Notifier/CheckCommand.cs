@@ -10,9 +10,9 @@ internal static class CheckCommand
     /// <summary>WHY below the task's 1 h limit: the check ends on its own and still notifies what it found, rather than being killed.</summary>
     private static readonly TimeSpan _limit = TimeSpan.FromMinutes(45);
 
-    public static ExitCode Run()
+    public static NotifierExit Run()
     {
-        var settings = StateFile.LoadSettings();
+        var settings = NotificationFile.LoadSettings();
         BackgroundCheckResult result;
         using (var cts = new CancellationTokenSource(_limit))
         {
@@ -22,7 +22,7 @@ internal static class CheckCommand
             }
             catch (OperationCanceledException)
             {
-                return ExitCode.Failed;
+                return NotifierExit.Failed;
             }
         }
 
@@ -30,7 +30,7 @@ internal static class CheckCommand
         // start would undo that change.
         NotificationPlan plan = null!;
         var running = BackgroundCheck.RunningVersion;
-        var state = StateFile.Update(
+        var state = NotificationFile.Update(
             state =>
             {
                 plan = state.Plan(result.Found, settings.Ignored);
@@ -40,6 +40,6 @@ internal static class CheckCommand
 
         var release = result.Latest is { } latest && state.NotifiesRelease(latest.Version, running) ? latest.Version : null;
         Toasts.ShowAll(NotificationText.For(settings.Language, CultureInfo.CurrentUICulture), plan, release, running);
-        return ExitCode.Ok;
+        return NotifierExit.Ok;
     }
 }

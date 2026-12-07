@@ -1053,4 +1053,97 @@
   <data name="Cleanup_PartlyRemoved" xml:space="preserve">
     <value>Nie wszystko zostało usunięte</value>
   </data>
+  <data name="Settings_BackgroundHeader.Text" xml:space="preserve">
+    <value>Sprawdzanie w tle</value>
+  </data>
+  <data name="Settings_BackgroundBody.Text" xml:space="preserve">
+    <value>Według harmonogramu DYDUŚ sprawdza aktualizacje sterowników i nową wersję DYDUŚ jako Ty, bez uprawnień administratora, i pokazuje powiadomienie Windows, gdy coś znajdzie. Niczego nie instaluje: "Zainstaluj teraz" otwiera DYDUŚ. To zadanie w Harmonogramie zadań (Dydus, "Check for updates"); wyłączenie usuwa zadanie i jego pliki.</value>
+  </data>
+  <data name="Settings_Background.Header" xml:space="preserve">
+    <value>Sprawdzaj aktualizacje w tle</value>
+  </data>
+  <data name="Settings_Background.OnContent" xml:space="preserve">
+    <value>Włączone</value>
+  </data>
+  <data name="Settings_Background.OffContent" xml:space="preserve">
+    <value>Wyłączone</value>
+  </data>
+  <data name="Settings_Frequency.Header" xml:space="preserve">
+    <value>Jak często</value>
+  </data>
+  <data name="Settings_FrequencyDaily.Content" xml:space="preserve">
+    <value>Codziennie</value>
+  </data>
+  <data name="Settings_FrequencyWeekly.Content" xml:space="preserve">
+    <value>Co tydzień</value>
+  </data>
+  <data name="Settings_FrequencyMonthly.Content" xml:space="preserve">
+    <value>Co miesiąc</value>
+  </data>
+  <data name="Settings_CheckNow.Content" xml:space="preserve">
+    <value>Sprawdź teraz</value>
+  </data>
+  <data name="Settings_CheckStarted" xml:space="preserve">
+    <value>Sprawdzanie ruszyło. Trwa minutę lub dwie; jeśli coś znajdzie, pokaże powiadomienie.</value>
+  </data>
+  <data name="Settings_CheckRunning" xml:space="preserve">
+    <value>Sprawdzanie właśnie trwa.</value>
+  </data>
+  <data name="Settings_LastCheckNever" xml:space="preserve">
+    <value>Ostatnie sprawdzenie: jeszcze nie było.</value>
+  </data>
+  <data name="Settings_LastCheckOk" xml:space="preserve">
+    <value>Ostatnie sprawdzenie: {0}, zakończone.</value>
+  </data>
+  <data name="Settings_LastCheckFailed" xml:space="preserve">
+    <value>Ostatnie sprawdzenie: {0}, nieudane.</value>
+  </data>
+  <data name="Settings_LastCheckElevated" xml:space="preserve">
+    <value>Ostatnie sprawdzenie: {0}, uruchomione z uprawnieniami administratora, więc Windows nie mógł pokazać powiadomienia.</value>
+  </data>
+  <data name="Settings_LastCheckOther" xml:space="preserve">
+    <value>Ostatnie sprawdzenie: {0}, zakończone kodem 0x{1}.</value>
+  </data>
+  <data name="Settings_NextCheck" xml:space="preserve">
+    <value>Następne sprawdzenie: {0}.</value>
+  </data>
+  <data name="Settings_TurnedOffPartly" xml:space="preserve">
+    <value>Sprawdzanie w tle jest wyłączone, ale nie udało się usunąć rejestracji powiadomień. Włącz je i wyłącz jeszcze raz, żeby spróbować ponownie.</value>
+  </data>
+  <data name="Settings_CopyFailed" xml:space="preserve">
+    <value>Ustawienia zapisane, ale sprawdzanie w tle nie dostało nowych: {0}</value>
+  </data>
+  <data name="Error_Background" xml:space="preserve">
+    <value>Nie udało się zmienić sprawdzania w tle: {0}</value>
+  </data>
+  <data name="Settings_RulesHeader.Text" xml:space="preserve">
+    <value>Ukryte w powiadomieniach</value>
+  </data>
+  <data name="Settings_RulesBody.Text" xml:space="preserve">
+    <value>Wybrane przez "Pomiń" albo "Ignoruj" w powiadomieniu. Ukrywają tylko powiadomienia: sam DYDUŚ dalej pokazuje te aktualizacje.</value>
+  </data>
+  <data name="Settings_RulesEmpty.Text" xml:space="preserve">
+    <value>Nic nie jest ukryte.</value>
+  </data>
+  <data name="Settings_RuleUndo.Content" xml:space="preserve">
+    <value>Cofnij</value>
+  </data>
+  <data name="Settings_RuleReleaseName" xml:space="preserve">
+    <value>Nowe wersje DYDUŚ</value>
+  </data>
+  <data name="Settings_RuleReleaseOff" xml:space="preserve">
+    <value>Nigdy nie powiadamiaj</value>
+  </data>
+  <data name="Settings_RuleReleaseSkipped" xml:space="preserve">
+    <value>Wersja {0} pominięta</value>
+  </data>
+  <data name="Settings_OtherUser" xml:space="preserve">
+    <value>Sprawdzanie w tle jest włączone dla innego konta na tym komputerze ({0}). Wyłącz je na tamtym koncie, żeby używać go tutaj.</value>
+  </data>
+  <data name="Settings_NotifierElsewhere" xml:space="preserve">
+    <value>Sprawdzanie w tle dalej uruchamia DYDUŚ z folderu, w którym je włączono, a nie z tego. Wyłącz je i włącz ponownie, żeby używało tej kopii.</value>
+  </data>
+  <data name="Settings_TaskDisabled" xml:space="preserve">
+    <value>Zadanie jest wyłączone w Harmonogramie zadań, więc sprawdzanie się nie uruchamia. Wyłącz sprawdzanie i włącz je ponownie, żeby je przywrócić.</value>
+  </data>
 </root>

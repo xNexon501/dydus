@@ -9,7 +9,8 @@ namespace Dydus.Windows;
 /// <param name="LastRun">Local time of the last run, or null when it never ran.</param>
 /// <param name="LastResult">The last run's exit code or Task Scheduler status (an HRESULT such as SCHED_S_TASK_HAS_NOT_RUN).</param>
 /// <param name="Xml">The task definition as Task Scheduler stores it.</param>
-public sealed record ScheduledTaskInfo(bool Enabled, DateTime? NextRun, DateTime? LastRun, int LastResult, string Xml);
+/// <param name="Running">An instance of the task runs now.</param>
+public sealed record ScheduledTaskInfo(bool Enabled, DateTime? NextRun, DateTime? LastRun, int LastResult, string Xml, bool Running);
 
 /// <summary>A Task Scheduler call failed.</summary>
 public sealed class ScheduledTaskException(string message, Exception inner) : Exception(message, inner);
@@ -26,6 +27,9 @@ public static class ScheduledTask
 
     /// <summary>SCHED_S_TASK_HAS_NOT_RUN: the last result of a task that never ran.</summary>
     public const int SchedTaskHasNotRun = 0x00041303;
+
+    /// <summary>SCHED_S_TASK_RUNNING: the last result while the task runs.</summary>
+    public const int SchedTaskRunning = 0x00041301;
 
     /// <summary>Learn (ITaskFolder::CreateFolder): "will return 0x800700b7 if the folder ... already exists".</summary>
     private const int ErrorAlreadyExists = unchecked((int)0x800700B7);
@@ -80,7 +84,8 @@ public static class ScheduledTask
                 // code is what says it never ran.
                 task.LastTaskResult == SchedTaskHasNotRun ? null : FromOleDate(task.LastRunTime),
                 task.LastTaskResult,
-                Take(task.Xml) ?? "");
+                Take(task.Xml) ?? "",
+                task.State == TASK_STATE.TASK_STATE_RUNNING);
         });
     }
 
@@ -101,6 +106,26 @@ public static class ScheduledTask
             // Learn (IRegisteredTask::Run): "To not specify any parameter values for the task actions, set this
             // parameter to VT_NULL or VT_EMPTY." A null object is marshaled as VT_EMPTY.
             task.Run(null!, out _);
+            return true;
+        });
+    }
+
+    /// <summary>Stops every running instance of the task.</summary>
+    /// <returns>False when the task does not exist.</returns>
+    /// <exception cref="ScheduledTaskException">Task Scheduler refused.</exception>
+    public static bool Stop(string folder, string name)
+    {
+        CheckName(folder);
+        CheckName(name);
+        return Call($"stop the task '{name}'", () =>
+        {
+            if (OpenTask(Connect(), folder, name) is not { } task)
+            {
+                return false;
+            }
+
+            // Learn (IRegisteredTask::Stop): "stops all instances of the task"; flags "Reserved. Must be zero."
+            task.Stop(0);
             return true;
         });
     }
