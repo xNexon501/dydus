@@ -11,7 +11,10 @@ public static class PowerInfo
     /// <c>GetSystemPowerStatus</c>: its battery flag doesn't tell a laptop battery from a UPS on a desktop, while
     /// <c>SYSTEM_POWER_CAPABILITIES</c> marks UPS batteries as short-term. False when Windows can't say.
     /// </summary>
-    public static unsafe bool IsLaptop()
+    public static bool IsLaptop() => ReadIsLaptop() ?? false;
+
+    /// <summary>Like <see cref="IsLaptop"/>, but null when Windows can't say.</summary>
+    public static unsafe bool? ReadIsLaptop()
     {
         SYSTEM_POWER_CAPABILITIES caps = default;
         var status = PInvoke.CallNtPowerInformation(
@@ -20,7 +23,7 @@ public static class PowerInfo
             new Span<byte>(&caps, Marshal.SizeOf<SYSTEM_POWER_CAPABILITIES>()));
         if (status.Value != 0)
         {
-            return false;
+            return null;
         }
 
         return caps.LidPresent || (caps.SystemBatteriesPresent && !caps.BatteriesAreShortTerm);
