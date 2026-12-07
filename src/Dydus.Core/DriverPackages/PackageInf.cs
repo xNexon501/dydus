@@ -24,7 +24,7 @@ public sealed record PackageInf(
         ArgumentNullException.ThrowIfNull(inf);
         ArgumentNullException.ThrowIfNull(platform);
 
-        string infDir = Path.GetDirectoryName(Normalize(relativePath)) ?? "";
+        string infDir = WindowsPath.DirectoryName(Normalize(relativePath));
         var ids = inf.GetModels(platform)
             .SelectMany(m => m.DeviceIds)
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -68,7 +68,7 @@ public sealed record PackageInf(
     /// <exception cref="InfFormatException">A path leaves the package folder.</exception>
     public IReadOnlyList<string> CopiedInfs()
     {
-        string infDir = Path.GetDirectoryName(RelativePath) ?? "";
+        string infDir = WindowsPath.DirectoryName(RelativePath);
         return [.. Inf.File.AllLines
             .Where(l => string.Equals(l.Key?.Trim(), "CopyINF", StringComparison.OrdinalIgnoreCase))
             .SelectMany(l => l.Values)
@@ -123,7 +123,7 @@ public sealed record PackageInf(
 
                 string disk = line.Value(0) is { } d && disks.TryGetValue(d.Trim(), out var diskPath) ? diskPath : "";
                 string subdir = line.Value(1) is { } s ? file.Expand(s) : "";
-                files.Add(PackagePath(Path.Combine(infDir, Trim(disk)), Path.Combine(Trim(subdir), file.Expand(name).Trim())));
+                files.Add(PackagePath(WindowsPath.Combine(infDir, Trim(disk)), WindowsPath.Combine(Trim(subdir), file.Expand(name).Trim())));
             }
         }
 
@@ -133,7 +133,7 @@ public sealed record PackageInf(
     /// <summary>A path inside the package, relative to its root. Anything that would leave the package throws.</summary>
     private static string PackagePath(string baseDir, string relative)
     {
-        string raw = Normalize(Path.Combine(baseDir, Trim(relative)));
+        string raw = Normalize(WindowsPath.Combine(baseDir, Trim(relative)));
 
         // WHY drop "." and empty parts: disk paths like ".\" or "x64\.\" are common in real INFs and stay inside
         // the package. ".." is never resolved, it is refused.
