@@ -50,7 +50,9 @@ public sealed partial class DriversPage
 
         _offerBusy = true;
         OfferButtons.IsHitTestVisible = false;
+        OfferBar.IsClosable = false;
         string? error = null;
+        bool alreadyThere = false;
         await BackgroundCopy.Gate.WaitAsync();
         try
         {
@@ -58,6 +60,14 @@ public sealed partial class DriversPage
             {
                 try
                 {
+                    // WHY read first: the check may have been turned on (another frequency) or set up by another
+                    // account since the bar was shown; "Turn on" must not change that.
+                    if (BackgroundSchedule.Read() is not null)
+                    {
+                        alreadyThere = true;
+                        return;
+                    }
+
                     BackgroundSchedule.TurnOn(CheckFrequency.Weekly, () => AppConfig.Settings);
                 }
                 catch (Exception ex) when (BackgroundCopy.IsError(ex))
@@ -71,6 +81,7 @@ public sealed partial class DriversPage
             BackgroundCopy.Gate.Release();
             _offerBusy = false;
             OfferButtons.IsHitTestVisible = true;
+            OfferBar.IsClosable = true;
         }
 
         if (error is not null)
@@ -78,6 +89,15 @@ public sealed partial class DriversPage
             // The buttons stay: the user can try again or say no.
             OfferBar.Severity = InfoBarSeverity.Error;
             OfferBar.Message = Strings.Format("Error_Background", error);
+            OfferBar.IsOpen = true;
+            return;
+        }
+
+        if (alreadyThere)
+        {
+            // Settings shows what it is; nothing to offer any more.
+            BackgroundCopy.OfferAnswered();
+            OfferBar.IsOpen = false;
             return;
         }
 
@@ -85,6 +105,15 @@ public sealed partial class DriversPage
         OfferBar.Severity = InfoBarSeverity.Success;
         OfferBar.Message = Strings.Get("Results_BackgroundOn");
         OfferButtons.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>After a settings change: the offer closes once it was answered elsewhere (the switch in Settings).</summary>
+    private void CloseAnsweredOffer()
+    {
+        if (OfferBar.IsOpen && !_offerBusy && OfferButtons.Visibility == Visibility.Visible && AppConfig.Settings.BackgroundOfferAnswered)
+        {
+            OfferBar.IsOpen = false;
+        }
     }
 
     private void OnOfferNoThanksClick(object sender, RoutedEventArgs e)

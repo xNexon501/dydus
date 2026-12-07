@@ -124,4 +124,3 @@ OpenProcess
 CommandLineToArgv
 LocalFree
 AllowSetForegroundWindow
-SetForegroundWindow

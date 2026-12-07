@@ -19,7 +19,7 @@ public partial class App : Application
         var window = new MainWindow();
         _window = window;
         window.Activate();
-        Program.StartedAgain += tab => window.DispatcherQueue.TryEnqueue(() => window.OnStartedAgain(tab));
+        Program.OnStartedAgain(tab => window.DispatcherQueue.TryEnqueue(() => window.OnStartedAgain(tab)));
         if (Program.StartTab is { } tab)
         {
             // Deferred: the window shows first, then the check starts in it.

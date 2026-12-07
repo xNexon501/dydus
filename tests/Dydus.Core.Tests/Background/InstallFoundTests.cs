@@ -32,7 +32,7 @@ public class InstallFoundTests
     {
         var ticks = FoundSelection.Ticks(
             [Driver(@"PCI\VEN_8086&DEV_51F0\3&11583659&0&A3"), Driver(@"USB\VID_0BDA&PID_8771\00E04C239987")],
-            [@"pci\ven_8086&dev_51f0\3&11583659&0&a3", @"HDAUDIO\FUNC_01&VEN_10EC&DEV_0897\4&1&0&0001"]);
+            [(@"pci\ven_8086&dev_51f0\3&11583659&0&a3", true), (@"HDAUDIO\FUNC_01&VEN_10EC&DEV_0897\4&1&0&0001", true)]);
 
         Assert.NotNull(ticks);
         Assert.Equal(2, ticks.Count);
@@ -43,7 +43,7 @@ public class InstallFoundTests
     [Fact]
     public void Ticks_NeverAddsADeviceTheAppDidNotOffer()
     {
-        var ticks = FoundSelection.Ticks([Driver(@"ROOT\EVIL\0000")], [@"PCI\VEN_1\1"]);
+        var ticks = FoundSelection.Ticks([Driver(@"ROOT\EVIL\0000")], [(@"PCI\VEN_1\1", true)]);
 
         Assert.NotNull(ticks);
         Assert.Equal([@"PCI\VEN_1\1"], ticks.Keys);
@@ -53,7 +53,17 @@ public class InstallFoundTests
     [Fact]
     public void Ticks_NothingNotifiedForDrivers_KeepsDefaults()
     {
-        Assert.Null(FoundSelection.Ticks([], [@"PCI\VEN_1\1"]));
-        Assert.Null(FoundSelection.Ticks([new FoundUpdate(FoundKind.GraphicsCard, @"PCI\VEN_1\1", "GPU", "1")], [@"PCI\VEN_1\1"]));
+        Assert.Null(FoundSelection.Ticks([], [(@"PCI\VEN_1\1", true)]));
+        Assert.Null(FoundSelection.Ticks([new FoundUpdate(FoundKind.GraphicsCard, @"PCI\VEN_1\1", "GPU", "1")], [(@"PCI\VEN_1\1", true)]));
+    }
+
+    [Fact]
+    public void Ticks_NeverTicksARowTheAppLeavesUnticked()
+    {
+        // E.g. a storage controller while the storage switch is off, or an update ignored after the check ran.
+        var ticks = FoundSelection.Ticks([Driver(@"PCI\VEN_8086&DEV_43D2\3&1&0&B8")], [(@"PCI\VEN_8086&DEV_43D2\3&1&0&B8", false)]);
+
+        Assert.NotNull(ticks);
+        Assert.False(ticks[@"PCI\VEN_8086&DEV_43D2\3&1&0&B8"]);
     }
 }
