@@ -147,14 +147,19 @@ public static class StoreCleaner
                 return (new PackageRemoval(candidate, PackageRemovalResult.InUse, user.DisplayName), restart);
             }
 
+            var done = new List<string>();
             foreach (var device in candidate.NotConnectedDevices)
             {
                 var uninstalled = DeviceActions.UninstallNotPresent(device.InstanceId);
                 if (!uninstalled.Succeeded)
                 {
-                    return (new PackageRemoval(candidate, PackageRemovalResult.Failed, $"the device that is not connected ({device.DisplayName}) could not be uninstalled: {uninstalled.Error}"), restart);
+                    // WHY name the ones already uninstalled: that can't be undone, and the package stays, so the user
+                    // must know those devices are gone (they get their driver again when plugged in).
+                    string already = done.Count > 0 ? $" Already uninstalled: {string.Join(", ", done)}." : "";
+                    return (new PackageRemoval(candidate, PackageRemovalResult.Failed, $"the device that is not connected ({device.DisplayName}) could not be uninstalled: {uninstalled.Error}{already}"), restart);
                 }
 
+                done.Add(device.DisplayName);
                 restart |= uninstalled.RebootRequired;
             }
 
