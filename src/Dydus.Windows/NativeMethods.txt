@@ -118,3 +118,6 @@ IRegisteredTask
 TASK_CREATION
 TASK_LOGON_TYPE
 TASK_STATE
+GetShellWindow
+GetWindowThreadProcessId
+OpenProcess

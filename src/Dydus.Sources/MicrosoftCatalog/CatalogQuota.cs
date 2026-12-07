@@ -1,4 +1,5 @@
 using System.Globalization;
+using Dydus.Core;
 
 namespace Dydus.Sources.MicrosoftCatalog;
 
@@ -221,13 +222,18 @@ public sealed class CatalogQuota
 
         try
         {
-            var info = new FileInfo(_path);
-            if (!info.Exists || info.Length > MaxFileBytes)
+            // Through UserProfile: the file is in the user's profile, see there.
+            string[]? read = UserProfile.Run(() =>
+            {
+                var info = new FileInfo(_path);
+                return !info.Exists || info.Length > MaxFileBytes ? null : File.ReadAllLines(_path);
+            });
+            if (read is null)
             {
                 return;
             }
 
-            foreach (string line in File.ReadAllLines(_path))
+            foreach (string line in read)
             {
                 // "<kind> <ticks>" or "<kind> <ticks> <url>"; catalog URLs are escaped and contain no spaces.
                 string[] parts = line.Split(' ', 3);
@@ -287,7 +293,6 @@ public sealed class CatalogQuota
 
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
             var lines = _starts.Select(t => string.Create(CultureInfo.InvariantCulture, $"request {t.Ticks}"))
                 .Append(string.Create(CultureInfo.InvariantCulture, $"blocked-until {_blockedUntil.Ticks}"))
                 .Concat(_skippedUntil.Select(e => string.Create(CultureInfo.InvariantCulture, $"skip-until {e.Value.Ticks} {e.Key}")));
@@ -296,9 +301,14 @@ public sealed class CatalogQuota
                 lines = lines.Append(string.Create(CultureInfo.InvariantCulture, $"busy-url {_lastBusyAt.Ticks} {_lastBusyUrl}"));
             }
 
-            string temp = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            File.WriteAllLines(temp, lines);
-            File.Move(temp, _path, overwrite: true);
+            string path = _path;
+            UserProfile.Run(() =>
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                File.WriteAllLines(temp, lines);
+                File.Move(temp, path, overwrite: true);
+            });
         }
         catch (IOException)
         {
