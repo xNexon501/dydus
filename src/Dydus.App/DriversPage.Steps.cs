@@ -127,6 +127,10 @@ public sealed partial class DriversPage
         try
         {
             Clipboard.SetContent(package);
+
+            // WHY: without Flush the text belongs to this app and is gone once it closes, e.g. before it is pasted
+            // into a browser.
+            Clipboard.Flush();
         }
         catch (Exception ex) when (ex is COMException or UnauthorizedAccessException)
         {
