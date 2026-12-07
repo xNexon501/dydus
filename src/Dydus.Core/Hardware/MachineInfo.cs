@@ -31,5 +31,6 @@ public sealed record MachineInfo
     /// <summary>Null on legacy BIOS PCs and when Windows has no Secure Boot state.</summary>
     public bool? SecureBoot { get; init; }
 
-    public bool IsLaptop { get; init; }
+    /// <summary>Has a lid or a battery that isn't a UPS. Null when Windows could not say.</summary>
+    public bool? IsLaptop { get; init; }
 }

@@ -32,7 +32,8 @@ public sealed record SystemReport
 
     public string? Model { get; init; }
 
-    public bool IsLaptop { get; init; }
+    /// <summary>Null when Windows could not say.</summary>
+    public bool? IsLaptop { get; init; }
 
     /// <summary>Maker and model of the motherboard, e.g. "Gigabyte Technology Co., Ltd. Z590 D".</summary>
     public string? Motherboard { get; init; }
@@ -132,7 +133,16 @@ public sealed record SystemReport
         "ProfessionalN" => "Pro N",
         "ProfessionalEducation" => "Pro Education",
         "ProfessionalWorkstation" => "Pro for Workstations",
+        "ProfessionalWorkstationN" => "Pro N for Workstations",
+        "ProfessionalEducationN" => "Pro Education N",
+        "ProfessionalSingleLanguage" => "Pro Single Language",
+        "EnterpriseN" => "Enterprise N",
         "EnterpriseS" => "Enterprise LTSC",
+        "EnterpriseSN" => "Enterprise LTSC N",
+        "EducationN" => "Education N",
+        "ServerRdsh" => "Enterprise multi-session",
+        "CloudEdition" => "SE",
+        "CloudEditionN" => "SE N",
         "IoTEnterpriseS" => "IoT Enterprise LTSC",
         "IoTEnterprise" => "IoT Enterprise",
         _ => editionId,
@@ -171,9 +181,9 @@ public sealed record SystemReport
             FirmwareKind.LegacyBios => "Legacy BIOS",
             _ => null,
         });
-        Line("Computer", NullIfEmpty(Join(Manufacturer, Model)) is { } computer ? Join(computer, IsLaptop ? "(laptop)" : "(desktop)") : null);
+        Line("Computer", NullIfEmpty(Join(Manufacturer, Model)) is { } computer ? Join(computer, IsLaptop switch { true => "(laptop)", false => "(desktop)", null => null }) : null);
         Line("Motherboard", Motherboard);
-        Line("BIOS", NullIfEmpty(Join(Join(BiosVendor, BiosVersion), BiosDate is { } date ? $"({date:yyyy-MM-dd})" : null)));
+        Line("BIOS", NullIfEmpty(Join(Join(BiosVendor, BiosVersion), BiosDate is { } date ? $"({date.ToString("yyyy-MM-dd", culture)})" : null)));
         Line("Processor", JoinComma(
             string.Join(" + ", Processors),
             Cores is { } cores ? string.Create(culture, $"{cores} cores") : null,

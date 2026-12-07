@@ -96,7 +96,7 @@ public sealed partial class AboutPage : Page
             _ => null,
         });
         Add("About_Computer", Join(report.Manufacturer, report.Model) is { Length: > 0 } computer
-            ? $"{computer} ({Strings.Get(report.IsLaptop ? "About_Laptop" : "About_Desktop")})"
+            ? report.IsLaptop is { } laptop ? $"{computer} ({Strings.Get(laptop ? "About_Laptop" : "About_Desktop")})" : computer
             : null);
         Add("About_Motherboard", report.Motherboard);
         Add("About_Bios", Join(Join(report.BiosVendor, report.BiosVersion), report.BiosDate is { } date ? $"({date.ToString("d", culture)})" : null));

@@ -13,6 +13,7 @@ public class SystemReportTests
         UsableMemoryBytes = 34_100_000_000,
         Firmware = FirmwareKind.Uefi,
         SecureBoot = true,
+        IsLaptop = false,
     };
 
     [Fact]
@@ -61,6 +62,10 @@ public class SystemReportTests
     [InlineData("Core", "Home")]
     [InlineData("Professional", "Pro")]
     [InlineData("ProfessionalWorkstation", "Pro for Workstations")]
+    [InlineData("EnterpriseSN", "Enterprise LTSC N")]
+    [InlineData("ProfessionalWorkstationN", "Pro N for Workstations")]
+    [InlineData("CloudEdition", "SE")]
+    [InlineData("ServerRdsh", "Enterprise multi-session")]
     [InlineData("Enterprise", "Enterprise")]
     [InlineData("SomethingNew", "SomethingNew")]
     public void EditionName_LikeWindowsSettings(string id, string expected)
@@ -104,6 +109,32 @@ public class SystemReportTests
         Assert.Contains("Disk: WD Blue SN570 1TB\r\n", text, StringComparison.Ordinal);
         Assert.Contains("Network: Realtek Gaming GbE Family Controller\r\n", text, StringComparison.Ordinal);
         Assert.Contains("Sound: Realtek(R) Audio\r\n", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ToText_BiosDate_IsGregorianInAnyCulture()
+    {
+        var report = new SystemReport { Windows = "Windows 11", Build = "26100", Architecture = "X64", BiosVendor = "AMI", BiosDate = new DateOnly(2025, 6, 10) };
+        var before = CultureInfo.CurrentCulture;
+        try
+        {
+            // Thai uses the Buddhist calendar: 2025 is 2568 there.
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("th-TH");
+            Assert.Contains("BIOS: AMI (2025-06-10)\r\n", report.ToText(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
+    [Fact]
+    public void ToText_LaptopUnknown_SaysNeither()
+    {
+        var report = new SystemReport { Windows = "Windows 11", Build = "26100", Architecture = "X64", Manufacturer = "Dell Inc.", Model = "XPS 13" };
+
+        Assert.Contains("Computer: Dell Inc. XPS 13\r\n", report.ToText(), StringComparison.Ordinal);
+        Assert.Contains("Computer: Dell Inc. XPS 13 (laptop)\r\n", (report with { IsLaptop = true }).ToText(), StringComparison.Ordinal);
     }
 
     [Fact]

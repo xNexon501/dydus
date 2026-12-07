@@ -23,7 +23,7 @@ public static class MachineInfoReader
             UsableMemoryBytes = ReadUsableMemory(),
             Firmware = firmware,
             SecureBoot = firmware == FirmwareKind.Uefi ? ReadSecureBoot() : null,
-            IsLaptop = PowerInfo.IsLaptop(),
+            IsLaptop = PowerInfo.ReadIsLaptop(),
         };
     }
 
