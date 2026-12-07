@@ -163,6 +163,12 @@
   <data name="RestoreOff_PolicyBody" xml:space="preserve">
     <value>System Restore is turned off by a policy on this PC (set by an administrator or your organization), so DYDUŚ will not turn it on. You can install without a restore point: DYDUŚ still backs up every driver it replaces.</value>
   </data>
+  <data name="RestoreOff_CleanupBody" xml:space="preserve">
+    <value>DYDUŚ creates a restore point before it removes driver packages, so Windows can be put back the way it was. System Restore is turned off on this PC. Turn it on for the system drive? Windows then sets aside some disk space for restore points.</value>
+  </data>
+  <data name="RestoreOff_CleanupPolicyBody" xml:space="preserve">
+    <value>System Restore is turned off by a policy on this PC (set by an administrator or your organization), so DYDUŚ will not turn it on. You can remove the packages without a restore point, but a removed package is not backed up: to get it back you need its installer or a download from the device maker.</value>
+  </data>
   <data name="RestoreOff_TurnOn" xml:space="preserve">
     <value>Turn on and continue</value>
   </data>

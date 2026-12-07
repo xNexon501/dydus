@@ -162,6 +162,12 @@
   <data name="RestoreOff_PolicyBody" xml:space="preserve">
     <value>Przywracanie systemu jest wyłączone przez zasady na tym komputerze (ustawione przez administratora lub organizację), więc DYDUŚ go nie włączy. Możesz instalować bez punktu przywracania: DYDUŚ nadal robi kopię zapasową każdego zastępowanego sterownika.</value>
   </data>
+  <data name="RestoreOff_CleanupBody" xml:space="preserve">
+    <value>Przed usunięciem pakietów sterowników DYDUŚ tworzy punkt przywracania, żeby można było przywrócić poprzedni stan Windows. Przywracanie systemu jest wyłączone na tym komputerze. Włączyć je dla dysku systemowego? Windows zarezerwuje wtedy trochę miejsca na punkty przywracania.</value>
+  </data>
+  <data name="RestoreOff_CleanupPolicyBody" xml:space="preserve">
+    <value>Przywracanie systemu jest wyłączone przez zasady na tym komputerze (ustawione przez administratora lub organizację), więc DYDUŚ go nie włączy. Możesz usunąć pakiety bez punktu przywracania, ale usunięty pakiet nie ma kopii zapasowej: żeby go odzyskać, potrzebny jest jego instalator lub plik ze strony producenta urządzenia.</value>
+  </data>
   <data name="RestoreOff_TurnOn" xml:space="preserve">
     <value>Włącz i kontynuuj</value>
   </data>

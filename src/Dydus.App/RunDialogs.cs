@@ -13,8 +13,10 @@ internal static class RunDialogs
     /// <summary>
     /// Called by the engine from a worker thread when System Restore is off: shows the question on
     /// <paramref name="page"/>'s UI thread. <paramref name="showStatus"/> puts the short status next to the run.
+    /// <paramref name="removal"/>: the run removes driver packages instead of installing drivers, so the question
+    /// must not promise a backup (removed packages have none).
     /// </summary>
-    public static Task<RestorePointChoice> AskRestoreOffAsync(FrameworkElement page, Action<string> showStatus, bool byPolicy, CancellationToken ct)
+    public static Task<RestorePointChoice> AskRestoreOffAsync(FrameworkElement page, Action<string> showStatus, bool byPolicy, CancellationToken ct, bool removal = false)
     {
         var queue = page.DispatcherQueue;
         var answer = new TaskCompletionSource<RestorePointChoice>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -36,7 +38,13 @@ internal static class RunDialogs
                 var dialog = Dialogs.Create(
                     page.XamlRoot,
                     Strings.Get("RestoreOff_Title"),
-                    Dialogs.Text(Strings.Get(byPolicy ? "RestoreOff_PolicyBody" : "RestoreOff_Body")),
+                    Dialogs.Text(Strings.Get((byPolicy, removal) switch
+                    {
+                        (true, false) => "RestoreOff_PolicyBody",
+                        (false, false) => "RestoreOff_Body",
+                        (true, true) => "RestoreOff_CleanupPolicyBody",
+                        (false, true) => "RestoreOff_CleanupBody",
+                    })),
                     primary: byPolicy ? null : Strings.Get("RestoreOff_TurnOn"),
                     secondary: Strings.Get("RestoreOff_Without"),
                     close: Strings.Get("Dialog_Cancel"));

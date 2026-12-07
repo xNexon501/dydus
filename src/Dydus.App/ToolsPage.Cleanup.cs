@@ -73,7 +73,19 @@ public sealed partial class ToolsPage
 
     private void ShowCandidates(CleanupList list, bool afterRemoval)
     {
+        var before = _cleanupRows;
         _cleanupRows = [.. list.Candidates.Select(c => new CleanupRow(c))];
+        if (afterRemoval)
+        {
+            // WHY: the default ticks would tick again rows the user had unticked, and a second "Remove selected"
+            // would remove them. A package still listed keeps the user's choice; one new to the list (e.g. older
+            // now that a newer one stayed) starts unticked, the user has not looked at it yet.
+            foreach (var row in _cleanupRows)
+            {
+                row.Selected = before.FirstOrDefault(b => b.Candidate.SameAs(row.Candidate))?.Selected ?? false;
+            }
+        }
+
         _packageCount = list.PackageCount;
         _cleanupRead = true;
         ApplyCleanupFilter();
@@ -144,7 +156,7 @@ public sealed partial class ToolsPage
                 }
             });
             var options = new UpdateOptions(AskWhenRestoreOff: (byPolicy, ct) =>
-                RunDialogs.AskRestoreOffAsync(this, text => CleanupBusyText.Text = text, byPolicy, ct));
+                RunDialogs.AskRestoreOffAsync(this, text => CleanupBusyText.Text = text, byPolicy, ct, removal: true));
             var outcome = await StoreCleaner.RemoveAsync(chosen, options, progress, CancellationToken.None);
             ShowRemovalOutcome(outcome, notClosed);
         }
