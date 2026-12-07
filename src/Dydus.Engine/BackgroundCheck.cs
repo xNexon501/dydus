@@ -1,0 +1,77 @@
+using Dydus.Core;
+using Dydus.Core.Background;
+using Dydus.Core.Inf;
+using Dydus.Core.Settings;
+using Dydus.Sources;
+using Dydus.Sources.AppUpdate;
+
+namespace Dydus.Engine;
+
+/// <param name="Found">Driver and graphics card updates to notify, before the notification rules.</param>
+/// <param name="Latest">The latest DYDUŚ release, or null when there is none or GitHub could not be asked.</param>
+/// <param name="Notes">What failed along the way (sources, GitHub).</param>
+public sealed record BackgroundCheckResult(IReadOnlyList<FoundUpdate> Found, AppRelease? Latest, IReadOnlyList<string> Notes);
+
+/// <summary>
+/// The check the scheduled task runs, as the user without admin rights: the same sources as "Scan my PC", read-only.
+/// What it leaves out: the install history (admin-only, so an update an earlier attempt showed is no update may be
+/// notified; the app's own check leaves it out), the Acer driver pack (a 2 GB download) and catalog requests beyond
+/// the free budget (no waiting for it to refill).
+/// </summary>
+public static class BackgroundCheck
+{
+    public static async Task<BackgroundCheckResult> RunAsync(AppSettings settings, Action<string>? log, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var dump = UpdateChecker.TakeDump();
+        var notes = new List<string>();
+        var found = new List<FoundUpdate>();
+        if (TargetPlatform.FromSystemInfo(dump.System) is { } platform)
+        {
+            var run = await UpdateChecker.CheckAsync(dump, platform, fromDump: false, graphicsCheckFollows: true, history: null, progress: null, log, ct).ConfigureAwait(false);
+            notes.AddRange(run.Notes);
+            found.AddRange(Drivers(run, settings));
+        }
+        else
+        {
+            notes.Add("This Windows architecture is not supported: drivers not checked.");
+        }
+
+        var channels = new GpuChannels(settings.NvidiaChannel, settings.AmdChannel);
+        var cards = await GpuChecker.CheckAsync(dump.Devices, channels, history: null, log, ct).ConfigureAwait(false);
+        notes.AddRange(cards.Where(c => c.Error is not null).Select(c => $"{c.Gpu.Device.DisplayName}: {c.Error}"));
+        found.AddRange(GraphicsCards(cards));
+
+        AppRelease? latest = null;
+        try
+        {
+            using var releases = new AppReleaseSource(log);
+            latest = await releases.GetLatestAsync(ct).ConfigureAwait(false);
+        }
+        catch (SourceException ex)
+        {
+            notes.Add($"Release check failed: {ex.Message}");
+        }
+
+        return new BackgroundCheckResult(found, latest, notes);
+    }
+
+    /// <summary>
+    /// The driver updates the app would select by default (<see cref="ResultSections.SelectedByDefault"/>). WHY that
+    /// rule: "Install now" checks the notified rows, so a notification must never check what the app itself leaves
+    /// unchecked (ignored updates, storage controllers while the storage switch is off).
+    /// </summary>
+    internal static IEnumerable<FoundUpdate> Drivers(CheckRun run, AppSettings settings) =>
+        run.Results
+            .Where(r => ResultSections.Classify(r, settings) is { } section && ResultSections.SelectedByDefault(section, settings))
+            .Select(r => new FoundUpdate(FoundKind.Driver, r.Device.InstanceId, r.Device.DisplayName, r.Check!.Best!.Candidate.Version.ToString()));
+
+    /// <summary>Graphics cards with an offer the Graphics card tab would let the user install.</summary>
+    internal static IEnumerable<FoundUpdate> GraphicsCards(IEnumerable<GpuCheck> cards) =>
+        cards
+            .Where(c => c.HasUpdate)
+            .Select(c => new FoundUpdate(FoundKind.GraphicsCard, c.Gpu.Device.InstanceId, c.Gpu.Device.DisplayName, c.Offer!.Version));
+
+    /// <summary>The running DYDUŚ version, for comparing with releases (the informational version, without build metadata).</summary>
+    public static AppVersion RunningVersion => AppVersion.Parse(ProductInfo.Version) ?? new AppVersion(0, 0, 0, []);
+}
