@@ -162,7 +162,7 @@ internal static class CleanupCommand
             {
                 CleanupReason.OlderVersion => $"older version, {candidate.Newer!.Inf.DriverVersion} is in the driver store ({candidate.Newer.PublishedName})",
                 _ => $"only for a device that is not connected: {string.Join(", ", candidate.NotConnectedDevices.Select(d => d.DisplayName).Distinct())}",
-            } + (candidate.IsExtension ? "; extension package, Windows does not say which version a device uses" : ""));
+            } + (candidate.IsExtension ? "; extension package, no device names it as applied (an undocumented Windows record)" : ""));
         }
 
         if (shown.Count > 0)
@@ -177,7 +177,7 @@ internal static class CleanupCommand
 
         if (hiddenExtensions > 0)
         {
-            Console.WriteLine($"{hiddenExtensions} older extension packages: add --extensions to list them (Windows does not say which version a device uses).");
+            Console.WriteLine($"{hiddenExtensions} older extension packages: add --extensions to list them (no device names them as applied, but that Windows record is undocumented).");
         }
     }
 

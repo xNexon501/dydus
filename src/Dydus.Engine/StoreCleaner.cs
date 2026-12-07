@@ -184,15 +184,16 @@ public static class StoreCleaner
     }
 
     /// <summary>
-    /// A device whose driver was installed from this published INF, or null: any connected one, and any that is not
-    /// connected except <paramref name="uninstalledWithIt"/> (a listed device that is connected again counts).
+    /// A device whose driver was installed from this published INF, or that has it applied as an extension INF, or
+    /// null: any connected one, and any that is not connected except <paramref name="uninstalledWithIt"/> (a listed
+    /// device that is connected again counts).
     /// </summary>
     private static Device? DeviceUsing(string publishedName, HashSet<string> uninstalledWithIt)
     {
         var (present, notPresent) = DeviceScanner.ScanWithNotPresent();
         return present
             .Concat(notPresent.Where(d => !uninstalledWithIt.Contains(d.InstanceId)))
-            .FirstOrDefault(d => d.Driver?.InfPath is { } inf && string.Equals(WindowsPath.FileName(inf), publishedName, StringComparison.OrdinalIgnoreCase));
+            .FirstOrDefault(d => d.UsesInf(publishedName));
     }
 }
 

@@ -53,6 +53,33 @@ public sealed record Device
     /// <summary>The currently installed driver. Null when none is installed.</summary>
     public InstalledDriver? Driver { get; init; }
 
+    /// <summary>
+    /// <c>DEVPKEY_Device_ExtendedConfigurationIds</c>: the extension INFs Windows applied to the device, one entry
+    /// each, as <c>oem29.inf:USB\VID_1038&amp;PID_1722,DeviceExtension_Install,11/18/2025,1.0.17.0</c> (published INF
+    /// name, the ID it matched, install section, date, version). Empty when none were applied, on Windows versions
+    /// without the property, and in dumps made before it was read.
+    /// </summary>
+    public IReadOnlyList<string> ExtensionConfigurations { get; init; } = [];
+
+    /// <summary>Published names (<c>oem&lt;N&gt;.inf</c>) of the extension INFs in <see cref="ExtensionConfigurations"/>.</summary>
+    [JsonIgnore]
+    public IEnumerable<string> ExtensionInfs =>
+        ExtensionConfigurations
+            .Select(entry => entry.IndexOf(':', StringComparison.Ordinal) is var colon and > 0 ? entry[..colon].Trim() : null)
+            .OfType<string>()
+            .Where(name => name.EndsWith(".inf", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Whether the published INF (<c>oem&lt;N&gt;.inf</c>) is the device's driver or one of the extension INFs
+    /// applied to it.
+    /// </summary>
+    public bool UsesInf(string publishedName)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(publishedName);
+        return (Driver?.InfPath is { } inf && string.Equals(WindowsPath.FileName(inf), publishedName, StringComparison.OrdinalIgnoreCase))
+            || ExtensionInfs.Contains(publishedName, StringComparer.OrdinalIgnoreCase);
+    }
+
     /// <summary>The name Device Manager shows: FriendlyName, falling back to DeviceDesc.</summary>
     [JsonIgnore]
     public string DisplayName =>

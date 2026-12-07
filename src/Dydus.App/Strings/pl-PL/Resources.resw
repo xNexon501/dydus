@@ -1036,7 +1036,7 @@
     <value>{0}: błąd ({1}).</value>
   </data>
   <data name="Cleanup_ExtensionNote" xml:space="preserve">
-    <value>To pakiet rozszerzenia; Windows nie podaje, której wersji używa urządzenie, więc nie jest zaznaczony.</value>
+    <value>To pakiet rozszerzenia. Żadne urządzenie nie podaje go jako zastosowanego, ale Windows nie dokumentuje tego zapisu, więc nie jest zaznaczony.</value>
   </data>
   <data name="Cleanup_RestartWindows" xml:space="preserve">
     <value>Uruchom ponownie Windows, aby dokończyć odinstalowanie niepodłączonych urządzeń.</value>

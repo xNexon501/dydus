@@ -277,6 +277,39 @@ public class StoreCleanupTests
         Assert.Equal("oem2.inf", candidate.Newer!.PublishedName);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OlderExtension_AppliedToADevice_IsNeverListed(bool connected)
+    {
+        // Seen on a real PC: the newest extension was only staged, the older ones were applied to the devices.
+        var device = DeviceUsing("oem9.inf") with
+        {
+            ExtensionConfigurations = [$@"OEM1.INF:{DeviceId},DeviceExtension_Install,01/01/2026,1.0.0.0"],
+        };
+        var packages = new[] { Extension("oem1.inf", "1.0.0.0", "01/01/2026"), Extension("oem2.inf", "2.0.0.0", "02/01/2026") };
+
+        var candidates = connected ? Find(packages, present: [device]) : Find(packages, notPresent: [device]);
+
+        Assert.Empty(candidates);
+    }
+
+    [Fact]
+    public void OlderExtension_NotApplied_IsStillListed_WhenAnotherIsApplied()
+    {
+        var device = DeviceUsing("oem9.inf") with
+        {
+            ExtensionConfigurations = [$@"oem2.inf:{DeviceId},DeviceExtension_Install,02/01/2026,2.0.0.0"],
+        };
+
+        var candidate = Assert.Single(Find(
+            [Extension("oem1.inf", "1.0.0.0", "01/01/2026"), Extension("oem2.inf", "2.0.0.0", "02/01/2026")],
+            present: [device]));
+
+        Assert.Equal("oem1.inf", candidate.Package.PublishedName);
+        Assert.False(candidate.ChosenByDefault);
+    }
+
     [Fact]
     public void OlderExtension_IsKept_WhenNewerDoesNotMatchOneOfItsDevices()
     {

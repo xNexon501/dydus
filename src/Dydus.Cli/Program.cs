@@ -80,8 +80,8 @@ static int PrintUsage(TextWriter writer, int exitCode)
     writer.WriteLine("  dydus cleanup [--not-connected] [--extensions]");
     writer.WriteLine("      List old third-party driver packages in the driver store: older versions no device uses.");
     writer.WriteLine("      --not-connected also lists packages used only by devices that are not connected.");
-    writer.WriteLine("      --extensions also lists older extension packages (Windows does not say which version a");
-    writer.WriteLine("      device uses, so they are left out by default).");
+    writer.WriteLine("      --extensions also lists older extension packages no device names as applied (that Windows");
+    writer.WriteLine("      record is undocumented, so they are left out by default).");
     writer.WriteLine("  dydus cleanup --remove [--not-connected] [--extensions] [--yes] [--skip-restore-point]");
     writer.WriteLine("      Remove the listed packages after a restore point (administrator terminal). Devices that");
     writer.WriteLine("      are not connected are uninstalled first. Right before each removal it checks again that");
