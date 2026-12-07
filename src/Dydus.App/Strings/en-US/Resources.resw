@@ -361,6 +361,9 @@
   <data name="Restore_DoneBody" xml:space="preserve">
     <value>{0} now has driver {1}.</value>
   </data>
+  <data name="Restore_RevocationNotChecked" xml:space="preserve">
+    <value>The old driver's signature is valid, but whether its certificate was revoked could not be checked (no connection to the certificate servers).</value>
+  </data>
   <data name="Result_RolledBack" xml:space="preserve">
     <value>Previous driver restored</value>
   </data>

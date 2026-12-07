@@ -8,7 +8,11 @@ using Dydus.Windows.Trust;
 namespace Dydus.Engine;
 
 /// <summary>A checked rollback, ready to install after the user confirms.</summary>
-public sealed record RollbackPlan(HistoryEntry Entry, string InfPath, DriverVersion OldVersion);
+/// <param name="RevocationChecked">
+/// False when the old driver's signature passed without a certificate revocation check, because the revocation
+/// servers could not be reached (e.g. the network is down). The caller tells the user.
+/// </param>
+public sealed record RollbackPlan(HistoryEntry Entry, string InfPath, DriverVersion OldVersion, bool RevocationChecked = true);
 
 /// <param name="InvalidRequest">The entry doesn't exist or can't be rolled back (as opposed to a backup that failed a check).</param>
 public sealed record RollbackProblem(string Message, bool InvalidRequest);
@@ -154,9 +158,10 @@ public static class Rollback
         // The backup is in an admin-only folder, but it is checked like any package: its catalog must be validly
         // signed and cover the INF (the signer is whoever signed the old driver, often the vendor).
         string? unsigned;
+        bool revocationChecked = true;
         try
         {
-            unsigned = Unsigned(inf, platform);
+            unsigned = Unsigned(inf, platform, out revocationChecked);
         }
         catch (Exception ex) when (ex is IOException or InfFormatException or UnauthorizedAccessException)
         {
@@ -169,7 +174,7 @@ public static class Rollback
             return null;
         }
 
-        return new RollbackPlan(entry, inf, oldVersion);
+        return new RollbackPlan(entry, inf, oldVersion, revocationChecked);
     }
 
     public static RollbackOutcome Run(RollbackPlan plan, HistoryFile history)
@@ -220,8 +225,15 @@ public static class Rollback
         return matches.Count == 1 ? matches[0] : null;
     }
 
-    private static string? Unsigned(string infPath, TargetPlatform platform)
+    /// <summary>
+    /// Null when the INF's catalog is validly signed and covers it, otherwise why not. WHY a revocation check that
+    /// can't run is accepted here (and only here): a rollback is most needed when the update broke the network, and
+    /// then the revocation servers can't be reached. The backup is local and admin-only; a certificate known to be
+    /// revoked still fails.
+    /// </summary>
+    private static string? Unsigned(string infPath, TargetPlatform platform, out bool revocationChecked)
     {
+        revocationChecked = true;
         var inf = PackageInf.Read(Path.GetFileName(infPath), DriverInf.Load(infPath), platform);
         if (inf.CatalogFile is null)
         {
@@ -229,7 +241,8 @@ public static class Rollback
         }
 
         string catalog = Path.Combine(Path.GetDirectoryName(infPath)!, inf.CatalogFile);
-        var check = SignatureVerifier.VerifyCatalogMember(catalog, infPath);
+        var check = SignatureVerifier.VerifyCatalogMember(catalog, infPath, acceptRevocationOffline: true);
+        revocationChecked = check.RevocationChecked;
         return check.IsTrusted ? null : check.Describe();
     }
 }

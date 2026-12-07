@@ -124,6 +124,11 @@ internal static class HistoryCommands
 
         var entry = plan.Entry;
         Console.WriteLine($"Roll back {entry.DeviceName}: {entry.New.Version ?? "(new driver)"} -> {entry.Old.Version} ({Path.GetFileName(plan.InfPath)})");
+        if (!plan.RevocationChecked)
+        {
+            Console.WriteLine("Note: the old driver's signature is valid, but whether its certificate was revoked could not be checked (no connection to the certificate servers).");
+        }
+
         if (!yes && !Confirm())
         {
             Console.WriteLine("Nothing changed.");

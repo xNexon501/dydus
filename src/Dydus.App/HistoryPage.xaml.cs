@@ -112,7 +112,7 @@ public sealed partial class HistoryPage : Page
                 ShowClosingNote();
             }
             var outcome = await Task.Run(() => Rollback.Run(plan, history));
-            ShowOutcome(outcome);
+            ShowOutcome(outcome, plan.RevocationChecked);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
             or InfFormatException or System.ComponentModel.Win32Exception)
@@ -128,20 +128,29 @@ public sealed partial class HistoryPage : Page
         }
     }
 
-    private void ShowOutcome(RollbackOutcome outcome)
+    /// <param name="revocationChecked">False adds a note that the old driver's certificate revocation could not be checked.</param>
+    private void ShowOutcome(RollbackOutcome outcome, bool revocationChecked)
     {
         var entry = outcome.Entry;
         if (!outcome.Succeeded)
         {
             ShowResult(InfoBarSeverity.Error, Strings.Get("Restore_NotRestored"), entry.Message ?? "", outcome.RebootRequired);
+            return;
         }
-        else if (outcome.RebootRequired)
+
+        string body = Strings.Format("Restore_DoneBody", entry.DeviceName, entry.New.Version ?? "?");
+        if (!revocationChecked)
         {
-            ShowResult(InfoBarSeverity.Warning, Strings.Get("Restore_Restart"), Strings.Format("Restore_DoneBody", entry.DeviceName, entry.New.Version ?? "?"), showRestart: true);
+            body += " " + Strings.Get("Restore_RevocationNotChecked");
+        }
+
+        if (outcome.RebootRequired)
+        {
+            ShowResult(InfoBarSeverity.Warning, Strings.Get("Restore_Restart"), body, showRestart: true);
         }
         else
         {
-            ShowResult(InfoBarSeverity.Success, Strings.Get("Restore_Done"), Strings.Format("Restore_DoneBody", entry.DeviceName, entry.New.Version ?? "?"));
+            ShowResult(InfoBarSeverity.Success, Strings.Get("Restore_Done"), body);
         }
     }
 

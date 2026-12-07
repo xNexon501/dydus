@@ -360,6 +360,9 @@
   <data name="Restore_DoneBody" xml:space="preserve">
     <value>{0} ma teraz sterownik {1}.</value>
   </data>
+  <data name="Restore_RevocationNotChecked" xml:space="preserve">
+    <value>Podpis starego sterownika jest prawidłowy, ale nie udało się sprawdzić, czy jego certyfikat nie został unieważniony (brak połączenia z serwerami certyfikatów).</value>
+  </data>
   <data name="Result_RolledBack" xml:space="preserve">
     <value>Przywrócono poprzedni sterownik</value>
   </data>
