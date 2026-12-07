@@ -68,9 +68,26 @@ public static class DeviceFixer
             DeviceFix.RestartDevice => DeviceActions.Restart(instanceId),
             _ => DeviceActions.Reinstall(instanceId),
         };
-        var after = DeviceScanner.Find(instanceId);
+        var after = WhileConfiguring(() => DeviceScanner.Find(instanceId), Thread.Sleep);
         var outcome = Interpret(action, after, after is not null && DeviceRestart.Needed(after));
         return DriverChanged(before.Driver, after?.Driver) ? outcome with { DriverBefore = before.Driver } : outcome;
+    }
+
+    /// <summary>
+    /// Reads the device again while it reports code 56 (Windows still setting up its class configuration), up to
+    /// <paramref name="tries"/> reads half a second apart. WHY: seen live on a Bluetooth network device, which read as
+    /// code 56 right after a reinstall and was working 3 s later; reporting "still a problem" then would be wrong.
+    /// </summary>
+    internal static Device? WhileConfiguring(Func<Device?> read, Action<TimeSpan> wait, int tries = 30)
+    {
+        var device = read();
+        for (int i = 1; i < tries && device?.ProblemCode == ProblemCodes.NeedClassConfig; i++)
+        {
+            wait(TimeSpan.FromMilliseconds(500));
+            device = read();
+        }
+
+        return device;
     }
 
     /// <summary>

@@ -13,6 +13,9 @@ public static class ProblemCodes
 
     public const uint DisabledInFirmware = 29;
 
+    /// <summary>CM_PROB_NEED_CLASS_CONFIG: Windows is still setting up the device's class configuration (passes by itself).</summary>
+    public const uint NeedClassConfig = 56;
+
     private static readonly Dictionary<uint, string> _descriptions = new()
     {
         [1] = "device is not configured correctly",

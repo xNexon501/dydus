@@ -72,6 +72,39 @@ public class DeviceFixerTests
         Assert.Same(device, outcome.Device);
     }
 
+    [Fact]
+    public void WhileConfiguring_Code56ThenWorks_ReadsAgainUntilItWorks()
+    {
+        var reads = new Queue<Device?>([Device(56), Device(56), Device(null)]);
+        int waits = 0;
+
+        var device = DeviceFixer.WhileConfiguring(reads.Dequeue, _ => waits++);
+
+        Assert.Null(device!.ProblemCode);
+        Assert.Equal(2, waits);
+    }
+
+    [Fact]
+    public void WhileConfiguring_OtherProblemOrGone_NoWait()
+    {
+        int waits = 0;
+
+        Assert.Equal(43u, DeviceFixer.WhileConfiguring(() => Device(43), _ => waits++)!.ProblemCode);
+        Assert.Null(DeviceFixer.WhileConfiguring(() => null, _ => waits++));
+        Assert.Equal(0, waits);
+    }
+
+    [Fact]
+    public void WhileConfiguring_StaysCode56_StopsAfterTheLastTry()
+    {
+        int reads = 0;
+
+        var device = DeviceFixer.WhileConfiguring(() => { reads++; return Device(56); }, _ => { }, tries: 4);
+
+        Assert.Equal(56u, device!.ProblemCode);
+        Assert.Equal(4, reads);
+    }
+
     private static InstalledDriver Driver(string inf, string version, string provider) =>
         new() { InfPath = inf, Version = version, Provider = provider };
 
