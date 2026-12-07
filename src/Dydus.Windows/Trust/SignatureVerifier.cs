@@ -18,7 +18,12 @@ namespace Dydus.Windows.Trust;
 /// </param>
 public sealed record SignatureCheck(int Status, IReadOnlyList<X509Certificate2> Chain, bool RevocationChecked = true)
 {
-    /// <summary>CERT_E_REVOCATION_FAILURE: the revocation check could not finish (WinVerifyTrust's usual answer offline).</summary>
+    /// <summary>
+    /// CERT_E_REVOCATION_FAILURE: the revocation check could not finish. Not seen offline on default Windows: its
+    /// WinTrust policy lets a signature pass when the revocation servers can't be reached (and ignores revocation for
+    /// timestamped signatures), so WinVerifyTrust returned 0 with the network off. A hardened WinTrust policy
+    /// (Software Publishing State without those bits) gives this and the two codes below instead.
+    /// </summary>
     public const int RevocationFailure = unchecked((int)0x800B010E);
 
     /// <summary>CRYPT_E_REVOCATION_OFFLINE: the revocation server could not be reached.</summary>
@@ -73,9 +78,11 @@ public static unsafe class SignatureVerifier
     /// Verifies that <paramref name="catalogPath"/> is validly signed and lists the hash of <paramref name="memberPath"/>.
     /// With <paramref name="acceptRevocationOffline"/>, a check that fails only because the revocation state could not
     /// be found out (<see cref="SignatureCheck.IsRevocationUnavailable"/>) is repeated without revocation checking, and
-    /// a pass then has <see cref="SignatureCheck.RevocationChecked"/> false. WHY only on request: it is for files that
-    /// are already on this PC in an admin-only folder (a rollback's backup) and needed when the network is down, often
-    /// because of the driver being rolled back. A certificate that is known to be revoked still fails.
+    /// a pass then has <see cref="SignatureCheck.RevocationChecked"/> false. Default Windows already passes such a
+    /// check offline (see <see cref="SignatureCheck.RevocationFailure"/>), so the retry only acts under a hardened
+    /// WinTrust policy. WHY only on request: it is for files that are already on this PC in an admin-only folder (a
+    /// rollback's backup) and needed when the network is down, often because of the driver being rolled back. A
+    /// certificate that is known to be revoked still fails.
     /// WHY two hash algorithms: a catalog stores either SHA-256 or SHA-1 member hashes, and the lookup tag must use the
     /// same one. The hash comes from CryptCATAdminCalcHashFromFileHandle2, the function Windows provides for exactly
     /// this lookup.
