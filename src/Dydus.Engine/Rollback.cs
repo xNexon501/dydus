@@ -1,5 +1,6 @@
 using Dydus.Core.DriverPackages;
 using Dydus.Core.Drivers;
+using Dydus.Core.Hardware;
 using Dydus.Core.History;
 using Dydus.Core.Inf;
 using Dydus.Windows;
@@ -184,32 +185,43 @@ public static class Rollback
         var entry = plan.Entry;
         var attempt = DriverInstaller.InstallOnDevice(entry.DeviceInstanceId, plan.InfPath, plan.OldVersion);
         var after = DeviceScanner.Scan().FirstOrDefault(d => string.Equals(d.InstanceId, entry.DeviceInstanceId, StringComparison.OrdinalIgnoreCase));
-        bool active = DriverVersion.ParseOrNull(after?.Driver?.Version) == plan.OldVersion;
-        var (result, message) = attempt.Outcome switch
+        var (result, message) = Result(attempt, plan.OldVersion, after);
+        var rollback = Entry(entry, history.Current.NewId(DateTimeOffset.Now), DateTimeOffset.Now, result, message);
+        history.Add(rollback);
+        return new RollbackOutcome(rollback, attempt.RebootRequired);
+    }
+
+    /// <summary>The history result of putting <paramref name="oldVersion"/> back, from Windows' answer and the device afterwards.</summary>
+    internal static (InstallResult Result, string? Message) Result(InstallAttempt attempt, DriverVersion oldVersion, Device? after)
+    {
+        bool active = DriverVersion.ParseOrNull(after?.Driver?.Version) == oldVersion;
+        return attempt.Outcome switch
         {
-            InstallOutcome.Installed when active && !attempt.RebootRequired => (InstallResult.RolledBack, (string?)null),
+            InstallOutcome.Installed when active && !attempt.RebootRequired => (InstallResult.RolledBack, null),
             InstallOutcome.Installed when attempt.RebootRequired => (InstallResult.RolledBack, "restart Windows to finish"),
             InstallOutcome.Installed => (InstallResult.Failed, $"Windows reported success, but the device runs {after?.Driver?.Version ?? "no driver"}"),
             InstallOutcome.NoDevice => (InstallResult.Failed, "the device is not present"),
             InstallOutcome.NotBetter => (InstallResult.Failed, "Windows ranked the old driver as not better and kept the current one"),
             _ => (InstallResult.Failed, attempt.Error ?? "Windows could not install the old driver"),
         };
-
-        var rollback = entry with
-        {
-            Id = history.Current.NewId(DateTimeOffset.Now),
-            Time = DateTimeOffset.Now,
-            Old = entry.New,
-            New = entry.Old,
-            BackupFolder = null,
-            Source = SourcePrefix + entry.Id,
-            Result = result,
-            Message = message,
-            RestorePoint = null,
-        };
-        history.Add(rollback);
-        return new RollbackOutcome(rollback, attempt.RebootRequired);
     }
+
+    /// <summary>
+    /// The history entry of a rollback of <paramref name="entry"/>: the drivers swap places, and it has no backup and no
+    /// restore point of its own (the entry it undoes keeps them).
+    /// </summary>
+    internal static HistoryEntry Entry(HistoryEntry entry, string id, DateTimeOffset time, InstallResult result, string? message) => entry with
+    {
+        Id = id,
+        Time = time,
+        Old = entry.New,
+        New = entry.Old,
+        BackupFolder = null,
+        Source = SourcePrefix + entry.Id,
+        Result = result,
+        Message = message,
+        RestorePoint = null,
+    };
 
     /// <summary>The INF in the backup folder whose DriverVer is the old version (exactly one).</summary>
     private static string? FindBackupInf(string folder, DriverVersion version)

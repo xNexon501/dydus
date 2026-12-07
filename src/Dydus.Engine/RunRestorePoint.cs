@@ -6,13 +6,25 @@ namespace Dydus.Engine;
 /// <param name="Stop">Set when the run must not install anything.</param>
 internal sealed record RestorePointStep(RestorePointHandle? Handle, UpdateStop? Stop = null, RestorePointResult? Result = null, string? Error = null);
 
+/// <summary>
+/// The System Restore calls the step makes. WHY not called directly: the step decides whether anything may be installed
+/// without a restore point, and these let its tests run without Windows.
+/// </summary>
+/// <param name="RetryDelay">Wait between attempts after turning System Restore on.</param>
+internal sealed record RestorePointCalls(
+    Func<string, (RestorePointResult Result, RestorePointHandle? Handle, string? Error)> Begin,
+    Func<string?> EnableOnSystemDrive,
+    Func<RestorePointHandle, bool> End,
+    TimeSpan RetryDelay)
+{
+    public static readonly RestorePointCalls Windows = new(RestorePoint.Begin, RestorePoint.EnableOnSystemDrive, RestorePoint.End, TimeSpan.FromSeconds(3));
+}
+
 /// <summary>The restore point step of a run, shared by the driver update and the GPU update.</summary>
 internal static class RunRestorePoint
 {
     /// <summary>WHY retries: turning System Restore on returns before protection is fully on.</summary>
-    private const int RetriesAfterTurningOn = 5;
-
-    private static readonly TimeSpan _retryDelay = TimeSpan.FromSeconds(3);
+    internal const int RetriesAfterTurningOn = 5;
 
     /// <summary>
     /// Begins the run's restore point. When System Restore is off, asks the caller; with the user's consent turns it
@@ -20,7 +32,10 @@ internal static class RunRestorePoint
     /// </summary>
     /// <param name="description">What the run does, shown in the restore point's name after "DYDUŚ: ".</param>
     /// <param name="firstVerified">Completes when the first package of the run has passed verification.</param>
-    public static async Task<RestorePointStep> BeginAsync(UpdateOptions options, string description, Task firstVerified, IProgress<UpdateEvent>? progress, CancellationToken ct)
+    public static Task<RestorePointStep> BeginAsync(UpdateOptions options, string description, Task firstVerified, IProgress<UpdateEvent>? progress, CancellationToken ct) =>
+        BeginAsync(RestorePointCalls.Windows, options, description, firstVerified, progress, ct);
+
+    internal static async Task<RestorePointStep> BeginAsync(RestorePointCalls calls, UpdateOptions options, string description, Task firstVerified, IProgress<UpdateEvent>? progress, CancellationToken ct)
     {
         if (options.SkipRestorePoint)
         {
@@ -32,7 +47,7 @@ internal static class RunRestorePoint
 
         // WHY no cancellation token for Begin: once it has started, the run must learn whether it created a point,
         // so that the point gets closed.
-        var (result, handle, error) = await Task.Run(() => RestorePoint.Begin(name), CancellationToken.None).ConfigureAwait(false);
+        var (result, handle, error) = await Task.Run(() => calls.Begin(name), CancellationToken.None).ConfigureAwait(false);
         if (result is (RestorePointResult.Disabled or RestorePointResult.DisabledByPolicy) && options.AskWhenRestoreOff is { } ask)
         {
             bool byPolicy = result == RestorePointResult.DisabledByPolicy;
@@ -63,14 +78,14 @@ internal static class RunRestorePoint
                     return new RestorePointStep(null);
                 case RestorePointChoice.TurnOn when !byPolicy:
                     progress?.Report(new RestorePointTurningOn());
-                    if (await Task.Run(RestorePoint.EnableOnSystemDrive, CancellationToken.None).ConfigureAwait(false) is { } turnOnError)
+                    if (await Task.Run(calls.EnableOnSystemDrive, CancellationToken.None).ConfigureAwait(false) is { } turnOnError)
                     {
                         return new RestorePointStep(null, UpdateStop.NoRestorePoint, RestorePointResult.Failed, turnOnError);
                     }
 
                     for (int attempt = 0; ; attempt++)
                     {
-                        (result, handle, error) = await Task.Run(() => RestorePoint.Begin(name), CancellationToken.None).ConfigureAwait(false);
+                        (result, handle, error) = await Task.Run(() => calls.Begin(name), CancellationToken.None).ConfigureAwait(false);
                         if (result != RestorePointResult.Disabled || attempt >= RetriesAfterTurningOn)
                         {
                             break;
@@ -78,7 +93,7 @@ internal static class RunRestorePoint
 
                         try
                         {
-                            await Task.Delay(_retryDelay, ct).ConfigureAwait(false);
+                            await Task.Delay(calls.RetryDelay, ct).ConfigureAwait(false);
                         }
                         catch (OperationCanceledException)
                         {
@@ -110,9 +125,11 @@ internal static class RunRestorePoint
     /// Waits for a step begun by <see cref="BeginAsync"/> (it may have failed or been cancelled) and closes the point
     /// if the run created it. False when closing failed.
     /// </summary>
-    public static async Task<bool> EndAsync(Task<RestorePointStep> step)
+    public static Task<bool> EndAsync(Task<RestorePointStep> step) => EndAsync(RestorePointCalls.Windows, step);
+
+    internal static async Task<bool> EndAsync(RestorePointCalls calls, Task<RestorePointStep> step)
     {
         await ((Task)step).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-        return !(step.IsCompletedSuccessfully && step.Result.Handle is { CreatedHere: true } point && !RestorePoint.End(point));
+        return !(step.IsCompletedSuccessfully && step.Result.Handle is { CreatedHere: true } point && !calls.End(point));
     }
 }
