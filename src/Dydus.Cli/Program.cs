@@ -26,6 +26,7 @@ try
         ["rollback", .. var rest] => HistoryCommands.Rollback(rest),
         ["fix", .. var rest] => FixCommand.Run(rest),
         ["cleanup", .. var rest] => await CleanupCommand.RunAsync(rest),
+        ["background", .. var rest] => BackgroundCommand.Run(rest),
         _ => PrintUsage(Console.Error, 1),
     };
 }
@@ -90,6 +91,14 @@ static int PrintUsage(TextWriter writer, int exitCode)
     writer.WriteLine("      Remove the listed packages after a restore point (administrator terminal). Devices that");
     writer.WriteLine("      are not connected are uninstalled first. Right before each removal it checks again that");
     writer.WriteLine("      no device uses the package.");
+    writer.WriteLine("  dydus background [status]");
+    writer.WriteLine("      Show whether the background check is on, how often it runs, and its last and next check.");
+    writer.WriteLine("  dydus background on [--frequency daily|weekly|monthly]");
+    writer.WriteLine("      Turn the background check on (weekly by default; administrator terminal). A Task Scheduler");
+    writer.WriteLine("      task runs dydus-notifier.exe as you: it checks for updates and shows a notification.");
+    writer.WriteLine("      It never installs anything.");
+    writer.WriteLine("  dydus background off");
+    writer.WriteLine("      Turn it off: removes the task, its notification registration and its files.");
     writer.WriteLine("  dydus --version");
     return exitCode;
 }
