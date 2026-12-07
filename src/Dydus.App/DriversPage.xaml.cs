@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using System.Text.Json;
+using Dydus.Core.Background;
 using Dydus.Core.Hardware;
 using Dydus.Core.Inf;
 using Dydus.Core.Settings;
@@ -58,7 +60,25 @@ public sealed partial class DriversPage : Page
     /// <param name="Log">The check's steps and details log, shown again by "Check details" on the results screen.</param>
     private sealed record CheckResults(HardwareDump Dump, TargetPlatform Platform, CheckRun Run, CheckSteps Log);
 
-    private async void OnScanClick(object sender, RoutedEventArgs e)
+    private void OnScanClick(object sender, RoutedEventArgs e) => Scan(tickFound: false);
+
+    /// <summary>A check is running on this tab (a scan, an Acer pack check, or waiting to take over the list).</summary>
+    internal bool IsChecking => _cancel is not null || _acerCheckDone is not null || _stopping;
+
+    /// <summary>
+    /// "Install now" on a background check notification: the same check as "Scan my PC", with the notified updates
+    /// ticked and the others not. Nothing is installed without the usual click and confirmation.
+    /// </summary>
+    internal void CheckFromNotification()
+    {
+        if (!_updating && !IsChecking)
+        {
+            Scan(tickFound: true);
+        }
+    }
+
+    /// <param name="tickFound">Tick the updates the last background check notified (see <see cref="FoundTicks"/>).</param>
+    private async void Scan(bool tickFound)
     {
         if (!await TakeOverAsync())
         {
@@ -92,7 +112,14 @@ public sealed partial class DriversPage : Page
                 cancel.Token);
             steps.View.Finish();
             LogOutcome(steps.View, run);
-            ShowResults(dump, platform, run, steps.View);
+            IReadOnlyDictionary<string, bool>? ticks = null;
+            if (tickFound)
+            {
+                (ticks, string line) = await Task.Run(() => FoundTicks(run));
+                steps.View.Log(line);
+            }
+
+            ShowResults(dump, platform, run, steps.View, ticks);
 
             // WHY after the driver check, with its devices: one click on "Scan my PC" also checks the graphics cards
             // (their vendors' packages), and the result waits on the Graphics card tab.
@@ -210,10 +237,34 @@ public sealed partial class DriversPage : Page
         _cancel?.Cancel();
     }
 
-    private void ShowResults(HardwareDump dump, TargetPlatform platform, CheckRun run, CheckSteps log)
+    /// <summary>
+    /// Which offered rows to tick from the background check's found list (a file in the user's profile, read as the
+    /// user). Null keeps the normal default ticks: nothing notified for drivers, or the file can't be read. WHY it can
+    /// only tick: the file is writable by anything running as the user, and this app runs elevated.
+    /// </summary>
+    private static (IReadOnlyDictionary<string, bool>? Ticks, string LogLine) FoundTicks(CheckRun run)
+    {
+        NotificationState state;
+        try
+        {
+            state = NotificationFile.Read();
+        }
+        catch (Exception ex) when (ex is InvalidDataException or JsonException or IOException or UnauthorizedAccessException)
+        {
+            return (null, $"The notified updates could not be read, the usual ones are selected: {ex.Message}");
+        }
+
+        var ticks = FoundSelection.Ticks(state.Found, run.Results.Select(r => r.Device.InstanceId));
+        return (ticks, ticks is null
+            ? "No driver updates were notified, the usual ones are selected"
+            : $"Selected the updates from the notification: {ticks.Count(t => t.Value)}");
+    }
+
+    /// <param name="ticks">Instance ID to ticked for every row, or null for the default ticks.</param>
+    private void ShowResults(HardwareDump dump, TargetPlatform platform, CheckRun run, CheckSteps log, IReadOnlyDictionary<string, bool>? ticks = null)
     {
         _results = new CheckResults(dump, platform, run, log);
-        BuildList(keepSelection: null);
+        BuildList(keepSelection: ticks);
 
         if (run.WuaFailed)
         {

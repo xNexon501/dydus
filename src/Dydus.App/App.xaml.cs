@@ -4,7 +4,7 @@ namespace Dydus.App;
 
 public partial class App : Application
 {
-    private Window? _window;
+    private MainWindow? _window;
 
     public App()
     {
@@ -16,7 +16,14 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        _window = new MainWindow();
-        _window.Activate();
+        var window = new MainWindow();
+        _window = window;
+        window.Activate();
+        Program.StartedAgain += tab => window.DispatcherQueue.TryEnqueue(() => window.OnStartedAgain(tab));
+        if (Program.StartTab is { } tab)
+        {
+            // Deferred: the window shows first, then the check starts in it.
+            window.DispatcherQueue.TryEnqueue(() => window.CheckFromNotification(tab));
+        }
     }
 }
