@@ -101,10 +101,12 @@ public sealed partial class DriversPage
             return;
         }
 
-        BackgroundCopy.OfferAnswered();
+        // WHY the buttons go first: saving the answer raises AppConfig.Changed at once, and CloseAnsweredOffer closes
+        // a bar that still shows its buttons, so the success message would never be seen.
         OfferBar.Severity = InfoBarSeverity.Success;
         OfferBar.Message = Strings.Get("Results_BackgroundOn");
         OfferButtons.Visibility = Visibility.Collapsed;
+        BackgroundCopy.OfferAnswered();
     }
 
     /// <summary>After a settings change: the offer closes once it was answered elsewhere (the switch in Settings).</summary>
