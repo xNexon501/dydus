@@ -9,6 +9,9 @@ public partial class App : Application
     public App()
     {
         InitializeComponent();
+
+        // Logged only: the exception stays unhandled and the app ends as before.
+        UnhandledException += (_, e) => Program.WriteCrashLog(e.Exception);
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)

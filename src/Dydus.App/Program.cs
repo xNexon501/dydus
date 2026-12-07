@@ -1,3 +1,4 @@
+using Dydus.Core;
 using Dydus.Windows;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -17,6 +18,16 @@ public static class Program
     [STAThread]
     private static int Main()
     {
+        // Application.UnhandledException (UI thread) is hooked in App's constructor.
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            if (e.ExceptionObject is Exception ex)
+            {
+                WriteCrashLog(ex);
+            }
+        };
+        TaskScheduler.UnobservedTaskException += (_, e) => WriteCrashLog(e.Exception);
+
         // On this STA thread the MTA CoInitializeEx inside returns RPC_E_CHANGED_MODE, which it accepts; the
         // security settings themselves are per process, not per thread.
         ComSecurityReady = RestorePoint.InitializeComSecurity();
@@ -35,4 +46,11 @@ public static class Program
         });
         return 0;
     }
+
+    /// <summary>
+    /// A crash file in <c>%ProgramData%\Dydus\logs</c>. WHY that folder: the app runs elevated, and an elevated process
+    /// must not write into a folder a standard user can change (a planted link would redirect the write).
+    /// </summary>
+    internal static void WriteCrashLog(Exception exception) =>
+        CrashLog.Write(() => SecureDirectory.Ensure("logs").FullName, exception, "Dydus");
 }
