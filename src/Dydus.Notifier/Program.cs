@@ -86,7 +86,7 @@ public static class Program
     }
 
     /// <summary>
-    /// Deletes the app ID key Windows App SDK leaves behind after <c>UnregisterAll</c>. Seen live (Windows App SDK 2.7,
+    /// Deletes the app ID keys Windows App SDK leaves behind after <c>UnregisterAll</c>. Seen live (Windows App SDK 2.7,
     /// unpackaged): <c>UnregisterAll</c> removes the COM server key, but
     /// <c>HKCU\Software\Classes\AppUserModelId\&lt;exe path with dots for backslashes&gt;</c> stays with a single value,
     /// <c>NotificationGUID</c>. WHY so careful: the key name is the SDK's own scheme, not documented, so only a key with
@@ -99,18 +99,39 @@ public static class Program
             return;
         }
 
-        string key = @"Software\Classes\AppUserModelId\" + path.Replace('\\', '.');
+        const string appIds = @"Software\Classes\AppUserModelId\";
+        string key = appIds + path.Replace('\\', '.');
         try
         {
+            Guid? notificationGuid;
             using (var appId = Registry.CurrentUser.OpenSubKey(key))
             {
                 if (appId is null || appId.SubKeyCount > 0 || appId.GetValueNames() is not ["NotificationGUID"])
                 {
                     return;
                 }
+
+                notificationGuid = Guid.TryParse(appId.GetValue("NotificationGUID") as string, out var guid) ? guid : null;
             }
 
             Registry.CurrentUser.DeleteSubKey(key, throwOnMissingSubKey: false);
+
+            // Seen live too: when nothing was registered, UnregisterAll also writes an empty key named after that GUID
+            // next to it (a registration's key holds the display name, icon and activator, and UnregisterAll removes
+            // it). Only that key, and only while it is empty.
+            if (notificationGuid is { } id)
+            {
+                string named = appIds + id.ToString("B").ToUpperInvariant();
+                using (var leftover = Registry.CurrentUser.OpenSubKey(named))
+                {
+                    if (leftover is null || leftover.SubKeyCount > 0 || leftover.ValueCount > 0)
+                    {
+                        return;
+                    }
+                }
+
+                Registry.CurrentUser.DeleteSubKey(named, throwOnMissingSubKey: false);
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
