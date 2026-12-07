@@ -1,4 +1,7 @@
+using Dydus.Core.Drivers;
+using Dydus.Core.Hardware;
 using Dydus.Core.History;
+using Dydus.Windows;
 
 namespace Dydus.Engine.Tests;
 
@@ -138,5 +141,138 @@ public class RollbackTests
 
         Assert.NotNull(problem);
         Assert.Contains("Restart Windows first", problem.Message, StringComparison.Ordinal);
+    }
+
+    // Prepare: the checks that come before the device is read, so they run without Windows.
+
+    [Fact]
+    public void Prepare_UnknownEntry_InvalidRequest()
+    {
+        var plan = Rollback.Prepare(History(Entry("1", InstallResult.Installed)), "9", out var problem);
+
+        Assert.Null(plan);
+        Assert.Equal(new RollbackProblem("no history entry '9'.", true), problem);
+    }
+
+    [Theory]
+    [InlineData(InstallResult.Failed)]
+    [InlineData(InstallResult.KeptCurrent)]
+    [InlineData(InstallResult.RolledBack)]
+    public void Prepare_EntryThatInstalledNothing_InvalidRequest(InstallResult result)
+    {
+        var plan = Rollback.Prepare(History(Entry("1", result)), "1", out var problem);
+
+        Assert.Null(plan);
+        Assert.Equal(new RollbackProblem($"entry '1' did not install anything ({result}).", true), problem);
+    }
+
+    [Theory]
+    [InlineData(null, "oem1.inf")]
+    [InlineData("not a version", "oem1.inf")]
+    [InlineData("1.0.0.0", null)]
+    public void Prepare_NoOldDriver_NothingToGoBackTo(string? oldVersion, string? oldInf)
+    {
+        var plan = Rollback.Prepare(History(Entry("1", InstallResult.Installed, oldVersion, oldInf)), "1", out var problem);
+
+        Assert.Null(plan);
+        Assert.NotNull(problem);
+        Assert.True(problem.InvalidRequest);
+        Assert.Contains("nothing to go back to", problem.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Prepare_NotTheNewestChange_NamesTheNewerEntry()
+    {
+        var history = History(
+            Entry("1", InstallResult.Installed, "1.0.0.0", newVersion: "2.0.0.0"),
+            Entry("2", InstallResult.RebootRequired, "2.0.0.0", newVersion: "3.0.0.0"));
+
+        var plan = Rollback.Prepare(history, "1", out var problem);
+
+        Assert.Null(plan);
+        Assert.NotNull(problem);
+        Assert.True(problem.InvalidRequest);
+        Assert.StartsWith("entry '2' changed this device's driver later.", problem.Message, StringComparison.Ordinal);
+    }
+
+    // Result: what the history records after Windows put the old driver back (or didn't).
+
+    private static readonly DriverVersion _old = new(1, 0, 0, 0);
+
+    private static Device Runs(string? version) =>
+        new() { InstanceId = "PCI\\A\\1", Driver = version is null ? null : new InstalledDriver { Version = version } };
+
+    [Fact]
+    public void Result_OldDriverActive_RolledBack()
+    {
+        Assert.Equal((InstallResult.RolledBack, null), Rollback.Result(new InstallAttempt(InstallOutcome.Installed, false, null), _old, Runs("1.0")));
+    }
+
+    [Fact]
+    public void Result_RestartNeeded_RolledBackWithANote()
+    {
+        // The device still runs the new driver until the restart; that is expected, not a failure.
+        Assert.Equal(
+            (InstallResult.RolledBack, "restart Windows to finish"),
+            Rollback.Result(new InstallAttempt(InstallOutcome.Installed, true, null), _old, Runs("2.0.0.0")));
+    }
+
+    [Theory]
+    [InlineData("2.0.0.0", "Windows reported success, but the device runs 2.0.0.0")]
+    [InlineData(null, "Windows reported success, but the device runs no driver")]
+    public void Result_SuccessButAnotherDriverRuns_Failed(string? running, string message)
+    {
+        Assert.Equal((InstallResult.Failed, message), Rollback.Result(new InstallAttempt(InstallOutcome.Installed, false, null), _old, Runs(running)));
+    }
+
+    [Fact]
+    public void Result_SuccessButDeviceGone_Failed()
+    {
+        var (result, message) = Rollback.Result(new InstallAttempt(InstallOutcome.Installed, false, null), _old, null);
+
+        Assert.Equal(InstallResult.Failed, result);
+        Assert.Equal("Windows reported success, but the device runs no driver", message);
+    }
+
+    [Theory]
+    [InlineData(InstallOutcome.NoDevice, null, "the device is not present")]
+    [InlineData(InstallOutcome.NotBetter, null, "Windows ranked the old driver as not better and kept the current one")]
+    [InlineData(InstallOutcome.Failed, "Access is denied.", "Access is denied.")]
+    [InlineData(InstallOutcome.Failed, null, "Windows could not install the old driver")]
+    public void Result_WindowsRefused_FailedWithTheReason(InstallOutcome outcome, string? error, string message)
+    {
+        Assert.Equal((InstallResult.Failed, message), Rollback.Result(new InstallAttempt(outcome, false, error), _old, Runs("2.0.0.0")));
+    }
+
+    [Fact]
+    public void Entry_SwapsTheDriversAndKeepsNoBackupOrRestorePoint()
+    {
+        var update = Entry("u1", InstallResult.Installed) with { BackupFolder = "C:\\backup\\u1", RestorePoint = 42 };
+        var time = new DateTimeOffset(2026, 12, 7, 12, 0, 0, TimeSpan.Zero);
+
+        var rollback = Rollback.Entry(update, "r1", time, InstallResult.RolledBack, "restart Windows to finish");
+
+        Assert.Equal("r1", rollback.Id);
+        Assert.Equal(time, rollback.Time);
+        Assert.Equal(update.New, rollback.Old);
+        Assert.Equal(update.Old, rollback.New);
+        Assert.Null(rollback.BackupFolder);
+        Assert.Null(rollback.RestorePoint);
+        Assert.Equal("rollback of u1", rollback.Source);
+        Assert.Equal(InstallResult.RolledBack, rollback.Result);
+        Assert.Equal("restart Windows to finish", rollback.Message);
+        Assert.Equal(update.DeviceInstanceId, rollback.DeviceInstanceId);
+        Assert.Equal(update.MatchedId, rollback.MatchedId);
+    }
+
+    [Fact]
+    public void Entry_ARollbackIsItselfNeverOfferedForRollback()
+    {
+        var update = Entry("u1", InstallResult.Installed);
+        var rollback = Rollback.Entry(update, "r1", DateTimeOffset.UnixEpoch, InstallResult.RolledBack, null);
+        var history = History(update, rollback);
+
+        Assert.False(Rollback.CanRollBack(history, update));
+        Assert.False(Rollback.CanRollBack(history, rollback));
     }
 }

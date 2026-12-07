@@ -101,4 +101,32 @@ public class UpdateCheckerTests
 
         Assert.Equal(DeviceStatus.Error, Assert.Single(merged.Results).Status);
     }
+
+    [Fact]
+    public void Checkable_LeavesOutGpusTheirPackageComponentsAndDevicesWithoutIds()
+    {
+        var gpu = new Device
+        {
+            InstanceId = @"PCI\VEN_1002&DEV_73BF&SUBSYS_52011849&REV_C1\6&42AAD26&0&00000008",
+            Enumerator = "PCI",
+            ClassName = "Display",
+            HardwareIds = [@"PCI\VEN_1002&DEV_73BF&SUBSYS_52011849&REV_C1"],
+        };
+        var component = new Device
+        {
+            InstanceId = @"SWD\DRIVERENUM\AMDOCL&7&7CA0005&0",
+            Enumerator = "SWD",
+            ParentInstanceId = gpu.InstanceId,
+            ClassName = "SoftwareComponent",
+            HardwareIds = [@"SWC\AMDOCL-25.10"],
+        };
+        var chipset = Dev("TEST_CHIPSET_1", "1.0.0.0");
+        var noIds = new Device { InstanceId = @"ROOT\LEGACY\0000", ClassName = "System" };
+
+        var (devices, gpus, components) = UpdateChecker.Checkable([gpu, component, chipset, noIds]);
+
+        Assert.Equal([chipset], devices);
+        Assert.Equal([gpu], gpus.Select(g => g.Device));
+        Assert.Equal([component], components);
+    }
 }
