@@ -8,8 +8,17 @@ namespace Dydus.Sources;
 /// On-disk cache of source responses, so repeated checks don't hammer the source.
 /// Only responses that parsed successfully are stored. Entries expire after <see cref="Ttl"/>.
 /// </summary>
+/// <remarks>
+/// The cache is in the user's profile, so the user (or anything running as the user) can write any entry, and the
+/// elevated app reads it. WHY that is acceptable: an entry is parsed like a network answer (same parser, same size
+/// limit), and nothing read from it decides what is installed: download links are never cached, and a downloaded
+/// package is checked again from its own signed INF before an install.
+/// </remarks>
 public sealed class ResponseCache
 {
+    /// <summary>Larger entries are treated as missing (the network answer has the same limit).</summary>
+    public const long MaxEntryBytes = 4 * 1024 * 1024;
+
     public ResponseCache(string directory, TimeSpan ttl)
     {
         Directory = directory;
@@ -34,7 +43,9 @@ public sealed class ResponseCache
             string? text = UserProfile.Run(() =>
             {
                 var info = new FileInfo(path);
-                return !info.Exists || DateTime.UtcNow - info.LastWriteTimeUtc > Ttl ? null : File.ReadAllText(path, Encoding.UTF8);
+                return !info.Exists || info.Length > MaxEntryBytes || DateTime.UtcNow - info.LastWriteTimeUtc > Ttl
+                    ? null
+                    : File.ReadAllText(path, Encoding.UTF8);
             });
             value = text ?? "";
             return text is not null;
