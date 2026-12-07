@@ -34,12 +34,14 @@ public sealed partial class AboutPage : Page
     }
 
     /// <summary>
-    /// Reads the system information the first time the tab is opened. WHY not at startup: nothing is read about the PC
-    /// until the user asks; these are local reads only (registry, SetupAPI, kernel32), never the network.
+    /// Reads the system information each time the tab is opened. WHY not at startup: nothing is read about the PC
+    /// until the user asks; these are local reads only (registry, SetupAPI, kernel32), never the network. WHY every
+    /// time: an update or rollback in this session changes the graphics driver shown and copied. The last report
+    /// stays shown until the new one is read (and when reading fails).
     /// </summary>
     internal async void Load()
     {
-        if (_report is not null || _loading)
+        if (_loading)
         {
             return;
         }
