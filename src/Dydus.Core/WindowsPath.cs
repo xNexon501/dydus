@@ -1,13 +1,14 @@
 namespace Dydus.Core;
 
 /// <summary>
-/// The parts of <see cref="Path"/> that Core needs, with Windows rules on every OS. WHY not <see cref="Path"/>: the
-/// paths Core reads (INF paths from the device properties, file paths inside a driver package) are always Windows
-/// paths, but <see cref="Path"/> follows the OS it runs on. On Linux it knows no '\' separator, so
+/// The parts of <see cref="Path"/> that DYDUŚ needs for paths it reads, with Windows rules on every OS. WHY not
+/// <see cref="Path"/>: those paths (INF paths from the device properties, file paths inside a driver package) are
+/// always Windows paths, but <see cref="Path"/> follows the OS it runs on. On Linux it knows no '\' separator, so
 /// <c>Path.GetFileName(@"C:\Windows\INF\oem1.inf")</c> is the whole string there. Core stays platform-neutral
-/// (see its project file), and these give the same results as <see cref="Path"/> on Windows for the paths Core handles.
+/// (see its project file), and these give the same results as <see cref="Path"/> on Windows for the paths handled.
+/// Public so the engine reads such paths the same way and its tests run on Linux too.
 /// </summary>
-internal static class WindowsPath
+public static class WindowsPath
 {
     /// <summary>The part after the last '\', '/' or drive colon, like <see cref="Path.GetFileName(string)"/> on Windows.</summary>
     public static string FileName(string path)
@@ -18,8 +19,8 @@ internal static class WindowsPath
 
     /// <summary>
     /// The folders before the last '\' or '/', joined with '\', or "" when there are none. Like
-    /// <see cref="Path.GetDirectoryName(string)"/> on Windows for relative paths, which are the only ones Core asks
-    /// this for (package-relative INF paths); a rooted path loses its root here.
+    /// <see cref="Path.GetDirectoryName(string)"/> on Windows for relative paths, which are the only ones it is meant
+    /// for (package-relative INF paths); a rooted path loses its root here.
     /// </summary>
     public static string DirectoryName(string path)
     {

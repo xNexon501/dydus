@@ -1,3 +1,4 @@
+using Dydus.Core;
 using Dydus.Core.DriverPackages;
 using Dydus.Core.Drivers;
 using Dydus.Core.Hardware;
@@ -286,7 +287,7 @@ public static class AcerPacks
     /// What the install of <paramref name="inf"/> needs from the pack, package-relative: its folder (with everything
     /// below it), its catalog and source files wherever they are, and the same for every INF it copies along.
     /// </summary>
-    private static IEnumerable<(string Path, bool IsFolder)> Needed(PackageInf inf, Dictionary<string, PackageInf> byPath)
+    internal static IEnumerable<(string Path, bool IsFolder)> Needed(PackageInf inf, Dictionary<string, PackageInf> byPath)
     {
         foreach (var item in Own(inf))
         {
@@ -315,13 +316,13 @@ public static class AcerPacks
             }
             else
             {
-                yield return (Path.GetDirectoryName(path) ?? "", true);
+                yield return (WindowsPath.DirectoryName(path), true);
             }
         }
 
         static IEnumerable<(string, bool)> Own(PackageInf inf)
         {
-            yield return (Path.GetDirectoryName(inf.RelativePath) ?? "", true);
+            yield return (WindowsPath.DirectoryName(inf.RelativePath), true);
             yield return (inf.RelativePath, false);
             if (inf.CatalogFile is { } catalog)
             {
@@ -336,7 +337,7 @@ public static class AcerPacks
     }
 
     /// <summary>The file is in <paramref name="folder"/> or below it; the package root holds only its own files.</summary>
-    private static bool InFolder(string file, string folder) => folder.Length == 0
+    internal static bool InFolder(string file, string folder) => folder.Length == 0
         ? !file.Contains('\\', StringComparison.Ordinal)
         : file.StartsWith(folder + "\\", StringComparison.OrdinalIgnoreCase);
 }

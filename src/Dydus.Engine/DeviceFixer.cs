@@ -1,3 +1,4 @@
+using Dydus.Core;
 using Dydus.Core.Hardware;
 using Dydus.Windows;
 
@@ -87,7 +88,7 @@ public static class DeviceFixer
     {
         ArgumentNullException.ThrowIfNull(driver);
         string text = string.Join(" ", new[] { driver.Provider, driver.Version }.Where(s => !string.IsNullOrWhiteSpace(s)));
-        string inf = Path.GetFileName(driver.InfPath ?? "");
+        string inf = WindowsPath.FileName(driver.InfPath ?? "");
         return inf.Length == 0 ? text : $"{text} ({inf})".TrimStart();
     }
 
