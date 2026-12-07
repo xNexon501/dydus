@@ -52,7 +52,8 @@ public static class CheckTask
     /// </param>
     public static string BuildXml(string notifierPath, string userSid, CheckFrequency frequency, DateTime start)
     {
-        if (!Path.IsPathFullyQualified(notifierPath))
+        // WHY WindowsPath: the task always runs on Windows, and Path's rules on Linux would refuse C:\ in tests there.
+        if (!WindowsPath.IsFullyQualified(notifierPath))
         {
             throw new ArgumentException($"Not a full path: {notifierPath}", nameof(notifierPath));
         }

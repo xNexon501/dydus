@@ -37,6 +37,25 @@ public sealed class WindowsPathTests
     public void Combine_FollowsWindowsRules(string first, string second, string expected) =>
         Assert.Equal(expected, WindowsPath.Combine(first, second));
 
+    [Theory]
+    [InlineData(@"C:\Program Files\DYDUŚ\dydus-notifier.exe", true)]
+    [InlineData("c:/tools/x.exe", true)]
+    [InlineData(@"\\server\share\x.exe", true)]
+    [InlineData(@"\\?\C:\x.exe", true)]
+    [InlineData("C:x.exe", false)]
+    [InlineData(@"\x.exe", false)]
+    [InlineData(@"tools\x.exe", false)]
+    [InlineData("C:", false)]
+    [InlineData("", false)]
+    public void IsFullyQualified_FollowsWindowsRules(string path, bool expected)
+    {
+        Assert.Equal(expected, WindowsPath.IsFullyQualified(path));
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Equal(Path.IsPathFullyQualified(path), WindowsPath.IsFullyQualified(path));
+        }
+    }
+
     /// <summary>The cases above give what <see cref="Path"/> gives on Windows, so Core behaves the same there.</summary>
     [Theory]
     [InlineData(@"C:\Windows\INF\oem1.inf", false)]
