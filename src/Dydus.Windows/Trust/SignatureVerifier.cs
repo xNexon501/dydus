@@ -12,11 +12,35 @@ namespace Dydus.Windows.Trust;
 /// <summary>Outcome of one WinVerifyTrust call.</summary>
 /// <param name="Status">0 when trusted, otherwise the HRESULT WinVerifyTrust returned (e.g. TRUST_E_NOSIGNATURE).</param>
 /// <param name="Chain">The primary signer's certificate chain as WinVerifyTrust built it, leaf first. Empty when not trusted.</param>
-public sealed record SignatureCheck(int Status, IReadOnlyList<X509Certificate2> Chain)
+/// <param name="RevocationChecked">
+/// False when the check passed only without revocation checking, because the revocation servers could not be reached
+/// (see <see cref="SignatureVerifier.VerifyCatalogMember"/>).
+/// </param>
+public sealed record SignatureCheck(int Status, IReadOnlyList<X509Certificate2> Chain, bool RevocationChecked = true)
 {
+    /// <summary>CERT_E_REVOCATION_FAILURE: the revocation check could not finish (WinVerifyTrust's usual answer offline).</summary>
+    public const int RevocationFailure = unchecked((int)0x800B010E);
+
+    /// <summary>CRYPT_E_REVOCATION_OFFLINE: the revocation server could not be reached.</summary>
+    public const int RevocationOffline = unchecked((int)0x80092013);
+
+    /// <summary>CRYPT_E_NO_REVOCATION_CHECK: the revocation function could not check the certificate.</summary>
+    public const int NoRevocationCheck = unchecked((int)0x80092012);
+
     public bool IsTrusted => Status == 0 && Chain.Count > 0;
 
-    public string Describe() => IsTrusted ? $"signed by {Chain[0].Subject}" : $"not trusted (0x{Status:X8})";
+    /// <summary>
+    /// True when <paramref name="status"/> says the revocation state could not be found out, not that a certificate is
+    /// revoked (CRYPT_E_REVOKED is a separate status and is never one of these).
+    /// </summary>
+    public static bool IsRevocationUnavailable(int status) =>
+        status is RevocationFailure or RevocationOffline or NoRevocationCheck;
+
+    public string Describe() => !IsTrusted
+        ? $"not trusted (0x{Status:X8})"
+        : RevocationChecked
+            ? $"signed by {Chain[0].Subject}"
+            : $"signed by {Chain[0].Subject} (revocation not checked: the revocation servers could not be reached)";
 }
 
 /// <summary>
@@ -47,11 +71,16 @@ public static unsafe class SignatureVerifier
 
     /// <summary>
     /// Verifies that <paramref name="catalogPath"/> is validly signed and lists the hash of <paramref name="memberPath"/>.
+    /// With <paramref name="acceptRevocationOffline"/>, a check that fails only because the revocation state could not
+    /// be found out (<see cref="SignatureCheck.IsRevocationUnavailable"/>) is repeated without revocation checking, and
+    /// a pass then has <see cref="SignatureCheck.RevocationChecked"/> false. WHY only on request: it is for files that
+    /// are already on this PC in an admin-only folder (a rollback's backup) and needed when the network is down, often
+    /// because of the driver being rolled back. A certificate that is known to be revoked still fails.
     /// WHY two hash algorithms: a catalog stores either SHA-256 or SHA-1 member hashes, and the lookup tag must use the
     /// same one. The hash comes from CryptCATAdminCalcHashFromFileHandle2, the function Windows provides for exactly
     /// this lookup.
     /// </summary>
-    public static SignatureCheck VerifyCatalogMember(string catalogPath, string memberPath)
+    public static SignatureCheck VerifyCatalogMember(string catalogPath, string memberPath, bool acceptRevocationOffline = false)
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10))
         {
@@ -94,7 +123,18 @@ public static unsafe class SignatureVerifier
                     };
                     var data = NewData(WINTRUST_DATA_UNION_CHOICE.WTD_CHOICE_CATALOG);
                     data.pCatalog = &info;
-                    return Run(ref data);
+                    var check = Run(ref data);
+                    if (!acceptRevocationOffline || !SignatureCheck.IsRevocationUnavailable(check.Status))
+                    {
+                        return check;
+                    }
+
+                    // WHY the second result also when it fails: it gives the real reason (e.g. a bad hash), which the
+                    // revocation failure of the first one hid.
+                    var offline = NewData(WINTRUST_DATA_UNION_CHOICE.WTD_CHOICE_CATALOG, checkRevocation: false);
+                    offline.pCatalog = &info;
+                    var retried = Run(ref offline);
+                    return retried.IsTrusted ? retried with { RevocationChecked = false } : retried;
                 }
             }
             finally
@@ -106,14 +146,15 @@ public static unsafe class SignatureVerifier
         return new SignatureCheck(status, []);
     }
 
-    private static WINTRUST_DATA NewData(WINTRUST_DATA_UNION_CHOICE choice) => new()
+    private static WINTRUST_DATA NewData(WINTRUST_DATA_UNION_CHOICE choice, bool checkRevocation = true) => new()
     {
         cbStruct = (uint)sizeof(WINTRUST_DATA),
         dwUIChoice = WINTRUST_DATA_UICHOICE.WTD_UI_NONE,
-        fdwRevocationChecks = WINTRUST_DATA_REVOCATION_CHECKS.WTD_REVOKE_WHOLECHAIN,
+        fdwRevocationChecks = checkRevocation ? WINTRUST_DATA_REVOCATION_CHECKS.WTD_REVOKE_WHOLECHAIN : WINTRUST_DATA_REVOCATION_CHECKS.WTD_REVOKE_NONE,
         dwUnionChoice = choice,
         dwStateAction = WINTRUST_DATA_STATE_ACTION.WTD_STATEACTION_VERIFY,
-        dwProvFlags = WINTRUST_DATA_PROVIDER_FLAGS.WTD_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT | WINTRUST_DATA_PROVIDER_FLAGS.WTD_DISABLE_MD2_MD4,
+        dwProvFlags = (checkRevocation ? WINTRUST_DATA_PROVIDER_FLAGS.WTD_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT : WINTRUST_DATA_PROVIDER_FLAGS.WTD_REVOCATION_CHECK_NONE)
+            | WINTRUST_DATA_PROVIDER_FLAGS.WTD_DISABLE_MD2_MD4,
         dwUIContext = WINTRUST_DATA_UICONTEXT.WTD_UICONTEXT_INSTALL,
     };
 
