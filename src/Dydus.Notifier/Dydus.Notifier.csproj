@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- WinExe: started by Task Scheduler and by notification clicks, so no console window may flash. -->
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <AssemblyName>dydus-notifier</AssemblyName>
+    <RootNamespace>Dydus.Notifier</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\Dydus.App\Assets\dydus.ico</ApplicationIcon>
+
+    <!-- Same deployment as the app (x64, unpackaged, self-contained Windows App SDK), so both can ship in one folder. -->
+    <Platforms>x64</Platforms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Next to the exe: the notification header shows it (AppNotificationManager.Register takes a file URI). -->
+    <Content Include="..\Dydus.App\Assets\dydus.ico" Link="dydus.ico" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Dydus.Engine\Dydus.Engine.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- App notifications and app lifecycle only: no UI framework is needed for a process without a window. -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" />
+  </ItemGroup>
+
+</Project>

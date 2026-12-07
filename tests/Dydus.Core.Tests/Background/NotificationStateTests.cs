@@ -82,7 +82,47 @@ public class NotificationStateTests
         Assert.Contains("Zażółć", state.Serialize(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void NotifiesRelease_WhileNewer_UntilSkippedOrOff()
+    {
+        var running = new AppVersion(0, 2, 0, []);
+        var latest = new AppVersion(0, 3, 0, []);
+        var state = NotificationState.Default;
+
+        Assert.True(state.NotifiesRelease(latest, running));
+        Assert.False(state.NotifiesRelease(running, running));
+        Assert.False(state.NotifiesRelease(new AppVersion(0, 1, 9, []), running));
+
+        var skipped = state.SkipRelease(latest);
+        Assert.False(skipped.NotifiesRelease(latest, running));
+        Assert.True(skipped.NotifiesRelease(new AppVersion(0, 3, 1, []), running));
+
+        var off = state with { ReleaseNotificationsOff = true };
+        Assert.False(off.NotifiesRelease(new AppVersion(9, 0, 0, []), running));
+    }
+
+    [Fact]
+    public void RoundTrip_ReleaseChoices()
+    {
+        var state = NotificationState.Default.SkipRelease(new AppVersion(1, 2, 3, [])) with { ReleaseNotificationsOff = true };
+
+        var back = NotificationState.Deserialize(state.Serialize());
+
+        Assert.Equal("1.2.3", back.SkippedRelease);
+        Assert.True(back.ReleaseNotificationsOff);
+    }
+
+    [Fact]
+    public void Deserialize_WithoutReleaseChoices_Defaults()
+    {
+        var state = NotificationState.Deserialize("""{"schemaVersion":1,"rules":[],"found":[]}""");
+
+        Assert.Null(state.SkippedRelease);
+        Assert.False(state.ReleaseNotificationsOff);
+    }
+
     [Theory]
+    [InlineData("""{"schemaVersion":1,"rules":[],"found":[],"skippedRelease":"next"}""")]
     [InlineData("""{"schemaVersion":2,"rules":[],"found":[]}""")]
     [InlineData("""{"schemaVersion":1,"found":[]}""")]
     [InlineData("""{"schemaVersion":1,"rules":[],"found":[null]}""")]

@@ -4,6 +4,7 @@
     <Project Path="src/Dydus.Cli/Dydus.Cli.csproj" />
     <Project Path="src/Dydus.Core/Dydus.Core.csproj" />
     <Project Path="src/Dydus.Engine/Dydus.Engine.csproj" />
+    <Project Path="src/Dydus.Notifier/Dydus.Notifier.csproj" />
     <Project Path="src/Dydus.Sources/Dydus.Sources.csproj" />
     <Project Path="src/Dydus.Windows/Dydus.Windows.csproj" />
   </Folder>

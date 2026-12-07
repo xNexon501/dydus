@@ -34,7 +34,15 @@ public sealed record NotificationPlan(IReadOnlyList<FoundUpdate> Drivers, IReadO
 /// </summary>
 /// <param name="Rules">Notification-only rules: a device (Version null) or one offered version on it.</param>
 /// <param name="Found">What the last check notified, for "Install now".</param>
-public sealed record NotificationState(int SchemaVersion, IReadOnlyList<IgnoredUpdate> Rules, IReadOnlyList<FoundUpdate> Found)
+/// <param name="SkippedRelease">"Skip this version" on the release notification: this DYDUŚ release is not notified
+/// again (a newer one is).</param>
+/// <param name="ReleaseNotificationsOff">"Never notify" on the release notification.</param>
+public sealed record NotificationState(
+    int SchemaVersion,
+    IReadOnlyList<IgnoredUpdate> Rules,
+    IReadOnlyList<FoundUpdate> Found,
+    string? SkippedRelease = null,
+    bool ReleaseNotificationsOff = false)
 {
     public const int CurrentSchemaVersion = 1;
 
@@ -83,6 +91,26 @@ public sealed record NotificationState(int SchemaVersion, IReadOnlyList<IgnoredU
         return this with { Rules = IgnoredUpdate.Add(Rules, new IgnoredUpdate(update.DeviceInstanceId, update.DeviceName, null)) };
     }
 
+    /// <summary>
+    /// Whether to notify the release <paramref name="latest"/> to a user running <paramref name="running"/>: on every
+    /// check while it is newer, unless release notifications are off or the user skipped this release (or a newer one).
+    /// </summary>
+    public bool NotifiesRelease(AppVersion latest, AppVersion running)
+    {
+        ArgumentNullException.ThrowIfNull(latest);
+        ArgumentNullException.ThrowIfNull(running);
+        return !ReleaseNotificationsOff
+            && latest.IsNewerThan(running)
+            && (AppVersion.Parse(SkippedRelease) is not { } skipped || latest.IsNewerThan(skipped));
+    }
+
+    /// <summary>"Skip this version" on the release notification.</summary>
+    public NotificationState SkipRelease(AppVersion release)
+    {
+        ArgumentNullException.ThrowIfNull(release);
+        return this with { SkippedRelease = release.ToString() };
+    }
+
     /// <summary>"Undo" in Settings.</summary>
     public NotificationState StopIgnoring(IgnoredUpdate rule) => this with { Rules = IgnoredUpdate.Remove(Rules, rule) };
 
@@ -106,7 +134,8 @@ public sealed record NotificationState(int SchemaVersion, IReadOnlyList<IgnoredU
                 || !Enum.IsDefined(u.Kind)
                 || string.IsNullOrEmpty(u.DeviceInstanceId)
                 || u.DeviceName is null
-                || string.IsNullOrEmpty(u.Version)))
+                || string.IsNullOrEmpty(u.Version))
+            || (state.SkippedRelease is not null && AppVersion.Parse(state.SkippedRelease) is null))
         {
             throw new InvalidDataException("The notification state file has invalid values.");
         }
