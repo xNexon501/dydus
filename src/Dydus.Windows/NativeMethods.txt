@@ -22,6 +22,7 @@ DEVPKEY_Device_DriverInfPath
 DEVPKEY_Device_DriverInfSection
 DEVPKEY_Device_MatchingDeviceId
 DEVPKEY_Device_DriverRank
+DEVPKEY_Device_ExtendedConfigurationIds
 DEVPKEY_DeviceClass_NoDisplayClass
 WIN32_ERROR
 DEVPKEY_DeviceClass_Name

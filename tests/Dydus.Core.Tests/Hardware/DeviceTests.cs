@@ -48,4 +48,41 @@ public class DeviceTests
     {
         Assert.Equal("Unknown", new Device { InstanceId = "X\\Y\\0" }.StatusText);
     }
+
+    [Fact]
+    public void ExtensionInfs_ArePublishedNamesBeforeTheColon_JunkSkipped()
+    {
+        // First entry as read on a real PC (SteelSeries mouse, Windows 11).
+        var device = new Device
+        {
+            InstanceId = "X\\Y\\0",
+            ExtensionConfigurations =
+            [
+                @"oem29.inf:USB\VID_1038&PID_1722,DeviceExtension_Install,11/18/2025,1.0.17.0",
+                " oem81.inf :USB\\VID_1038",
+                "no colon here",
+                ":starts with colon",
+                "notaninf:USB\\X",
+            ],
+        };
+
+        Assert.Equal(["oem29.inf", "oem81.inf"], device.ExtensionInfs);
+    }
+
+    [Theory]
+    [InlineData("oem5.inf", true)]
+    [InlineData("OEM29.INF", true)]
+    [InlineData("oem6.inf", false)]
+    [InlineData("oem2.inf", false)]
+    public void UsesInf_CoversDriverAndExtensions(string published, bool expected)
+    {
+        var device = new Device
+        {
+            InstanceId = "X\\Y\\0",
+            Driver = new InstalledDriver { InfPath = @"C:\Windows\INF\oem5.inf" },
+            ExtensionConfigurations = [@"oem29.inf:USB\VID_1038&PID_1722,DeviceExtension_Install,11/18/2025,1.0.17.0"],
+        };
+
+        Assert.Equal(expected, device.UsesInf(published));
+    }
 }

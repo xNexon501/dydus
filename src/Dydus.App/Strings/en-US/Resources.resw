@@ -1037,7 +1037,7 @@
     <value>{0}: failed ({1}).</value>
   </data>
   <data name="Cleanup_ExtensionNote" xml:space="preserve">
-    <value>This is an extension package; Windows does not say which version a device uses, so it is not selected.</value>
+    <value>This is an extension package. No device names it as applied, but Windows does not document that record, so it is not selected.</value>
   </data>
   <data name="Cleanup_RestartWindows" xml:space="preserve">
     <value>Restart Windows to finish uninstalling the devices that were not connected.</value>

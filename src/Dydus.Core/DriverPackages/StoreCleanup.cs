@@ -58,10 +58,10 @@ public sealed record CleanupCandidate(
 
     /// <summary>
     /// Whether the package is chosen for removal unless the user picks otherwise. Not for a package used by devices
-    /// that are not connected (the user asks for those on purpose), and not for an extension INF: no documented
-    /// device property says which extension INFs Windows applied, so a newer extension that is only staged in the
-    /// store (not applied yet) makes the applied older one look unused, and the check right before removal only sees
-    /// a device's own INF.
+    /// that are not connected (the user asks for those on purpose), and not for an extension INF: Windows 11 records
+    /// the applied extension INFs in <c>DEVPKEY_Device_ExtendedConfigurationIds</c>, and extensions named there are
+    /// never listed, but that property has no documentation page and older Windows versions lack it. Without it, a
+    /// newer extension that is only staged in the store (not applied yet) makes the applied older one look unused.
     /// </summary>
     public bool ChosenByDefault => Reason == CleanupReason.OlderVersion && !IsExtension;
 }
@@ -110,6 +110,10 @@ public static class StoreCleanup
         ArgumentNullException.ThrowIfNull(platform);
 
         var usedByPresent = UsedPackages(present);
+
+        // WHY any device, connected or not: an extension INF applied to a device that is not connected is applied
+        // again when it comes back, and uninstalling that device is only offered for its own driver package.
+        var appliedExtensions = new HashSet<string>(present.Concat(notPresent).SelectMany(d => d.ExtensionInfs), StringComparer.OrdinalIgnoreCase);
         var notPresentUsers = notPresent
             .Where(d => d.Driver?.InfPath is not null)
             .ToLookup(d => WindowsPath.FileName(d.Driver!.InfPath!), StringComparer.OrdinalIgnoreCase);
@@ -118,7 +122,7 @@ public static class StoreCleanup
         var result = new List<CleanupCandidate>();
         foreach (var package in removable)
         {
-            if (usedByPresent.Contains(package.PublishedName))
+            if (usedByPresent.Contains(package.PublishedName) || appliedExtensions.Contains(package.PublishedName))
             {
                 continue;
             }
@@ -211,10 +215,11 @@ public static class StoreCleanup
 
     /// <summary>
     /// For an extension INF: the newest package with the same <c>ExtensionId</c> when, for every device the older one
-    /// matches, a newer one with that ID matches too; else null. WHY: no device property says which extension INFs
-    /// Windows applied. Microsoft Learn ("Using an Extension INF File"): among the extension INFs with one
-    /// ExtensionId that match a device, PnP installs only the one with the highest DriverVer, date first, then
-    /// version. So when a newer one matches every such device, the older one is applied to none.
+    /// matches, a newer one with that ID matches too; else null. WHY: the property naming the applied extension INFs
+    /// (see <see cref="CleanupCandidate.ChosenByDefault"/>) is undocumented and missing before Windows 11. Microsoft
+    /// Learn ("Using an Extension INF File"): among the extension INFs with one ExtensionId that match a device, PnP
+    /// installs only the one with the highest DriverVer, date first, then version. So when a newer one matches every
+    /// such device, the older one is applied to none.
     /// </summary>
     private static StorePackage? NewestExtensionCovering(
         StorePackage package,

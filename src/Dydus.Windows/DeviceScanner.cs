@@ -151,6 +151,10 @@ public static class DeviceScanner
             ProblemCode = problemCode,
             IsHidden = hiddenByStatus || classInfo?.NoDisplayClass == true,
             Driver = ReadDriver(set, data, Text),
+
+            // WHY: the only record of which extension INFs Windows applied (Windows 11; in the SDK's devpkey.h, no
+            // Microsoft Learn page). pnputil /enum-devices /properties shows it as "Extension Driver Names".
+            ExtensionConfigurations = List(PInvoke.DEVPKEY_Device_ExtendedConfigurationIds),
         };
     }
 
