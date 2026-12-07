@@ -70,13 +70,18 @@ public sealed record IgnoredUpdate(string DeviceInstanceId, string DeviceName, s
 /// </param>
 /// <param name="NvidiaChannel">NVIDIA release channel on the Graphics card tab: Game Ready or Studio.</param>
 /// <param name="AmdChannel">AMD release channel on the Graphics card tab: Recommended or Optional.</param>
+/// <param name="BackgroundOfferAnswered">
+/// The results screen's "Check for updates in the background?" bar was answered (Turn on, No thanks or closed), so it
+/// is not shown again. Missing in files written before it existed (= not answered).
+/// </param>
 public sealed record AppSettings(
     int SchemaVersion,
     UiLanguage Language,
     bool SelectStorageDrivers,
     IReadOnlyList<IgnoredUpdate> Ignored,
     GpuChannel NvidiaChannel = GpuChannel.GameReady,
-    GpuChannel AmdChannel = GpuChannel.Recommended)
+    GpuChannel AmdChannel = GpuChannel.Recommended,
+    bool BackgroundOfferAnswered = false)
 {
     public const int CurrentSchemaVersion = 1;
 
