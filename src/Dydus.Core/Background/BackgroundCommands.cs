@@ -18,6 +18,60 @@ public static class BackgroundCommands
     public const string Drivers = "drivers";
 
     public const string GraphicsCard = "graphics-card";
+
+    /// <summary>
+    /// Reads the app's command line arguments (without the program name): exactly <see cref="InstallFound"/> and
+    /// one of the two tab words, else null (a normal start). WHY this strict: anything that starts the app can pass
+    /// arguments, and these start a check without another click.
+    /// </summary>
+    public static InstallFoundTab? ParseAppArguments(IReadOnlyList<string> arguments)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        return arguments switch
+        {
+            [InstallFound, Drivers] => InstallFoundTab.Drivers,
+            [InstallFound, GraphicsCard] => InstallFoundTab.GraphicsCard,
+            _ => null,
+        };
+    }
+}
+
+/// <summary>The tab "Install now" opens.</summary>
+public enum InstallFoundTab
+{
+    Drivers,
+    GraphicsCard,
+}
+
+/// <summary>Which rows "Install now" ticks in the app's own check results.</summary>
+public static class FoundSelection
+{
+    /// <summary>
+    /// The tick of every offered device (instance ID to ticked): ticked when the last background check notified a
+    /// driver update for it. Matched by device only, not by version: the notification shows device names only, and
+    /// the confirm dialog shows the version that will be installed. Null when nothing was notified for drivers
+    /// (unreadable or empty file): the rows then keep their normal default ticks. WHY only ticks: the found list is
+    /// a file the user (and anything running as the user) can write, and the app runs elevated; it can never add a
+    /// row to what the app itself found.
+    /// </summary>
+    public static IReadOnlyDictionary<string, bool>? Ticks(IEnumerable<FoundUpdate> found, IEnumerable<string> offeredInstanceIds)
+    {
+        ArgumentNullException.ThrowIfNull(found);
+        ArgumentNullException.ThrowIfNull(offeredInstanceIds);
+        var notified = found.Where(u => u.Kind == FoundKind.Driver).Select(u => u.DeviceInstanceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (notified.Count == 0)
+        {
+            return null;
+        }
+
+        var ticks = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        foreach (string id in offeredInstanceIds)
+        {
+            ticks[id] = notified.Contains(id);
+        }
+
+        return ticks;
+    }
 }
 
 /// <summary>The notifier's exit codes; Task Scheduler shows the last one as the task's result.</summary>
