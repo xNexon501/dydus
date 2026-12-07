@@ -62,3 +62,24 @@ jobs:
 
       - name: Test Dydus.Core
         run: dotnet test --project tests/Dydus.Core.Tests/Dydus.Core.Tests.csproj --configuration Release
+
+  # The engine's tests call no Windows API, so they run on Linux too, like Dydus.Core's: a Windows-only assumption
+  # in the engine's pure logic fails here.
+  # EnableWindowsTargeting lets the Linux SDK build the net10.0-windows projects; the test app is then run directly.
+  engine-portable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Build Dydus.Engine.Tests
+        run: dotnet build tests/Dydus.Engine.Tests/Dydus.Engine.Tests.csproj --configuration Release -p:EnableWindowsTargeting=true
+
+      - name: Test Dydus.Engine
+        run: tests/Dydus.Engine.Tests/bin/Release/net10.0-windows/Dydus.Engine.Tests
