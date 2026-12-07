@@ -44,6 +44,15 @@ public sealed partial class GpuPage : Page
         }
     }
 
+    /// <summary>A check of the graphics cards is running.</summary>
+    internal bool IsChecking => _checkCancel is not null;
+
+    /// <summary>
+    /// "Install now" on a graphics card notification: checks the cards again (the tab's own check). The install still
+    /// needs the card's Install button and the confirmation.
+    /// </summary>
+    internal void CheckFromNotification() => _ = CheckAsync(null);
+
     private void OnCheckClick(object sender, RoutedEventArgs e) => _ = CheckAsync(null);
 
     private void OnCancelCheckClick(object sender, RoutedEventArgs e)

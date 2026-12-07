@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Dydus.Core.Background;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -31,6 +32,45 @@ public sealed partial class MainWindow : Window
                 DispatcherQueue.TryEnqueue(Close);
             }
         };
+    }
+
+    /// <summary>
+    /// A start with <c>--install-found</c>: opens that tab and starts its check (the click on "Install now" in the
+    /// notification was the user's click). Not while anything runs or a question is open: the window is then only
+    /// shown.
+    /// </summary>
+    internal void CheckFromNotification(InstallFoundTab tab)
+    {
+        if (Activity.Busy || Dialogs.AnyOpen || DriversView.IsChecking || GpuView.IsChecking || GpuView.IsRunning)
+        {
+            return;
+        }
+
+        if (tab == InstallFoundTab.Drivers)
+        {
+            Navigation.SelectedItem = DriversItem;
+            DriversView.CheckFromNotification();
+        }
+        else
+        {
+            Navigation.SelectedItem = GpuItem;
+            GpuView.CheckFromNotification();
+        }
+    }
+
+    /// <summary>DYDUŚ was started again while this window is open: show it, and start a notification's check.</summary>
+    internal void OnStartedAgain(InstallFoundTab? tab)
+    {
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
+        {
+            presenter.Restore();
+        }
+
+        Activate();
+        if (tab is { } open)
+        {
+            CheckFromNotification(open);
+        }
     }
 
     private void OnPaneToggleRequested(TitleBar sender, object args) => Navigation.IsPaneOpen = !Navigation.IsPaneOpen;

@@ -121,3 +121,7 @@ TASK_STATE
 GetShellWindow
 GetWindowThreadProcessId
 OpenProcess
+CommandLineToArgv
+LocalFree
+AllowSetForegroundWindow
+SetForegroundWindow
