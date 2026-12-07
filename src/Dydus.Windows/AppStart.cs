@@ -45,13 +45,4 @@ public static class AppStart
     /// foreground process do that; this start (the user's click) is it, and passes the right on to the open window.
     /// </summary>
     public static void AllowForeground(uint processId) => PInvoke.AllowSetForegroundWindow(processId);
-
-    /// <summary>Brings a window to the front (best effort: Windows may only flash its taskbar button).</summary>
-    public static void BringToFront(nint window)
-    {
-        if (window != 0)
-        {
-            PInvoke.SetForegroundWindow((HWND)window);
-        }
-    }
 }

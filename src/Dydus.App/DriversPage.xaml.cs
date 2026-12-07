@@ -47,7 +47,11 @@ public sealed partial class DriversPage : Page
             WarningBar.IsOpen = true;
         }
 
-        AppConfig.Changed += (_, _) => RebuildList();
+        AppConfig.Changed += (_, _) =>
+        {
+            RebuildList();
+            CloseAnsweredOffer();
+        };
     }
 
     /// <summary>Raised on the UI thread after a scan and check finished, with the scanned devices.</summary>
@@ -71,7 +75,8 @@ public sealed partial class DriversPage : Page
     /// </summary>
     internal void CheckFromNotification()
     {
-        if (!_updating && !IsChecking)
+        // WHY not with a checked Acer pack: a new check discards it (a 2 GB download); the user can scan again.
+        if (!_updating && !IsChecking && _acerPack is null)
         {
             Scan(tickFound: true);
         }
@@ -254,7 +259,10 @@ public sealed partial class DriversPage : Page
             return (null, $"The notified updates could not be read, the usual ones are selected: {ex.Message}");
         }
 
-        var ticks = FoundSelection.Ticks(state.Found, run.Results.Select(r => r.Device.InstanceId));
+        var settings = AppConfig.Settings;
+        var ticks = FoundSelection.Ticks(
+            state.Found,
+            run.Results.Select(r => (r.Device.InstanceId, ResultSections.Classify(r, settings) is { } section && ResultSections.SelectedByDefault(section, settings))));
         return (ticks, ticks is null
             ? "No driver updates were notified, the usual ones are selected"
             : $"Selected the updates from the notification: {ticks.Count(t => t.Value)}");

@@ -62,19 +62,60 @@ public static class Program
     /// <summary>The tab of a start with <c>--install-found</c> (a click on "Install now" in a notification), else null.</summary>
     internal static InstallFoundTab? StartTab { get; private set; }
 
-    /// <summary>
-    /// DYDUŚ was started again (with that tab, or null for a normal start) while this one runs. Raised on a thread pool
-    /// thread.
-    /// </summary>
-    internal static event Action<InstallFoundTab?>? StartedAgain;
-
     private const string InstanceKey = "Dydus.Main";
+
+    /// <summary>How long a second start waits for the open window to take it before opening its own.</summary>
+    private static readonly TimeSpan _redirectWait = TimeSpan.FromSeconds(15);
+
+    private static readonly Lock _startedAgainLock = new();
+    private static Action<InstallFoundTab?>? _startedAgain;
+    private static bool _startPending;
+    private static InstallFoundTab? _pendingTab;
+
+    /// <summary>
+    /// Sets what happens when DYDUŚ is started again (with a tab, or null for a normal start) while this one runs; called
+    /// on a thread pool thread. A start that came before this was set (the window was still being made) is passed on
+    /// at once.
+    /// </summary>
+    internal static void OnStartedAgain(Action<InstallFoundTab?> handler)
+    {
+        bool pending;
+        InstallFoundTab? tab;
+        lock (_startedAgainLock)
+        {
+            _startedAgain = handler;
+            (pending, tab) = (_startPending, _pendingTab);
+            _startPending = false;
+        }
+
+        if (pending)
+        {
+            handler(tab);
+        }
+    }
+
+    private static void StartedAgain(InstallFoundTab? tab)
+    {
+        Action<InstallFoundTab?>? handler;
+        lock (_startedAgainLock)
+        {
+            handler = _startedAgain;
+            if (handler is null)
+            {
+                _startPending = true;
+                _pendingTab = tab ?? _pendingTab;
+            }
+        }
+
+        handler?.Invoke(tab);
+    }
 
     /// <summary>
     /// One DYDUŚ window per user: when one is open already, this start is handed to it (it comes to the front and, for
     /// <c>--install-found</c>, starts the check) and this process ends. WHY: "Install now" on a notification while
     /// the app is open would otherwise open a second window running a second check next to the first. True when
-    /// handed over.
+    /// handed over; false also when the open one did not take it (failed or no answer in time): this start then opens
+    /// its own window, as before there was one window per user.
     /// </summary>
     private static bool RedirectToOpenWindow()
     {
@@ -82,7 +123,7 @@ public static class Program
         var main = AppInstance.FindOrRegisterForKey(InstanceKey);
         if (main.IsCurrent)
         {
-            main.Activated += (_, args) => StartedAgain?.Invoke(TabOf(args));
+            main.Activated += (_, args) => StartedAgain(TabOf(args));
             return false;
         }
 
@@ -90,21 +131,10 @@ public static class Program
         AppStart.AllowForeground(main.ProcessId);
 
         // WHY another thread and a pumping wait (Microsoft Learn, app instancing): the redirect has to finish before
-        // this process ends, and blocking this STA thread on it would hang the call. WaitOne on an STA thread pumps.
-        using var done = new ManualResetEvent(false);
-        Task.Run(() =>
-        {
-            try
-            {
-                main.RedirectActivationToAsync(activation).AsTask().Wait();
-            }
-            finally
-            {
-                done.Set();
-            }
-        });
-        done.WaitOne();
-        return true;
+        // this process ends, and blocking this STA thread on it would hang the call. A wait on an STA thread pumps.
+        var redirect = Task.Run(() => main.RedirectActivationToAsync(activation).AsTask());
+        ((IAsyncResult)redirect).AsyncWaitHandle.WaitOne(_redirectWait);
+        return redirect.IsCompletedSuccessfully;
     }
 
     /// <summary>The tab a start handed over from another process asks for.</summary>

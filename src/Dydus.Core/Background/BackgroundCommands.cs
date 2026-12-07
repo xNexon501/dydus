@@ -48,16 +48,19 @@ public static class FoundSelection
 {
     /// <summary>
     /// The tick of every offered device (instance ID to ticked): ticked when the last background check notified a
-    /// driver update for it. Matched by device only, not by version: the notification shows device names only, and
-    /// the confirm dialog shows the version that will be installed. Null when nothing was notified for drivers
-    /// (unreadable or empty file): the rows then keep their normal default ticks. WHY only ticks: the found list is
-    /// a file the user (and anything running as the user) can write, and the app runs elevated; it can never add a
-    /// row to what the app itself found.
+    /// driver update for it AND the app ticks that row by default under the current settings (an ignored update or a
+    /// storage controller with the storage switch off stays unticked, whatever the file says). Matched by device only,
+    /// not by version: the notification shows device names only, and the confirm dialog shows the version that will
+    /// be installed. Null when nothing was notified for drivers (unreadable or empty file): the rows then keep their
+    /// normal default ticks. WHY only ticks, and only default ones: the found list is a file the user (and anything
+    /// running as the user) can write, and the app runs elevated; it can never add a row, nor tick one the app would
+    /// leave for the user to choose.
     /// </summary>
-    public static IReadOnlyDictionary<string, bool>? Ticks(IEnumerable<FoundUpdate> found, IEnumerable<string> offeredInstanceIds)
+    /// <param name="offered">Each offered row's device and whether the app ticks it by default.</param>
+    public static IReadOnlyDictionary<string, bool>? Ticks(IEnumerable<FoundUpdate> found, IEnumerable<(string InstanceId, bool TickedByDefault)> offered)
     {
         ArgumentNullException.ThrowIfNull(found);
-        ArgumentNullException.ThrowIfNull(offeredInstanceIds);
+        ArgumentNullException.ThrowIfNull(offered);
         var notified = found.Where(u => u.Kind == FoundKind.Driver).Select(u => u.DeviceInstanceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (notified.Count == 0)
         {
@@ -65,9 +68,9 @@ public static class FoundSelection
         }
 
         var ticks = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-        foreach (string id in offeredInstanceIds)
+        foreach (var (id, byDefault) in offered)
         {
-            ticks[id] = notified.Contains(id);
+            ticks[id] = byDefault && notified.Contains(id);
         }
 
         return ticks;

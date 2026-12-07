@@ -92,8 +92,6 @@ public sealed partial class SettingsPage
             return;
         }
 
-        // The switch is an answer too: the results screen's offer is not shown after it, even when turned off.
-        BackgroundCopy.OfferAnswered();
         if (BackgroundSwitch.IsOn)
         {
             await TurnOnAsync(CheckFrequency.Weekly);
@@ -104,6 +102,11 @@ public sealed partial class SettingsPage
             await RunBackgroundAsync(() => unregistered = BackgroundSchedule.TurnOff());
             WarnIfNotUnregistered(unregistered);
         }
+
+        // The switch is an answer too: the results screen's offer is not shown after it, even when turned off. WHY
+        // after the change: saving the settings writes the notifier's settings copy while the check is on, and during
+        // a turn-off that write could land after the files were deleted.
+        BackgroundCopy.OfferAnswered();
     }
 
     private async void OnFrequencyChanged(object sender, SelectionChangedEventArgs e)
