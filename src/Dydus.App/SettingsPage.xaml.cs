@@ -18,7 +18,7 @@ public sealed class IgnoredRow(IgnoredUpdate rule)
     public string InstanceId => Rule.DeviceInstanceId;
 }
 
-/// <summary>The Settings tab: language, storage controller drivers, ignored updates. Every change is saved at once.</summary>
+/// <summary>The Settings tab: language, storage controller drivers, ignored updates, background check. Every change is saved at once.</summary>
 public sealed partial class SettingsPage : Page
 {
     private static readonly UiLanguage[] _languages = [UiLanguage.Windows, UiLanguage.English, UiLanguage.Polish];
@@ -30,9 +30,20 @@ public sealed partial class SettingsPage : Page
         InitializeComponent();
         string windowsLanguage = AppConfig.LanguageTag(UiLanguage.Windows) == "pl-PL" ? "Polski" : "English";
         LanguageWindows.Content = Strings.Format("Settings_LanguageWindows", windowsLanguage);
-        AppConfig.Changed += (_, _) => Refresh();
+        AppConfig.Changed += (_, _) =>
+        {
+            Refresh();
+            SyncBackgroundCopy();
+        };
         Activity.Changed += (_, _) => RestartAppButton.IsEnabled = !Activity.Busy;
         Refresh();
+    }
+
+    /// <summary>The tab was opened: shows the settings and reads the background check's state.</summary>
+    internal void Open()
+    {
+        Refresh();
+        LoadBackground();
     }
 
     /// <summary>Shows the current settings. Called when the tab is opened and after every change.</summary>

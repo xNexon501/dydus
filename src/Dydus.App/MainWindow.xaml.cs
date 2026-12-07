@@ -54,7 +54,7 @@ public sealed partial class MainWindow : Window
         }
         else if (settings)
         {
-            SettingsView.Refresh();
+            SettingsView.Open();
         }
         else if (about)
         {

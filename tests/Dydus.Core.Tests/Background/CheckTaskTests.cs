@@ -100,4 +100,108 @@ public class CheckTaskTests
     [Fact]
     public void UnknownFrequency_Throws() =>
         Assert.Throws<ArgumentOutOfRangeException>(() => CheckTask.BuildXml(Notifier, Sid, (CheckFrequency)7, _start));
+
+    [Fact]
+    public void Unregister_RunsTheNotifierOnceOnDemand_NoTrigger_NoNetworkNeeded_SamePrincipal()
+    {
+        var task = XElement.Parse(CheckTask.BuildUnregisterXml(Notifier, Sid));
+
+        Assert.Equal(Notifier, Value(task, "Actions", "Exec", "Command"));
+        Assert.Equal("--unregister", Value(task, "Actions", "Exec", "Arguments"));
+        Assert.Null(task.Element(_ns + "Triggers"));
+        Assert.Equal("false", Value(task, "Settings", "RunOnlyIfNetworkAvailable"));
+        Assert.Equal("true", Value(task, "Settings", "AllowStartOnDemand"));
+        Assert.Equal(Sid, Value(task, "Principals", "Principal", "UserId"));
+        Assert.Equal("InteractiveToken", Value(task, "Principals", "Principal", "LogonType"));
+        Assert.Equal("LeastPrivilege", Value(task, "Principals", "Principal", "RunLevel"));
+    }
+
+    [Theory]
+    [InlineData(CheckFrequency.Daily)]
+    [InlineData(CheckFrequency.Weekly)]
+    [InlineData(CheckFrequency.Monthly)]
+    public void ReadFrequency_ReadsWhatBuildXmlWrote(CheckFrequency frequency) =>
+        Assert.Equal(frequency, CheckTask.ReadFrequency(CheckTask.BuildXml(Notifier, Sid, frequency, _start)));
+
+    [Fact]
+    public void ReadFrequency_TaskSchedulerForm_Utf16Declaration()
+    {
+        // Task Scheduler returns the definition with a UTF-16 declaration, as a .NET string.
+        string xml = CheckTask.BuildXml(Notifier, Sid, CheckFrequency.Monthly, _start).Replace("encoding=\"utf-16\"", "encoding=\"UTF-16\"", StringComparison.Ordinal);
+
+        Assert.StartsWith("<?xml version=\"1.0\" encoding=\"UTF-16\"?>", xml, StringComparison.Ordinal);
+        Assert.Equal(CheckFrequency.Monthly, CheckTask.ReadFrequency(xml));
+    }
+
+    [Fact]
+    public void ReadFrequency_UnregisterTask_IsNotACheck() =>
+        Assert.Null(CheckTask.ReadFrequency(CheckTask.BuildUnregisterXml(Notifier, Sid)));
+
+    [Fact]
+    public void ReadFrequency_OtherArgument_IsNotOurs()
+    {
+        string xml = CheckTask.BuildXml(Notifier, Sid, CheckFrequency.Daily, _start).Replace(">--check<", ">--other<", StringComparison.Ordinal);
+
+        Assert.Null(CheckTask.ReadFrequency(xml));
+    }
+
+    [Fact]
+    public void ReadFrequency_SecondTrigger_IsNotOurs()
+    {
+        var task = Build(CheckFrequency.Daily);
+        task.Element(_ns + "Triggers")!.Add(new XElement(_ns + "LogonTrigger"));
+
+        Assert.Null(CheckTask.ReadFrequency(task.ToString()));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not xml")]
+    [InlineData("<!DOCTYPE Task [<!ENTITY x \"y\">]><Task>&x;</Task>")]
+    public void ReadFrequency_NotATaskOrDtd_Null(string xml) => Assert.Null(CheckTask.ReadFrequency(xml));
+
+    [Theory]
+    [InlineData(0x41303, LastCheckResult.NeverRun)]
+    [InlineData(0x41301, LastCheckResult.Running)]
+    [InlineData(0, LastCheckResult.Ok)]
+    [InlineData(1, LastCheckResult.Failed)]
+    [InlineData(3, LastCheckResult.Elevated)]
+    [InlineData(2, LastCheckResult.Other)]
+    [InlineData(unchecked((int)0x80070002), LastCheckResult.Other)]
+    public void LastCheck_Classify(int code, LastCheckResult expected) => Assert.Equal(expected, LastCheck.Classify(code));
+
+    [Fact]
+    public void Describe_CheckTask_CommandArgumentUserFrequency()
+    {
+        var task = CheckTask.Describe(CheckTask.BuildXml(Notifier, Sid, CheckFrequency.Weekly, _start));
+
+        Assert.NotNull(task);
+        Assert.Equal(Notifier, task.Command);
+        Assert.Equal("--check", task.Argument);
+        Assert.Equal(Sid, task.UserId);
+        Assert.Equal(CheckFrequency.Weekly, task.Frequency);
+        Assert.False(task.IsUnregister);
+    }
+
+    [Fact]
+    public void Describe_UnregisterTask_NoFrequency()
+    {
+        var task = CheckTask.Describe(CheckTask.BuildUnregisterXml(Notifier, Sid));
+
+        Assert.NotNull(task);
+        Assert.True(task.IsUnregister);
+        Assert.Null(task.Frequency);
+        Assert.Equal(Notifier, task.Command);
+        Assert.Equal(Sid, task.UserId);
+    }
+
+    [Fact]
+    public void Describe_TwoActions_Null()
+    {
+        var task = Build(CheckFrequency.Daily);
+        var actions = task.Element(_ns + "Actions")!;
+        actions.Add(new XElement(actions.Elements().First()));
+
+        Assert.Null(CheckTask.Describe(task.ToString()));
+    }
 }

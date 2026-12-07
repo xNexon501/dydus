@@ -56,6 +56,53 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+
+            <!-- Background check -->
+            <TextBlock x:Uid="Settings_BackgroundHeader" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,0" />
+            <TextBlock x:Uid="Settings_BackgroundBody" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <ToggleSwitch x:Name="BackgroundSwitch" x:Uid="Settings_Background" IsEnabled="False" Toggled="OnBackgroundToggled" />
+                <ProgressRing x:Name="BackgroundRing" IsActive="False" Width="20" Height="20" VerticalAlignment="Bottom" Margin="0,0,0,8" />
+            </StackPanel>
+            <InfoBar x:Name="BackgroundBar" IsOpen="False" IsClosable="True" />
+            <StackPanel x:Name="BackgroundDetails" Spacing="8" Visibility="Collapsed">
+                <ComboBox x:Name="FrequencyChoice" x:Uid="Settings_Frequency" MinWidth="220" SelectionChanged="OnFrequencyChanged">
+                    <ComboBoxItem x:Uid="Settings_FrequencyDaily" />
+                    <ComboBoxItem x:Uid="Settings_FrequencyWeekly" />
+                    <ComboBoxItem x:Uid="Settings_FrequencyMonthly" />
+                </ComboBox>
+                <TextBlock x:Name="LastCheckText" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
+                <TextBlock x:Name="NextCheckText" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
+                <Button x:Name="CheckNowButton" x:Uid="Settings_CheckNow" Click="OnCheckNowClick" />
+
+                <!-- Rules chosen on notifications -->
+                <TextBlock x:Uid="Settings_RulesHeader" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,16,0,0" />
+                <TextBlock x:Uid="Settings_RulesBody" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock x:Name="RulesEmpty" x:Uid="Settings_RulesEmpty" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <ItemsControl x:Name="RulesList">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="local:NotificationRuleRow">
+                            <Grid ColumnSpacing="16" Padding="16,10" Margin="0,4,0,0" CornerRadius="4"
+                                  Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{x:Bind What}" Style="{StaticResource CaptionTextBlockStyle}" />
+                                    <TextBlock Text="{x:Bind InstanceId}" Visibility="{x:Bind InstanceIdVisibility}" Style="{StaticResource CaptionTextBlockStyle}"
+                                               IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <Button Grid.Column="1" x:Uid="Settings_RuleUndo" VerticalAlignment="Center" Click="OnUndoRuleClick"
+                                        AutomationProperties.HelpText="{x:Bind Name}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </Page>
