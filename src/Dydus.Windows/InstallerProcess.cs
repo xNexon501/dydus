@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Dydus.Core.DriverPackages;
 
 namespace Dydus.Windows;
 
@@ -48,7 +49,7 @@ public static class InstallerProcess
     /// <see cref="RunAsync"/>, waiting on the calling thread, for a vendor EXE that only unpacks into a throwaway folder.
     /// Same rules (no shell, <c>TEMP</c> redirected), except that at the timeout the process and its children are
     /// killed. WHY: stopping an unpacker halfway harms nothing, while one left running elevated would keep writing into
-    /// a work folder that is about to be deleted, and outlive DYDUŚ.
+    /// a work folder that is about to be deleted, and outlive DYDUĹš.
     /// </summary>
     public static InstallerRun RunUnpacker(string exePath, IReadOnlyList<string> arguments, string tempDirectory, TimeSpan timeout)
     {
@@ -70,6 +71,65 @@ public static class InstallerProcess
         }
 
         return new InstallerRun(null, clock.Elapsed);
+    }
+
+    /// <summary>
+    /// Runs a verified vendor unpacker once as LocalSystem through a Task Scheduler task without a trigger
+    /// (<see cref="SystemUnpackTask"/> says why), waits up to <paramref name="timeout"/>, and deletes the task again in
+    /// every case. At the timeout the task is stopped (Task Scheduler ends its program). The exit code is the task's last
+    /// result: the program's exit code, or Task Scheduler's error when it could not start it.
+    /// <para>
+    /// WHY polled every half second: Task Scheduler offers no wait; the unpack takes 20-40 s.
+    /// </para>
+    /// </summary>
+    /// <param name="arguments">Each must need no quoting (see <see cref="SystemUnpackTask.BuildXml"/>).</param>
+    /// <exception cref="ScheduledTaskException">Task Scheduler refused to register or start the task.</exception>
+    public static InstallerRun RunUnpackerAsLocalSystem(string exePath, IReadOnlyList<string> arguments, string workingDirectory, TimeSpan timeout)
+    {
+        const string folder = SystemUnpackTask.Folder;
+        const string name = SystemUnpackTask.Name;
+        string xml = SystemUnpackTask.BuildXml(exePath, arguments, workingDirectory);
+
+        // WHY delete first: a task left by a crash keeps its last result when it is replaced, and that old result
+        // would look like this run's.
+        ScheduledTask.Delete(folder, name);
+        ScheduledTask.RegisterAsLocalSystem(folder, name, xml, SystemUnpackTask.LocalSystemSid);
+        try
+        {
+            var clock = Stopwatch.StartNew();
+            if (!ScheduledTask.Run(folder, name))
+            {
+                throw new ScheduledTaskException($"The task '{name}' was gone before it started.", new FileNotFoundException());
+            }
+
+            while (true)
+            {
+                Thread.Sleep(TimeSpan.FromMilliseconds(500));
+                var info = ScheduledTask.Find(folder, name)
+                    ?? throw new ScheduledTaskException($"The task '{name}' was deleted while it ran.", new FileNotFoundException());
+                if (!info.Running && info.LastResult is not (ScheduledTask.SchedTaskHasNotRun or ScheduledTask.SchedTaskRunning))
+                {
+                    return new InstallerRun(info.LastResult, clock.Elapsed);
+                }
+
+                if (clock.Elapsed > timeout)
+                {
+                    ScheduledTask.Stop(folder, name);
+                    return new InstallerRun(null, clock.Elapsed);
+                }
+            }
+        }
+        finally
+        {
+            try
+            {
+                ScheduledTask.Delete(folder, name);
+            }
+            catch (ScheduledTaskException)
+            {
+                // Left behind: it has no trigger, so it never runs on its own, and the next run replaces it.
+            }
+        }
     }
 
     private static Process Start(string exePath, IReadOnlyList<string> arguments, string tempDirectory)
