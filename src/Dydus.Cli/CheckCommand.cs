@@ -120,6 +120,18 @@ internal static class CheckCommand
         HardwareDump dump, TargetPlatform platform, bool fromDump, InstallHistory? history, Action<string>? log, CancellationToken ct) =>
         UpdateChecker.CheckAsync(dump, platform, fromDump, graphicsCheckFollows: false, history, new SyncProgress<CheckEvent>(PrintProgress), log, ct);
 
+    /// <summary>The AMD download's progress line is open (written with a carriage return, no line break yet).</summary>
+    private static bool _amdProgressLine;
+
+    private static void EndAmdProgressLine()
+    {
+        if (_amdProgressLine)
+        {
+            Console.Error.WriteLine();
+            _amdProgressLine = false;
+        }
+    }
+
     private static void PrintProgress(CheckEvent e)
     {
         switch (e)
@@ -143,21 +155,18 @@ internal static class CheckCommand
                 Console.Error.WriteLine("Reading AMD's chipset package page...");
                 break;
             case AmdChipsetUnpacking:
-                if (!Console.IsErrorRedirected)
-                {
-                    // Ends the download's progress line.
-                    Console.Error.WriteLine();
-                }
-
+                EndAmdProgressLine();
                 Console.Error.WriteLine("Unpacking AMD's chipset package (about a minute)...");
                 break;
             case AmdChipsetDownloadProgressed { Progress: { TotalBytes: > 0 and { } total } d } when !Console.IsErrorRedirected:
                 Console.Error.Write($"\rDownloading AMD's chipset package: {d.Bytes >> 20} of {total >> 20} MB");
+                _amdProgressLine = true;
                 break;
             case AmdChipsetFinished f:
                 Console.Error.WriteLine($"AMD chipset package {f.Revision}: an update for {f.Offers} devices");
                 break;
             case AmdChipsetFailed f:
+                EndAmdProgressLine();
                 Console.Error.WriteLine($"Warning: AMD chipset package failed: {f.Message}");
                 break;
             case CatalogStarted s:
