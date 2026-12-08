@@ -313,6 +313,16 @@ public static class SelfExtractingArchive
     /// </summary>
     private static (long Start, long Certificates, long FileLength) LocateOverlay(SafeFileHandle file)
     {
+        var (sectionsEnd, certificates, fileLength) = Overlay(file);
+        return (SkipSfxConfig(file, sectionsEnd, certificates), certificates, fileLength);
+    }
+
+    /// <summary>
+    /// Where the data appended to a signed PE file starts (right after its last section) and the file offset of the
+    /// Authenticode certificate table it must end before. Only bytes in between are covered by the signature.
+    /// </summary>
+    internal static (long SectionsEnd, long Certificates, long FileLength) Overlay(SafeFileHandle file)
+    {
         long fileLength = RandomAccess.GetLength(file);
         Span<byte> dos = stackalloc byte[64];
         ReadExactly(file, dos, 0);
@@ -376,7 +386,7 @@ public static class SelfExtractingArchive
             throw new PackageVerificationException("The installer carries no package archive.");
         }
 
-        return (SkipSfxConfig(file, sectionsEnd, certificates), certificates, fileLength);
+        return (sectionsEnd, certificates, fileLength);
     }
 
     /// <summary>The 7z archive that must start at <paramref name="start"/> and end before the certificate table.</summary>
@@ -448,7 +458,7 @@ public static class SelfExtractingArchive
         return at + (data.Length - rest.Length) + lineBreak;
     }
 
-    private static void ReadExactly(SafeFileHandle file, Span<byte> buffer, long offset, long fileLength = long.MaxValue)
+    internal static void ReadExactly(SafeFileHandle file, Span<byte> buffer, long offset, long fileLength = long.MaxValue)
     {
         if (offset < 0 || offset + buffer.Length > fileLength || RandomAccess.Read(file, buffer, offset) != buffer.Length)
         {
@@ -460,7 +470,7 @@ public static class SelfExtractingArchive
     /// Read-only view of [start, start + length) of a file. Reads by offset, so it shares no position with other users
     /// of the handle. Bytes below <paramref name="floor"/> (a position in the view) read as zeros.
     /// </summary>
-    private sealed class WindowStream(SafeFileHandle file, long start, long length, CancellationToken ct, long floor = 0) : Stream
+    internal sealed class WindowStream(SafeFileHandle file, long start, long length, CancellationToken ct, long floor = 0) : Stream
     {
         private long _position;
 
