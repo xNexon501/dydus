@@ -200,7 +200,7 @@ public sealed class SelfExtractingArchiveTests : IDisposable
     [Fact]
     public void ExtractAll_ZipWithFileOffsets_LikeOlderDellPackages()
     {
-        string installer = WriteInstaller(Zip(SectionEnd, ("0/Drivers/a.inf", "[Version]"u8.ToArray()), ("0/Drivers/a.sys", new byte[5000])));
+        string installer = WriteInstaller(Zip(TestPe.SectionEnd, ("0/Drivers/a.inf", "[Version]"u8.ToArray()), ("0/Drivers/a.sys", new byte[5000])));
         string target = Out;
 
         var files = ExtractAll(installer, target);
@@ -225,7 +225,7 @@ public sealed class SelfExtractingArchiveTests : IDisposable
     [InlineData("sub/NUL")]
     public void ExtractAll_ZipWithAnUnsafeName_IsRefused(string name)
     {
-        string installer = WriteInstaller(Zip(SectionEnd, (name, "x"u8.ToArray())));
+        string installer = WriteInstaller(Zip(TestPe.SectionEnd, (name, "x"u8.ToArray())));
         string target = Out;
 
         Assert.Throws<PackageVerificationException>(() => ExtractAll(installer, target));
@@ -237,7 +237,7 @@ public sealed class SelfExtractingArchiveTests : IDisposable
     [InlineData(0x400)] // Windows reparse point
     public void ExtractAll_ZipLinkEntry_IsRefused(int attributes)
     {
-        string installer = WriteInstaller(Zip(SectionEnd, attributes, ("link.inf", "target.inf"u8.ToArray())));
+        string installer = WriteInstaller(Zip(TestPe.SectionEnd, attributes, ("link.inf", "target.inf"u8.ToArray())));
         string target = Out;
 
         Assert.Throws<PackageVerificationException>(() => ExtractAll(installer, target));
@@ -261,7 +261,7 @@ public sealed class SelfExtractingArchiveTests : IDisposable
 
         var (start, length) = SelfExtractingArchive.Locate(stream.SafeFileHandle);
 
-        Assert.Equal(SectionEnd, start);
+        Assert.Equal(TestPe.SectionEnd, start);
         Assert.Equal(archive.Length, length);
     }
 
@@ -278,7 +278,7 @@ public sealed class SelfExtractingArchiveTests : IDisposable
 
         var (start, length) = SelfExtractingArchive.Locate(stream.SafeFileHandle);
 
-        Assert.Equal(SectionEnd + config.Length, start);
+        Assert.Equal(TestPe.SectionEnd + config.Length, start);
         Assert.Equal(archive.Length, length);
         Assert.Equal(_expectedDriverFiles, Extract(installer, _driverFolders, Out));
     }
@@ -294,7 +294,7 @@ public sealed class SelfExtractingArchiveTests : IDisposable
 
         var (start, length) = SelfExtractingArchive.Locate(stream.SafeFileHandle);
 
-        Assert.Equal(SectionEnd + header.Length, start);
+        Assert.Equal(TestPe.SectionEnd + header.Length, start);
         Assert.Equal(archive.Length, length);
     }
 
@@ -468,51 +468,7 @@ public sealed class SelfExtractingArchiveTests : IDisposable
         return output.ToArray();
     }
 
-    private const int SectionStart = 0x200;
-    private const int SectionSize = 0x200;
-    private const int SectionEnd = SectionStart + SectionSize;
-
-    /// <summary>
-    /// Writes a minimal PE32+ file: DOS header, PE header with a security directory entry, one section, then
-    /// <paramref name="gap"/> zero bytes, the archive, and a stand-in certificate table (its content isn't read).
-    /// </summary>
-    private string WriteInstaller(byte[] archive, int gap = 0, bool signed = true, int certificateOffsetFromArchiveEnd = 0)
-    {
-        const int pe = 0x40;
-        const int optionalSize = 240;
-        const int optional = pe + 24;
-        byte[] headers = new byte[SectionStart];
-        headers[0] = (byte)'M';
-        headers[1] = (byte)'Z';
-        BinaryPrimitives.WriteInt32LittleEndian(headers.AsSpan(0x3C), pe);
-        Encoding.ASCII.GetBytes("PE\0\0").CopyTo(headers, pe);
-        BinaryPrimitives.WriteUInt16LittleEndian(headers.AsSpan(pe + 4), 0x8664);
-        BinaryPrimitives.WriteUInt16LittleEndian(headers.AsSpan(pe + 6), 1);
-        BinaryPrimitives.WriteUInt16LittleEndian(headers.AsSpan(pe + 20), optionalSize);
-        BinaryPrimitives.WriteUInt16LittleEndian(headers.AsSpan(optional), 0x20b);
-        BinaryPrimitives.WriteInt32LittleEndian(headers.AsSpan(optional + 108), 16);
-
-        int certificates = SectionEnd + gap + archive.Length + certificateOffsetFromArchiveEnd;
-        const int certificatesSize = 16;
-        if (signed)
-        {
-            BinaryPrimitives.WriteInt32LittleEndian(headers.AsSpan(optional + 112 + 32), certificates);
-            BinaryPrimitives.WriteInt32LittleEndian(headers.AsSpan(optional + 112 + 36), certificatesSize);
-        }
-
-        int section = optional + optionalSize;
-        Encoding.ASCII.GetBytes(".text").CopyTo(headers, section);
-        BinaryPrimitives.WriteInt32LittleEndian(headers.AsSpan(section + 16), SectionSize);
-        BinaryPrimitives.WriteInt32LittleEndian(headers.AsSpan(section + 20), SectionStart);
-
-        using var file = new MemoryStream();
-        file.Write(headers);
-        file.Write(new byte[SectionSize + gap]);
-        file.Write(archive);
-        file.SetLength(Math.Max(file.Length, certificates + certificatesSize));
-
-        string path = Path.Combine(_dir, $"installer-{Guid.NewGuid():N}.exe");
-        File.WriteAllBytes(path, file.ToArray());
-        return path;
-    }
+    /// <summary>A minimal installer around <paramref name="archive"/> (see <see cref="TestPe.Write"/>).</summary>
+    private string WriteInstaller(byte[] archive, int gap = 0, bool signed = true, int certificateOffsetFromArchiveEnd = 0) =>
+        TestPe.Write(_dir, archive, gap, signed, certificateOffsetFromArchiveEnd);
 }
