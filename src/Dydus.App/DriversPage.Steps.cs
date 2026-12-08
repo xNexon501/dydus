@@ -24,6 +24,9 @@ public sealed partial class DriversPage
 
         /// <summary>Added when the PC maker's catalog is read; not every PC has one.</summary>
         public CheckStep? Oem { get; set; }
+
+        /// <summary>Added when AMD's chipset package is checked (AMD desktops only).</summary>
+        public CheckStep? Amd { get; set; }
     }
 
     private sealed record AcerSteps(CheckSteps View, CheckStep Download, CheckStep Read, CheckStep Unpack);
@@ -171,6 +174,28 @@ public sealed partial class DriversPage
             case OemCatalogFailed f when s.Oem is { } oem:
                 CheckSteps.Fail(oem, f.Message);
                 s.View.Log($"{f.Source} catalog failed: {f.Message}");
+                break;
+            case AmdChipsetStarted:
+                s.Amd = new CheckStep { Title = Strings.Get("Step_AmdChipset") };
+                s.View.Items.Insert(s.View.Items.IndexOf(s.Catalog), s.Amd);
+                s.View.Run(s.Amd);
+                s.View.Log("AMD chipset package: reading AMD's support page");
+                break;
+            case AmdChipsetDownloadProgressed { Progress: { TotalBytes: > 0 and { } total } p } when s.Amd is { } amd:
+                amd.Progress(p.Bytes, total);
+                amd.Detail = Strings.Format("Step_AmdChipsetDownload", p.Bytes >> 20, total >> 20);
+                break;
+            case AmdChipsetUnpacking when s.Amd is { } amd:
+                amd.Detail = Strings.Get("Step_AmdChipsetUnpacking");
+                s.View.Log("AMD chipset package: downloaded, verifying and unpacking");
+                break;
+            case AmdChipsetFinished f when s.Amd is { } amd:
+                CheckSteps.Done(amd, Strings.Format("Step_AmdChipsetDone", f.Revision, f.Offers));
+                s.View.Log($"AMD chipset package {f.Revision}: an update for {f.Offers} devices");
+                break;
+            case AmdChipsetFailed f when s.Amd is { } amd:
+                CheckSteps.Fail(amd, f.Message);
+                s.View.Log($"AMD chipset package failed: {f.Message}");
                 break;
             case CatalogStarted c:
                 s.View.Run(s.Catalog);

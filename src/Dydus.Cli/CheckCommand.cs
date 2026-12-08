@@ -139,6 +139,27 @@ internal static class CheckCommand
             case OemCatalogFailed f:
                 Console.Error.WriteLine($"Warning: {f.Source} catalog failed: {f.Message}");
                 break;
+            case AmdChipsetStarted:
+                Console.Error.WriteLine("Reading AMD's chipset package page...");
+                break;
+            case AmdChipsetUnpacking:
+                if (!Console.IsErrorRedirected)
+                {
+                    // Ends the download's progress line.
+                    Console.Error.WriteLine();
+                }
+
+                Console.Error.WriteLine("Unpacking AMD's chipset package (about a minute)...");
+                break;
+            case AmdChipsetDownloadProgressed { Progress: { TotalBytes: > 0 and { } total } d } when !Console.IsErrorRedirected:
+                Console.Error.Write($"\rDownloading AMD's chipset package: {d.Bytes >> 20} of {total >> 20} MB");
+                break;
+            case AmdChipsetFinished f:
+                Console.Error.WriteLine($"AMD chipset package {f.Revision}: an update for {f.Offers} devices");
+                break;
+            case AmdChipsetFailed f:
+                Console.Error.WriteLine($"Warning: AMD chipset package failed: {f.Message}");
+                break;
             case CatalogStarted s:
                 Console.Error.WriteLine($"Checking up to {s.DeviceCount} devices in the {MicrosoftUpdateCatalogSource.SourceName} ({s.RequestsLeft} requests left in its limit)...");
                 break;

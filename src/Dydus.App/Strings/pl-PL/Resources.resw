@@ -711,6 +711,18 @@
   <data name="Step_OemNoCatalog" xml:space="preserve">
     <value>Brak katalogu dla tego modelu komputera</value>
   </data>
+  <data name="Step_AmdChipset" xml:space="preserve">
+    <value>Pakiet chipsetu AMD</value>
+  </data>
+  <data name="Step_AmdChipsetDownload" xml:space="preserve">
+    <value>Pobieranie: {0} z {1} MB</value>
+  </data>
+  <data name="Step_AmdChipsetUnpacking" xml:space="preserve">
+    <value>Rozpakowywanie (około minuty)</value>
+  </data>
+  <data name="Step_AmdChipsetDone" xml:space="preserve">
+    <value>Wersja {0}, aktualizacje: {1}</value>
+  </data>
   <data name="Step_Catalog" xml:space="preserve">
     <value>Microsoft Update Catalog</value>
   </data>
