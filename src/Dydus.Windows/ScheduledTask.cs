@@ -39,7 +39,24 @@ public static class ScheduledTask
     /// <paramref name="xml"/>. The definition's own principal says who it runs as.
     /// </summary>
     /// <exception cref="ScheduledTaskException">Task Scheduler refused the folder or the definition.</exception>
-    public static void Register(string folder, string name, string xml)
+    public static void Register(string folder, string name, string xml) =>
+        // WHY no user, password or SDDL: the XML's principal (the logged-on user, interactive token, least privilege)
+        // decides; an interactive-token task needs no password (Learn: "User must already be logged on").
+        Register(folder, name, xml, null, TASK_LOGON_TYPE.TASK_LOGON_INTERACTIVE_TOKEN);
+
+    /// <summary>
+    /// Creates or replaces a task that runs as LocalSystem (<paramref name="xml"/>'s principal must name
+    /// <paramref name="localSystemSid"/> too). Needs an elevated caller: Learn ("Security Contexts for Tasks") says a
+    /// low-privilege process may not register a task as LocalSystem.
+    /// </summary>
+    /// <exception cref="ScheduledTaskException">Task Scheduler refused the folder or the definition.</exception>
+    public static void RegisterAsLocalSystem(string folder, string name, string xml, string localSystemSid) =>
+        // WHY the account in the call too: Learn (same page) says the credentials given to RegisterTask overwrite the
+        // XML's principal. Learn (ITaskFolder::RegisterTask): TASK_LOGON_SERVICE_ACCOUNT is the logon type for
+        // "a Local System, Local Service, or Network Service account", and its password "must be an empty VARIANT".
+        Register(folder, name, xml, localSystemSid, TASK_LOGON_TYPE.TASK_LOGON_SERVICE_ACCOUNT);
+
+    private static void Register(string folder, string name, string xml, string? userId, TASK_LOGON_TYPE logonType)
     {
         CheckName(folder);
         CheckName(name);
@@ -50,15 +67,14 @@ public static class ScheduledTask
             using var path = new OwnedBstr(name);
             using var text = new OwnedBstr(xml);
 
-            // WHY no user, password or SDDL: the XML's principal (the logged-on user, interactive token, least privilege)
-            // decides; an interactive-token task needs no password (Learn: "User must already be logged on").
+            // A null object is marshaled as VT_EMPTY, a string as VT_BSTR.
             target.RegisterTask(
                 path.Value,
                 text.Value,
                 (int)TASK_CREATION.TASK_CREATE_OR_UPDATE,
+                userId!,
                 null!,
-                null!,
-                TASK_LOGON_TYPE.TASK_LOGON_INTERACTIVE_TOKEN,
+                logonType,
                 null!,
                 out _);
         });
