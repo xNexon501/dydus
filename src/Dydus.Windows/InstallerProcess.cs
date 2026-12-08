@@ -49,7 +49,7 @@ public static class InstallerProcess
     /// <see cref="RunAsync"/>, waiting on the calling thread, for a vendor EXE that only unpacks into a throwaway folder.
     /// Same rules (no shell, <c>TEMP</c> redirected), except that at the timeout the process and its children are
     /// killed. WHY: stopping an unpacker halfway harms nothing, while one left running elevated would keep writing into
-    /// a work folder that is about to be deleted, and outlive DYDUĹš.
+    /// a work folder that is about to be deleted, and outlive DYDUŚ.
     /// </summary>
     public static InstallerRun RunUnpacker(string exePath, IReadOnlyList<string> arguments, string tempDirectory, TimeSpan timeout)
     {
@@ -76,15 +76,22 @@ public static class InstallerProcess
     /// <summary>
     /// Runs a verified vendor unpacker once as LocalSystem through a Task Scheduler task without a trigger
     /// (<see cref="SystemUnpackTask"/> says why), waits up to <paramref name="timeout"/>, and deletes the task again in
-    /// every case. At the timeout the task is stopped (Task Scheduler ends its program). The exit code is the task's last
-    /// result: the program's exit code, or Task Scheduler's error when it could not start it.
+    /// every case. At the timeout or on cancellation the task is stopped: Task Scheduler ends the program it started,
+    /// but not what that program handed work to (e.g. the Windows Installer service), so files may still be written
+    /// into the working folder for a while; callers delete it best effort. The exit code is the task's last result:
+    /// the program's exit code, or Task Scheduler's error when it could not start it.
     /// <para>
-    /// WHY polled every half second: Task Scheduler offers no wait; the unpack takes 20-40 s.
+    /// WHY polled every half second: Task Scheduler offers no wait; the unpack takes 20-80 s.
+    /// </para>
+    /// <para>
+    /// The task has one fixed name, so only one such run may go on at a time; the caller makes sure of that.
     /// </para>
     /// </summary>
     /// <param name="arguments">Each must need no quoting (see <see cref="SystemUnpackTask.BuildXml"/>).</param>
+    /// <exception cref="ArgumentException">A path is not full, or an argument would need quoting.</exception>
     /// <exception cref="ScheduledTaskException">Task Scheduler refused to register or start the task.</exception>
-    public static InstallerRun RunUnpackerAsLocalSystem(string exePath, IReadOnlyList<string> arguments, string workingDirectory, TimeSpan timeout)
+    /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled; the task was stopped.</exception>
+    public static InstallerRun RunUnpackerAsLocalSystem(string exePath, IReadOnlyList<string> arguments, string workingDirectory, TimeSpan timeout, CancellationToken ct)
     {
         const string folder = SystemUnpackTask.Folder;
         const string name = SystemUnpackTask.Name;
@@ -104,7 +111,12 @@ public static class InstallerProcess
 
             while (true)
             {
-                Thread.Sleep(TimeSpan.FromMilliseconds(500));
+                if (ct.WaitHandle.WaitOne(TimeSpan.FromMilliseconds(500)))
+                {
+                    ScheduledTask.Stop(folder, name);
+                    ct.ThrowIfCancellationRequested();
+                }
+
                 var info = ScheduledTask.Find(folder, name)
                     ?? throw new ScheduledTaskException($"The task '{name}' was deleted while it ran.", new FileNotFoundException());
                 if (!info.Running && info.LastResult is not (ScheduledTask.SchedTaskHasNotRun or ScheduledTask.SchedTaskRunning))

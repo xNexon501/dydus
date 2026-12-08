@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using Dydus.Core;
 using Dydus.Core.DriverPackages;
 using Dydus.Core.Drivers;
 using Dydus.Core.Hardware;
@@ -118,9 +119,24 @@ public static class AmdChipset
         string variant = Variant(platform);
         var parent = SecureDirectory.Ensure(CacheParent);
         string name = $"{release.Revision}-{variant}";
+
+        // WHY a lock of its own: checks don't take the run lock (the app and the CLI may check at once), and the unpack
+        // task has one fixed name, so two unpacks would replace each other's task.
+        using var unpackLock = TryLock(parent.FullName)
+            ?? throw new PackageVerificationException($"Another {ProductInfo.Name} window is unpacking AMD's chipset package; check again in a minute.");
         if (Directory.Exists(Path.Combine(parent.FullName, name)))
         {
-            return Load(release.Revision, release.Date, platform);
+            try
+            {
+                return Load(release.Revision, release.Date, platform);
+            }
+            catch (PackageVerificationException ex)
+            {
+                // WHY unpacked again: a damaged copy (files removed or changed since) would otherwise fail every check
+                // until AMD publishes its next revision.
+                log?.Invoke($"{AmdChipsetPage.SourceName} {release.Revision}: the unpacked copy can't be used ({ex.Message}); unpacking it again");
+                Forget(release.Revision, platform, log);
+            }
         }
 
         var work = SecureDirectory.CreateUnique("work");
@@ -181,6 +197,39 @@ public static class AmdChipset
     }
 
     /// <summary>
+    /// Deletes the unpacked revision, so the next check unpacks it again. Called when its files failed a check. Best
+    /// effort.
+    /// </summary>
+    private static void Forget(Version revision, TargetPlatform platform, Action<string>? log)
+    {
+        string dir = Path.Combine(SecureDirectory.Root, CacheParent, $"{revision}-{Variant(platform)}");
+        try
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            log?.Invoke($"Could not delete {dir}: {ex.Message}");
+        }
+    }
+
+    /// <summary>An exclusively opened lock file in the cache folder, or null while another process holds it.</summary>
+    private static FileStream? TryLock(string parent)
+    {
+        try
+        {
+            return new FileStream(Path.Combine(parent, "unpack.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// What the package offers <paramref name="device"/>: the one INF that is an update for it, or null. WHY the same
     /// rule as for any maker package: when two INFs are an update (AMD's power management driver comes in one folder
     /// per processor family, all for the same IDs, and AMD's setup picks by processor), Windows would choose by its
@@ -228,12 +277,28 @@ public static class AmdChipset
         // own log. WHY our own log: the launcher adds a log in C:\AMD\..., a folder any user can create beforehand
         // (C:\ lets users create folders), so msiexec running as LocalSystem would write into a folder a user controls.
         // A later /l*v replaces it (seen in a VM: C:\AMD is never created).
-        var run = InstallerProcess.RunUnpackerAsLocalSystem(
-            launcherPath,
-            ["/a", "/s", "/w", "/v/qn", $"/vTARGETDIR={admin}", "/v/l*v", $"/v{msiLog}"],
-            work,
-            _unpackTimeout);
-        RemoveSystemProfileCopies(before, log);
+        InstallerRun run;
+        try
+        {
+            run = InstallerProcess.RunUnpackerAsLocalSystem(
+                launcherPath,
+                ["/a", "/s", "/w", "/v/qn", $"/vTARGETDIR={admin}", "/v/l*v", $"/v{msiLog}"],
+                work,
+                _unpackTimeout,
+                ct);
+        }
+        catch (ArgumentException ex)
+        {
+            // The arguments may hold no space (see SystemUnpackTask.BuildXml): a ProgramData folder moved to a path
+            // with one can't be used for this package.
+            throw new PackageVerificationException($"{LauncherName} can't be run from {work}: {ex.Message}", ex);
+        }
+        finally
+        {
+            // WHY also after a failure: the launcher may have copied its MSI before the run went wrong.
+            RemoveSystemProfileCopies(before, log);
+        }
+
         if (run.TimedOut)
         {
             throw new PackageVerificationException($"{LauncherName} was still unpacking after {_unpackTimeout.TotalMinutes:0} minutes and was stopped.");
