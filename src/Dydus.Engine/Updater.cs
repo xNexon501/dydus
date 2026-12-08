@@ -223,9 +223,10 @@ public static class Updater
                 (item, index, token) => pack is null
                     ? LookupAsync(catalog, item, index, platform, token)
                     : Task.FromResult(new Lookup(item.Best!, Guid.Empty, MakerRefusal.HistorySource(item.Best!.Candidate))),
-                (item, index, found, token) => pack is null
+                // WHY no download for AMD's chipset package: the check already unpacked it into its admin-only cache.
+                (item, index, found, token) => pack is null && !AmdChipset.IsFrom(found.Offer.Candidate)
                     ? DownloadAsync(catalog, found.Offer.Candidate.Download is null ? downloader : oemDownloaders[found.Offer.Candidate.Source], item, index, plan.Count, found, run.FullName, progress, token)
-                    : Task.FromResult(new Fetched(found.Offer, pack.Folder, found.Source)),
+                    : Task.FromResult(new Fetched(found.Offer, pack?.Folder ?? "", found.Source)),
                 stop.Token);
             return await InstallAsync(plan, platform, downloads, restore, firstVerified, history, progress, intelGraphics, pack, ct).ConfigureAwait(false);
         }
@@ -265,10 +266,12 @@ public static class Updater
     private static async Task<Lookup> LookupAsync(MicrosoftUpdateCatalogSource catalog, DeviceUpdateCheck item, int index, TargetPlatform platform, CancellationToken ct)
     {
         _catalogItem.Value = index;
-        if (item.Best!.Candidate is { Download: not null } oem)
+        var candidate = item.Best!.Candidate;
+        if (candidate.Download is not null || AmdChipset.IsFrom(candidate))
         {
-            // The PC maker's catalog named the file and its hash itself; nothing to look up.
-            return new Lookup(item.Best, Guid.Empty, MakerRefusal.HistorySource(oem));
+            // The PC maker's catalog named the file and its hash itself, or AMD's chipset package is already unpacked;
+            // nothing to look up.
+            return new Lookup(item.Best, Guid.Empty, MakerRefusal.HistorySource(candidate));
         }
 
         var (offer, updateId) = await CatalogPackageAsync(catalog, item, platform, ct).ConfigureAwait(false);
@@ -485,6 +488,19 @@ public static class Updater
                     }
 
                     package = fromPack;
+                }
+                else if (AmdChipset.IsFrom(fetched.Offer.Candidate))
+                {
+                    // WHY read and chosen again: the device may have changed since the check (an earlier install of this
+                    // run), and a newer check may have replaced the revision in the cache.
+                    var amd = AmdChipset.Load(Version.Parse(fetched.Offer.Candidate.Id), fetched.Offer.Candidate.Date, platform);
+                    if (OemPackage.Choose(amd.Folder, amd.Files, amd.Infs, amd.Unreadable, device, fetched.Offer, platform, ct, out notAnUpdate) is not { } fromAmd)
+                    {
+                        Record(index, Entry(history, device, fetched.Offer, fetched.Source, null, InstallResult.KeptCurrent, notAnUpdate, point));
+                        return null;
+                    }
+
+                    package = fromAmd;
                 }
                 else if (fetched.Offer.Candidate.Download is null)
                 {

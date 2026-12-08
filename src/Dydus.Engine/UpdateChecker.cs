@@ -5,10 +5,13 @@ using Dydus.Core.Hardware;
 using Dydus.Core.History;
 using Dydus.Core.Inf;
 using Dydus.Sources;
+using Dydus.Sources.Chipset;
+using Dydus.Sources.Download;
 using Dydus.Sources.MicrosoftCatalog;
 using Dydus.Sources.Oem;
 using Dydus.Sources.WindowsUpdate;
 using Dydus.Windows;
+using Dydus.Windows.Trust;
 
 namespace Dydus.Engine;
 
@@ -137,6 +140,13 @@ public static class UpdateChecker
         // WHY before the catalog: the maker's catalog costs two requests for all devices, and every device it already
         // has an update for is left out of the catalog's small budget.
         var acerPack = await AskOemCatalogAsync(dump.System, dump.Devices, devices, platform, fromDump ? null : history, candidates, notes, progress, log, ct).ConfigureAwait(false);
+
+        // WHY after the maker's catalog and before the Microsoft Update Catalog: devices AMD's package has an update for
+        // are left out of the catalog's small budget too. Not from a dump: the package is unpacked and ranked on this PC.
+        if (!fromDump)
+        {
+            await AskAmdChipsetAsync(dump.Devices, devices, platform, history, candidates, notes, progress, log, ct).ConfigureAwait(false);
+        }
 
         // WHY a reserve: "Scan my PC" checks the graphics cards right after this, and an Intel GPU is looked up in the
         // catalog too. Without it the Drivers check would often use up the whole budget first.
@@ -352,6 +362,71 @@ public static class UpdateChecker
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// AMD's chipset package, on an AMD desktop (<see cref="AmdChipset.Applies"/>). A failure is a note, not a device
+    /// error: the other sources still checked every device.
+    /// </summary>
+    private static async Task AskAmdChipsetAsync(
+        IReadOnlyList<Device> allDevices,
+        List<Device> devices,
+        TargetPlatform platform,
+        InstallHistory? history,
+        Dictionary<Device, List<DriverCandidate>> candidates,
+        List<string> notes,
+        IProgress<CheckEvent>? progress,
+        Action<string>? log,
+        CancellationToken ct)
+    {
+        if (!AmdChipset.Applies(allDevices, platform, PowerInfo.ReadIsLaptop()))
+        {
+            return;
+        }
+
+        // WHY elevated only: the package is unpacked by a task that runs as LocalSystem, and its cache is admin-only.
+        // The background check (standard user) leaves it out.
+        if (!Elevation.IsElevated())
+        {
+            notes.Add($"{AmdChipsetPage.SourceName} not checked: it is checked only when {ProductInfo.Name} runs as administrator.");
+            return;
+        }
+
+        progress?.Report(new AmdChipsetStarted());
+        AmdChipsetPackage package;
+        try
+        {
+            package = await AmdChipset.PrepareAsync(platform, progress, log, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is SourceException or PackageDownloadException or PackageVerificationException or ScheduledTaskException or IOException or UnauthorizedAccessException)
+        {
+            notes.Add($"{AmdChipsetPage.SourceName} failed: {ex.Message}");
+            progress?.Report(new AmdChipsetFailed(ex.Message));
+            return;
+        }
+
+        int offers = 0;
+        foreach (var device in devices)
+        {
+            if (history is not null && MakerRefusal.Find(history.Entries, device, package.Template) is { } earlier)
+            {
+                notes.Add($"{earlier.Source} for {device.DisplayName} not offered again: an earlier attempt kept the current driver {earlier.Old.Version} ({earlier.Message ?? "no reason recorded"}).");
+                continue;
+            }
+
+            if (AmdChipset.Choose(package, device, platform, out _) is { } choice)
+            {
+                candidates[device].Add(choice.Offer.Candidate);
+                offers++;
+            }
+            else if (AmdChipset.Updates(package, device, platform) > 1)
+            {
+                notes.Add($"{AmdChipsetPage.SourceName} {package.Revision} has more than one newer driver for {device.DisplayName}; AMD's setup picks one by processor, so {ProductInfo.Name} offers none.");
+            }
+        }
+
+        log?.Invoke($"{AmdChipsetPage.SourceName}: {package.Infs.Count} INFs, an update for {offers} devices");
+        progress?.Report(new AmdChipsetFinished(package.Revision, offers));
     }
 
     private static async Task<AcerPack?> AskAcerAsync(
