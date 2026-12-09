@@ -31,8 +31,13 @@ updates:
     groups:
       nuget:
         patterns: ["*"]
+    ignore:
+      # Ships with the .NET runtime: it stays on the release line of the target framework (net10.0).
+      - dependency-name: "System.Management"
+        update-types: ["version-update:semver-major"]
 
-  # The .NET SDK pinned in global.json.
+  # The .NET SDK pinned in global.json. The project targets .NET 10 (LTS), so only 10.0.x updates; moving to a new
+  # major version is a deliberate change of the target framework, not a dependency bump.
   - package-ecosystem: "dotnet-sdk"
     directory: "/"
     schedule:
@@ -42,3 +47,6 @@ updates:
     commit-message:
       prefix: "build"
       include: "scope"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
