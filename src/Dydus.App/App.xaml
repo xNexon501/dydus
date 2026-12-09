@@ -8,6 +8,10 @@
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
+            <!-- Widest a page's lists get: on a wide window rows stretched to the edge put a name and its
+                 versions or buttons too far apart to read as one row. Used as a column's MaxWidth, so the
+                 content stays left-aligned at full width up to this size. -->
+            <x:Double x:Key="ListMaxWidth">1100</x:Double>
         </ResourceDictionary>
     </Application.Resources>
 </Application>
