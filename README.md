@@ -21,7 +21,9 @@
 
 **DYDUŚ** (say *DIH-doosh*, [ˈdɨduɕ]) is my nickname. It also stands for Definitely Yours Driver Updater Software: a free, open-source driver updater that only uses trusted sources.
 
-Just installed Windows? Grab DYDUŚ before anything else. Windows Update gets your hardware running, but often on old drivers (see the Realtek audio component from 2020 below). DYDUŚ asks Windows Update, the Microsoft Update Catalog, your PC maker and your graphics card maker for something newer, shows you what it found, and installs what you tick. If a new driver misbehaves, one click brings the old one back.
+Updating your drivers matters. New ones fix bugs and security holes, and make your hardware work the way it should. Windows Update only covers part of that and often leaves devices on old drivers (see the Realtek audio component from 2020 below). If you've never updated the drivers on your PC, or you just installed Windows, this is for you.
+
+DYDUŚ asks Windows Update, the Microsoft Update Catalog, your PC maker and your graphics card maker for something newer, shows you what it found, and installs what you tick. If a new driver misbehaves, one click brings the old one back.
 
 ![DYDUŚ Drivers tab after a check: driver updates from the Microsoft Update Catalog with installed and new versions](.github/readme/drivers.png)
 
@@ -62,7 +64,7 @@ Fair question, driver updaters don't have a great track record. Here's what's be
 
 ## When to run it
 
-Right after a fresh Windows install, before you set up anything else. That's when the gap between what Windows Update put on and what the makers have published is usually the biggest.
+Right now, if you've never done it, especially on an older PC. And right after a fresh Windows install, before you set up anything else: that's when the gap between what Windows Update put on and what the makers have published is usually the biggest.
 
 After that, every few months, or whenever a device acts up or a new game wants a newer graphics driver. If you'd rather not remember, turn on the background check and DYDUŚ will tell you when there's something new.
 
