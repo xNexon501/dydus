@@ -19,19 +19,39 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later"></a>
 </p>
 
-DYDUŚ lists your devices the way Device Manager does and asks Windows Update, the Microsoft Update Catalog, your PC maker and your graphics card maker whether they have something newer. You see what it found and where it came from, and you pick what gets installed. Before anything changes, it makes a restore point and backs up the driver it replaces, so one click in History puts the old one back.
+Just installed Windows? Run DYDUŚ next. Windows Update gets your devices working, but it often leaves them on old drivers, like the Realtek audio component from 2020 in the screenshot below. DYDUŚ finds the newer ones at Windows Update, the Microsoft Update Catalog, your PC maker and your graphics card maker, and installs the ones you tick. Before each install it makes a restore point and a backup, so if a new driver acts up, one click puts the old one back.
 
 ![DYDUŚ Drivers tab after a check: driver updates from the Microsoft Update Catalog with installed and new versions](.github/readme/drivers.png)
 
+## How to install
+
+You need Windows 10 (1809 or newer) or Windows 11, 64-bit.
+
+1. Download `Dydus-<version>-setup.exe` from the [latest release](https://github.com/xNexon501/dydus/releases/latest). Get it only from this repository.
+2. If you want, [check the file](#checking-a-download) first.
+3. Run it. Releases aren't code-signed yet, so Windows SmartScreen may warn about an unknown publisher. Click "More info", then "Run anyway".
+4. Windows asks for administrator rights. DYDUŚ needs them to install drivers.
+5. Open DYDUŚ from the Start menu and click "Scan my PC".
+
+To remove it, go to Windows Settings, Apps, Installed apps, DYDUŚ, Uninstall. Restore points, driver backups and logs stay on the PC (the last two in `C:\ProgramData\Dydus`).
+
+There's also a portable version, `Dydus-<version>-portable.exe`. It's a single file that runs without installing. The first start takes a few seconds longer because it unpacks itself. It can do everything except the background check, and Settings offers to install the full version.
+
 ## Why I made it
 
-Driver updaters have a bad name, and most of them earned it. The popular ones pull drivers from their own databases, nag you about a Pro version, and happily replace a driver that works fine.
+Driver updaters have a bad name, and most of them earned it. The popular ones pull drivers from their own databases, nag you about a Pro version, and happily swap a good driver for a worse one.
 
 Before the first release I ran DYDUŚ, IObit Driver Booster and Snappy Driver Installer Origin side by side on a friend's PC. Driver Booster found two real updates that DYDUŚ missed (a driver from AMD's chipset package and a newer Realtek LAN driver), so DYDUŚ now checks both. It also wanted to replace Windows' built-in input device drivers with a third-party one. SDIO offered drivers from its packs, an older version of one driver, and a generic AHCI driver for the SATA controller Windows boots from.
 
 I wanted something that does the useful part of that and none of the rest. DYDUŚ is that: official sources, the signature of every download checked, nothing installed you didn't tick, and a way back.
 
 This is the first release and I'm one person. It was tested on my PC, that friend's PC and a Hyper-V virtual machine, so expect rough edges and please [report them](https://github.com/xNexon501/dydus/issues).
+
+## When to run it
+
+Right after a fresh Windows install, before you set up anything else. That's when the gap between what Windows Update put on and what the makers have published is usually the biggest.
+
+After that, every few months, or whenever a device acts up or a new game wants a newer graphics driver. If you'd rather not remember, turn on the background check and DYDUŚ will tell you when there's something new.
 
 ## What it does
 
@@ -86,29 +106,7 @@ Nothing else. No driver packs, no mirrors, no "driver database" of my own. Realt
 
 Based on each product's own website and documentation, December 2026. If something here is out of date, open an issue and I'll fix it.
 
-## When you don't need DYDUŚ
-
-Honestly, most of the time. Windows Update already installs the drivers Microsoft thinks are right for your PC, and a newer driver rarely makes a working device faster. It can just as well bring new bugs. If everything works, leaving it alone is fine.
-
-It's worth updating when a device doesn't work or shows a problem in Device Manager, when a newer driver fixes a bug you actually have, when a new game wants a newer graphics driver, or when there's a security fix. That's when DYDUŚ is useful.
-
-If your PC maker's own tool works for you (Dell Command | Update, HP Support Assistant, Lenovo Vantage), keep using it. Those also update the BIOS and firmware, which DYDUŚ doesn't touch. On a work PC, use whatever your IT department gives you.
-
-## How to install
-
-You need Windows 10 (1809 or newer) or Windows 11, 64-bit.
-
-1. Download `Dydus-<version>-setup.exe` from the [latest release](https://github.com/xNexon501/dydus/releases/latest). Get it only from this repository.
-2. If you want, check the file first (see below).
-3. Run it. Releases aren't code-signed yet, so Windows SmartScreen may warn about an unknown publisher. Click "More info", then "Run anyway".
-4. Windows asks for administrator rights. DYDUŚ needs them to install drivers.
-5. Open DYDUŚ from the Start menu and click "Scan my PC".
-
-To remove it, go to Windows Settings, Apps, Installed apps, DYDUŚ, Uninstall. Restore points, driver backups and logs stay on the PC (the last two in `C:\ProgramData\Dydus`).
-
-There's also a portable version, `Dydus-<version>-portable.exe`. It's a single file that runs without installing. The first start takes a few seconds longer because it unpacks itself. It can do everything except the background check, and Settings offers to install the full version.
-
-### Checking a download
+## Checking a download
 
 To make sure a file is the one GitHub built from this repository:
 
@@ -132,9 +130,9 @@ SmartScreen warns about any program that isn't code-signed or that few people ha
 
 Driver updaters get flagged as "potentially unwanted" a lot, because so many of them come with ads and bundled software. On top of that, an unsigned program that asks for administrator rights and installs drivers looks suspicious to heuristics. Every release is built on GitHub from the code in this repository, and you can check it against `SHA256SUMS` and the build attestation. If your antivirus flags a release file, please open an issue with the antivirus name and the detection name, so I can report it as a false positive.
 
-**Do I need to update drivers at all?**
+**Do I still need Dell Command | Update, HP Support Assistant or Lenovo Vantage?**
 
-Often not. See [When you don't need DYDUŚ](#when-you-dont-need-dyduś).
+Not for drivers. DYDUŚ reads your PC maker's own driver catalog for your model (Dell, HP, Lenovo, and Acer's driver packs), and nothing of it keeps running after you close it. What it doesn't do is BIOS and firmware updates. For those, use your PC maker's support page.
 
 **Why didn't DYDUŚ find a driver for my device?**
 
