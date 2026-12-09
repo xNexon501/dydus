@@ -64,9 +64,6 @@
   <data name="Results_Failed" xml:space="preserve">
     <value>The check failed for {0} devices.</value>
   </data>
-  <data name="Results_Gpus" xml:space="preserve">
-    <value>Graphics cards are not in this list: they are updated only with their vendor's package, on the Graphics card tab. Found: {0}.</value>
-  </data>
   <data name="Results_GpuComponents" xml:space="preserve">
     <value>Also left out, as part of a graphics card's driver package: {0}.</value>
   </data>
@@ -505,9 +502,6 @@
   <data name="Nav_Gpu.Content" xml:space="preserve">
     <value>Graphics card</value>
   </data>
-  <data name="Results_OpenGpuTab.Content" xml:space="preserve">
-    <value>Open the Graphics card tab</value>
-  </data>
   <data name="Gpu_StartTitle.Text" xml:space="preserve">
     <value>Graphics card drivers</value>
   </data>
@@ -665,7 +659,7 @@
     <value>Realtek has a newer driver for {0}: {1} from {2} (installed: {3}).</value>
   </data>
   <data name="Results_RealtekHow" xml:space="preserve">
-    <value>DYDUŚ can't download it: Realtek's site asks for a captcha first. Copy the address, open it in your browser and pick {0} under Windows.</value>
+    <value>Download it yourself, Realtek's site asks for a captcha: copy the address and pick {0} under Windows.</value>
   </data>
   <data name="Results_RealtekCopy.Content" xml:space="preserve">
     <value>Copy address</value>
@@ -680,10 +674,10 @@
     <value>Acer's driver pack can't be used: {0}</value>
   </data>
   <data name="Results_NotCheckedWaiting" xml:space="preserve">
-    <value>{0} devices are not checked yet: the Microsoft Update Catalog answers only a few requests every 5 minutes. DYDUŚ checks them automatically in {1}.</value>
+    <value>{0} devices are waiting for the Microsoft Update Catalog (it answers only a few requests every 5 minutes): checked automatically in {1}.</value>
   </data>
   <data name="Results_NotCheckedWaitingOne" xml:space="preserve">
-    <value>1 device is not checked yet: the Microsoft Update Catalog answers only a few requests every 5 minutes. DYDUŚ checks it automatically in {0}.</value>
+    <value>1 device is waiting for the Microsoft Update Catalog (it answers only a few requests every 5 minutes): checked automatically in {0}.</value>
   </data>
   <data name="Results_NotCheckedChecking" xml:space="preserve">
     <value>Checking the remaining {0} devices in the Microsoft Update Catalog...</value>
@@ -1299,5 +1293,14 @@
   </data>
   <data name="Logs_CopyPath.Content" xml:space="preserve">
     <value>Copy path</value>
+  </data>
+  <data name="Results_GpusLine" xml:space="preserve">
+    <value>Graphics cards ({0}) are updated only with their maker's package: </value>
+  </data>
+  <data name="Results_GpuLink" xml:space="preserve">
+    <value>open the Graphics card tab</value>
+  </data>
+  <data name="Results_GpusLineWithParts" xml:space="preserve">
+    <value>Graphics cards ({0}) and the other devices of their driver package ({1}) are updated only with their maker's package: </value>
   </data>
 </root>

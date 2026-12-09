@@ -109,7 +109,6 @@
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
@@ -121,6 +120,16 @@
                 <StackPanel Spacing="2">
                     <TextBlock x:Name="ResultsSummary" Style="{StaticResource SubtitleTextBlockStyle}" />
                     <TextBlock x:Name="ResultsDetail" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                    <!-- Status lines, not bars: they say what is going on without taking the list's room on a small screen. -->
+                    <!-- Devices the catalog's budget didn't reach: checked automatically once it is free again. -->
+                    <StackPanel x:Name="NotCheckedPanel" Visibility="Collapsed" Spacing="4" Margin="0,6,0,0">
+                        <TextBlock x:Name="NotCheckedText" TextWrapping="Wrap" />
+                        <ProgressBar x:Name="ContinueProgress" Visibility="Collapsed" MaxWidth="360" HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                    <!-- GPUs are left out of this list: they get their vendor's package on the graphics card tab. -->
+                    <TextBlock x:Name="GpuLine" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,6,0,0">
+                        <Run x:Name="GpuText" /><Hyperlink Click="OnGpuLinkClick"><Run x:Name="GpuLinkText" /></Hyperlink><Run Text="." />
+                    </TextBlock>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <Button x:Uid="Results_CheckDetails" Click="OnCheckDetailsClick" />
@@ -128,60 +137,53 @@
                 </StackPanel>
             </Grid>
 
-            <StackPanel Grid.Row="1" Spacing="8">
-                <!-- Devices the catalog's budget didn't reach: checked automatically once it is free again. -->
-                <InfoBar x:Name="NotCheckedBar" Severity="Informational" IsOpen="False" IsClosable="False">
-                    <ProgressBar x:Name="ContinueProgress" Visibility="Collapsed" Margin="0,0,0,12" />
-                </InfoBar>
-                <!-- GPUs are left out of this list: they get their vendor's package on the graphics card tab. -->
-                <InfoBar x:Name="GpuBar" Severity="Informational" IsOpen="False" IsClosable="False">
-                    <InfoBar.ActionButton>
-                        <Button x:Uid="Results_OpenGpuTab" Click="OnOpenGpuTabClick" />
-                    </InfoBar.ActionButton>
-                </InfoBar>
-                <!-- Asked once (until answered): turn on the background check. Closing it counts as "No thanks". -->
-                <InfoBar x:Name="OfferBar" Severity="Informational" IsOpen="False" IsClosable="True"
-                         CloseButtonClick="OnOfferCloseClick">
-                    <StackPanel x:Name="OfferButtons" Orientation="Horizontal" Spacing="8" Margin="0,0,0,12">
-                        <Button x:Name="OfferTurnOnButton" x:Uid="Results_BackgroundTurnOn" Style="{StaticResource AccentButtonStyle}" Click="OnOfferTurnOnClick" />
-                        <Button x:Name="OfferInstallButton" x:Uid="Portable_InstallButton" Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed"
-                                Click="OnOfferInstallClick" />
-                        <Button x:Uid="Results_BackgroundNoThanks" Click="OnOfferNoThanksClick" />
+            <!-- WHY the bars scroll with the list: fixed above it, a few of them covered half of a small window. -->
+            <ScrollViewer Grid.Row="1">
+                <StackPanel>
+                    <StackPanel Margin="0,0,16,0">
+                        <!-- Acer: its catalog names one whole-model driver pack, which is checked only on request (about 2 GB). -->
+                        <InfoBar x:Name="AcerBar" Margin="0,0,0,8" Severity="Informational" IsOpen="False" IsClosable="False">
+                            <InfoBar.ActionButton>
+                                <Button x:Name="CheckAcerPackButton" x:Uid="Results_CheckAcerPack" Click="OnCheckAcerPackClick" />
+                            </InfoBar.ActionButton>
+                        </InfoBar>
+                        <!-- Realtek: a newer LAN driver on realtek.com, which DYDUŚ can't fetch (captcha). The address is copied, not
+                             opened: a browser started from this elevated app would run elevated too. -->
+                        <InfoBar x:Name="RealtekBar" Margin="0,0,0,8" Severity="Informational" IsOpen="False" IsClosable="True">
+                            <InfoBar.ActionButton>
+                                <Button x:Uid="Results_RealtekCopy" Click="OnCopyRealtekClick" />
+                            </InfoBar.ActionButton>
+                        </InfoBar>
                     </StackPanel>
-                </InfoBar>
-                <!-- Acer: its catalog names one whole-model driver pack, which is checked only on request (about 2 GB). -->
-                <InfoBar x:Name="AcerBar" Severity="Informational" IsOpen="False" IsClosable="False">
-                    <InfoBar.ActionButton>
-                        <Button x:Name="CheckAcerPackButton" x:Uid="Results_CheckAcerPack" Click="OnCheckAcerPackClick" />
-                    </InfoBar.ActionButton>
-                </InfoBar>
-                <!-- Realtek: a newer LAN driver on realtek.com, which DYDUŚ can't fetch (captcha). The address is copied, not
-                     opened: a browser started from this elevated app would run elevated too. -->
-                <InfoBar x:Name="RealtekBar" Severity="Informational" IsOpen="False" IsClosable="True">
-                    <InfoBar.ActionButton>
-                        <Button x:Uid="Results_RealtekCopy" Click="OnCopyRealtekClick" />
-                    </InfoBar.ActionButton>
-                </InfoBar>
-            </StackPanel>
-
-            <ScrollViewer Grid.Row="2">
-                <ItemsControl x:Name="SectionsList">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="local:ResultGroup">
-                            <StackPanel Margin="0,0,16,16">
-                                <Expander IsExpanded="{x:Bind IsExpanded}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                                    <Expander.Header>
-                                        <TextBlock Text="{x:Bind Header}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                    </Expander.Header>
-                                    <ItemsControl ItemsSource="{x:Bind Rows}" ItemTemplate="{StaticResource RowTemplate}" />
-                                </Expander>
-                            </StackPanel>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                    <ItemsControl x:Name="SectionsList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="local:ResultGroup">
+                                <StackPanel Margin="0,0,16,16">
+                                    <Expander IsExpanded="{x:Bind IsExpanded}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                        <Expander.Header>
+                                            <TextBlock Text="{x:Bind Header}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                        </Expander.Header>
+                                        <ItemsControl ItemsSource="{x:Bind Rows}" ItemTemplate="{StaticResource RowTemplate}" />
+                                    </Expander>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <!-- Asked once (until answered): turn on the background check. Closing it counts as "No thanks". WHY under the
+                         list: it is an offer, not a result; above the list it pushed the drivers off a small window. -->
+                    <InfoBar x:Name="OfferBar" Margin="0,0,16,16" Severity="Informational" IsOpen="False" IsClosable="True"
+                             CloseButtonClick="OnOfferCloseClick">
+                        <StackPanel x:Name="OfferButtons" Orientation="Horizontal" Spacing="8" Margin="0,0,0,12">
+                            <Button x:Name="OfferTurnOnButton" x:Uid="Results_BackgroundTurnOn" Style="{StaticResource AccentButtonStyle}" Click="OnOfferTurnOnClick" />
+                            <Button x:Name="OfferInstallButton" x:Uid="Portable_InstallButton" Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed"
+                                    Click="OnOfferInstallClick" />
+                            <Button x:Uid="Results_BackgroundNoThanks" Click="OnOfferNoThanksClick" />
+                        </StackPanel>
+                    </InfoBar>
+                </StackPanel>
             </ScrollViewer>
 
-            <Grid Grid.Row="3" ColumnSpacing="16">
+            <Grid Grid.Row="2" ColumnSpacing="16">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />

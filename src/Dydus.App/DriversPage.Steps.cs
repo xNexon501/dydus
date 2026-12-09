@@ -92,6 +92,17 @@ public sealed partial class DriversPage
             view.Log($"Note: {note}");
         }
 
+        // WHY: the results only count the graphics package's other devices; the names belong somewhere the user can read.
+        foreach (var gpu in run.Gpus)
+        {
+            view.Log($"Left out, graphics card (see the Graphics card tab): {gpu.Device.DisplayName}");
+        }
+
+        if (run.GpuComponents.Count > 0)
+        {
+            view.Log($"Left out, part of a graphics card's driver package: {string.Join(", ", run.GpuComponents.Select(d => d.DisplayName))}");
+        }
+
         LogSummary(view, run, run.Results);
     }
 

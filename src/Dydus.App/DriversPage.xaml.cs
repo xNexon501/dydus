@@ -153,7 +153,8 @@ public sealed partial class DriversPage : Page
         }
     }
 
-    private void OnOpenGpuTabClick(object sender, RoutedEventArgs e) => OpenGpuTabRequested?.Invoke(this, EventArgs.Empty);
+    private void OnGpuLinkClick(Microsoft.UI.Xaml.Documents.Hyperlink sender, Microsoft.UI.Xaml.Documents.HyperlinkClickEventArgs args) =>
+        OpenGpuTabRequested?.Invoke(this, EventArgs.Empty);
 
     /// <summary>
     /// Downloads and checks Acer's driver pack for this model; its offers then replace the list. WHY only on request:
@@ -299,11 +300,17 @@ public sealed partial class DriversPage : Page
         bool fromPack = _acerPack is not null && ReferenceEquals(_acerPack.Run, run);
         ScheduleContinue(fromPack ? 0 : CatalogPendingCount(run));
 
-        GpuBar.Message = Strings.Format("Results_Gpus", string.Join(", ", run.Gpus.Select(g => g.Device.DisplayName)))
-            + (run.GpuComponents.Count > 0
-                ? " " + Strings.Format("Results_GpuComponents", string.Join(", ", run.GpuComponents.Select(d => d.DisplayName)))
-                : "");
-        GpuBar.IsOpen = run.Gpus.Count > 0;
+        // WHY only a count of the package's other devices in the line: their names made it six lines long on a small
+        // window. The names are in the tooltip and the check's log.
+        string gpus = string.Join(", ", run.Gpus.Select(g => g.Device.DisplayName));
+        GpuText.Text = run.GpuComponents.Count > 0
+            ? Strings.Format("Results_GpusLineWithParts", gpus, run.GpuComponents.Count)
+            : Strings.Format("Results_GpusLine", gpus);
+        GpuLinkText.Text = Strings.Get("Results_GpuLink");
+        ToolTipService.SetToolTip(GpuLine, run.GpuComponents.Count > 0
+            ? Strings.Format("Results_GpuComponents", string.Join(", ", run.GpuComponents.Select(d => d.DisplayName)))
+            : null);
+        GpuLine.Visibility = run.Gpus.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         if (run.AcerPack is { } acer)
         {

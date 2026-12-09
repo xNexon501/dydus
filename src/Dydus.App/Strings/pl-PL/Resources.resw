@@ -63,9 +63,6 @@
   <data name="Results_Failed" xml:space="preserve">
     <value>Sprawdzenie nie powiodło się dla urządzeń: {0}.</value>
   </data>
-  <data name="Results_Gpus" xml:space="preserve">
-    <value>Kart graficznych nie ma na tej liście: aktualizuje się je tylko pakietem producenta, w zakładce Karta graficzna. Znalezione: {0}.</value>
-  </data>
   <data name="Results_GpuComponents" xml:space="preserve">
     <value>Pominięte są też urządzenia należące do pakietu sterownika karty graficznej: {0}.</value>
   </data>
@@ -504,9 +501,6 @@
   <data name="Nav_Gpu.Content" xml:space="preserve">
     <value>Karta graficzna</value>
   </data>
-  <data name="Results_OpenGpuTab.Content" xml:space="preserve">
-    <value>Otwórz zakładkę Karta graficzna</value>
-  </data>
   <data name="Gpu_StartTitle.Text" xml:space="preserve">
     <value>Sterowniki karty graficznej</value>
   </data>
@@ -664,7 +658,7 @@
     <value>Realtek ma nowszy sterownik dla {0}: {1} z {2} (zainstalowany: {3}).</value>
   </data>
   <data name="Results_RealtekHow" xml:space="preserve">
-    <value>DYDUŚ nie pobierze go sam, bo strona Realteka najpierw wymaga captchy. Skopiuj adres, otwórz go w przeglądarce i w sekcji Windows wybierz {0}.</value>
+    <value>Pobierz go samodzielnie, strona Realteka wymaga captchy: skopiuj adres i wybierz {0} w sekcji Windows.</value>
   </data>
   <data name="Results_RealtekCopy.Content" xml:space="preserve">
     <value>Kopiuj adres</value>
@@ -679,10 +673,10 @@
     <value>Nie można użyć pakietu sterowników Acera: {0}</value>
   </data>
   <data name="Results_NotCheckedWaiting" xml:space="preserve">
-    <value>Jeszcze niesprawdzone urządzenia: {0}. Microsoft Update Catalog odpowiada tylko na kilka zapytań co 5 minut. DYDUŚ sprawdzi je automatycznie za {1}.</value>
+    <value>Urządzenia czekające na Microsoft Update Catalog (odpowiada tylko na kilka zapytań co 5 minut): {0}. DYDUŚ sprawdzi je automatycznie za {1}.</value>
   </data>
   <data name="Results_NotCheckedWaitingOne" xml:space="preserve">
-    <value>Jedno urządzenie nie jest jeszcze sprawdzone: Microsoft Update Catalog odpowiada tylko na kilka zapytań co 5 minut. DYDUŚ sprawdzi je automatycznie za {0}.</value>
+    <value>Jedno urządzenie czeka na Microsoft Update Catalog (odpowiada tylko na kilka zapytań co 5 minut). DYDUŚ sprawdzi je automatycznie za {0}.</value>
   </data>
   <data name="Results_NotCheckedChecking" xml:space="preserve">
     <value>Sprawdzam pozostałe urządzenia w Microsoft Update Catalog ({0})...</value>
@@ -1298,5 +1292,14 @@
   </data>
   <data name="Logs_CopyPath.Content" xml:space="preserve">
     <value>Kopiuj ścieżkę</value>
+  </data>
+  <data name="Results_GpusLine" xml:space="preserve">
+    <value>Karty graficzne ({0}) aktualizuje się tylko pakietem producenta: </value>
+  </data>
+  <data name="Results_GpuLink" xml:space="preserve">
+    <value>otwórz zakładkę Karta graficzna</value>
+  </data>
+  <data name="Results_GpusLineWithParts" xml:space="preserve">
+    <value>Karty graficzne ({0}) i pozostałe urządzenia z ich pakietu sterownika ({1}) aktualizuje się tylko pakietem producenta: </value>
   </data>
 </root>

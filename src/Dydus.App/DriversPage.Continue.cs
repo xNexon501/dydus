@@ -20,12 +20,12 @@ public sealed partial class DriversPage
     /// <summary>When (<see cref="Environment.TickCount64"/>) the countdown reaches zero and the quota is read again.</summary>
     private long _continueAt;
 
-    /// <summary>Shows the not-checked bar and starts the countdown, or hides the bar when nothing is left.</summary>
+    /// <summary>Shows the not-checked line and starts the countdown, or hides the line when nothing is left.</summary>
     private void ScheduleContinue(int notChecked)
     {
         _quotaTimer.Stop();
         _pendingCount = notChecked;
-        NotCheckedBar.IsOpen = notChecked > 0;
+        NotCheckedPanel.Visibility = notChecked > 0 ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
         ContinueProgress.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed;
         if (notChecked > 0)
         {
@@ -58,7 +58,7 @@ public sealed partial class DriversPage
             // Rounded up: "0:00" would show while there is still a moment to wait.
             var shown = TimeSpan.FromSeconds(Math.Ceiling(wait.TotalSeconds));
             string time = string.Create(CultureInfo.CurrentCulture, $"{(int)shown.TotalMinutes}:{shown.Seconds:00}");
-            NotCheckedBar.Message = _pendingCount == 1
+            NotCheckedText.Text = _pendingCount == 1
                 ? Strings.Format("Results_NotCheckedWaitingOne", time)
                 : Strings.Format("Results_NotCheckedWaiting", _pendingCount, time);
             return;
@@ -82,7 +82,7 @@ public sealed partial class DriversPage
             return;
         }
 
-        NotCheckedBar.Message = _pendingCount == 1
+        NotCheckedText.Text = _pendingCount == 1
             ? Strings.Get("Results_NotCheckedCheckingOne")
             : Strings.Format("Results_NotCheckedChecking", _pendingCount);
         ContinueProgress.Value = 0;
@@ -125,7 +125,7 @@ public sealed partial class DriversPage
         catch (Exception ex)
         {
             // WHY every exception: this runs unobserved from a timer, so nothing may escape it. The list stays usable.
-            NotCheckedBar.IsOpen = false;
+            NotCheckedPanel.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed;
             ShowWarning(Strings.Format("Warning_ContinueFailed", ex.Message));
             results.Log.Log($"Microsoft Update Catalog round failed: {ex.Message}");
             results.Log.SaveAgain();
@@ -175,7 +175,7 @@ public sealed partial class DriversPage
     private async Task StopContinuingAsync()
     {
         _quotaTimer.Stop();
-        NotCheckedBar.IsOpen = false;
+        NotCheckedPanel.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed;
         if (_continuing is not { } running)
         {
             return;
