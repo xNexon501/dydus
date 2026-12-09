@@ -1,0 +1,88 @@
+using Dydus.Core.Drivers;
+using Dydus.Sources.Realtek;
+
+namespace Dydus.Sources.Tests.Realtek;
+
+/// <summary>Realtek's PCIe LAN download page, recorded 2026-12-09 (<c>tests/fixtures/realtek/lan-pcie.html</c>, download tables only).</summary>
+public sealed class RealtekLanPageTests
+{
+    private const string Ndis = "<td>Win10/Win11 Auto Installation Program (NDIS)</td>";
+    private const string Cx = "<td>Win11 Auto Installation Program (NetAdapterCx)</td>";
+
+    private static string Page => Fixtures.Oem("realtek", "lan-pcie.html");
+
+    [Fact]
+    public void Parse_RecordedPage_GivesBothFamilies()
+    {
+        var releases = RealtekLanPage.Parse(Page);
+
+        Assert.Equal(
+            [
+                new RealtekLanRelease(RealtekLanFamily.Ndis, "10.80.50", 80, new DateOnly(2026, 10, 5)),
+                new RealtekLanRelease(RealtekLanFamily.NetAdapterCx, "11.031.50", 31, new DateOnly(2026, 10, 5)),
+            ],
+            releases);
+    }
+
+    [Fact]
+    public void Parse_NoPowerSavingRowsAreNotRead()
+    {
+        // The "Not Support Power Saving" rows come first; changing them must not change the result.
+        string page = Page.Replace("<td>10.80.20</td>", "<td>10.99.20</td>", StringComparison.Ordinal)
+            .Replace("<td>11.031.20</td>", "<td>11.099.20</td>", StringComparison.Ordinal);
+
+        Assert.Equal([80, 31], RealtekLanPage.Parse(page).Select(r => r.Line));
+    }
+
+    [Fact]
+    public void Parse_RowOutsideTheWindowsSection_IsNotRead()
+    {
+        // The same description under the DOS section doesn't count as a second row.
+        int dos = Page.IndexOf("<h2 class=\"title\">DOS</h2>", StringComparison.Ordinal);
+        string page = Page.Insert(dos + 30, $"<table><tr>{Ndis}<td>10.99.50</td><td>2026/12/01</td><td>5 MB</td></tr></table>");
+
+        Assert.Equal(80, RealtekLanPage.Parse(page)[0].Line);
+    }
+
+    [Theory]
+    [InlineData("<td>10.80.50</td>", "<td>10.80</td>")]
+    [InlineData("<td>10.80.50</td>", "<td>11.031.50</td>")]
+    [InlineData("<td>11.031.50</td>", "<td>11.31.50</td>")]
+    [InlineData("<td>11.031.50</td>", "<td>1168.31.1003.2026</td>")]
+    [InlineData(Ndis, "<td>Win10/Win11 Auto Installation Program</td>")]
+    [InlineData(Cx, "<td>Win11 Auto Installation Program (NetAdapterCx) </td><td>x</td>")]
+    [InlineData("<h2 class=\"title\">Windows</h2>", "<h2 class=\"title\">Microsoft Windows</h2>")]
+    public void Parse_LayoutChange_IsRefused(string from, string to)
+    {
+        Assert.Throws<SourceException>(() => RealtekLanPage.Parse(Page.Replace(from, to, StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Parse_UnexpectedDate_IsRefused()
+    {
+        int row = Page.IndexOf(Ndis, StringComparison.Ordinal);
+        string page = Page[..row] + Page[row..].Replace("2026/10/05", "05.10.2026", StringComparison.Ordinal);
+
+        Assert.Throws<SourceException>(() => RealtekLanPage.Parse(page));
+    }
+
+    [Fact]
+    public void Parse_RowTwice_IsRefused()
+    {
+        int row = Page.IndexOf(Ndis, StringComparison.Ordinal);
+        string page = Page.Insert(row, $"{Ndis}<td>10.81.50</td><td>2026/11/01</td><td>5 MB</td></tr><tr>");
+
+        Assert.Throws<SourceException>(() => RealtekLanPage.Parse(page));
+    }
+
+    [Fact]
+    public async Task FetchAsync_ReadsOnlyThePage()
+    {
+        var handler = new FakeHandler(_ => FakeHandler.Html(Page));
+
+        var releases = await RealtekLanPage.FetchAsync(handler, log: null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, releases.Count);
+        Assert.Equal([RealtekLanPage.PageUri], handler.Requests);
+    }
+}

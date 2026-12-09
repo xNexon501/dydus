@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using System.Runtime.InteropServices;
 using Dydus.Core.Gpu;
 using Dydus.Core.Hardware;
 using Dydus.Core.History;
@@ -8,7 +7,6 @@ using Dydus.Engine;
 using Dydus.Windows;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Windows.ApplicationModel.DataTransfer;
 
 namespace Dydus.App;
 
@@ -426,26 +424,11 @@ public sealed partial class GpuPage : Page
 
     private void OnCopyDduClick(object sender, RoutedEventArgs e) => CopyLink(DduUrl.Text);
 
-    /// <summary>
-    /// WHY copy instead of opening: DYDUŚ runs as administrator, and a browser it started would run as
-    /// administrator too.
-    /// </summary>
     private void CopyLink(string url)
     {
-        var package = new DataPackage();
-        package.SetText(url);
-        try
+        if (ClipboardText.TryCopy(url) is { } error)
         {
-            Clipboard.SetContent(package);
-
-            // WHY: without Flush the text belongs to this app and is gone once it closes, e.g. before it is pasted
-            // into a browser.
-            Clipboard.Flush();
-        }
-        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException)
-        {
-            // Another program may hold the clipboard open for a moment.
-            ShowError(Strings.Format("Gpu_CopyFailed", ex.Message));
+            ShowError(Strings.Format("Gpu_CopyFailed", error));
         }
     }
 

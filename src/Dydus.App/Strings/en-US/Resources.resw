@@ -661,6 +661,15 @@
   <data name="Results_AcerPack" xml:space="preserve">
     <value>Acer has a driver pack for the {0} ({1}). Checking it downloads the whole pack, about 2 GB, and offers the drivers in it that are newer than yours.</value>
   </data>
+  <data name="Results_RealtekLan" xml:space="preserve">
+    <value>Realtek has a newer driver for {0}: {1} from {2} (installed: {3}).</value>
+  </data>
+  <data name="Results_RealtekHow" xml:space="preserve">
+    <value>DYDUŚ can't download it: Realtek's site asks for a captcha first. Copy the address, open it in your browser and pick {0} under Windows.</value>
+  </data>
+  <data name="Results_RealtekCopy.Content" xml:space="preserve">
+    <value>Copy address</value>
+  </data>
   <data name="Results_FromAcerPack" xml:space="preserve">
     <value>These results come from Acer's driver pack for the {0} ({1}). Only drivers signed by Microsoft (WHQL) are installed from it, and nothing else in the pack is run.</value>
   </data>

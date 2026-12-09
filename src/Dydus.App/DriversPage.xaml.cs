@@ -5,6 +5,7 @@ using Dydus.Core.Hardware;
 using Dydus.Core.Inf;
 using Dydus.Core.Settings;
 using Dydus.Engine;
+using Dydus.Sources.Realtek;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -298,6 +299,18 @@ public sealed partial class DriversPage : Page
 
         AcerBar.IsOpen = run.AcerPack is not null;
 
+        RealtekBar.Message = string.Join(
+            " ",
+            run.RealtekLanNotes
+                .Select(n => Strings.Format(
+                    "Results_RealtekLan",
+                    n.Device.DisplayName,
+                    n.Release.PackageVersion,
+                    n.Release.Date.ToString("d", System.Globalization.CultureInfo.CurrentCulture),
+                    n.InstalledVersion))
+                .Append(Strings.Format("Results_RealtekHow", string.Join(", ", run.RealtekLanNotes.Select(n => RealtekLanPage.RowName(n.Release.Family)).Distinct().Select(r => $"\"{r}\"")))));
+        RealtekBar.IsOpen = run.RealtekLanNotes.Count > 0;
+
         UpdateSelection();
         Show(ResultsPanel);
         ShowBackgroundOffer();
@@ -430,6 +443,14 @@ public sealed partial class DriversPage : Page
         }
 
         UpdateSelection();
+    }
+
+    private void OnCopyRealtekClick(object sender, RoutedEventArgs e)
+    {
+        if (ClipboardText.TryCopy(RealtekLanPage.PageUri.AbsoluteUri) is { } error)
+        {
+            ShowRunError(Strings.Format("Gpu_CopyFailed", error));
+        }
     }
 
     private void ShowError(string message)
