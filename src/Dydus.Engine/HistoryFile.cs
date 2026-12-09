@@ -36,6 +36,9 @@ public sealed class HistoryFile
         }
     }
 
+    /// <summary>The history at <paramref name="path"/>, without the folder checks of <see cref="TryOpen"/>: for tests.</summary>
+    internal static HistoryFile OpenUnchecked(string path) => new(path, InstallHistory.Load(path));
+
     public void Add(HistoryEntry entry)
     {
         var next = Current.Add(entry);

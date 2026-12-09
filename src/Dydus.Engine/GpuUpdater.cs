@@ -339,7 +339,7 @@ public static class GpuUpdater
         GpuDevices.Find(DeviceScanner.Scan()).FirstOrDefault(g => string.Equals(g.Device.InstanceId, gpu.Device.InstanceId, StringComparison.OrdinalIgnoreCase));
 
     /// <param name="after">The device after the install; its driver is the entry's new driver when it changed.</param>
-    private static HistoryEntry Entry(
+    internal static HistoryEntry Entry(
         HistoryFile history,
         Device device,
         GpuDriverOffer offer,

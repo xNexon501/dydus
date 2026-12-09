@@ -121,7 +121,29 @@ public static class Updater
     public const string NoRestorePointReason = "no restore point";
 
     /// <summary>A downloaded package whose hash matched, not verified yet.</summary>
-    private sealed record Fetched(DriverOffer Offer, string Cab, string Source);
+    internal sealed record Fetched(DriverOffer Offer, string Cab, string Source);
+
+    /// <summary>
+    /// The Windows calls of the install loop. WHY not called directly: the loop decides what gets installed and what
+    /// the history says (no install without a backup, the GPU guard, cancelling only between packages, one failure
+    /// never ending the run), and these let its tests run without Windows.
+    /// </summary>
+    /// <param name="Prepare">
+    /// The verified package of a download for the device as it is now, or a null package with the reason it is not
+    /// an update. Throws when the package can't be used.
+    /// </param>
+    internal sealed record InstallCalls(
+        Func<IReadOnlyList<Device>> Scan,
+        Func<Fetched, Device, CancellationToken, (VerifiedPackage? Package, string? NotAnUpdate)> Prepare,
+        Func<Device, string, string?> Backup,
+        Func<string, string, InstallAttempt> Update)
+    {
+        public static InstallCalls Windows(TargetPlatform platform, AcerPackCheck? pack) => new(
+            DeviceScanner.Scan,
+            (fetched, device, ct) => PreparePackage(fetched, device, platform, pack, ct),
+            DriverBackup.Backup,
+            DriverInstaller.Update);
+    }
 
     private sealed record Lookup(DriverOffer Offer, Guid UpdateId, string Source);
 
@@ -228,7 +250,7 @@ public static class Updater
                     ? DownloadAsync(catalog, found.Offer.Candidate.Download is null ? downloader : oemDownloaders[found.Offer.Candidate.Source], item, index, plan.Count, found, run.FullName, progress, token)
                     : Task.FromResult(new Fetched(found.Offer, pack?.Folder ?? "", found.Source)),
                 stop.Token);
-            return await InstallAsync(plan, platform, downloads, restore, firstVerified, history, progress, intelGraphics, pack, ct).ConfigureAwait(false);
+            return await InstallAsync(plan, downloads, restore, firstVerified, history, progress, intelGraphics, InstallCalls.Windows(platform, pack), ct).ConfigureAwait(false);
         }
         finally
         {
@@ -303,16 +325,19 @@ public static class Updater
         return new Fetched(found.Offer, cab, found.Source);
     }
 
-    private static async Task<UpdateOutcome> InstallAsync(
+    /// <summary>
+    /// The install half of a run: in plan order, waits for each download, verifies the package against the device as
+    /// it is now, waits for the restore point, backs up and installs. Every planned item ends in one history entry.
+    /// </summary>
+    internal static async Task<UpdateOutcome> InstallAsync(
         IReadOnlyList<DeviceUpdateCheck> plan,
-        TargetPlatform platform,
         DownloadRun<Fetched> downloads,
         Task<RestorePointStep> restore,
         TaskCompletionSource firstVerified,
         HistoryFile history,
         IProgress<UpdateEvent>? progress,
         bool intelGraphics,
-        AcerPackCheck? pack,
+        InstallCalls calls,
         CancellationToken ct)
     {
         var thisRun = new List<HistoryEntry>();
@@ -453,7 +478,7 @@ public static class Updater
             {
                 // WHY a fresh scan: the package must still fit the device as it is now, not as it was at check time
                 // (an earlier install in this run may have changed it, too).
-                var now = DeviceScanner.Scan().ToDictionary(d => d.InstanceId, StringComparer.OrdinalIgnoreCase);
+                var now = calls.Scan().ToDictionary(d => d.InstanceId, StringComparer.OrdinalIgnoreCase);
                 if (!now.TryGetValue(item.Device.InstanceId, out var device))
                 {
                     Fail("the device is no longer present");
@@ -476,42 +501,8 @@ public static class Updater
                     return null;
                 }
 
-                VerifiedPackage package;
-                string? notAnUpdate;
-                if (pack is not null)
-                {
-                    // WHY chosen again: the device may have changed since the pack was checked (an earlier install of this run).
-                    if (OemPackage.Choose(pack.Folder, pack.Files, pack.Infs, pack.Unreadable, device, fetched.Offer, platform, ct, out notAnUpdate) is not { } fromPack)
-                    {
-                        Record(index, Entry(history, device, fetched.Offer, fetched.Source, null, InstallResult.KeptCurrent, notAnUpdate, point));
-                        return null;
-                    }
-
-                    package = fromPack;
-                }
-                else if (AmdChipset.IsFrom(fetched.Offer.Candidate))
-                {
-                    // WHY read and chosen again: the device may have changed since the check (an earlier install of this
-                    // run), and a newer check may have replaced the revision in the cache.
-                    var amd = AmdChipset.Load(Version.Parse(fetched.Offer.Candidate.Id), fetched.Offer.Candidate.Date, platform);
-                    if (OemPackage.Choose(amd.Folder, amd.Files, amd.Infs, amd.Unreadable, device, fetched.Offer, platform, ct, out notAnUpdate) is not { } fromAmd)
-                    {
-                        Record(index, Entry(history, device, fetched.Offer, fetched.Source, null, InstallResult.KeptCurrent, notAnUpdate, point));
-                        return null;
-                    }
-
-                    package = fromAmd;
-                }
-                else if (fetched.Offer.Candidate.Download is null)
-                {
-                    string packageDir = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(fetched.Cab)!, "package")).FullName;
-                    package = PackageVerifier.Verify(fetched.Cab, packageDir, device, fetched.Offer, platform, ExpectedSigner.MicrosoftWhql);
-                }
-                else if (OemPackage.Prepare(fetched.Cab, Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(fetched.Cab)!, "package")).FullName, device, fetched.Offer, platform, ct, out notAnUpdate) is { } oem)
-                {
-                    package = oem;
-                }
-                else
+                var (package, notAnUpdate) = calls.Prepare(fetched, device, ct);
+                if (package is null)
                 {
                     // WHY not a failure: nothing is wrong with the package; either the device's driver is already as new, or
                     // the package has no driver of its own for it (the reason says which).
@@ -549,7 +540,7 @@ public static class Updater
             string? backup;
             try
             {
-                backup = DriverBackup.Backup(device, entryId);
+                backup = calls.Backup(device, entryId);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
             {
@@ -558,11 +549,11 @@ public static class Updater
                 return;
             }
 
-            var attempt = DriverInstaller.Update(package.Offer.MatchedId, package.InfPath);
+            var attempt = calls.Update(package.Offer.MatchedId, package.InfPath);
             Device? after;
             try
             {
-                after = DeviceScanner.Scan().FirstOrDefault(d => string.Equals(d.InstanceId, device.InstanceId, StringComparison.OrdinalIgnoreCase));
+                after = calls.Scan().FirstOrDefault(d => string.Equals(d.InstanceId, device.InstanceId, StringComparison.OrdinalIgnoreCase));
             }
             catch (System.ComponentModel.Win32Exception ex)
             {
@@ -589,6 +580,33 @@ public static class Updater
             InstallOutcome.NoDevice => (InstallResult.Failed, "the device is no longer present"),
             _ => (InstallResult.Failed, attempt.Error),
         };
+    }
+
+    /// <summary>The verified package of a download for the device as it is now; see <see cref="InstallCalls.Prepare"/>.</summary>
+    private static (VerifiedPackage? Package, string? NotAnUpdate) PreparePackage(Fetched fetched, Device device, TargetPlatform platform, AcerPackCheck? pack, CancellationToken ct)
+    {
+        string? notAnUpdate;
+        if (pack is not null)
+        {
+            // WHY chosen again: the device may have changed since the pack was checked (an earlier install of this run).
+            return (OemPackage.Choose(pack.Folder, pack.Files, pack.Infs, pack.Unreadable, device, fetched.Offer, platform, ct, out notAnUpdate), notAnUpdate);
+        }
+
+        if (AmdChipset.IsFrom(fetched.Offer.Candidate))
+        {
+            // WHY read and chosen again: the device may have changed since the check (an earlier install of this run),
+            // and a newer check may have replaced the revision in the cache.
+            var amd = AmdChipset.Load(Version.Parse(fetched.Offer.Candidate.Id), fetched.Offer.Candidate.Date, platform);
+            return (OemPackage.Choose(amd.Folder, amd.Files, amd.Infs, amd.Unreadable, device, fetched.Offer, platform, ct, out notAnUpdate), notAnUpdate);
+        }
+
+        string packageDir = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(fetched.Cab)!, "package")).FullName;
+        if (fetched.Offer.Candidate.Download is null)
+        {
+            return (PackageVerifier.Verify(fetched.Cab, packageDir, device, fetched.Offer, platform, ExpectedSigner.MicrosoftWhql), null);
+        }
+
+        return (OemPackage.Prepare(fetched.Cab, packageDir, device, fetched.Offer, platform, ct, out notAnUpdate), notAnUpdate);
     }
 
     /// <summary>

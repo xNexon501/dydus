@@ -33,6 +33,21 @@ public sealed record CleanupOutcome(
     bool RestartWindows = false);
 
 /// <summary>
+/// The Windows calls of removing one package. WHY not called directly: uninstalling a device that is not connected
+/// can't be undone, so the order of the checks around it is pinned by tests that run without Windows.
+/// </summary>
+internal sealed record CleanupCalls(
+    Func<(IReadOnlyList<Device> Present, IReadOnlyList<Device> NotPresent)> ScanWithNotPresent,
+    Func<string, DeviceActionResult> UninstallNotPresent,
+    Func<string, (bool Removed, string? Error)> Remove)
+{
+    public static readonly CleanupCalls Windows = new(
+        DeviceScanner.ScanWithNotPresent,
+        DeviceActions.UninstallNotPresent,
+        name => (DriverStore.Remove(name, out string? error), error));
+}
+
+/// <summary>
 /// Finds and removes old third-party driver packages from the driver store. Finding is a local read (no network,
 /// no admin rights). Removing needs an elevated process, <see cref="RestorePoint.InitializeComSecurity"/> called
 /// before any COM use, and the <see cref="RunLock"/> held by the caller: a package must not be removed while a run
@@ -113,7 +128,7 @@ public static class StoreCleaner
                 }
 
                 progress?.Report(new PackageRemovalStarted(candidate));
-                var (removal, needsRestart) = await Task.Run(() => RemoveOne(now), CancellationToken.None).ConfigureAwait(false);
+                var (removal, needsRestart) = await Task.Run(() => RemoveOne(now, CleanupCalls.Windows), CancellationToken.None).ConfigureAwait(false);
                 removals.Add(removal with { Candidate = candidate });
                 restart |= needsRestart;
             }
@@ -130,7 +145,7 @@ public static class StoreCleaner
     }
 
     /// <summary>Removes one package that is still a candidate. Never throws for Windows errors: they become the result.</summary>
-    private static (PackageRemoval Removal, bool RestartWindows) RemoveOne(CleanupCandidate candidate)
+    internal static (PackageRemoval Removal, bool RestartWindows) RemoveOne(CleanupCandidate candidate, CleanupCalls calls)
     {
         string name = candidate.Package.PublishedName;
         bool restart = false;
@@ -142,7 +157,7 @@ public static class StoreCleaner
             // WHY before uninstalling anything: uninstalling a device can't be undone, so a package that is kept
             // after all must not cost the user its devices that are not connected (e.g. the same model was plugged
             // into another port while the restore point was being made, or one of the listed devices is back).
-            if (DeviceUsing(name, listed) is { } user)
+            if (DeviceUsing(calls, name, listed) is { } user)
             {
                 return (new PackageRemoval(candidate, PackageRemovalResult.InUse, user.DisplayName), restart);
             }
@@ -150,7 +165,7 @@ public static class StoreCleaner
             var done = new List<string>();
             foreach (var device in candidate.NotConnectedDevices)
             {
-                var uninstalled = DeviceActions.UninstallNotPresent(device.InstanceId);
+                var uninstalled = calls.UninstallNotPresent(device.InstanceId);
                 if (!uninstalled.Succeeded)
                 {
                     // WHY name the ones already uninstalled: that can't be undone, and the package stays, so the user
@@ -168,17 +183,18 @@ public static class StoreCleaner
             // device used it, and uninstalled that device too. So nothing may rely on Windows refusing: a device that
             // appeared or changed since the list was read keeps its package. The devices just uninstalled are left
             // out: when Windows needs a restart to finish, they can still be listed until then.
-            if (DeviceUsing(name, listed) is { } lateUser)
+            if (DeviceUsing(calls, name, listed) is { } lateUser)
             {
                 return (new PackageRemoval(candidate, PackageRemovalResult.InUse, lateUser.DisplayName), restart);
             }
 
-            if (DriverStore.Remove(name, out string? error))
+            var (removed, error) = calls.Remove(name);
+            if (removed)
             {
                 return (new PackageRemoval(candidate, PackageRemovalResult.Removed, null), restart);
             }
 
-            return DeviceUsing(name, listed) is { } stillUser
+            return DeviceUsing(calls, name, listed) is { } stillUser
                 ? (new PackageRemoval(candidate, PackageRemovalResult.InUse, stillUser.DisplayName), restart)
                 : (new PackageRemoval(candidate, PackageRemovalResult.Failed, error ?? "Windows kept the package."), restart);
         }
@@ -193,9 +209,9 @@ public static class StoreCleaner
     /// null: any connected one, and any that is not connected except <paramref name="uninstalledWithIt"/> (a listed
     /// device that is connected again counts).
     /// </summary>
-    private static Device? DeviceUsing(string publishedName, HashSet<string> uninstalledWithIt)
+    private static Device? DeviceUsing(CleanupCalls calls, string publishedName, HashSet<string> uninstalledWithIt)
     {
-        var (present, notPresent) = DeviceScanner.ScanWithNotPresent();
+        var (present, notPresent) = calls.ScanWithNotPresent();
         return present
             .Concat(notPresent.Where(d => !uninstalledWithIt.Contains(d.InstanceId)))
             .FirstOrDefault(d => d.UsesInf(publishedName));
