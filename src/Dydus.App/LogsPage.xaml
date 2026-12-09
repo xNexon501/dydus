@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Dydus.App.LogsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Dydus.App"
+    Background="Transparent"
+    SizeChanged="OnSizeChanged">
+
+    <!-- WHY no "Open folder": Explorer always runs unelevated, can't read the admin-only folder and offers "Continue",
+         which changes the folder's permissions for good. The text opens here instead. -->
+    <Grid Padding="32,24" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Spacing="4">
+                <TextBlock x:Uid="Logs_Title" Style="{StaticResource TitleTextBlockStyle}" />
+                <TextBlock x:Uid="Logs_Body" Style="{StaticResource BodyTextBlockStyle}" TextWrapping="Wrap"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+            <Button x:Name="RefreshButton" Grid.Column="1" x:Uid="Logs_Refresh" VerticalAlignment="Center" Click="OnRefreshClick" />
+        </Grid>
+
+        <InfoBar x:Name="ErrorBar" Grid.Row="1" Severity="Error" IsOpen="False" IsClosable="True" />
+
+        <TextBlock x:Name="EmptyText" Grid.Row="2" x:Uid="Logs_Empty" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
+
+        <!-- The list and the selected log side by side; on a narrow window the list goes on top (set in code). -->
+        <Grid x:Name="BodyGrid" Grid.Row="2" ColumnSpacing="16" RowSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="ListColumn" Width="340" />
+                <ColumnDefinition x:Name="ViewColumn" Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition x:Name="ListRow" Height="*" />
+                <RowDefinition x:Name="ViewRow" Height="0" />
+            </Grid.RowDefinitions>
+
+            <ListView x:Name="LogsList" SelectionMode="Single" SelectionChanged="OnLogSelected">
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="local:LogRow">
+                        <StackPanel Padding="0,6" Spacing="2">
+                            <TextBlock Text="{x:Bind Kind}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}">
+                                <Run Text="{x:Bind Time}" /><Run Text="{x:Bind ResultSuffix}" />
+                            </TextBlock>
+                        </StackPanel>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+
+            <Grid x:Name="ViewPanel" Grid.Column="1" RowSpacing="8" Padding="16,12" CornerRadius="8"
+                  Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="ViewTitle" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <Button x:Name="CopyButton" Grid.Column="1" x:Uid="Logs_Copy" IsEnabled="False" Click="OnCopyClick" />
+                    <Button x:Name="CopyPathButton" Grid.Column="2" x:Uid="Logs_CopyPath" IsEnabled="False" Click="OnCopyPathClick" />
+                </Grid>
+                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Auto">
+                    <TextBlock x:Name="ViewText" IsTextSelectionEnabled="True" FontFamily="Consolas" FontSize="12" Margin="0,0,0,12" />
+                </ScrollViewer>
+            </Grid>
+        </Grid>
+    </Grid>
+</Page>

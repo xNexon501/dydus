@@ -70,29 +70,6 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-
-            <!-- Logs. WHY no "Open folder": Explorer always runs unelevated, can't read the admin-only folder and offers
-                 "Continue", which changes the folder's permissions for good. The text opens here instead. -->
-            <TextBlock x:Uid="About_LogsHeader" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,0" />
-            <TextBlock x:Uid="About_LogsBody" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            <TextBlock x:Name="LogsEmptyText" x:Uid="About_LogsEmpty" Visibility="Collapsed" Margin="0,8,0,0" />
-            <ListView x:Name="LogsList" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnLogClick" Margin="0,4,0,0">
-                <ListView.ItemTemplate>
-                    <DataTemplate x:DataType="local:LogRow">
-                        <Grid ColumnSpacing="16" Padding="0,6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="160" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="{x:Bind Time}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Grid.Column="1" Text="{x:Bind Kind}" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Grid.Column="2" Text="{x:Bind Result}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </Grid>
-                    </DataTemplate>
-                </ListView.ItemTemplate>
-            </ListView>
         </StackPanel>
     </ScrollViewer>
 </Page>

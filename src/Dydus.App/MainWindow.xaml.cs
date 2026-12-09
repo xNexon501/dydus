@@ -82,10 +82,12 @@ public sealed partial class MainWindow : Window
         bool gpu = !settings && ReferenceEquals(args.SelectedItem, GpuItem);
         bool about = !settings && ReferenceEquals(args.SelectedItem, AboutItem);
         bool tools = !settings && ReferenceEquals(args.SelectedItem, ToolsItem);
-        DriversView.Visibility = !settings && !history && !gpu && !about && !tools ? Visibility.Visible : Visibility.Collapsed;
+        bool logs = !settings && ReferenceEquals(args.SelectedItem, LogsItem);
+        DriversView.Visibility = !settings && !history && !gpu && !about && !tools && !logs ? Visibility.Visible : Visibility.Collapsed;
         GpuView.Visibility = gpu ? Visibility.Visible : Visibility.Collapsed;
         HistoryView.Visibility = history ? Visibility.Visible : Visibility.Collapsed;
         ToolsView.Visibility = tools ? Visibility.Visible : Visibility.Collapsed;
+        LogsView.Visibility = logs ? Visibility.Visible : Visibility.Collapsed;
         SettingsView.Visibility = settings ? Visibility.Visible : Visibility.Collapsed;
         AboutView.Visibility = about ? Visibility.Visible : Visibility.Collapsed;
         if (history)
@@ -103,6 +105,10 @@ public sealed partial class MainWindow : Window
         else if (tools)
         {
             ToolsView.Load();
+        }
+        else if (logs)
+        {
+            LogsView.Load();
         }
     }
 

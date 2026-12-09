@@ -2,14 +2,12 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using Dydus.Core;
 using Dydus.Core.Hardware;
-using Dydus.Core.Logging;
 using Dydus.Engine;
 using Dydus.Sources;
 using Dydus.Sources.AppUpdate;
 using Dydus.Windows;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
 
 namespace Dydus.App;
@@ -24,38 +22,7 @@ public sealed class InfoRow(string label, string value, bool startsGroup)
     public Thickness Spacing { get; } = startsGroup ? new Thickness(0, 6, 0, 0) : default;
 }
 
-/// <summary>One line of the logs list: when, what, how it ended.</summary>
-public sealed class LogRow(LogFile file)
-{
-    public LogFile File { get; } = file;
-
-    public string Time { get; } = file.Time.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
-
-    public string Kind { get; } = Strings.Get(file.Kind switch
-    {
-        LogKind.Check => "Log_Check",
-        LogKind.GraphicsCheck => "Log_GraphicsCheck",
-        LogKind.Update => "Log_Update",
-        LogKind.GraphicsUpdate => "Log_GraphicsUpdate",
-        LogKind.Rollback => "Log_Rollback",
-        LogKind.Cleanup => "Log_Cleanup",
-        LogKind.Fix => "Log_Fix",
-        _ => file.FromNotifier ? "Log_CrashNotifier" : "Log_Crash",
-    });
-
-    public string Result { get; } = file.Result switch
-    {
-        LogResult.Succeeded => Strings.Get("Log_Succeeded"),
-        LogResult.Failed => Strings.Get("Log_Failed"),
-        LogResult.Cancelled => Strings.Get("Log_Cancelled"),
-        _ => "",
-    };
-
-    /// <summary>WHY: a list item's name for screen readers; without it they read the class name.</summary>
-    public override string ToString() => Result.Length > 0 ? $"{Kind}, {Time}, {Result}" : $"{Kind}, {Time}";
-}
-
-/// <summary>The About tab: the app, its license and source, what this PC is made of, and the logs.</summary>
+/// <summary>The About tab: the app, its license and source, and what this PC is made of.</summary>
 public sealed partial class AboutPage : Page
 {
     private SystemReport? _report;
@@ -84,7 +51,6 @@ public sealed partial class AboutPage : Page
         }
 
         _loading = true;
-        LoadLogs();
         LoadingRing.IsActive = true;
         LoadingRing.Visibility = Visibility.Visible;
         ErrorBar.IsOpen = false;
@@ -105,64 +71,6 @@ public sealed partial class AboutPage : Page
             _loading = false;
             LoadingRing.IsActive = false;
             LoadingRing.Visibility = Visibility.Collapsed;
-        }
-    }
-
-    /// <summary>Lists the logs (local file names and headers only).</summary>
-    private async void LoadLogs()
-    {
-        try
-        {
-            var files = await Task.Run(AppLogs.List);
-            LogsList.ItemsSource = files.Select(f => new LogRow(f)).ToList();
-            LogsEmptyText.Visibility = files.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            ShowError(Strings.Format("Log_ListFailed", ex.Message));
-        }
-    }
-
-    /// <summary>Shows a log's text in a dialog, with buttons that copy the text or the file's path.</summary>
-    private async void OnLogClick(object sender, ItemClickEventArgs e)
-    {
-        if (e.ClickedItem is not LogRow row || Dialogs.AnyOpen)
-        {
-            return;
-        }
-
-        string text;
-        try
-        {
-            text = await Task.Run(() => AppLogs.Read(row.File));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            ShowError(Strings.Format("Log_ReadFailed", ex.Message));
-            return;
-        }
-
-        var content = new ScrollViewer
-        {
-            MaxHeight = 520,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollMode = ScrollMode.Auto,
-            Content = new TextBlock { Text = text, IsTextSelectionEnabled = true, FontFamily = new FontFamily("Consolas"), FontSize = 12 },
-        };
-        var dialog = Dialogs.Create(XamlRoot, $"{row.Kind}, {row.Time}", content, primary: Strings.Get("Details_Copy"), secondary: Strings.Get("Log_CopyPath"), close: Strings.Get("Dialog_Close"));
-
-        // WHY wider than a usual dialog: log lines are long, and wrapping them makes a log hard to read.
-        dialog.Resources["ContentDialogMaxWidth"] = 1000.0;
-        var result = await Dialogs.ShowAsync(dialog);
-        string? copy = result switch
-        {
-            ContentDialogResult.Primary => text,
-            ContentDialogResult.Secondary => row.File.Path,
-            _ => null,
-        };
-        if (copy is not null && ClipboardText.TryCopy(copy) is { } error)
-        {
-            ShowError(Strings.Format("Log_CopyFailed", error));
         }
     }
 

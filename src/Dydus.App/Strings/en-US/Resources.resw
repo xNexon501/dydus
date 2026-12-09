@@ -1234,15 +1234,6 @@
   <data name="Portable_Busy" xml:space="preserve">
     <value>Not now: a driver update, rollback or device fix is still running. Install when it ends.</value>
   </data>
-  <data name="About_LogsHeader.Text" xml:space="preserve">
-    <value>Logs</value>
-  </data>
-  <data name="About_LogsBody.Text" xml:space="preserve">
-    <value>Every check, update, rollback, cleanup and device fix keeps a log on this PC (the newest 30), next to the crash reports. Nothing is sent anywhere. Logs can contain device names and IDs: look through one before you paste it into a bug report. Click a log to open it.</value>
-  </data>
-  <data name="About_LogsEmpty.Text" xml:space="preserve">
-    <value>No logs yet.</value>
-  </data>
   <data name="Log_Check" xml:space="preserve">
     <value>Driver check</value>
   </data>
@@ -1279,9 +1270,6 @@
   <data name="Log_Cancelled" xml:space="preserve">
     <value>Cancelled</value>
   </data>
-  <data name="Log_CopyPath" xml:space="preserve">
-    <value>Copy path</value>
-  </data>
   <data name="Log_ReadFailed" xml:space="preserve">
     <value>Could not open the log: {0}</value>
   </data>
@@ -1290,5 +1278,26 @@
   </data>
   <data name="Log_CopyFailed" xml:space="preserve">
     <value>Could not copy: {0}</value>
+  </data>
+  <data name="Logs_Title.Text" xml:space="preserve">
+    <value>Logs</value>
+  </data>
+  <data name="Logs_Body.Text" xml:space="preserve">
+    <value>Every check, update, rollback, cleanup and device fix keeps a log on this PC (the newest 30), next to the crash reports. Nothing is sent anywhere. Logs can contain device names and IDs: look through one before you paste it into a bug report.</value>
+  </data>
+  <data name="Logs_Empty.Text" xml:space="preserve">
+    <value>No logs yet. A log appears here after the first check.</value>
+  </data>
+  <data name="Nav_Logs.Content" xml:space="preserve">
+    <value>Logs</value>
+  </data>
+  <data name="Logs_Refresh.Content" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="Logs_Copy.Content" xml:space="preserve">
+    <value>Copy</value>
+  </data>
+  <data name="Logs_CopyPath.Content" xml:space="preserve">
+    <value>Copy path</value>
   </data>
 </root>

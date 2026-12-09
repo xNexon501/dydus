@@ -48,6 +48,12 @@
                         <FontIcon Glyph="&#xE90F;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <!-- A top item, not under About: what DYDUŚ did must be easy to find. -->
+                <NavigationViewItem x:Name="LogsItem" x:Uid="Nav_Logs">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE8A5;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
             </NavigationView.MenuItems>
             <NavigationView.FooterMenuItems>
                 <NavigationViewItem x:Name="AboutItem" x:Uid="Nav_About">
@@ -63,6 +69,7 @@
                 <local:GpuPage x:Name="GpuView" Visibility="Collapsed" />
                 <local:HistoryPage x:Name="HistoryView" Visibility="Collapsed" />
                 <local:ToolsPage x:Name="ToolsView" Visibility="Collapsed" />
+                <local:LogsPage x:Name="LogsView" Visibility="Collapsed" />
                 <local:SettingsPage x:Name="SettingsView" Visibility="Collapsed" />
                 <local:AboutPage x:Name="AboutView" Visibility="Collapsed" />
             </Grid>

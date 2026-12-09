@@ -1233,15 +1233,6 @@
   <data name="Portable_Busy" xml:space="preserve">
     <value>Nie teraz: nadal trwa aktualizacja sterownika, przywracanie albo naprawa urządzenia. Zainstaluj, gdy się skończy.</value>
   </data>
-  <data name="About_LogsHeader.Text" xml:space="preserve">
-    <value>Logi</value>
-  </data>
-  <data name="About_LogsBody.Text" xml:space="preserve">
-    <value>Każde sprawdzanie, aktualizacja, przywrócenie sterownika, czyszczenie i naprawa urządzenia zostawia log na tym komputerze (30 najnowszych), obok raportów awarii. Nic nie jest nigdzie wysyłane. Logi mogą zawierać nazwy i identyfikatory urządzeń: przejrzyj log, zanim wkleisz go do zgłoszenia błędu. Kliknij log, aby go otworzyć.</value>
-  </data>
-  <data name="About_LogsEmpty.Text" xml:space="preserve">
-    <value>Nie ma jeszcze logów.</value>
-  </data>
   <data name="Log_Check" xml:space="preserve">
     <value>Sprawdzanie sterowników</value>
   </data>
@@ -1278,9 +1269,6 @@
   <data name="Log_Cancelled" xml:space="preserve">
     <value>Anulowano</value>
   </data>
-  <data name="Log_CopyPath" xml:space="preserve">
-    <value>Kopiuj ścieżkę</value>
-  </data>
   <data name="Log_ReadFailed" xml:space="preserve">
     <value>Nie udało się otworzyć logu: {0}</value>
   </data>
@@ -1289,5 +1277,26 @@
   </data>
   <data name="Log_CopyFailed" xml:space="preserve">
     <value>Nie udało się skopiować: {0}</value>
+  </data>
+  <data name="Logs_Title.Text" xml:space="preserve">
+    <value>Logi</value>
+  </data>
+  <data name="Logs_Body.Text" xml:space="preserve">
+    <value>Każde sprawdzanie, aktualizacja, przywrócenie sterownika, czyszczenie i naprawa urządzenia zostawia log na tym komputerze (30 najnowszych), obok raportów awarii. Nic nie jest nigdzie wysyłane. Logi mogą zawierać nazwy i identyfikatory urządzeń: przejrzyj log, zanim wkleisz go do zgłoszenia błędu.</value>
+  </data>
+  <data name="Logs_Empty.Text" xml:space="preserve">
+    <value>Nie ma jeszcze logów. Log pojawi się tutaj po pierwszym sprawdzaniu.</value>
+  </data>
+  <data name="Nav_Logs.Content" xml:space="preserve">
+    <value>Logi</value>
+  </data>
+  <data name="Logs_Refresh.Content" xml:space="preserve">
+    <value>Odśwież</value>
+  </data>
+  <data name="Logs_Copy.Content" xml:space="preserve">
+    <value>Kopiuj</value>
+  </data>
+  <data name="Logs_CopyPath.Content" xml:space="preserve">
+    <value>Kopiuj ścieżkę</value>
   </data>
 </root>
