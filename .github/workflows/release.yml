@@ -1,0 +1,136 @@
+name: Release
+
+# A tag v<version> builds the release files and creates a draft release; the owner reviews and publishes it.
+# Started by hand (workflow_dispatch), the same build only uploads the files as a workflow artifact.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+# Least privilege: nothing by default, each job asks for what it needs.
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
+  # Inno Setup from its own GitHub release (immutable), checked against this hash and its publisher before it runs.
+  # WHY not the runner image's Inno Setup: an older major version that changes whenever the image does.
+  INNO_URL: https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe
+  INNO_SHA256: 8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0
+  INNO_PUBLISHER: Pyrsys B.V.
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      # Build provenance attestation (Sigstore through GitHub's OIDC token).
+      id-token: write
+      attestations: write
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+    steps:
+      # Actions are pinned to commit SHAs: a tag can be moved, a SHA cannot.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore Dydus.slnx
+
+      - name: Build
+        run: dotnet build Dydus.slnx --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test --solution Dydus.slnx --configuration Release --no-build
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $file = Join-Path $env:RUNNER_TEMP 'innosetup.exe'
+          Invoke-WebRequest -Uri $env:INNO_URL -OutFile $file
+          $hash = (Get-FileHash -Algorithm SHA256 $file).Hash
+          if ($hash -ne $env:INNO_SHA256) { throw "Inno Setup hash $hash is not the expected one" }
+          $signature = Get-AuthenticodeSignature $file
+          $publisher = $signature.SignerCertificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
+          if ($signature.Status -ne 'Valid' -or $publisher -cne $env:INNO_PUBLISHER) {
+            throw "Inno Setup signature: $($signature.Status), publisher '$publisher'"
+          }
+          $dir = Join-Path $env:RUNNER_TEMP 'inno'
+          $process = Start-Process -FilePath $file -Wait -PassThru -ArgumentList @(
+            '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/CURRENTUSER', "/DIR=$dir")
+          if ($process.ExitCode -ne 0) { throw "Inno Setup install failed with exit code $($process.ExitCode)" }
+          "ISCC=$(Join-Path $dir 'ISCC.exe')" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - name: Build release files
+        id: build
+        shell: pwsh
+        env:
+          # Only a tag push has to match the version; a manual run builds whatever the branch holds.
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: ./installer/build.ps1 -Iscc $env:ISCC -Out artifacts -Tag $env:TAG
+
+      # SBOM of the installed form, read from the publish's deps.json files (every NuGet package that ships).
+      - name: SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: artifacts/installed
+          format: spdx-json
+          output-file: artifacts/release/Dydus-${{ steps.build.outputs.version }}-sbom.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Add the SBOM to SHA256SUMS
+        shell: pwsh
+        run: |
+          $file = Get-Item artifacts/release/*-sbom.spdx.json
+          $hash = (Get-FileHash -Algorithm SHA256 $file.FullName).Hash.ToLowerInvariant()
+          [IO.File]::AppendAllText((Resolve-Path artifacts/release/SHA256SUMS), "$hash  $($file.Name)`n")
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: artifacts/release/SHA256SUMS
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: artifacts/release/
+          if-no-files-found: error
+          retention-days: 14
+
+  # Separate job: the only one with write access to the repository, and it runs no build code.
+  release:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          prerelease=()
+          if [[ "$VERSION" == *-* ]]; then prerelease=(--prerelease); fi
+          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft "${prerelease[@]}" \
+            --title "DYDUŚ $VERSION" --generate-notes
