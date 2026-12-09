@@ -21,6 +21,12 @@
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>true</SelfContained>
 
+    <!-- WHY resources.pri: an unpackaged app's resource index is named after the exe by default (Dydus.pri), and MRT
+         Core finds it only as resources.pri or <exe name>.pri. The portable exe is released as
+         Dydus-<version>-portable.exe and users rename downloads, so Dydus.pri was not found and the window failed to
+         load its XAML (seen 2026-12-09). -->
+    <ProjectPriFileName>resources.pri</ProjectPriFileName>
+
     <!-- Own Main in Program.cs: COM security must be set before WinUI starts. -->
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
   </PropertyGroup>
