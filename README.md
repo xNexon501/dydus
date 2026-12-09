@@ -1,10 +1,19 @@
-# DYDUŚ
+<p align="center">
+  <img src="src/Dydus.App/Assets/dydus.svg" alt="" width="96" height="96">
+</p>
 
-[![CI](https://github.com/xNexon501/dydus/actions/workflows/ci.yml/badge.svg)](https://github.com/xNexon501/dydus/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/xNexon501/dydus)](https://github.com/xNexon501/dydus/releases/latest)
-[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
+<h1 align="center">DYDUŚ</h1>
 
-**Definitely Yours Driver Updater Software.** An open-source driver updater for Windows 10 and 11. No ads, no tracking, no bundled extras.
+<p align="center">
+  <b>Definitely Yours Driver Updater Software.</b><br>
+  An open-source driver updater for Windows 10 and 11. No ads, no tracking, no bundled extras.
+</p>
+
+<p align="center">
+  <a href="https://github.com/xNexon501/dydus/actions/workflows/ci.yml"><img src="https://github.com/xNexon501/dydus/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/xNexon501/dydus/releases/latest"><img src="https://img.shields.io/github/v/release/xNexon501/dydus" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later"></a>
+</p>
 
 DYDUŚ reads your hardware the way Device Manager does, looks for newer drivers only at official sources (Windows Update, the Microsoft Update Catalog, your PC maker and your graphics card maker), checks every download's signature, and installs drivers through the standard Windows Plug and Play mechanism. Before it changes anything, it makes a restore point and backs up the driver it replaces.
 
@@ -36,7 +45,28 @@ DYDUŚ reads your hardware the way Device Manager does, looks for newer drivers 
 | NVIDIA | Graphics drivers |
 | Intel | Graphics drivers from the Microsoft Update Catalog |
 
-No third-party driver packs, mirrors or "driver databases". When realtek.com lists a newer LAN driver than the one installed, DYDUŚ only tells you and lets you copy the link: its downloads sit behind a captcha, so DYDUŚ does not download from it.
+No third-party driver packs, mirrors or "driver databases". When realtek.com lists a newer LAN driver than the one installed, DYDUŚ only tells you and lets you copy the link: its downloads sit behind a captcha, so DYDUŚ does not download from it. BIOS and firmware updates are never offered.
+
+## How DYDUŚ compares
+
+| | DYDUŚ | Windows Update | IObit Driver Booster | Snappy Driver Installer Origin |
+|---|---|---|---|---|
+| Where drivers come from | Windows Update, Microsoft Update Catalog, your PC maker, your graphics card maker | Drivers hardware makers publish through Microsoft | IObit's own driver database | Driver packs collected by the project |
+| Third-party driver packs | No | No | Its own database | Yes |
+| Ads, upsell, bundled offers | None | None | Pro upgrade offers and sale pop-ups | None |
+| Price | Free | Free, part of Windows | Free version, paid Pro subscription | Free |
+| Backup and rollback | Restore point, backup of every replaced driver, one-click rollback | Device Manager's "Roll Back Driver" (one version back) | Rollback in the free version, driver backup in Pro | Restore point, driver backup |
+| Open source | Yes, GPL-3.0 | No | No | Yes, GPL-3.0 |
+
+Compiled from each product's own website and documentation, December 2026. Something out of date? Please open an issue.
+
+## When you don't need DYDUŚ
+
+Most PCs don't need a driver updater. Windows Update already installs the drivers Microsoft considers right for your PC, and a newer driver rarely makes a working device faster: it can just as well bring new bugs. If everything works, leaving it alone is a fine choice.
+
+A driver update is worth it when a device doesn't work or reports a problem in Device Manager, when a newer driver fixes a bug you actually have, when a new game needs a newer graphics driver, or when a driver gets a security fix. DYDUŚ is made for those moments: it shows what is newer and where it comes from, and you decide what gets installed.
+
+If your PC maker's own tool works for you (Dell Command | Update, HP Support Assistant, Lenovo Vantage), keep using it: it also updates the BIOS and firmware, which DYDUŚ never touches. On a PC managed by your employer's IT, use what they provide.
 
 ## Safety rules
 
@@ -46,16 +76,23 @@ No third-party driver packs, mirrors or "driver databases". When realtek.com lis
 - Every download: HTTPS only, from the source's own hosts, Authenticode signature with the expected publisher, SHA-256 when the source provides it. The driver's INF is checked again right before installing.
 - A restore point before installing, and a backup of every driver that gets replaced.
 
-## Download
+## How to install
 
-Get it from the [Releases page](https://github.com/xNexon501/dydus/releases/latest). Windows 10 (1809 or newer) or Windows 11, 64-bit.
+Requirements: Windows 10 (1809 or newer) or Windows 11, 64-bit.
 
-- **`Dydus-<version>-setup.exe`** (recommended): installs into Program Files with a Start menu shortcut. Only this form has the optional background check.
-- **`Dydus-<version>-portable.exe`**: one file, runs without installing. Its first start takes a few seconds longer (it unpacks itself). Everything except the background check; Settings offers to install the full version.
+1. Open the [latest release](https://github.com/xNexon501/dydus/releases/latest) and download **`Dydus-<version>-setup.exe`**. Download DYDUŚ only from this repository.
+2. Optional: check the file (see below).
+3. Run it. Windows SmartScreen may warn about an unknown publisher, because releases are not code-signed yet: click "More info", then "Run anyway".
+4. Windows asks for administrator rights: DYDUŚ needs them to install drivers.
+5. Start DYDUŚ from the Start menu and click "Scan my PC". The scan starts only when you click, and nothing is installed until you choose it.
 
-DYDUŚ asks for administrator rights at start: installing drivers needs them.
+To remove it: Windows Settings, Apps, Installed apps, DYDUŚ, Uninstall. Restore points, driver backups and logs it made stay on the PC.
 
-**Releases are not code-signed yet**, so Windows SmartScreen may warn about an unknown publisher ("More info", then "Run anyway"). Before you run a file, you can check it:
+**Portable version:** `Dydus-<version>-portable.exe` is one file that runs without installing. Its first start takes a few seconds longer (it unpacks itself). It has everything except the optional background check; Settings offers to install the full version.
+
+### Checking a download
+
+Before you run a file, you can check that it is the one GitHub built from this repository:
 
 ```powershell
 # Compare with the file's line in SHA256SUMS from the same release
@@ -66,6 +103,28 @@ gh attestation verify .\Dydus-0.1.0-setup.exe -R xNexon501/dydus
 ```
 
 Each release also has an SBOM (`.spdx.json`) listing the components inside.
+
+## FAQ
+
+**Windows SmartScreen says "Windows protected your PC". Is it safe?**
+
+SmartScreen warns about every program that isn't code-signed or that few people have downloaded yet. DYDUŚ releases are not code-signed yet. Check the file as shown in [Checking a download](#checking-a-download), then click "More info" and "Run anyway".
+
+**My antivirus flags DYDUŚ. Why?**
+
+Driver updaters are often flagged as "potentially unwanted" because many of them come with ads and bundled software, and an unsigned program that asks for administrator rights and installs drivers looks suspicious to heuristics. DYDUŚ is built on GitHub from the source code in this repository, and each release can be checked against its `SHA256SUMS` and GitHub's build attestation. If your antivirus flags a release file, please open an issue with the antivirus name and the detection name, so it can be reported as a false positive.
+
+**Do I need to update drivers at all?**
+
+Often not, see [When you don't need DYDUŚ](#when-you-dont-need-dyduś).
+
+**Why didn't DYDUŚ find a driver for my device?**
+
+DYDUŚ offers a driver only when an official source has one that matches the device's hardware IDs and is newer than the installed one. Often the installed driver is simply the newest. Some makers don't publish their drivers to Windows Update or the Microsoft Update Catalog, and PC maker catalogs are read only for Dell, HP, Lenovo and Acer. "Check details" on the results screen shows the check's log: which sources answered, which offers were skipped and why, and which devices were not checked.
+
+**Does DYDUŚ send anything about me?**
+
+No. No telemetry, no account, no ads. It sends the driver sources only what a driver search needs, see [Privacy](#privacy).
 
 ## Privacy
 
