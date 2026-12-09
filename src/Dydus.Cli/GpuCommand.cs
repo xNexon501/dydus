@@ -142,7 +142,7 @@ internal static class GpuCommand
 
         foreach (var check in checks.Where(c => c.EarlierAttempt is not null && (deviceId is null || string.Equals(c.Gpu.Device.InstanceId, deviceId, StringComparison.OrdinalIgnoreCase))))
         {
-            Console.Error.WriteLine($"Note: {check.Gpu.Device.DisplayName}: {NotAnUpdateText(check)}");
+            Console.Error.WriteLine($"Note: {check.Gpu.Device.DisplayName}: {LogLines.GpuNotAnUpdate(check)}");
         }
 
         if (withUpdate.Count == 0)
@@ -206,48 +206,15 @@ internal static class GpuCommand
 
     private static void Print(GpuCheck check)
     {
-        var device = check.Gpu.Device;
-        Console.WriteLine(device.DisplayName);
-        Console.WriteLine($"     driver {device.Driver?.Version ?? "none"}{(device.Driver?.Date is { } date ? $" ({date:yyyy-MM-dd})" : "")}, {device.Driver?.Provider ?? "no provider"}");
-        if (check.Error is not null)
+        var lines = LogLines.Gpu(check);
+        Console.WriteLine(lines[0]);
+        foreach (string line in lines.Skip(1))
         {
-            Console.WriteLine($"     {check.Error}");
-        }
-        else if (check.Offer is not { } offer)
-        {
-            Console.WriteLine(check.Gpu.Vendor == GpuVendor.Intel
-                ? "     The Microsoft Update Catalog has no Intel WHQL driver for this card."
-                : $"     {check.Gpu.Vendor} offers no {check.Channel} driver for this card.");
-        }
-        else
-        {
-            string state = check.State switch
-            {
-                GpuUpdateState.UpdateAvailable => "UPDATE AVAILABLE",
-
-                // WHY its own text: the catalog is often behind Intel's site, so "up to date" would claim too much.
-                GpuUpdateState.UpToDate when check.Gpu.Vendor == GpuVendor.Intel => "nothing newer in the Microsoft Update Catalog",
-                GpuUpdateState.UpToDate => "up to date",
-                GpuUpdateState.NotInstalled => $"INSTALL AVAILABLE: the card has no {check.Gpu.Vendor} driver now (none, or Windows' basic display driver)",
-                GpuUpdateState.NoVendorDriver => $"not offered: the card runs a driver from {device.Driver?.Provider ?? "another provider"}, not from {check.Gpu.Vendor} (often a laptop maker's driver)",
-                GpuUpdateState.NotAnUpdateForThisCard => NotAnUpdateText(check),
-                GpuUpdateState.CardSpecificDriver => "not offered: the current driver is made for this exact card (often by the laptop maker), and this one is generic",
-                _ => "not offered: the installed version can't be compared",
-            };
-            Console.WriteLine($"     {(check.Channel == GpuChannel.Whql ? "WHQL" : check.Channel)}: {offer.Title} ({offer.Date:yyyy-MM-dd}), {state}");
-        }
-
-        if (GpuChecker.PointsToIntel(check))
-        {
-            Console.WriteLine("     Intel's own site may have a newer driver (DYDUŚ doesn't download from it):");
-            Console.WriteLine($"     {GpuChecker.IntelDriverPage}");
+            Console.WriteLine($"     {line}");
         }
 
         Console.WriteLine();
     }
-
-    private static string NotAnUpdateText(GpuCheck check) =>
-        $"not offered: an attempt on {check.EarlierAttempt!.Time.ToLocalTime():yyyy-MM-dd} showed {check.Offer!.Version} is not an update for this card's current driver (often a laptop maker's driver; check the maker's support page)";
 
     private static string Size(long? bytes) =>
         bytes is { } b ? string.Create(CultureInfo.InvariantCulture, $"{b / 1048576.0:0} MB") : "unknown size";
@@ -274,27 +241,11 @@ internal static class GpuCommand
             case VerifyStarted:
                 Console.Error.WriteLine("Checking the signature...");
                 break;
-            case GpuPackageExtracting:
-                Console.Error.WriteLine("Unpacking and checking the drivers...");
-                break;
-            case GpuPartSkipped p:
-                Console.Error.WriteLine($"{p.Device.DisplayName} is left as it is: {p.Reason}");
-                break;
-            case RestorePointStarted:
-                Console.Error.WriteLine("Creating a restore point...");
-                break;
-            case RestorePointReused r:
-                string when = r.Point.CreationTime is { } time ? $" from {time.ToLocalTime():yyyy-MM-dd HH:mm}" : "";
-                Console.Error.WriteLine($"Windows creates at most one restore point per 24 hours, so it kept the existing one{when} (#{r.Point.SequenceNumber}). It also covers this run.");
-                break;
-            case RestorePointNotClosed:
-                Console.Error.WriteLine("Warning: could not close the restore point.");
+            case GpuPackageExtracting or GpuPartSkipped or RestorePointStarted or RestorePointReused or RestorePointNotClosed or WorkFolderNotDeleted:
+                Console.Error.WriteLine(LogLines.Event(e));
                 break;
             case GpuInstallStarted s:
                 Console.Error.WriteLine($"Installing {s.Version} on {s.Device.DisplayName}. This can take several minutes; Ctrl+C no longer stops it...");
-                break;
-            case WorkFolderNotDeleted w:
-                Console.Error.WriteLine($"Warning: could not delete {w.Path}: {w.Error}");
                 break;
         }
     }

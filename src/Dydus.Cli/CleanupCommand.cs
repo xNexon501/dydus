@@ -114,14 +114,7 @@ internal static class CleanupCommand
 
         foreach (var removal in outcome.Removals)
         {
-            var package = removal.Candidate.Package;
-            Console.WriteLine($"{package.PublishedName} ({package.OriginalName}): " + removal.Result switch
-            {
-                PackageRemovalResult.Removed => "removed",
-                PackageRemovalResult.InUse => $"kept, a device still uses it ({removal.Message})",
-                PackageRemovalResult.Changed => $"not removed: {removal.Message}",
-                _ => $"FAILED: {removal.Message}",
-            });
+            Console.WriteLine(LogLines.Removal(removal));
         }
 
         var removed = outcome.Removals.Where(r => r.Result == PackageRemovalResult.Removed).Select(r => r.Candidate).ToList();
@@ -185,18 +178,8 @@ internal static class CleanupCommand
     {
         switch (e)
         {
-            case RestorePointStarted:
-                Console.Error.WriteLine("Creating a restore point...");
-                break;
-            case RestorePointReused r:
-                string when = r.Point.CreationTime is { } time ? $" from {time.ToLocalTime():yyyy-MM-dd HH:mm}" : "";
-                Console.Error.WriteLine($"Windows creates at most one restore point per 24 hours, so it kept the existing one{when} (#{r.Point.SequenceNumber}). It also covers this run.");
-                break;
-            case RestorePointNotClosed:
-                Console.Error.WriteLine("Warning: could not close the restore point.");
-                break;
-            case PackageRemovalStarted s:
-                Console.Error.WriteLine($"Removing {s.Candidate.Package.PublishedName} ({s.Candidate.Package.OriginalName})...");
+            case RestorePointStarted or RestorePointReused or RestorePointNotClosed or PackageRemovalStarted:
+                Console.Error.WriteLine(LogLines.Event(e));
                 break;
         }
     }

@@ -3,6 +3,7 @@ using System.Text.Json;
 using Dydus.Core.Background;
 using Dydus.Core.Hardware;
 using Dydus.Core.Inf;
+using Dydus.Core.Logging;
 using Dydus.Core.Settings;
 using Dydus.Engine;
 using Dydus.Sources.Realtek;
@@ -108,6 +109,8 @@ public sealed partial class DriversPage : Page
             if (TargetPlatform.FromSystemInfo(dump.System) is not { } platform)
             {
                 ShowError(Strings.Format("Error_Architecture", dump.System.Architecture));
+                steps.View.Log($"Unsupported processor architecture: {dump.System.Architecture}");
+                steps.View.Save(LogResult.Failed, $"unsupported processor architecture {dump.System.Architecture}");
                 return;
             }
 
@@ -123,6 +126,7 @@ public sealed partial class DriversPage : Page
             {
                 (ticks, string line) = await Task.Run(() => FoundTicks(run));
                 steps.View.Log(line);
+                steps.View.SaveAgain();
             }
 
             ShowResults(dump, platform, run, steps.View, ticks);
@@ -133,10 +137,14 @@ public sealed partial class DriversPage : Page
         }
         catch (OperationCanceledException)
         {
+            steps.View.Log("Check cancelled");
+            steps.View.Save(LogResult.Cancelled, "cancelled");
             Show(StartPanel);
         }
         catch (Exception ex) when (ex is Win32Exception or PlatformNotSupportedException or UnauthorizedAccessException or IOException)
         {
+            steps.View.Log($"Check failed: {ex.Message}");
+            steps.View.Save(LogResult.Failed, ex.Message);
             ShowError(ex.Message);
         }
         finally
@@ -184,8 +192,12 @@ public sealed partial class DriversPage : Page
         }
         catch (OperationCanceledException)
         {
-            // WHY in the shown check's log: its results stay on screen, so "Check details" shows that log.
+            // WHY in the shown check's log: its results stay on screen, so "Check details" shows that log. The pack
+            // check's own lines (download, verification) are saved as a log of their own.
             results.Log.Log("Acer driver pack check cancelled");
+            results.Log.SaveAgain();
+            steps.View.Log("Acer driver pack check cancelled");
+            steps.View.Save(LogResult.Cancelled, "Acer driver pack check cancelled");
             Show(ResultsPanel);
             ScheduleContinue(CatalogPendingCount(results.Run));
         }
@@ -194,6 +206,9 @@ public sealed partial class DriversPage : Page
             // WHY every exception: an async void handler must not let one escape (download, MD5, unpacking, disk).
             ShowRunError(Strings.Format("Error_AcerPack", ex.Message));
             results.Log.Log($"Acer driver pack check failed: {ex.Message}");
+            results.Log.SaveAgain();
+            steps.View.Log($"Acer driver pack check failed: {ex.Message}");
+            steps.View.Save(LogResult.Failed, $"Acer driver pack check failed: {ex.Message}");
             Show(ResultsPanel);
             ScheduleContinue(CatalogPendingCount(results.Run));
         }

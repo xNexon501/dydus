@@ -1,7 +1,8 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Globalization;
 using System.Runtime.CompilerServices;
+using Dydus.Core.Logging;
+using Dydus.Engine;
 using Microsoft.UI.Xaml;
 
 namespace Dydus.App;
@@ -126,10 +127,8 @@ public sealed partial class CheckStep : INotifyPropertyChanged
 /// </summary>
 internal sealed class CheckSteps
 {
-    /// <summary>WHY a limit: a long check with many catalog requests must not grow the log (and the text box) forever.</summary>
-    private const int MaxLogLines = 2000;
-
-    private readonly Queue<string> _log = new();
+    private readonly RunLog _log = new(LogKind.Check, DateTimeOffset.UtcNow);
+    private (LogResult Result, string Summary)? _saved;
 
     public CheckSteps(params CheckStep[] steps)
     {
@@ -138,7 +137,7 @@ internal sealed class CheckSteps
 
     public ObservableCollection<CheckStep> Items { get; }
 
-    public string LogText => string.Join('\n', _log);
+    public string LogText => _log.Text;
 
     /// <summary>Raised on the UI thread after a line was added.</summary>
     public event EventHandler? LogChanged;
@@ -190,12 +189,23 @@ internal sealed class CheckSteps
     /// <summary>Adds a line to the details log. Lines are English, like the CLI's: they are technical diagnostics.</summary>
     public void Log(string line)
     {
-        _log.Enqueue(string.Create(CultureInfo.InvariantCulture, $"{DateTime.Now:HH:mm:ss}  {line}"));
-        while (_log.Count > MaxLogLines)
-        {
-            _log.Dequeue();
-        }
-
+        _log.Line(line);
         LogChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Saves the log as a file (the Logs list on the About page); a later save writes the same file again.</summary>
+    public void Save(LogResult result, string summary)
+    {
+        _saved = (result, summary);
+        AppLogs.Save(_log, result, summary);
+    }
+
+    /// <summary>Saves the lines added since the last <see cref="Save"/>, with its result. Nothing when never saved.</summary>
+    public void SaveAgain()
+    {
+        if (_saved is { } saved)
+        {
+            AppLogs.Save(_log, saved.Result, saved.Summary);
+        }
     }
 }

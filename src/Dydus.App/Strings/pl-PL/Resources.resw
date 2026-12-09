@@ -1233,4 +1233,61 @@
   <data name="Portable_Busy" xml:space="preserve">
     <value>Nie teraz: nadal trwa aktualizacja sterownika, przywracanie albo naprawa urządzenia. Zainstaluj, gdy się skończy.</value>
   </data>
+  <data name="About_LogsHeader.Text" xml:space="preserve">
+    <value>Logi</value>
+  </data>
+  <data name="About_LogsBody.Text" xml:space="preserve">
+    <value>Każde sprawdzanie, aktualizacja, przywrócenie sterownika, czyszczenie i naprawa urządzenia zostawia log na tym komputerze (30 najnowszych), obok raportów awarii. Nic nie jest nigdzie wysyłane. Logi mogą zawierać nazwy i identyfikatory urządzeń: przejrzyj log, zanim wkleisz go do zgłoszenia błędu. Kliknij log, aby go otworzyć.</value>
+  </data>
+  <data name="About_LogsEmpty.Text" xml:space="preserve">
+    <value>Nie ma jeszcze logów.</value>
+  </data>
+  <data name="Log_Check" xml:space="preserve">
+    <value>Sprawdzanie sterowników</value>
+  </data>
+  <data name="Log_GraphicsCheck" xml:space="preserve">
+    <value>Sprawdzanie karty graficznej</value>
+  </data>
+  <data name="Log_Update" xml:space="preserve">
+    <value>Aktualizacja sterowników</value>
+  </data>
+  <data name="Log_GraphicsUpdate" xml:space="preserve">
+    <value>Aktualizacja sterownika karty graficznej</value>
+  </data>
+  <data name="Log_Rollback" xml:space="preserve">
+    <value>Przywracanie sterownika</value>
+  </data>
+  <data name="Log_Cleanup" xml:space="preserve">
+    <value>Czyszczenie pakietów sterowników</value>
+  </data>
+  <data name="Log_Fix" xml:space="preserve">
+    <value>Naprawa urządzenia</value>
+  </data>
+  <data name="Log_Crash" xml:space="preserve">
+    <value>Raport awarii</value>
+  </data>
+  <data name="Log_CrashNotifier" xml:space="preserve">
+    <value>Raport awarii (sprawdzanie w tle)</value>
+  </data>
+  <data name="Log_Succeeded" xml:space="preserve">
+    <value>Gotowe</value>
+  </data>
+  <data name="Log_Failed" xml:space="preserve">
+    <value>Błąd</value>
+  </data>
+  <data name="Log_Cancelled" xml:space="preserve">
+    <value>Anulowano</value>
+  </data>
+  <data name="Log_CopyPath" xml:space="preserve">
+    <value>Kopiuj ścieżkę</value>
+  </data>
+  <data name="Log_ReadFailed" xml:space="preserve">
+    <value>Nie udało się otworzyć logu: {0}</value>
+  </data>
+  <data name="Log_ListFailed" xml:space="preserve">
+    <value>Nie udało się odczytać logów: {0}</value>
+  </data>
+  <data name="Log_CopyFailed" xml:space="preserve">
+    <value>Nie udało się skopiować: {0}</value>
+  </data>
 </root>

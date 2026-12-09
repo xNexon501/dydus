@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Dydus.Core.DriverPackages;
+using Dydus.Core.Logging;
 using Dydus.Engine;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -138,10 +139,23 @@ public sealed partial class ToolsPage
 
         SetBusy(true, Strings.Get("Cleanup_Removing"), cleanup: true);
         bool notClosed = false;
+        var runLog = new RunLog(LogKind.Cleanup, DateTimeOffset.UtcNow);
+        foreach (var candidate in chosen)
+        {
+            var package = candidate.Package;
+            runLog.Line($"Selected: {package.PublishedName} ({package.OriginalName}), {package.Inf.Provider} {package.Inf.DriverVersion}, {candidate.Reason}"
+                + (candidate.NotConnectedDevices.Count > 0 ? $", not connected: {string.Join(", ", candidate.NotConnectedDevices.Select(d => d.DisplayName))}" : ""));
+        }
+
         try
         {
             var progress = new Progress<UpdateEvent>(ev =>
             {
+                if (LogLines.Event(ev) is { } line)
+                {
+                    runLog.Line(line);
+                }
+
                 if (RunText.RestorePoint(ev, out _) is { } text)
                 {
                     CleanupBusyText.Text = text;
@@ -158,11 +172,20 @@ public sealed partial class ToolsPage
             var options = new UpdateOptions(AskWhenRestoreOff: (byPolicy, ct) =>
                 RunDialogs.AskRestoreOffAsync(this, text => CleanupBusyText.Text = text, byPolicy, ct, removal: true));
             var outcome = await StoreCleaner.RemoveAsync(chosen, options, progress, CancellationToken.None);
+            foreach (var removal in outcome.Removals)
+            {
+                runLog.Line(LogLines.Removal(removal));
+            }
+
+            var (result, summary) = LogLines.Outcome(outcome, chosen.Count);
+            runLog.Line($"Done: {summary}");
+            AppLogs.Save(runLog, result, summary);
             ShowRemovalOutcome(outcome, notClosed);
         }
         catch (Exception ex)
         {
             // WHY every exception: an async void handler; anything escaping it ends the app in the middle of a removal.
+            AppLogs.SaveFailure(runLog, ex.Message);
             ShowCleanupResult(InfoBarSeverity.Error, Strings.Get("Cleanup_Failed"), ex.Message);
         }
         finally

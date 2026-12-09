@@ -1,4 +1,5 @@
 using Dydus.Core.Hardware;
+using Dydus.Core.Logging;
 using Dydus.Engine;
 using Dydus.Windows;
 using Microsoft.UI.Xaml;
@@ -103,15 +104,26 @@ public sealed partial class ToolsPage : Page
             DeviceFix.RestartDevice => "Tools_Restarting",
             _ => "Tools_Reinstalling",
         }, device.DisplayName));
+        var runLog = new RunLog(LogKind.Fix, DateTimeOffset.UtcNow);
+        runLog.Line($"{fix}: {device.DisplayName} ({device.InstanceId}), problem code {device.ProblemCode?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none"}, driver {(device.Driver is { } driver ? DeviceFixer.Describe(driver) : "none")}");
         try
         {
             var outcome = await Task.Run(() => DeviceFixer.Run(device.InstanceId, fix));
+            runLog.Line(LogLines.Fix(outcome));
+            if (LogLines.FixDriverChange(outcome) is { } change)
+            {
+                runLog.Line(change);
+            }
+
+            // WHY these two only: the same results the CLI ends with exit code 0.
+            AppLogs.Save(runLog, outcome.Result is DeviceFixResult.Works or DeviceFixResult.RestartWindows ? LogResult.Succeeded : LogResult.Failed, LogLines.Fix(outcome));
             ShowOutcome(outcome, fix, device.DisplayName);
         }
         catch (Exception ex)
         {
             // WHY every exception: this is an async void handler, so anything escaping it ends the app right after
             // a device was changed, without showing what happened to it.
+            AppLogs.SaveFailure(runLog, ex.Message);
             ShowResult(InfoBarSeverity.Error, Strings.Get("Tools_Failed"), ex.Message);
         }
         finally

@@ -275,30 +275,11 @@ internal static class UpdateCommand
     {
         switch (e)
         {
-            case DownloadStarted d:
-                Console.Error.WriteLine($"[{d.Index + 1}/{d.Count}] Downloading {d.Device.DisplayName}...");
-                break;
-            case RestorePointStarted:
-                Console.Error.WriteLine("Creating a restore point...");
-                break;
-            case RestorePointReused r:
-                string when = r.Point.CreationTime is { } time ? $" from {time.ToLocalTime():yyyy-MM-dd HH:mm}" : "";
-                Console.Error.WriteLine($"Windows creates at most one restore point per 24 hours, so it kept the existing one{when} (#{r.Point.SequenceNumber}). It also covers this run.");
-                break;
-            case RestorePointNotClosed:
-                Console.Error.WriteLine("Warning: could not close the restore point.");
-                break;
-            case WaitingForDownloads w:
-                Console.Error.WriteLine($"[{w.Index + 1}] Waiting for the other downloads before the network driver (its install drops the connection)...");
-                break;
             case CatalogQuotaWait q:
                 Console.Error.WriteLine($"[{q.Index + 1}] {CatalogWaitText(q.Wait)}");
                 break;
-            case InstallStarted s:
-                Console.Error.WriteLine($"[{s.Index + 1}/{s.Count}] Installing {s.Device.DisplayName} {s.Version}...");
-                break;
-            case WorkFolderNotDeleted w:
-                Console.Error.WriteLine($"Warning: could not delete {w.Path}: {w.Error}");
+            case DownloadStarted or RestorePointStarted or RestorePointReused or RestorePointNotClosed or WaitingForDownloads or InstallStarted or WorkFolderNotDeleted:
+                Console.Error.WriteLine(LogLines.Event(e));
                 break;
         }
     }
@@ -349,17 +330,10 @@ internal static class UpdateCommand
         Console.WriteLine();
         foreach (var e in entries)
         {
-            string what = e.Result switch
+            Console.WriteLine($" {e.DeviceName}: {e.Old.Version ?? "no driver"} -> {e.New.Version ?? "(after restart)"}  {LogLines.Result(e.Result)}");
+            if (LogLines.Message(e) is { } message)
             {
-                InstallResult.Installed => "installed",
-                InstallResult.RebootRequired => "installed, restart needed",
-                InstallResult.KeptCurrent => "not installed, the current driver stays",
-                _ => "FAILED",
-            };
-            Console.WriteLine($" {e.DeviceName}: {e.Old.Version ?? "no driver"} -> {e.New.Version ?? "(after restart)"}  {what}");
-            if (e.Message is not null && e.Result != InstallResult.RebootRequired)
-            {
-                Console.WriteLine($"     {e.Message}");
+                Console.WriteLine($"     {message}");
             }
         }
 

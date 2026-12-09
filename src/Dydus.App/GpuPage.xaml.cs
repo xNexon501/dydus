@@ -3,6 +3,7 @@ using System.Globalization;
 using Dydus.Core.Gpu;
 using Dydus.Core.Hardware;
 using Dydus.Core.History;
+using Dydus.Core.Logging;
 using Dydus.Engine;
 using Dydus.Windows;
 using Microsoft.UI.Xaml;
@@ -76,6 +77,8 @@ public sealed partial class GpuPage : Page
         CancelCheckButton.IsEnabled = true;
         Show(CheckingPanel);
         var channels = new GpuChannels(AppConfig.Settings.NvidiaChannel, AppConfig.Settings.AmdChannel);
+        var runLog = new RunLog(LogKind.GraphicsCheck, DateTimeOffset.UtcNow);
+        runLog.Line($"Channels: NVIDIA {channels.Nvidia}, AMD {channels.Amd}");
         try
         {
             // WHY Task.Run: the scan and the vendor lookups block; the window must stay responsive.
@@ -87,10 +90,11 @@ public sealed partial class GpuPage : Page
                     // WHY the history: a release an earlier attempt showed is no update for a card isn't offered
                     // again. Without it (unreadable) the check still works, it just can't know that.
                     var history = HistoryFile.TryOpen(out _)?.Current;
-                    var found = await GpuChecker.CheckAsync(scanned, channels, history, log: null, cancel.Token).ConfigureAwait(false);
+                    var found = await GpuChecker.CheckAsync(scanned, channels, history, runLog.Line, cancel.Token).ConfigureAwait(false);
                     return (found, found.Count > 0 && PowerInfo.IsLaptop());
                 },
                 cancel.Token);
+            SaveCheckLog(runLog, checks);
             if (_checkCancel == cancel && !IsRunning)
             {
                 ShowChecks(checks, laptop);
@@ -98,6 +102,8 @@ public sealed partial class GpuPage : Page
         }
         catch (OperationCanceledException)
         {
+            runLog.Line("Check cancelled");
+            AppLogs.Save(runLog, LogResult.Cancelled, "cancelled");
             if (_checkCancel == cancel)
             {
                 Show(CardsList.ItemsSource is null ? StartPanel : ResultsPanel);
@@ -107,6 +113,7 @@ public sealed partial class GpuPage : Page
         {
             // WHY every exception: this runs from click handlers and from the Drivers tab without an await; anything
             // escaping would end the app. The lookups report their own failures per card.
+            AppLogs.SaveFailure(runLog, ex.Message);
             if (_checkCancel == cancel)
             {
                 ShowError(ex.Message);
@@ -120,6 +127,25 @@ public sealed partial class GpuPage : Page
                 _checkCancel = null;
             }
         }
+    }
+
+    /// <summary>Ends a check's log with each card's result and saves it.</summary>
+    private static void SaveCheckLog(RunLog log, IReadOnlyList<GpuCheck> checks)
+    {
+        foreach (var check in checks)
+        {
+            foreach (string line in LogLines.Gpu(check))
+            {
+                log.Line(line);
+            }
+        }
+
+        int updates = checks.Count(c => c.HasUpdate);
+        string summary = checks.Count == 0
+            ? "no graphics card from NVIDIA, AMD or Intel found"
+            : $"graphics cards: {checks.Count}, with an update: {updates}, failed: {checks.Count(c => c.Error is not null)}";
+        log.Line($"Done: {summary}");
+        AppLogs.Save(log, checks.Any(c => c.Error is not null) ? LogResult.Failed : LogResult.Succeeded, summary);
     }
 
     private void ShowChecks(IReadOnlyList<GpuCheck> checks, bool laptop)
@@ -212,6 +238,8 @@ public sealed partial class GpuPage : Page
         }
 
         StartRunView(check);
+        var runLog = new RunLog(LogKind.GraphicsUpdate, DateTimeOffset.UtcNow);
+        runLog.Line($"Planned: {check.Gpu.Device.DisplayName}: {check.Gpu.Device.Driver?.Version ?? "no driver"} -> {check.Offer!.Name} ({check.Offer.Vendor}, {check.Channel})");
         using var cancel = new CancellationTokenSource();
         _runCancel = cancel;
         UpdateOutcome outcome;
@@ -220,12 +248,21 @@ public sealed partial class GpuPage : Page
         try
         {
             var options = new UpdateOptions(AskWhenRestoreOff: (byPolicy, ct) => RunDialogs.AskRestoreOffAsync(this, text => RestorePointText.Text = text, byPolicy, ct));
-            var progress = new Progress<UpdateEvent>(OnUpdateEvent);
+            var progress = new Progress<UpdateEvent>(e =>
+            {
+                if (LogLines.Event(e) is { } line)
+                {
+                    runLog.Line(line);
+                }
+
+                OnUpdateEvent(e);
+            });
             outcome = await Task.Run(() => GpuUpdater.RunAsync(check, history, options, progress, cancel.Token), CancellationToken.None);
         }
         catch (Exception ex)
         {
             // WHY every exception: this is an async void handler, so anything escaping it ends the app mid-run.
+            AppLogs.SaveFailure(runLog, ex.Message);
             ShowError(ex.Message);
             _runItems[0].IsBusy = false;
             RunTitle.Text = Strings.Get("Gpu_RunFailed");
@@ -245,6 +282,7 @@ public sealed partial class GpuPage : Page
             Activity.Updating = false;
         }
 
+        AppLogs.Save(runLog, outcome);
         ShowSummary(outcome);
         if (autoRestart && outcome.RebootRequired && !Activity.CloseWhenDone)
         {

@@ -93,18 +93,10 @@ internal static class FixCommand
         }
 
         var outcome = DeviceFixer.Run(id, fix.Value);
-        Console.WriteLine(outcome.Result switch
+        Console.WriteLine(LogLines.Fix(outcome));
+        if (LogLines.FixDriverChange(outcome) is { } change)
         {
-            DeviceFixResult.Works => "Done: the device works now.",
-            DeviceFixResult.StillProblem => $"Done, but the device still reports a problem: {outcome.Message}",
-            DeviceFixResult.RestartWindows => "Done. Restart Windows to finish.",
-            DeviceFixResult.NotBack => "The device was uninstalled and Windows has not found it again yet. Restart Windows.",
-            DeviceFixResult.NotAllowed => $"Nothing changed: {outcome.Message}",
-            _ => $"FAILED: {outcome.Message}",
-        });
-        if (outcome.DriverBefore is { } before && outcome.Device?.Driver is { } now)
-        {
-            Console.WriteLine($"Windows chose a different driver: {DeviceFixer.Describe(now)} (before: {DeviceFixer.Describe(before)}).");
+            Console.WriteLine(change);
         }
 
         return outcome.Result switch

@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Dydus.Core.Logging;
 using Dydus.Engine;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -91,16 +92,36 @@ public sealed partial class DriversPage
             view.Log($"Note: {note}");
         }
 
-        LogSummary(view, run);
+        LogSummary(view, run, run.Results);
     }
 
-    private static void LogSummary(CheckSteps view, CheckRun run)
+    /// <param name="listed">The devices whose update or error gets a line: all of them after a check, only the ones a
+    /// background catalog round looked up after that round (the others are in the log already).</param>
+    private static void LogSummary(CheckSteps view, CheckRun run, IEnumerable<DeviceResult> listed)
     {
         int Count(DeviceStatus status) => run.Results.Count(r => r.Status == status);
         int notChecked = run.Results.Count(r => r.CatalogPending);
-        view.Log($"Done: {run.Results.Count} devices, {Count(DeviceStatus.UpdateAvailable)} with an update, {Count(DeviceStatus.UpToDate)} up to date, "
+
+        // WHY each one: a bug report about a wrong or missing offer needs the versions and the source.
+        foreach (var result in listed)
+        {
+            if (result.Status == DeviceStatus.UpdateAvailable && result.Check?.Best is not null)
+            {
+                view.Log($"Update: {LogLines.Planned(result.Check!)}");
+            }
+            else if (result.Error is { } error)
+            {
+                view.Log($"Failed: {result.Device.DisplayName}: {error}");
+            }
+        }
+
+        string summary = $"{run.Results.Count} devices, {Count(DeviceStatus.UpdateAvailable)} with an update, {Count(DeviceStatus.UpToDate)} up to date, "
             + $"{Count(DeviceStatus.NotFound)} with no update offered, {Count(DeviceStatus.Error)} failed"
-            + (notChecked > 0 ? $", {notChecked} not checked in the Microsoft Update Catalog yet" : ""));
+            + (notChecked > 0 ? $", {notChecked} not checked in the Microsoft Update Catalog yet" : "");
+        view.Log($"Done: {summary}");
+
+        // WHY failed for a failed source or device: the user then looks for the reason in this log.
+        view.Save(run.WuaFailed || Count(DeviceStatus.Error) > 0 ? LogResult.Failed : LogResult.Succeeded, summary);
     }
 
     /// <summary>Shows the log of the check whose results are on screen, with a button that copies it.</summary>

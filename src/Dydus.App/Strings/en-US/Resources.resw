@@ -1234,4 +1234,61 @@
   <data name="Portable_Busy" xml:space="preserve">
     <value>Not now: a driver update, rollback or device fix is still running. Install when it ends.</value>
   </data>
+  <data name="About_LogsHeader.Text" xml:space="preserve">
+    <value>Logs</value>
+  </data>
+  <data name="About_LogsBody.Text" xml:space="preserve">
+    <value>Every check, update, rollback, cleanup and device fix keeps a log on this PC (the newest 30), next to the crash reports. Nothing is sent anywhere. Logs can contain device names and IDs: look through one before you paste it into a bug report. Click a log to open it.</value>
+  </data>
+  <data name="About_LogsEmpty.Text" xml:space="preserve">
+    <value>No logs yet.</value>
+  </data>
+  <data name="Log_Check" xml:space="preserve">
+    <value>Driver check</value>
+  </data>
+  <data name="Log_GraphicsCheck" xml:space="preserve">
+    <value>Graphics card check</value>
+  </data>
+  <data name="Log_Update" xml:space="preserve">
+    <value>Driver update</value>
+  </data>
+  <data name="Log_GraphicsUpdate" xml:space="preserve">
+    <value>Graphics driver update</value>
+  </data>
+  <data name="Log_Rollback" xml:space="preserve">
+    <value>Driver rollback</value>
+  </data>
+  <data name="Log_Cleanup" xml:space="preserve">
+    <value>Driver package cleanup</value>
+  </data>
+  <data name="Log_Fix" xml:space="preserve">
+    <value>Device fix</value>
+  </data>
+  <data name="Log_Crash" xml:space="preserve">
+    <value>Crash report</value>
+  </data>
+  <data name="Log_CrashNotifier" xml:space="preserve">
+    <value>Crash report (background check)</value>
+  </data>
+  <data name="Log_Succeeded" xml:space="preserve">
+    <value>Done</value>
+  </data>
+  <data name="Log_Failed" xml:space="preserve">
+    <value>Failed</value>
+  </data>
+  <data name="Log_Cancelled" xml:space="preserve">
+    <value>Cancelled</value>
+  </data>
+  <data name="Log_CopyPath" xml:space="preserve">
+    <value>Copy path</value>
+  </data>
+  <data name="Log_ReadFailed" xml:space="preserve">
+    <value>Could not open the log: {0}</value>
+  </data>
+  <data name="Log_ListFailed" xml:space="preserve">
+    <value>Could not read the logs: {0}</value>
+  </data>
+  <data name="Log_CopyFailed" xml:space="preserve">
+    <value>Could not copy: {0}</value>
+  </data>
 </root>

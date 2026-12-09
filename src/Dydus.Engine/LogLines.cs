@@ -1,0 +1,209 @@
+using System.Globalization;
+using Dydus.Core.DriverPackages;
+using Dydus.Core.Drivers;
+using Dydus.Core.Gpu;
+using Dydus.Core.History;
+using Dydus.Core.Logging;
+
+namespace Dydus.Engine;
+
+/// <summary>
+/// English lines that tell what a run did, shared by the CLI's output and the app's logs. They are technical
+/// diagnostics (a user pastes them into a bug report), so they are not translated.
+/// </summary>
+public static class LogLines
+{
+    /// <summary>The line for a progress event, or null for one that is not worth a line (download progress).</summary>
+    public static string? Event(UpdateEvent e) => e switch
+    {
+        DownloadStarted d => $"[{d.Index + 1}/{d.Count}] Downloading {d.Device.DisplayName}...",
+        DownloadFinished d => $"[{d.Index + 1}] Downloaded",
+        VerifyStarted v => $"[{v.Index + 1}] Checking the signature...",
+        WaitingForDownloads w => $"[{w.Index + 1}] Waiting for the other downloads before the network driver (its install drops the connection)...",
+        CatalogQuotaWait q => $"[{q.Index + 1}] Microsoft Update Catalog request limit reached, waiting {Seconds(q.Wait)} s",
+        RestorePointStarted => "Creating a restore point...",
+        RestorePointTurningOn => "Turning System Restore on for the system drive...",
+        RestorePointOff o => o.ByPolicy ? "System Restore is turned off by a policy" : "System Restore is turned off",
+        RestorePointSkipped => "Going on without a restore point (chosen by the user)",
+        RestorePointReused r => $"Windows creates at most one restore point per 24 hours, so it kept the existing one{When(r.Point)} (#{r.Point.SequenceNumber}). It also covers this run.",
+        RestorePointReady r => $"Restore point #{r.Point.SequenceNumber} created",
+        RestorePointNotClosed => "Warning: could not close the restore point.",
+        InstallStarted s => $"[{s.Index + 1}/{s.Count}] Installing {s.Device.DisplayName} {s.Version}...",
+        EntryRecorded r => $"[{r.Index + 1}] {Entry(r.Entry)}",
+        WorkFolderNotDeleted w => $"Warning: could not delete {w.Path}: {w.Error}",
+        GpuPackageExtracting => "Unpacking and checking the drivers...",
+        GpuPartSkipped p => $"{p.Device.DisplayName} is left as it is: {p.Reason}",
+        GpuInstallStarted s => $"Installing {s.Version} on {s.Device.DisplayName}...",
+        PackageRemovalStarted s => $"Removing {s.Candidate.Package.PublishedName} ({s.Candidate.Package.OriginalName})...",
+        _ => null,
+    };
+
+    /// <summary>One planned update: device, installed and new version, source.</summary>
+    public static string Planned(DeviceUpdateCheck item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        var offer = item.Best ?? throw new ArgumentException("The item has no offer.", nameof(item));
+        return $"{item.Device.DisplayName}: {item.Device.Driver?.Version ?? "no driver"} -> {offer.Candidate.Version} ({offer.Candidate.Source})";
+    }
+
+    /// <summary>How an update run ended, for a log's header: its result and a one-line summary.</summary>
+    public static (LogResult Result, string Summary) Outcome(UpdateOutcome outcome)
+    {
+        ArgumentNullException.ThrowIfNull(outcome);
+        int installed = outcome.Entries.Count(e => e.Result is InstallResult.Installed or InstallResult.RebootRequired);
+        int kept = outcome.Entries.Count(e => e.Result == InstallResult.KeptCurrent);
+        int failed = outcome.Entries.Count - installed - kept;
+        string counts = $"{installed} installed, {kept} kept the current driver, {failed} not installed" + (outcome.RebootRequired ? ", restart needed" : "");
+        return outcome.Stop switch
+        {
+            UpdateStop.NoRestorePoint => (LogResult.Failed, NoRestorePoint(outcome.RestorePointError)),
+            UpdateStop.Cancelled => (LogResult.Cancelled, "cancelled: " + counts),
+            _ => (outcome.AllSucceeded ? LogResult.Succeeded : LogResult.Failed, counts),
+        };
+    }
+
+    /// <summary>The run stopped before installing anything: no restore point could be created.</summary>
+    public static string NoRestorePoint(string? error) =>
+        $"no restore point could be created ({error ?? "unknown error"}), so nothing was installed or removed";
+
+    /// <summary>What happened to one device of an update run, e.g. <c>installed</c>.</summary>
+    public static string Result(InstallResult result) => result switch
+    {
+        InstallResult.Installed => "installed",
+        InstallResult.RebootRequired => "installed, restart needed",
+        InstallResult.KeptCurrent => "not installed, the current driver stays",
+        InstallResult.RolledBack => "rolled back",
+        _ => "FAILED",
+    };
+
+    /// <summary>One history entry on one line: device, versions, result and, for a failure, why.</summary>
+    public static string Entry(HistoryEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        string line = $"{entry.DeviceName}: {entry.Old.Version ?? "no driver"} -> {entry.New.Version ?? "(after restart)"}  {Result(entry.Result)}";
+        return Message(entry) is { } message ? $"{line} ({message})" : line;
+    }
+
+    /// <summary>The entry's message when it says more than its result (a restart needed says nothing more).</summary>
+    public static string? Message(HistoryEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return entry.Message is not null && entry.Result != InstallResult.RebootRequired ? entry.Message : null;
+    }
+
+    /// <summary>What happened to one driver package of a cleanup.</summary>
+    public static string Removal(PackageRemoval removal)
+    {
+        ArgumentNullException.ThrowIfNull(removal);
+        var package = removal.Candidate.Package;
+        return $"{package.PublishedName} ({package.OriginalName}): " + removal.Result switch
+        {
+            PackageRemovalResult.Removed => "removed",
+            PackageRemovalResult.InUse => $"kept, a device still uses it ({removal.Message})",
+            PackageRemovalResult.Changed => $"not removed: {removal.Message}",
+            _ => $"FAILED: {removal.Message}",
+        };
+    }
+
+    /// <summary>How a cleanup ended, for a log's header: its result and a one-line summary.</summary>
+    public static (LogResult Result, string Summary) Outcome(CleanupOutcome outcome, int chosen)
+    {
+        ArgumentNullException.ThrowIfNull(outcome);
+        var removed = outcome.Removals.Where(r => r.Result == PackageRemovalResult.Removed).Select(r => r.Candidate).ToList();
+        string counts = $"removed {removed.Count} of {chosen} packages, {StoreCleanup.FormatSize(StoreCleanup.TotalSize(removed), CultureInfo.InvariantCulture)} freed"
+            + (outcome.RestartWindows ? ", restart needed" : "");
+        return outcome.Stop switch
+        {
+            UpdateStop.NoRestorePoint => (LogResult.Failed, NoRestorePoint(outcome.RestorePointError)),
+            UpdateStop.Cancelled => (LogResult.Cancelled, "cancelled: " + counts),
+            _ => (removed.Count == chosen ? LogResult.Succeeded : LogResult.Failed, counts),
+        };
+    }
+
+    /// <summary>What a device fix did.</summary>
+    public static string Fix(DeviceFixOutcome outcome)
+    {
+        ArgumentNullException.ThrowIfNull(outcome);
+        return outcome.Result switch
+        {
+            DeviceFixResult.Works => "Done: the device works now.",
+            DeviceFixResult.StillProblem => $"Done, but the device still reports a problem: {outcome.Message}",
+            DeviceFixResult.RestartWindows => "Done. Restart Windows to finish.",
+            DeviceFixResult.NotBack => "The device was uninstalled and Windows has not found it again yet. Restart Windows.",
+            DeviceFixResult.NotAllowed => $"Nothing changed: {outcome.Message}",
+            _ => $"FAILED: {outcome.Message}",
+        };
+    }
+
+    /// <summary>The fix's note when Windows picked another driver for the device, or null.</summary>
+    public static string? FixDriverChange(DeviceFixOutcome outcome)
+    {
+        ArgumentNullException.ThrowIfNull(outcome);
+        return outcome.DriverBefore is { } before && outcome.Device?.Driver is { } now
+            ? $"Windows chose a different driver: {DeviceFixer.Describe(now)} (before: {DeviceFixer.Describe(before)})."
+            : null;
+    }
+
+    /// <summary>A graphics card's check result: the card, its driver, and the vendor's offer (one line each).</summary>
+    public static IReadOnlyList<string> Gpu(GpuCheck check)
+    {
+        ArgumentNullException.ThrowIfNull(check);
+        var device = check.Gpu.Device;
+        var lines = new List<string>
+        {
+            device.DisplayName,
+            $"driver {device.Driver?.Version ?? "none"}{(device.Driver?.Date is { } date ? $" ({Date(date)})" : "")}, {device.Driver?.Provider ?? "no provider"}",
+        };
+        if (check.Error is not null)
+        {
+            lines.Add(check.Error);
+        }
+        else if (check.Offer is not { } offer)
+        {
+            lines.Add(check.Gpu.Vendor == GpuVendor.Intel
+                ? "The Microsoft Update Catalog has no Intel WHQL driver for this card."
+                : $"{check.Gpu.Vendor} offers no {check.Channel} driver for this card.");
+        }
+        else
+        {
+            string state = check.State switch
+            {
+                GpuUpdateState.UpdateAvailable => "UPDATE AVAILABLE",
+
+                // WHY its own text: the catalog is often behind Intel's site, so "up to date" would claim too much.
+                GpuUpdateState.UpToDate when check.Gpu.Vendor == GpuVendor.Intel => "nothing newer in the Microsoft Update Catalog",
+                GpuUpdateState.UpToDate => "up to date",
+                GpuUpdateState.NotInstalled => $"INSTALL AVAILABLE: the card has no {check.Gpu.Vendor} driver now (none, or Windows' basic display driver)",
+                GpuUpdateState.NoVendorDriver => $"not offered: the card runs a driver from {device.Driver?.Provider ?? "another provider"}, not from {check.Gpu.Vendor} (often a laptop maker's driver)",
+                GpuUpdateState.NotAnUpdateForThisCard => GpuNotAnUpdate(check),
+                GpuUpdateState.CardSpecificDriver => "not offered: the current driver is made for this exact card (often by the laptop maker), and this one is generic",
+                _ => "not offered: the installed version can't be compared",
+            };
+            lines.Add($"{(check.Channel == GpuChannel.Whql ? "WHQL" : check.Channel)}: {offer.Title} ({Date(offer.Date)}), {state}");
+        }
+
+        if (GpuChecker.PointsToIntel(check))
+        {
+            lines.Add("Intel's own site may have a newer driver (DYDUŚ doesn't download from it):");
+            lines.Add(GpuChecker.IntelDriverPage.ToString());
+        }
+
+        return lines;
+    }
+
+    /// <summary>Why a card's offer is not offered again: an earlier attempt showed it is no update for this card.</summary>
+    public static string GpuNotAnUpdate(GpuCheck check)
+    {
+        ArgumentNullException.ThrowIfNull(check);
+        string when = check.EarlierAttempt is { } attempt ? Date(DateOnly.FromDateTime(attempt.Time.ToLocalTime().DateTime)) : "?";
+        return $"not offered: an attempt on {when} showed {check.Offer?.Version} is not an update for this card's current driver (often a laptop maker's driver; check the maker's support page)";
+    }
+
+    /// <summary>WHY invariant: these lines are English diagnostics; a Thai Buddhist calendar would log 2569 for 2026.</summary>
+    private static string Date(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static string Seconds(TimeSpan wait) => Math.Ceiling(wait.TotalSeconds).ToString("0", CultureInfo.InvariantCulture);
+
+    private static string When(Windows.RestorePointHandle point) =>
+        point.CreationTime is { } time ? string.Create(CultureInfo.InvariantCulture, $" from {time.ToLocalTime():yyyy-MM-dd HH:mm}") : "";
+}

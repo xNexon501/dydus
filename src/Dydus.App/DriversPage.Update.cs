@@ -1,6 +1,7 @@
 using Dydus.Core.DriverPackages;
 using Dydus.Core.Drivers;
 using Dydus.Core.History;
+using Dydus.Core.Logging;
 using Dydus.Engine;
 using Dydus.Windows;
 using Microsoft.UI.Xaml;
@@ -79,6 +80,12 @@ public sealed partial class DriversPage
         }
 
         StartUpdateView(plan.Items);
+        var runLog = new RunLog(LogKind.Update, DateTimeOffset.UtcNow);
+        foreach (var item in plan.Items)
+        {
+            runLog.Line($"Planned: {LogLines.Planned(item)}");
+        }
+
         using var cancel = new CancellationTokenSource();
         _cancel = cancel;
         UpdateOutcome outcome;
@@ -87,17 +94,26 @@ public sealed partial class DriversPage
         try
         {
             var options = new UpdateOptions(AskWhenRestoreOff: AskRestoreOffAsync);
-            var progress = new Progress<UpdateEvent>(OnUpdateEvent);
+            var progress = new Progress<UpdateEvent>(e =>
+            {
+                if (LogLines.Event(e) is { } line)
+                {
+                    runLog.Line(line);
+                }
+
+                OnUpdateEvent(e);
+            });
             var pack = _acerPack;
             outcome = await Task.Run(
                 () => pack is null
-                    ? Updater.RunAsync(plan.Items, results.Platform, history, options, progress, log: null, cancel.Token)
-                    : Updater.RunAsync(plan.Items, pack, results.Platform, history, options, progress, log: null, cancel.Token),
+                    ? Updater.RunAsync(plan.Items, results.Platform, history, options, progress, runLog.Line, cancel.Token)
+                    : Updater.RunAsync(plan.Items, pack, results.Platform, history, options, progress, runLog.Line, cancel.Token),
                 CancellationToken.None);
         }
         catch (Exception ex)
         {
             // WHY every exception: this is an async void handler, so anything escaping it ends the app mid-run.
+            AppLogs.SaveFailure(runLog, ex.Message);
             ShowRunError(ex.Message);
             ShowSummaryButtons(rebootRequired: false);
             return;
@@ -112,6 +128,7 @@ public sealed partial class DriversPage
             DiscardAcerPack();
         }
 
+        AppLogs.Save(runLog, outcome);
         ShowSummary(outcome);
         if (autoRestart && outcome.RebootRequired && !Activity.CloseWhenDone)
         {

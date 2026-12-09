@@ -1,0 +1,251 @@
+using System.Globalization;
+using System.Text;
+
+namespace Dydus.Core.Logging;
+
+/// <summary>A log file found in a logs folder.</summary>
+/// <param name="Time">When the operation started (or the crash happened), from the file name.</param>
+/// <param name="Result">From the file's header; null for a crash file or a header that can't be read.</param>
+/// <param name="FromNotifier">In the background notifier's folder (the user's profile), not the app's.</param>
+public sealed record LogFile(string Path, LogKind Kind, DateTimeOffset Time, LogResult? Result, bool FromNotifier);
+
+/// <summary>Log files in a logs folder: names, writing, pruning, listing and reading.</summary>
+public static class LogFiles
+{
+    /// <summary>Only the newest operation logs are kept (crash files have their own limit, <see cref="CrashLog.Kept"/>).</summary>
+    public const int Kept = 30;
+
+    /// <summary>WHY a limit: the viewer shows the whole text, and a file in the user's profile is not necessarily ours.</summary>
+    public const int MaxReadBytes = 2 * 1024 * 1024;
+
+    internal const string ResultLabel = "Result: ";
+
+    private const string Extension = ".txt";
+    private const string TimeFormat = "yyyyMMdd-HHmmss-fff";
+
+    /// <summary>The header only needs the first lines.</summary>
+    private const int HeaderBytes = 1024;
+
+    private static readonly LogKind[] _kinds = Enum.GetValues<LogKind>();
+
+    /// <summary>The kind's word in file names and in the header, e.g. <c>gpu-check</c>.</summary>
+    public static string Token(LogKind kind) => kind switch
+    {
+        LogKind.Check => "check",
+        LogKind.GraphicsCheck => "gpu-check",
+        LogKind.Update => "update",
+        LogKind.GraphicsUpdate => "gpu-update",
+        LogKind.Rollback => "rollback",
+        LogKind.Cleanup => "cleanup",
+        LogKind.Fix => "fix",
+        LogKind.Crash => "crash",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
+
+    public static string Token(LogResult result) => result switch
+    {
+        LogResult.Succeeded => "succeeded",
+        LogResult.Failed => "failed",
+        LogResult.Cancelled => "cancelled",
+        _ => throw new ArgumentOutOfRangeException(nameof(result)),
+    };
+
+    /// <summary><c>update-20261209-153000-123.txt</c>: UTC time, so names of one kind sort by age.</summary>
+    public static string FileName(LogKind kind, DateTimeOffset utc) =>
+        Token(kind) + "-" + utc.UtcDateTime.ToString(TimeFormat, CultureInfo.InvariantCulture) + Extension;
+
+    /// <summary>Reads a name <see cref="FileName"/> (or <see cref="CrashLog"/>) made; anything else is not a log file.</summary>
+    public static bool TryParseName(string fileName, out LogKind kind, out DateTimeOffset utc)
+    {
+        ArgumentNullException.ThrowIfNull(fileName);
+        foreach (var candidate in _kinds)
+        {
+            string prefix = Token(candidate) + "-";
+            if (fileName.StartsWith(prefix, StringComparison.Ordinal)
+                && fileName.EndsWith(Extension, StringComparison.Ordinal)
+                && fileName.Length == prefix.Length + TimeFormat.Length + Extension.Length
+                && DateTime.TryParseExact(fileName.AsSpan(prefix.Length, TimeFormat.Length), TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var time))
+            {
+                kind = candidate;
+                utc = new DateTimeOffset(time, TimeSpan.Zero);
+                return true;
+            }
+        }
+
+        kind = default;
+        utc = default;
+        return false;
+    }
+
+    /// <summary>
+    /// Writes <paramref name="log"/> into the folder <paramref name="folder"/> returns: a new file the first time, the
+    /// same file again after that (a check's log grows while its results are shown). Then deletes all but the newest
+    /// <see cref="Kept"/> operation logs. Never throws: a log that can't be written must not stop what it logs.
+    /// </summary>
+    /// <param name="folder">Called inside the guard, so a folder that can't be opened is one more failure it swallows.</param>
+    /// <returns>The file written, or null when it could not be.</returns>
+    public static string? Write(Func<string> folder, RunLog log, LogResult result, string summary, DateTimeOffset nowUtc, string version, string windowsVersion)
+    {
+        try
+        {
+            ArgumentNullException.ThrowIfNull(folder);
+            ArgumentNullException.ThrowIfNull(log);
+            string text = log.Format(result, summary, nowUtc, version, windowsVersion);
+            string directory = folder();
+            Directory.CreateDirectory(directory);
+            var (path, stream) = log.Path is { } earlier
+                ? (earlier, new FileStream(earlier, FileMode.Create, FileAccess.Write))
+                : CreateNew(directory, log);
+            using (stream)
+            using (var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)))
+            {
+                writer.Write(text);
+            }
+
+            log.Path = path;
+            Prune(directory, Kept);
+            return path;
+        }
+#pragma warning disable CA1031 // A log must never break the operation it records.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// A new file for a log's first save. WHY CreateNew and the next millisecond when taken: two logs of one kind
+    /// started in the same millisecond (or a leftover file) must not overwrite each other, and a log must not stay
+    /// unsaved because its name is taken.
+    /// </summary>
+    private static (string Path, FileStream Stream) CreateNew(string directory, RunLog log)
+    {
+        for (int i = 0; i < 10; i++)
+        {
+            string path = System.IO.Path.Combine(directory, FileName(log.Kind, log.Started.AddMilliseconds(i)));
+            try
+            {
+                return (path, new FileStream(path, FileMode.CreateNew, FileAccess.Write));
+            }
+            catch (IOException) when (File.Exists(path))
+            {
+                // Taken: the next millisecond.
+            }
+        }
+
+        throw new IOException("No free log file name.");
+    }
+
+    /// <summary>Deletes all but the newest <paramref name="keep"/> operation logs (not crash files) in <paramref name="directory"/>.</summary>
+    public static void Prune(string directory, int keep)
+    {
+        var old = Directory.EnumerateFiles(directory, "*" + Extension)
+            .Select(path => (path, ok: TryParseName(System.IO.Path.GetFileName(path), out var kind, out var time), kind, time))
+            .Where(f => f.ok && f.kind != LogKind.Crash)
+            .OrderBy(f => f.time)
+            .SkipLast(keep);
+        foreach (var (path, _, _, _) in old)
+        {
+            try
+            {
+                File.Delete(path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Kept for the next prune; one file too many is no harm.
+            }
+        }
+    }
+
+    /// <summary>The log and crash files in <paramref name="directory"/>, newest first. A missing folder has none.</summary>
+    public static IReadOnlyList<LogFile> List(string directory, bool fromNotifier)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        if (!Directory.Exists(directory))
+        {
+            return [];
+        }
+
+        var files = new List<LogFile>();
+        foreach (string path in Directory.EnumerateFiles(directory, "*" + Extension))
+        {
+            if (TryParseName(System.IO.Path.GetFileName(path), out var kind, out var time))
+            {
+                files.Add(new LogFile(path, kind, time, kind == LogKind.Crash ? null : ReadResult(path), fromNotifier));
+            }
+        }
+
+        return [.. files.OrderByDescending(f => f.Time)];
+    }
+
+    /// <summary>The result in a log's header, or null when the file can't be read or has none.</summary>
+    public static LogResult? ReadResult(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            byte[] buffer = new byte[HeaderBytes];
+            int read = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
+            return ParseResult(Encoding.UTF8.GetString(buffer, 0, read));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The <c>Result:</c> line of a header.</summary>
+    public static LogResult? ParseResult(string header)
+    {
+        ArgumentNullException.ThrowIfNull(header);
+        foreach (string line in header.Split('\n'))
+        {
+            if (line.Length == 0)
+            {
+                // The header ends at the first empty line; the lines below are the log's own.
+                break;
+            }
+
+            if (line.StartsWith(ResultLabel, StringComparison.Ordinal))
+            {
+                string token = line[ResultLabel.Length..].TrimEnd('\r');
+                foreach (var result in Enum.GetValues<LogResult>())
+                {
+                    if (Token(result) == token)
+                    {
+                        return result;
+                    }
+                }
+
+                return null;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>A file's text, at most <see cref="MaxReadBytes"/> of it (then with a note that it was cut).</summary>
+    /// <exception cref="IOException">The file can't be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">The file can't be opened.</exception>
+    public static string Read(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        byte[] buffer = new byte[MaxReadBytes + 1];
+        int read = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
+        int length = Math.Min(read, MaxReadBytes);
+        if (read > MaxReadBytes)
+        {
+            // WHY: the cut must not split a character; a byte 10xxxxxx right after it continues the character before.
+            while (length > 0 && (buffer[length] & 0xC0) == 0x80)
+            {
+                length--;
+            }
+        }
+
+        string text = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetString(buffer, 0, length);
+        return read > MaxReadBytes
+            ? text + string.Create(CultureInfo.InvariantCulture, $"\n\n(The file is larger than {MaxReadBytes / 1024 / 1024} MB; only its beginning is shown.)\n")
+            : text;
+    }
+}

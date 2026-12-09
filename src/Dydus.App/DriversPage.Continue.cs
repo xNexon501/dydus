@@ -1,4 +1,5 @@
 using System.Globalization;
+using Dydus.Core.Logging;
 using Dydus.Engine;
 using Dydus.Sources.MicrosoftCatalog;
 
@@ -111,7 +112,8 @@ public sealed partial class DriversPage
                 return;
             }
 
-            LogSummary(results.Log, run);
+            var lookedUp = results.Run.Results.Where(r => r.CatalogPending).Select(r => r.Device.InstanceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            LogSummary(results.Log, run, run.Results.Where(r => lookedUp.Contains(r.Device.InstanceId)));
             _results = results with { Run = run };
             BuildList(Rows.Where(r => r.IsSelectable && r.Check is not null).ToDictionary(r => r.Check!.Device.InstanceId, r => r.IsSelected, StringComparer.OrdinalIgnoreCase));
             left = CatalogPendingCount(run);
@@ -125,6 +127,8 @@ public sealed partial class DriversPage
             // WHY every exception: this runs unobserved from a timer, so nothing may escape it. The list stays usable.
             NotCheckedBar.IsOpen = false;
             ShowWarning(Strings.Format("Warning_ContinueFailed", ex.Message));
+            results.Log.Log($"Microsoft Update Catalog round failed: {ex.Message}");
+            results.Log.SaveAgain();
         }
         finally
         {

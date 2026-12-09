@@ -1,5 +1,6 @@
 using Dydus.Core.History;
 using Dydus.Core.Inf;
+using Dydus.Core.Logging;
 using Dydus.Engine;
 using Dydus.Windows;
 using Microsoft.UI.Xaml;
@@ -96,14 +97,23 @@ public sealed partial class HistoryPage : Page
         }
 
         SetBusy(true, Strings.Format("Restore_Checking", entry.DeviceName));
+        var runLog = new RunLog(LogKind.Rollback, DateTimeOffset.UtcNow);
+        runLog.Line($"Roll back {entry.DeviceName} ({entry.DeviceInstanceId}): {entry.New.Version ?? "(new driver)"} -> {entry.Old.Version}, history entry {entry.Id}");
         try
         {
             // The ID, not the row's entry: the file was read again under the lock and is what Prepare checks.
             var (plan, problem) = await Task.Run(() => (Rollback.Prepare(history.Current, entry.Id, out var p), p));
             if (plan is null)
             {
+                AppLogs.SaveFailure(runLog, problem?.Message ?? "the entry can't be rolled back");
                 ShowResult(InfoBarSeverity.Error, Strings.Get("Restore_NotRestored"), problem?.Message ?? "");
                 return;
+            }
+
+            runLog.Line($"Backed-up driver checked: {plan.InfPath}");
+            if (!plan.RevocationChecked)
+            {
+                runLog.Line("Note: the old driver's signature is valid, but whether its certificate was revoked could not be checked (no connection to the certificate servers).");
             }
 
             BusyText.Text = Strings.Format("Restore_Installing", entry.DeviceName);
@@ -112,11 +122,14 @@ public sealed partial class HistoryPage : Page
                 ShowClosingNote();
             }
             var outcome = await Task.Run(() => Rollback.Run(plan, history));
+            runLog.Line(LogLines.Entry(outcome.Entry) + (outcome.RebootRequired ? ", restart needed" : ""));
+            AppLogs.Save(runLog, outcome.Succeeded ? LogResult.Succeeded : LogResult.Failed, LogLines.Entry(outcome.Entry));
             ShowOutcome(outcome, plan.RevocationChecked);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
             or InfFormatException or System.ComponentModel.Win32Exception)
         {
+            AppLogs.SaveFailure(runLog, ex.Message);
             ShowResult(InfoBarSeverity.Error, Strings.Get("Restore_NotRestored"), ex.Message);
         }
         finally
