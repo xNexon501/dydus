@@ -132,5 +132,18 @@ jobs:
         run: |
           prerelease=()
           if [[ "$VERSION" == *-* ]]; then prerelease=(--prerelease); fi
+          # The notes skeleton the owner fills in before publishing the draft: a highlights paragraph, then New and
+          # Fixes with one line per item. GitHub's generated notes (the changelog link) follow it.
+          notes=$(printf '%s\n' \
+            '<!-- Before publishing: write the highlights, one line per item below, delete empty sections and these comments. -->' \
+            '<!-- Highlights: one short paragraph, what this release is about. -->' \
+            '' \
+            '### New' \
+            '' \
+            '- ' \
+            '' \
+            '### Fixes' \
+            '' \
+            '- ')
           gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft "${prerelease[@]}" \
-            --title "DYDUŚ $VERSION" --generate-notes
+            --title "DYDUŚ $VERSION" --notes "$notes" --generate-notes
