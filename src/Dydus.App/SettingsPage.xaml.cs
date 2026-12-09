@@ -43,7 +43,47 @@ public sealed partial class SettingsPage : Page
     internal void Open()
     {
         Refresh();
+        if (PortableInstall.IsPortable)
+        {
+            // The portable app has no background check: its Task Scheduler state is left alone here.
+            BackgroundBody.Visibility = Visibility.Collapsed;
+            BackgroundSwitchRow.Visibility = Visibility.Collapsed;
+            PortableNote.Text = Strings.Get("Portable_Note");
+            PortablePanel.Visibility = Visibility.Visible;
+            return;
+        }
+
         LoadBackground();
+    }
+
+    private async void OnPortableInstallClick(object sender, RoutedEventArgs e)
+    {
+        PortableBar.IsOpen = false;
+        PortableInstallButton.IsEnabled = false;
+        string? error;
+        try
+        {
+            // The ring starts with the first status (after the confirmation), not while the dialog asks.
+            error = await PortableInstall.RunAsync(XamlRoot, text =>
+            {
+                PortableRing.IsActive = true;
+                PortableStatus.Text = text;
+            });
+        }
+        finally
+        {
+            PortableInstallButton.IsEnabled = true;
+            PortableRing.IsActive = false;
+            PortableStatus.Text = "";
+        }
+
+        if (error is not null)
+        {
+            PortableBar.Title = Strings.Get("Error_Title");
+            PortableBar.Message = error;
+            PortableBar.IsOpen = true;
+            PortableBar.StartBringIntoView();
+        }
     }
 
     /// <summary>Shows the current settings. Called when the tab is opened and after every change.</summary>

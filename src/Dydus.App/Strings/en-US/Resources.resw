@@ -1201,4 +1201,37 @@
   <data name="About_ReleaseFailed" xml:space="preserve">
     <value>Could not check for updates: {0}</value>
   </data>
+  <data name="Portable_Note" xml:space="preserve">
+    <value>The installed version of DYDUŚ can also check for updates in the background (it only notifies, never installs).</value>
+  </data>
+  <data name="Portable_InstallButton.Content" xml:space="preserve">
+    <value>Install</value>
+  </data>
+  <data name="Portable_Install" xml:space="preserve">
+    <value>Install</value>
+  </data>
+  <data name="Portable_ConfirmTitle" xml:space="preserve">
+    <value>Install DYDUŚ?</value>
+  </data>
+  <data name="Portable_ConfirmBody" xml:space="preserve">
+    <value>DYDUŚ downloads the installer of the latest release from GitHub, checks it and installs DYDUŚ into Program Files. This window then closes and the installed DYDUŚ opens. Your settings and history stay.</value>
+  </data>
+  <data name="Portable_Downloading" xml:space="preserve">
+    <value>Downloading the installer...</value>
+  </data>
+  <data name="Portable_Progress" xml:space="preserve">
+    <value>Downloading the installer: {0} of {1} MB</value>
+  </data>
+  <data name="Portable_ProgressNoTotal" xml:space="preserve">
+    <value>Downloading the installer: {0} MB</value>
+  </data>
+  <data name="Portable_Starting" xml:space="preserve">
+    <value>Starting the installer...</value>
+  </data>
+  <data name="Portable_Failed" xml:space="preserve">
+    <value>DYDUŚ was not installed: {0} You can download the installer yourself: {1}</value>
+  </data>
+  <data name="Portable_Busy" xml:space="preserve">
+    <value>Not now: a driver update, rollback or device fix is still running. Install when it ends.</value>
+  </data>
 </root>

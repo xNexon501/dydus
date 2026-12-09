@@ -71,7 +71,7 @@ public class AppSettingsTests
     [Fact]
     public void RoundTrip_KeepsEverything()
     {
-        var settings = AppSettings.Default with { Language = UiLanguage.Polish, SelectStorageDrivers = true, NvidiaChannel = GpuChannel.Studio, AmdChannel = GpuChannel.Optional, BackgroundOfferAnswered = true };
+        var settings = AppSettings.Default with { Language = UiLanguage.Polish, SelectStorageDrivers = true, NvidiaChannel = GpuChannel.Studio, AmdChannel = GpuChannel.Optional, BackgroundOfferAnswered = true, InstallOfferAnswered = true };
         settings = settings.Ignore(new IgnoredUpdate("PCI\\X\\1", "Zażółć \"X\"", null)).Ignore(new IgnoredUpdate("PCI\\Y\\1", "Y", "1.0.0.0"));
 
         string json = settings.Serialize();
@@ -83,6 +83,7 @@ public class AppSettingsTests
         Assert.Equal(GpuChannel.Studio, back.NvidiaChannel);
         Assert.Equal(GpuChannel.Optional, back.AmdChannel);
         Assert.True(back.BackgroundOfferAnswered);
+        Assert.True(back.InstallOfferAnswered);
         Assert.Contains("\"language\": \"Polish\"", json, StringComparison.Ordinal);
     }
 
@@ -107,6 +108,7 @@ public class AppSettingsTests
         Assert.Equal(GpuChannel.GameReady, settings.NvidiaChannel);
         Assert.Equal(GpuChannel.Recommended, settings.AmdChannel);
         Assert.False(settings.BackgroundOfferAnswered);
+        Assert.False(settings.InstallOfferAnswered);
     }
 
     [Fact]

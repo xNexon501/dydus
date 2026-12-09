@@ -1,0 +1,113 @@
+{
+  "url": "https://api.github.com/repos/xNexon501/dydus/releases/391045856",
+  "assets_url": "https://api.github.com/repos/xNexon501/dydus/releases/391045856/assets",
+  "upload_url": "https://uploads.github.com/repos/xNexon501/dydus/releases/391045856/assets{?name,label}",
+  "html_url": "https://github.com/xNexon501/dydus/releases/tag/v0.2.0",
+  "id": 391045856,
+  "author": {
+    "login": "xNexon501",
+    "type": "User",
+    "site_admin": false,
+    "html_url": "https://github.com/xNexon501"
+  },
+  "node_id": "RE_kwDOC8It-s4XTuLg",
+  "tag_name": "v0.2.0",
+  "target_commitish": "main",
+  "name": "DYDUŚ 0.2.0",
+  "draft": false,
+  "immutable": false,
+  "prerelease": false,
+  "created_at": "2026-08-17T20:47:43Z",
+  "updated_at": "2026-09-21T18:45:34Z",
+  "published_at": "2026-09-21T18:45:34Z",
+  "assets": [
+    {
+      "url": "https://api.github.com/repos/xNexon501/dydus/releases/assets/571081551",
+      "id": 571081551,
+      "node_id": "RA_kwDOC8It-s4iCgNP",
+      "name": "Dydus-0.2.0-portable.exe",
+      "label": "",
+      "uploader": {
+        "login": "xNexon501",
+        "type": "User",
+        "site_admin": false,
+        "html_url": "https://github.com/xNexon501"
+      },
+      "content_type": "application/x-msdownload",
+      "state": "uploaded",
+      "size": 72035651,
+      "digest": "sha256:02852719ebb4a9e6eb1729c750bc2a4464acd8d80d7c7692ec2688ca9d2de895",
+      "download_count": 11602,
+      "created_at": "2026-09-17T20:40:21Z",
+      "updated_at": "2026-09-17T20:40:21Z",
+      "browser_download_url": "https://github.com/xNexon501/dydus/releases/download/v0.2.0/Dydus-0.2.0-portable.exe"
+    },
+    {
+      "url": "https://api.github.com/repos/xNexon501/dydus/releases/assets/571081552",
+      "id": 571081552,
+      "node_id": "RA_kwDOC8It-s4iCgNP",
+      "name": "Dydus-0.2.0-sbom.spdx.json",
+      "label": "",
+      "uploader": {
+        "login": "xNexon501",
+        "type": "User",
+        "site_admin": false,
+        "html_url": "https://github.com/xNexon501"
+      },
+      "content_type": "application/json",
+      "state": "uploaded",
+      "size": 508039,
+      "digest": "sha256:70a993aceb14991950d23b6a7e410c73f13f7e5bf43733711978f72785f169a5",
+      "download_count": 11602,
+      "created_at": "2026-09-17T20:40:21Z",
+      "updated_at": "2026-09-17T20:40:21Z",
+      "browser_download_url": "https://github.com/xNexon501/dydus/releases/download/v0.2.0/Dydus-0.2.0-sbom.spdx.json"
+    },
+    {
+      "url": "https://api.github.com/repos/xNexon501/dydus/releases/assets/571081553",
+      "id": 571081553,
+      "node_id": "RA_kwDOC8It-s4iCgNP",
+      "name": "Dydus-0.2.0-setup.exe",
+      "label": "",
+      "uploader": {
+        "login": "xNexon501",
+        "type": "User",
+        "site_admin": false,
+        "html_url": "https://github.com/xNexon501"
+      },
+      "content_type": "application/x-msdownload",
+      "state": "uploaded",
+      "size": 81805987,
+      "digest": "sha256:d819c3a4392a5b5e6eb272d4c1da9ed1f85538a97a26b32619b3203b0af3f37e",
+      "download_count": 11602,
+      "created_at": "2026-09-17T20:40:21Z",
+      "updated_at": "2026-09-17T20:40:21Z",
+      "browser_download_url": "https://github.com/xNexon501/dydus/releases/download/v0.2.0/Dydus-0.2.0-setup.exe"
+    },
+    {
+      "url": "https://api.github.com/repos/xNexon501/dydus/releases/assets/571081554",
+      "id": 571081554,
+      "node_id": "RA_kwDOC8It-s4iCgNP",
+      "name": "SHA256SUMS",
+      "label": "",
+      "uploader": {
+        "login": "xNexon501",
+        "type": "User",
+        "site_admin": false,
+        "html_url": "https://github.com/xNexon501"
+      },
+      "content_type": "text/plain",
+      "state": "uploaded",
+      "size": 272,
+      "digest": "sha256:289bec7118006073444e0b782e1e3011530ccea727e6915d2b6217ec16d72590",
+      "download_count": 11602,
+      "created_at": "2026-09-17T20:40:21Z",
+      "updated_at": "2026-09-17T20:40:21Z",
+      "browser_download_url": "https://github.com/xNexon501/dydus/releases/download/v0.2.0/SHA256SUMS"
+    }
+  ],
+  "tarball_url": "https://api.github.com/repos/xNexon501/dydus/tarball/v0.2.0",
+  "zipball_url": "https://api.github.com/repos/xNexon501/dydus/zipball/v0.2.0",
+  "body": "Release notes.",
+  "discussion_url": "https://github.com/xNexon501/dydus/discussions/6540"
+}

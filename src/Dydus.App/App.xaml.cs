@@ -1,3 +1,4 @@
+using Dydus.Engine;
 using Microsoft.UI.Xaml;
 
 namespace Dydus.App;
@@ -24,6 +25,33 @@ public partial class App : Application
         {
             // Deferred: the window shows first, then the check starts in it.
             window.DispatcherQueue.TryEnqueue(() => window.CheckFromNotification(tab));
+        }
+
+        _ = Task.Run(CleanUp);
+    }
+
+    /// <summary>
+    /// Best effort, in the background: the installer a portable app's "Install" downloaded (it may still run, then it
+    /// stays until the next start), and the old unpacked copies of the portable app.
+    /// </summary>
+    private static void CleanUp()
+    {
+        try
+        {
+            AppInstall.DeleteDownloaded();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Next start.
+        }
+
+        try
+        {
+            PortableCleanup.Run();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // E.g. started as another user than the one logged on: their temporary folder is not touched.
         }
     }
 }

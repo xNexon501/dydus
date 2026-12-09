@@ -5,18 +5,38 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Dydus.App;
 
-/// <summary>The results screen's one-time offer to turn on the background check.</summary>
+/// <summary>
+/// The results screen's one-time offer to turn on the background check; in the portable app, which has none, the offer
+/// to install DYDUŚ.
+/// </summary>
 public sealed partial class DriversPage
 {
     private bool _offerBusy;
 
+    /// <summary>This form's offer was answered: the install offer in the portable app, the background check one otherwise.</summary>
+    private static bool OfferWasAnswered =>
+        PortableInstall.IsPortable ? AppConfig.Settings.InstallOfferAnswered : AppConfig.Settings.BackgroundOfferAnswered;
+
+    private static void AnswerOffer()
+    {
+        if (PortableInstall.IsPortable)
+        {
+            PortableInstall.OfferAnswered();
+        }
+        else
+        {
+            BackgroundCopy.OfferAnswered();
+        }
+    }
+
     /// <summary>
     /// After a check: shows the offer until it is answered, only when no background check task exists (not when it is
-    /// on, on for another account, or Task Scheduler can't be asked).
+    /// on, on for another account, or Task Scheduler can't be asked). In the portable app a task means DYDUŚ is
+    /// installed too, so the install offer is left out as well.
     /// </summary>
     private async void ShowBackgroundOffer()
     {
-        if (OfferBar.IsOpen || _offerBusy || AppConfig.Settings.BackgroundOfferAnswered)
+        if (OfferBar.IsOpen || _offerBusy || OfferWasAnswered)
         {
             return;
         }
@@ -32,10 +52,12 @@ public sealed partial class DriversPage
             return;
         }
 
-        if (status is null && !AppConfig.Settings.BackgroundOfferAnswered && !OfferBar.IsOpen)
+        if (status is null && !OfferWasAnswered && !OfferBar.IsOpen)
         {
             OfferBar.Severity = InfoBarSeverity.Informational;
-            OfferBar.Message = Strings.Get("Results_BackgroundOffer");
+            OfferBar.Message = Strings.Get(PortableInstall.IsPortable ? "Portable_Note" : "Results_BackgroundOffer");
+            OfferTurnOnButton.Visibility = PortableInstall.IsPortable ? Visibility.Collapsed : Visibility.Visible;
+            OfferInstallButton.Visibility = PortableInstall.IsPortable ? Visibility.Visible : Visibility.Collapsed;
             OfferButtons.Visibility = Visibility.Visible;
             OfferBar.IsOpen = true;
         }
@@ -109,10 +131,45 @@ public sealed partial class DriversPage
         BackgroundCopy.OfferAnswered();
     }
 
+    /// <summary>
+    /// "Install" (portable app). WHY the offer stays unanswered: after the install, the installed DYDUŚ shows its own
+    /// offer to turn the background check on, the reason the user installed it. On an error the bar shows it and keeps
+    /// its buttons.
+    /// </summary>
+    private async void OnOfferInstallClick(object sender, RoutedEventArgs e)
+    {
+        if (_offerBusy)
+        {
+            return;
+        }
+
+        _offerBusy = true;
+        OfferButtons.IsHitTestVisible = false;
+        OfferBar.IsClosable = false;
+        string? error;
+        try
+        {
+            error = await PortableInstall.RunAsync(XamlRoot, text =>
+            {
+                OfferBar.Severity = InfoBarSeverity.Informational;
+                OfferBar.Message = text;
+            });
+        }
+        finally
+        {
+            _offerBusy = false;
+            OfferButtons.IsHitTestVisible = true;
+            OfferBar.IsClosable = true;
+        }
+
+        OfferBar.Severity = error is null ? InfoBarSeverity.Informational : InfoBarSeverity.Error;
+        OfferBar.Message = error ?? Strings.Get("Portable_Note");
+    }
+
     /// <summary>After a settings change: the offer closes once it was answered elsewhere (the switch in Settings).</summary>
     private void CloseAnsweredOffer()
     {
-        if (OfferBar.IsOpen && !_offerBusy && OfferButtons.Visibility == Visibility.Visible && AppConfig.Settings.BackgroundOfferAnswered)
+        if (OfferBar.IsOpen && !_offerBusy && OfferButtons.Visibility == Visibility.Visible && OfferWasAnswered)
         {
             OfferBar.IsOpen = false;
         }
@@ -122,7 +179,7 @@ public sealed partial class DriversPage
     {
         if (!_offerBusy)
         {
-            BackgroundCopy.OfferAnswered();
+            AnswerOffer();
             OfferBar.IsOpen = false;
         }
     }
@@ -131,7 +188,7 @@ public sealed partial class DriversPage
     {
         if (!_offerBusy && OfferButtons.Visibility == Visibility.Visible)
         {
-            BackgroundCopy.OfferAnswered();
+            AnswerOffer();
         }
     }
 }

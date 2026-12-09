@@ -74,6 +74,11 @@ public sealed record IgnoredUpdate(string DeviceInstanceId, string DeviceName, s
 /// The results screen's "Check for updates in the background?" bar was answered (Turn on, No thanks or closed), so it
 /// is not shown again. Missing in files written before it existed (= not answered).
 /// </param>
+/// <param name="InstallOfferAnswered">
+/// The portable app's bar offering the installed form was answered (No thanks or closed). WHY apart from
+/// <paramref name="BackgroundOfferAnswered"/>: both forms share this file, and declining the install must not hide the
+/// installed app's background check offer later.
+/// </param>
 public sealed record AppSettings(
     int SchemaVersion,
     UiLanguage Language,
@@ -81,7 +86,8 @@ public sealed record AppSettings(
     IReadOnlyList<IgnoredUpdate> Ignored,
     GpuChannel NvidiaChannel = GpuChannel.GameReady,
     GpuChannel AmdChannel = GpuChannel.Recommended,
-    bool BackgroundOfferAnswered = false)
+    bool BackgroundOfferAnswered = false,
+    bool InstallOfferAnswered = false)
 {
     public const int CurrentSchemaVersion = 1;
 

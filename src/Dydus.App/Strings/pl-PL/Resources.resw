@@ -1200,4 +1200,37 @@
   <data name="About_ReleaseFailed" xml:space="preserve">
     <value>Nie udało się sprawdzić aktualizacji: {0}</value>
   </data>
+  <data name="Portable_Note" xml:space="preserve">
+    <value>Zainstalowana wersja DYDUŚ może też sprawdzać aktualizacje w tle (tylko powiadamia, nic nie instaluje).</value>
+  </data>
+  <data name="Portable_InstallButton.Content" xml:space="preserve">
+    <value>Zainstaluj</value>
+  </data>
+  <data name="Portable_Install" xml:space="preserve">
+    <value>Zainstaluj</value>
+  </data>
+  <data name="Portable_ConfirmTitle" xml:space="preserve">
+    <value>Zainstalować DYDUŚ?</value>
+  </data>
+  <data name="Portable_ConfirmBody" xml:space="preserve">
+    <value>DYDUŚ pobierze instalator najnowszego wydania z GitHuba, sprawdzi go i zainstaluje DYDUŚ w Program Files. To okno się wtedy zamknie i otworzy się zainstalowany DYDUŚ. Ustawienia i historia zostają.</value>
+  </data>
+  <data name="Portable_Downloading" xml:space="preserve">
+    <value>Pobieranie instalatora...</value>
+  </data>
+  <data name="Portable_Progress" xml:space="preserve">
+    <value>Pobieranie instalatora: {0} z {1} MB</value>
+  </data>
+  <data name="Portable_ProgressNoTotal" xml:space="preserve">
+    <value>Pobieranie instalatora: {0} MB</value>
+  </data>
+  <data name="Portable_Starting" xml:space="preserve">
+    <value>Uruchamianie instalatora...</value>
+  </data>
+  <data name="Portable_Failed" xml:space="preserve">
+    <value>Nie zainstalowano DYDUŚ: {0} Instalator możesz pobrać samodzielnie: {1}</value>
+  </data>
+  <data name="Portable_Busy" xml:space="preserve">
+    <value>Nie teraz: nadal trwa aktualizacja sterownika, przywracanie albo naprawa urządzenia. Zainstaluj, gdy się skończy.</value>
+  </data>
 </root>

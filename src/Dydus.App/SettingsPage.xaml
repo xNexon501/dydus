@@ -59,9 +59,22 @@
 
             <!-- Background check -->
             <TextBlock x:Uid="Settings_BackgroundHeader" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,0" />
-            <TextBlock x:Uid="Settings_BackgroundBody" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
+            <TextBlock x:Name="BackgroundBody" x:Uid="Settings_BackgroundBody" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            <StackPanel Orientation="Horizontal" Spacing="12">
+
+            <!-- Portable app (no notifier next to it): no background check, an offer to install DYDUŚ instead. -->
+            <StackPanel x:Name="PortablePanel" Spacing="8" Visibility="Collapsed">
+                <TextBlock x:Name="PortableNote" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Button x:Name="PortableInstallButton" x:Uid="Portable_InstallButton" Click="OnPortableInstallClick" />
+                    <ProgressRing x:Name="PortableRing" IsActive="False" Width="20" Height="20" VerticalAlignment="Center" />
+                    <TextBlock x:Name="PortableStatus" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
+                </StackPanel>
+                <InfoBar x:Name="PortableBar" Severity="Error" IsOpen="False" IsClosable="True" />
+            </StackPanel>
+
+            <StackPanel x:Name="BackgroundSwitchRow" Orientation="Horizontal" Spacing="12">
                 <ToggleSwitch x:Name="BackgroundSwitch" x:Uid="Settings_Background" IsEnabled="False" Toggled="OnBackgroundToggled" />
                 <ProgressRing x:Name="BackgroundRing" IsActive="False" Width="20" Height="20" VerticalAlignment="Bottom" Margin="0,0,0,8" />
             </StackPanel>
