@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="src/Dydus.App/Assets/dydus.svg" alt="" width="96" height="96">
+  <img src="src/Dydus.App/Assets/dydus.svg" alt="DYDUŚ logo" width="96" height="96">
 </p>
 
 <h1 align="center">DYDUŚ</h1>
@@ -21,7 +21,7 @@
 
 DYDUŚ lists your devices the way Device Manager does and asks Windows Update, the Microsoft Update Catalog, your PC maker and your graphics card maker whether they have something newer. You see what it found and where it came from, and you pick what gets installed. Before anything changes, it makes a restore point and backs up the driver it replaces, so one click in History puts the old one back.
 
-![The Drivers tab after a check](.github/readme/drivers.png)
+![DYDUŚ Drivers tab after a check: driver updates from the Microsoft Update Catalog with installed and new versions](.github/readme/drivers.png)
 
 ## Why I made it
 
@@ -44,9 +44,11 @@ This is the first release and I'm one person. It was tested on my PC, that frien
 - Has a command line version, `dydus.exe`.
 - Speaks English and Polish.
 
-![The Graphics card tab](.github/readme/graphics-card.png)
+![DYDUŚ Graphics card tab: the AMD Radeon driver with its release channel](.github/readme/graphics-card.png)
 
-![The Tools tab: old driver packages](.github/readme/tools.png)
+![DYDUŚ Tools tab: devices with problems and old driver packages in the driver store](.github/readme/tools.png)
+
+![DYDUŚ Logs tab: the log of a graphics card check with every request it made](.github/readme/logs.png)
 
 ## Where drivers come from
 
