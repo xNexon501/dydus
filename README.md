@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Definitely Yours Driver Updater Software</b><br>
-  A free, open-source driver updater for Windows 10 and 11 that only uses official sources.
+  A free driver updater for Windows 10 and 11. Official sources only, and nothing to sell you.
 </p>
 
 <p align="center">
@@ -19,7 +19,9 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later"></a>
 </p>
 
-Just installed Windows? Run DYDUŚ next. Windows Update gets your devices working, but it often leaves them on old drivers, like the Realtek audio component from 2020 in the screenshot below. DYDUŚ finds the newer ones at Windows Update, the Microsoft Update Catalog, your PC maker and your graphics card maker, and installs the ones you tick. Before each install it makes a restore point and a backup, so if a new driver acts up, one click puts the old one back.
+**DYDUŚ** (say *DIH-doosh*, [ˈdɨduɕ]) is my nickname. It also stands for Definitely Yours Driver Updater Software, which is a backronym, and yes, I know.
+
+Just installed Windows? Grab DYDUŚ before anything else. Windows Update gets your hardware running, but often on old drivers (see the Realtek audio component from 2020 below). DYDUŚ asks Windows Update, the Microsoft Update Catalog, your PC maker and your graphics card maker for something newer, shows you what it found, and installs what you tick. If a new driver misbehaves, one click brings the old one back.
 
 ![DYDUŚ Drivers tab after a check: driver updates from the Microsoft Update Catalog with installed and new versions](.github/readme/drivers.png)
 
@@ -45,7 +47,18 @@ Before the first release I ran DYDUŚ, IObit Driver Booster and Snappy Driver In
 
 I wanted something that does the useful part of that and none of the rest. DYDUŚ is that: official sources, the signature of every download checked, nothing installed you didn't tick, and a way back.
 
-This is the first release and I'm one person. It was tested on my PC, that friend's PC and a Hyper-V virtual machine, so expect rough edges and please [report them](https://github.com/xNexon501/dydus/issues).
+I'm one person and this is the first public release. It has been running on my PC, that friend's PC and a test VM. If you hit something weird, please [open an issue](https://github.com/xNexon501/dydus/issues).
+
+## Can I trust it?
+
+Fair question, driver updaters don't have a great track record. Here's what's behind DYDUŚ:
+
+- Drivers come only from the official sources listed below. Every download has to pass a signature check against the publisher it should come from before it gets anywhere near your system.
+- Around 1,500 automated tests and CodeQL code scanning run on every commit.
+- Driver installs are tried in a Hyper-V virtual machine first, then on real PCs.
+- Every release is built by GitHub Actions straight from this repository, with SHA-256 sums, a build attestation and an SBOM, so you can [check](#checking-a-download) that what you downloaded matches the code.
+- Every release is scanned on VirusTotal, and the link is in the release notes.
+- It's GPL-3.0, so all of the code is right here to read.
 
 ## When to run it
 
