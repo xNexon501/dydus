@@ -153,6 +153,13 @@
                         <Button x:Name="CheckAcerPackButton" x:Uid="Results_CheckAcerPack" Click="OnCheckAcerPackClick" />
                     </InfoBar.ActionButton>
                 </InfoBar>
+                <!-- Realtek: a newer LAN driver on realtek.com, which DYDUŚ can't fetch (captcha). The address is copied, not
+                     opened: a browser started from this elevated app would run elevated too. -->
+                <InfoBar x:Name="RealtekBar" Severity="Informational" IsOpen="False" IsClosable="True">
+                    <InfoBar.ActionButton>
+                        <Button x:Uid="Results_RealtekCopy" Click="OnCopyRealtekClick" />
+                    </InfoBar.ActionButton>
+                </InfoBar>
             </StackPanel>
 
             <ScrollViewer Grid.Row="2">

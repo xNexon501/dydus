@@ -9,6 +9,7 @@ using Dydus.Sources.Chipset;
 using Dydus.Sources.Download;
 using Dydus.Sources.MicrosoftCatalog;
 using Dydus.Sources.Oem;
+using Dydus.Sources.Realtek;
 using Dydus.Sources.WindowsUpdate;
 using Dydus.Windows;
 using Dydus.Windows.Trust;
@@ -88,6 +89,12 @@ public sealed record CheckRun(
     /// downloading the whole pack, so checking it is a separate step (<see cref="AcerPacks.CheckAsync"/>).
     /// </summary>
     public AcerPack? AcerPack { get; init; }
+
+    /// <summary>
+    /// Realtek LAN devices whose installed driver is older than the one Realtek lists. Only shown: Realtek's downloads
+    /// sit behind a captcha, so DYDUŚ can't fetch or install the driver.
+    /// </summary>
+    public IReadOnlyList<RealtekLanNote> RealtekLanNotes { get; init; } = [];
 }
 
 /// <summary>
@@ -152,6 +159,7 @@ public static class UpdateChecker
         // catalog too. Without it the Drivers check would often use up the whole budget first.
         int reserve = !graphicsCheckFollows || fromDump ? 0 : gpus.Count(g => g.Vendor == GpuVendor.Intel) * GpuChecker.CatalogRequestsPerIntelGpu;
         await AskCatalogAsync(devices, platform, candidates, errors, notChecked, reserve, progress, log, ct).ConfigureAwait(false);
+        var realtek = await AskRealtekLanAsync(devices, notes, log, ct).ConfigureAwait(false);
 
         var results = devices
             .Select(d => new DeviceResult(
@@ -161,7 +169,7 @@ public static class UpdateChecker
                 notChecked.Contains(d)))
             .ToArray();
         // WHY not from a dump: checking the pack works only on the PC it runs on (it ranks against this PC's devices).
-        return new CheckRun(results, notes, wuaFailed, gpus, components) { AcerPack = fromDump ? null : acerPack };
+        return new CheckRun(results, notes, wuaFailed, gpus, components) { AcerPack = fromDump ? null : acerPack, RealtekLanNotes = realtek };
     }
 
     /// <summary>
@@ -427,6 +435,35 @@ public static class UpdateChecker
 
         log?.Invoke($"{AmdChipsetPage.SourceName}: {package.Infs.Count} INFs, an update for {offers} devices");
         progress?.Report(new AmdChipsetFinished(package.Revision, offers));
+    }
+
+    /// <summary>
+    /// Realtek's LAN driver page, only when the PC has a Realtek PCIe network adapter. A failure is a note: the other
+    /// sources already checked the device.
+    /// </summary>
+    private static async Task<IReadOnlyList<RealtekLanNote>> AskRealtekLanAsync(
+        List<Device> devices, List<string> notes, Action<string>? log, CancellationToken ct)
+    {
+        var lan = devices.Where(RealtekLan.IsRealtekLan).ToList();
+        if (lan.Count == 0)
+        {
+            return [];
+        }
+
+        IReadOnlyList<RealtekLanRelease> releases;
+        try
+        {
+            releases = await RealtekLanPage.FetchAsync(log, ct).ConfigureAwait(false);
+        }
+        catch (SourceException ex)
+        {
+            notes.Add($"{RealtekLanPage.SourceName} failed: {ex.Message}");
+            return [];
+        }
+
+        var found = RealtekLan.Compare(lan, releases);
+        log?.Invoke($"{RealtekLanPage.SourceName}: {string.Join(", ", releases.Select(RealtekLan.Describe))}; newer for {found.Count} of {lan.Count} devices");
+        return found;
     }
 
     private static async Task<AcerPack?> AskAcerAsync(

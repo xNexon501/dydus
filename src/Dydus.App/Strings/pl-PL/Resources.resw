@@ -660,6 +660,15 @@
   <data name="Results_AcerPack" xml:space="preserve">
     <value>Acer ma pakiet sterowników dla modelu {0} ({1}). Sprawdzenie pobiera cały pakiet, około 2 GB, i proponuje sterowniki z niego, które są nowsze od Twoich.</value>
   </data>
+  <data name="Results_RealtekLan" xml:space="preserve">
+    <value>Realtek ma nowszy sterownik dla {0}: {1} z {2} (zainstalowany: {3}).</value>
+  </data>
+  <data name="Results_RealtekHow" xml:space="preserve">
+    <value>DYDUŚ nie pobierze go sam, bo strona Realteka najpierw wymaga captchy. Skopiuj adres, otwórz go w przeglądarce i w sekcji Windows wybierz {0}.</value>
+  </data>
+  <data name="Results_RealtekCopy.Content" xml:space="preserve">
+    <value>Kopiuj adres</value>
+  </data>
   <data name="Results_FromAcerPack" xml:space="preserve">
     <value>Te wyniki pochodzą z pakietu sterowników Acera dla modelu {0} ({1}). Instalowane są z niego tylko sterowniki podpisane przez Microsoft (WHQL), a nic innego z pakietu nie jest uruchamiane.</value>
   </data>

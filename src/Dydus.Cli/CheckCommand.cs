@@ -11,6 +11,7 @@ using Dydus.Core.Inf;
 using Dydus.Core.Settings;
 using Dydus.Engine;
 using Dydus.Sources.MicrosoftCatalog;
+using Dydus.Sources.Realtek;
 using Dydus.Sources.WindowsUpdate;
 using Dydus.Windows;
 
@@ -247,6 +248,13 @@ internal static class CheckCommand
         if (run.AcerPack is not null)
         {
             Console.WriteLine("Note: 'dydus acer' (administrator terminal) checks Acer's driver pack and offers the drivers in it that are newer.");
+        }
+
+        foreach (var realtek in run.RealtekLanNotes)
+        {
+            // WHY only a note: every download on realtek.com goes through a captcha, so DYDUĹš can't fetch it.
+            Console.WriteLine($"Note: Realtek has a newer driver for {realtek.Device.DisplayName}: {realtek.Release.PackageVersion} ({Date(realtek.Release.Date)}), installed {realtek.InstalledVersion}. "
+                + $"Realtek's site asks for a captcha, so get it yourself: {RealtekLanPage.PageUri.AbsoluteUri}, Windows, \"{RealtekLanPage.RowName(realtek.Release.Family)}\".");
         }
 
         if (gpus.Count > 0)
