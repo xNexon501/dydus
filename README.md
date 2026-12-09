@@ -19,7 +19,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later"></a>
 </p>
 
-**DYDUŚ** (say *DIH-doosh*, [ˈdɨduɕ]) is my nickname. It also stands for Definitely Yours Driver Updater Software, which is a backronym, and yes, I know.
+**DYDUŚ** (say *DIH-doosh*, [ˈdɨduɕ]) is my nickname. It also stands for Definitely Yours Driver Updater Software: a free, open-source driver updater that only uses trusted sources.
 
 Just installed Windows? Grab DYDUŚ before anything else. Windows Update gets your hardware running, but often on old drivers (see the Realtek audio component from 2020 below). DYDUŚ asks Windows Update, the Microsoft Update Catalog, your PC maker and your graphics card maker for something newer, shows you what it found, and installs what you tick. If a new driver misbehaves, one click brings the old one back.
 
