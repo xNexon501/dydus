@@ -59,6 +59,7 @@
             <ProgressRing IsActive="True" Width="48" Height="48" />
             <TextBlock x:Uid="Gpu_Checking" Style="{StaticResource BodyStrongTextBlockStyle}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
             <Button x:Name="CancelCheckButton" x:Uid="Common_Cancel" HorizontalAlignment="Center" Click="OnCancelCheckClick" />
+            <local:LiveLog x:Name="CheckLog" />
         </StackPanel>
 
         <!-- Results: one card per graphics card, filled in by code. -->
@@ -111,6 +112,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <StackPanel Spacing="4">
                 <TextBlock x:Name="RunTitle" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" />
@@ -144,7 +146,10 @@
                 </ItemsControl>
             </ScrollViewer>
 
-            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
+            <!-- What the run downloads, checks and installs, line by line, as it happens. -->
+            <local:LiveLog x:Name="RunLogView" Grid.Row="2" Margin="0,0,16,0" />
+
+            <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
                 <Button x:Name="StopButton" x:Uid="Update_Stop" Click="OnStopClick" />
                 <Button x:Name="RestartButton" x:Uid="Update_RestartNow" Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed" Click="OnRestartClick" />
                 <Button x:Name="DoneButton" x:Uid="Gpu_CheckAgain" Visibility="Collapsed" Click="OnCheckClick" />

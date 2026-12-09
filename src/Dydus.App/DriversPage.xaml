@@ -93,11 +93,7 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <Expander x:Uid="Check_Details" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                <ScrollViewer x:Name="LogScroll" MaxHeight="220" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Auto">
-                    <TextBlock x:Name="LogText" IsTextSelectionEnabled="True" FontFamily="Consolas" FontSize="12" />
-                </ScrollViewer>
-            </Expander>
+            <local:LiveLog x:Name="CheckLog" />
             <TextBlock x:Name="CheckStatus" Style="{StaticResource BodyStrongTextBlockStyle}" HorizontalAlignment="Center" Visibility="Collapsed" />
             <Button x:Name="CancelCheckButton" x:Uid="Common_Cancel" HorizontalAlignment="Center" Click="OnCancelCheckClick" />
         </StackPanel>
@@ -205,6 +201,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <StackPanel Spacing="4">
                 <TextBlock x:Name="UpdateTitle" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" />
@@ -238,7 +235,10 @@
                 </ItemsControl>
             </ScrollViewer>
 
-            <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
+            <!-- What the run downloads, checks and installs, line by line, as it happens. -->
+            <local:LiveLog x:Name="UpdateLog" Grid.Row="3" Margin="0,0,16,0" />
+
+            <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
                 <Button x:Name="StopButton" x:Uid="Update_Stop" Click="OnStopClick" />
                 <Button x:Name="RestartButton" x:Uid="Update_RestartNow" Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed" Click="OnRestartClick" />
                 <Button x:Name="DoneButton" x:Uid="Update_ScanAgain" Visibility="Collapsed" Click="OnScanClick" />

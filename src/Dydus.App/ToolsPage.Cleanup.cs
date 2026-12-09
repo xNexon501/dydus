@@ -140,6 +140,8 @@ public sealed partial class ToolsPage
         SetBusy(true, Strings.Get("Cleanup_Removing"), cleanup: true);
         bool notClosed = false;
         var runLog = new RunLog(LogKind.Cleanup, DateTimeOffset.UtcNow);
+        CleanupLogView.Attach(runLog);
+        CleanupLogView.Visibility = Visibility.Visible;
         foreach (var candidate in chosen)
         {
             var package = candidate.Package;

@@ -24,6 +24,19 @@ public sealed partial class MainWindow : Window
         AppWindow.Closing += OnClosing;
         DriversView.ScanFinished += (_, devices) => GpuView.CheckFromScan(devices);
         DriversView.OpenGpuTabRequested += (_, _) => Navigation.SelectedItem = GpuItem;
+        LogsLink.Requested += (_, path) =>
+        {
+            LogsView.Select(path);
+            if (ReferenceEquals(Navigation.SelectedItem, LogsItem))
+            {
+                LogsView.Load();
+            }
+            else
+            {
+                // Selecting the tab loads it (see OnNavigationSelectionChanged).
+                Navigation.SelectedItem = LogsItem;
+            }
+        };
         Activity.Changed += (_, _) =>
         {
             // Deferred: the run that just ended still updates its summary in the same call.

@@ -16,7 +16,7 @@
     <value>Keep your drivers up to date</value>
   </data>
   <data name="Start_Body.Text" xml:space="preserve">
-    <value>Drivers only from Microsoft, your PC maker and your graphics card maker. Every package's signature is checked before it is installed.</value>
+    <value>DYDUŚ reads the devices of this PC, then asks Windows Update, the Microsoft Update Catalog and the makers of your PC, graphics card and chipset for newer drivers. Only official sources: every package's signature is checked before it is installed.</value>
   </data>
   <data name="Start_ScanButton.Content" xml:space="preserve">
     <value>Scan my PC</value>
@@ -137,7 +137,7 @@
     <value>Install {0} driver update(s)?</value>
   </data>
   <data name="Confirm_More" xml:space="preserve">
-    <value>- and {0} more</value>
+    <value>And {0} more</value>
   </data>
   <data name="Confirm_Body" xml:space="preserve">
     <value>DYDUŚ creates a System Restore point first and backs up every driver it replaces. While a driver is replaced, its device may stop for a moment: the screen may flicker and the network may drop briefly.</value>
@@ -1302,5 +1302,11 @@
   </data>
   <data name="Results_GpusLineWithParts" xml:space="preserve">
     <value>Graphics cards ({0}) and the other devices of their driver package ({1}) are updated only with their maker's package: </value>
+  </data>
+  <data name="Log_Show.Content" xml:space="preserve">
+    <value>Show log</value>
+  </data>
+  <data name="Confirm_Item" xml:space="preserve">
+    <value>{0} -> {1}, from {2}</value>
   </data>
 </root>

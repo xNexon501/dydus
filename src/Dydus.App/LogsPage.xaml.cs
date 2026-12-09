@@ -51,14 +51,18 @@ public sealed partial class LogsPage : Page
     private bool _loading;
     private int _shown;
     private string? _text;
+    private string? _select;
 
     public LogsPage() => InitializeComponent();
 
+    /// <summary>The next <see cref="Load"/> selects this log (a run's "Show log").</summary>
+    internal void Select(string path) => _select = path;
+
     /// <summary>
-    /// Lists the logs each time the tab is opened (a run in this session adds one). The selected log stays selected;
-    /// <paramref name="select"/> picks a log by its path instead; otherwise the newest is shown.
+    /// Lists the logs each time the tab is opened (a run in this session adds one). The selected log stays selected,
+    /// unless <see cref="Select"/> picked another one; otherwise the newest is shown.
     /// </summary>
-    internal async void Load(string? select = null)
+    internal async void Load()
     {
         if (_loading)
         {
@@ -68,7 +72,8 @@ public sealed partial class LogsPage : Page
         _loading = true;
         RefreshButton.IsEnabled = false;
         ErrorBar.IsOpen = false;
-        string? keep = select ?? (LogsList.SelectedItem as LogRow)?.File.Path;
+        string? keep = _select ?? (LogsList.SelectedItem as LogRow)?.File.Path;
+        _select = null;
         try
         {
             var rows = (await Task.Run(AppLogs.List)).Select(f => new LogRow(f)).ToList();

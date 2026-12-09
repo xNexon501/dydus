@@ -86,6 +86,19 @@ public static class LogFiles
     /// <returns>The file written, or null when it could not be.</returns>
     public static string? Write(Func<string> folder, RunLog log, LogResult result, string summary, DateTimeOffset nowUtc, string version, string windowsVersion)
     {
+        string? written = TryWrite(folder, log, result, summary, nowUtc, version, windowsVersion);
+
+        // WHY outside the write: a handler that throws must reach its caller, not turn a written file into "not saved".
+        if (written is not null)
+        {
+            log.OnSaved();
+        }
+
+        return written;
+    }
+
+    private static string? TryWrite(Func<string> folder, RunLog log, LogResult result, string summary, DateTimeOffset nowUtc, string version, string windowsVersion)
+    {
         try
         {
             ArgumentNullException.ThrowIfNull(folder);

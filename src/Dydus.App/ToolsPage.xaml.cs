@@ -105,6 +105,8 @@ public sealed partial class ToolsPage : Page
             _ => "Tools_Reinstalling",
         }, device.DisplayName));
         var runLog = new RunLog(LogKind.Fix, DateTimeOffset.UtcNow);
+        FixLogView.Attach(runLog);
+        FixLogView.Visibility = Visibility.Visible;
         runLog.Line($"{fix}: {device.DisplayName} ({device.InstanceId}), problem code {device.ProblemCode?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none"}, driver {(device.Driver is { } driver ? DeviceFixer.Describe(driver) : "none")}");
         try
         {

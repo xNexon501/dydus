@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Dydus.App.LiveLog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- A run's log while it runs ("Details"), and once it is saved a button that opens it on the Logs tab. -->
+    <Grid ColumnSpacing="8">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <Expander x:Name="DetailsExpander" x:Uid="Check_Details" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                  Expanding="OnExpanding">
+            <ScrollViewer x:Name="LogScroll" MaxHeight="220" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Auto">
+                <TextBlock x:Name="LogText" IsTextSelectionEnabled="True" FontFamily="Consolas" FontSize="12" />
+            </ScrollViewer>
+        </Expander>
+        <Button x:Name="ShowLogButton" Grid.Column="1" x:Uid="Log_Show" VerticalAlignment="Top" Margin="0,8,0,0"
+                Visibility="Collapsed" Click="OnShowLogClick" />
+    </Grid>
+</UserControl>

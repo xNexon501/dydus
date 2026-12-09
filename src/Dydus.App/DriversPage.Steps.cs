@@ -51,28 +51,15 @@ public sealed partial class DriversPage
     {
         var view = new CheckSteps(steps);
         _steps = view;
-        view.LogChanged += (_, _) =>
-        {
-            if (ReferenceEquals(_steps, view))
-            {
-                ShowLog(view);
-            }
-        };
         CheckTitle.Text = Strings.Get(titleKey);
         StepsList.ItemsSource = view.Items;
-        LogText.Text = "";
+
+        // WHY a check's late lines can't reach the next one: each check has its own log, and this shows only the newest.
+        CheckLog.Attach(view.RunLog);
         CheckStatus.Visibility = Visibility.Collapsed;
         CancelCheckButton.IsEnabled = true;
         Show(CheckingPanel);
         return view;
-    }
-
-    private void ShowLog(CheckSteps view)
-    {
-        LogText.Text = view.LogText;
-
-        // WHY deferred: the new text's height is known only after the next layout pass.
-        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => LogScroll.ChangeView(null, LogScroll.ScrollableHeight, null, disableAnimation: true));
     }
 
     /// <summary>
@@ -135,11 +122,20 @@ public sealed partial class DriversPage
         view.Save(run.WuaFailed || Count(DeviceStatus.Error) > 0 ? LogResult.Failed : LogResult.Succeeded, summary);
     }
 
-    /// <summary>Shows the log of the check whose results are on screen, with a button that copies it.</summary>
+    /// <summary>
+    /// Shows the log of the check whose results are on screen: on the Logs tab once it is saved (the background
+    /// catalog rounds save it again), otherwise in a dialog with a button that copies it.
+    /// </summary>
     private async void OnCheckDetailsClick(object sender, RoutedEventArgs e)
     {
         if (_results is not { } results || Dialogs.AnyOpen)
         {
+            return;
+        }
+
+        if (results.Log.RunLog.Path is { } path)
+        {
+            LogsLink.Show(path);
             return;
         }
 

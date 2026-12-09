@@ -24,10 +24,19 @@ public sealed record DownloadStarted(int Index, int Count, Device Device) : Upda
 
 public sealed record DownloadProgressed(int Index, DownloadProgress Progress) : UpdateEvent;
 
-/// <summary>The package is downloaded and its hash matched; it waits for its turn to be verified and installed.</summary>
-public sealed record DownloadFinished(int Index) : UpdateEvent;
+/// <summary>
+/// The package is downloaded from <paramref name="Download"/>'s URL (<paramref name="Bytes"/> long) and every hash
+/// the source published matched; it waits for its turn to be verified and installed.
+/// </summary>
+public sealed record DownloadFinished(int Index, PackageDownload Download, long Bytes) : UpdateEvent;
 
 public sealed record VerifyStarted(int Index) : UpdateEvent;
+
+/// <summary>
+/// Every check passed: <paramref name="File"/> (the INF, or a vendor's installer) is signed by
+/// <paramref name="Signer"/> and fits the device as it is now. The install comes next.
+/// </summary>
+public sealed record PackageVerified(int Index, string File, string Signer) : UpdateEvent;
 
 /// <summary>A network driver waits for the other downloads, since its install drops the connection.</summary>
 public sealed record WaitingForDownloads(int Index) : UpdateEvent;
@@ -321,7 +330,7 @@ public static class Updater
         var download = found.Offer.Candidate.Download ?? await catalog.GetDownloadAsync(found.UpdateId, ct).ConfigureAwait(false);
         var bytes = progress is null ? null : new InlineProgress<DownloadProgress>(p => progress.Report(new DownloadProgressed(index, p)));
         string cab = await downloader.DownloadAsync(download, dir, ct, bytes).ConfigureAwait(false);
-        progress?.Report(new DownloadFinished(index));
+        progress?.Report(new DownloadFinished(index, download, new FileInfo(cab).Length));
         return new Fetched(found.Offer, cab, found.Source);
     }
 
@@ -428,6 +437,10 @@ public static class Updater
                 continue;
             }
 
+            // WHY Microsoft's WHQL signer for every package: whatever the source (catalog, PC maker, Acer pack, AMD's
+            // chipset package), the INF that goes in must be covered by a catalog Microsoft signed; a maker's own
+            // installer signature is checked on top of that before unpacking.
+            progress?.Report(new PackageVerified(i, Path.GetFileName(ready.Package.InfPath), ExpectedSigner.MicrosoftWhql.CommonName));
             firstVerified.TrySetResult();
 
             try

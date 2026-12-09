@@ -278,7 +278,7 @@ internal static class UpdateCommand
             case CatalogQuotaWait q:
                 Console.Error.WriteLine($"[{q.Index + 1}] {CatalogWaitText(q.Wait)}");
                 break;
-            case DownloadStarted or RestorePointStarted or RestorePointReused or RestorePointNotClosed or WaitingForDownloads or InstallStarted or WorkFolderNotDeleted:
+            case DownloadStarted or DownloadFinished or PackageVerified or RestorePointStarted or RestorePointReused or RestorePointNotClosed or WaitingForDownloads or InstallStarted or WorkFolderNotDeleted:
                 Console.Error.WriteLine(LogLines.Event(e));
                 break;
         }

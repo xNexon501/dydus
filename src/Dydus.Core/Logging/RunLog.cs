@@ -74,6 +74,12 @@ public sealed class RunLog
     /// <summary>Raised after a line was added, on the thread that added it.</summary>
     public event EventHandler? Changed;
 
+    /// <summary>
+    /// Raised after the log was saved to <see cref="Path"/>, on the thread that saved it. WHY: a run's screen offers
+    /// "Show log" only once there is a file to show.
+    /// </summary>
+    public event EventHandler? Saved;
+
     /// <summary>Adds a line with the local time in front.</summary>
     public void Line(string text) => Line(text, DateTimeOffset.Now);
 
@@ -94,6 +100,8 @@ public sealed class RunLog
 
         Changed?.Invoke(this, EventArgs.Empty);
     }
+
+    internal void OnSaved() => Saved?.Invoke(this, EventArgs.Empty);
 
     /// <summary>The file's text: a header (kind, times, version, Windows, result, summary), then the lines.</summary>
     public string Format(LogResult result, string summary, DateTimeOffset finishedUtc, string version, string windowsVersion)

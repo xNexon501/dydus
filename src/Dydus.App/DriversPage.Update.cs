@@ -81,6 +81,7 @@ public sealed partial class DriversPage
 
         StartUpdateView(plan.Items);
         var runLog = new RunLog(LogKind.Update, DateTimeOffset.UtcNow);
+        UpdateLog.Attach(runLog);
         foreach (var item in plan.Items)
         {
             runLog.Line($"Planned: {LogLines.Planned(item)}");
@@ -141,13 +142,36 @@ public sealed partial class DriversPage
     {
         const int Listed = 8;
         var content = new StackPanel { Spacing = 12, MaxWidth = 520 };
-        var names = items.Take(Listed).Select(i => "- " + i.Device.DisplayName).ToList();
-        if (items.Count > Listed)
+
+        // WHY versions and source per driver: the user sees exactly what goes in and where it comes from before
+        // agreeing, not only device names.
+        var list = new StackPanel { Spacing = 8 };
+        foreach (var item in items.Take(Listed))
         {
-            names.Add(Strings.Format("Confirm_More", items.Count - Listed));
+            var offer = item.Best!.Candidate;
+            string installed = item.Device.Driver?.Version ?? Strings.Get("Row_NoDriver");
+            list.Children.Add(new StackPanel
+            {
+                Children =
+                {
+                    new TextBlock { Text = item.Device.DisplayName, TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] },
+                    new TextBlock
+                    {
+                        Text = Strings.Format("Confirm_Item", installed, offer.Version, offer.Source),
+                        TextWrapping = TextWrapping.Wrap,
+                        Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+                        Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                    },
+                },
+            });
         }
 
-        content.Children.Add(Text(string.Join('\n', names)));
+        if (items.Count > Listed)
+        {
+            list.Children.Add(Text(Strings.Format("Confirm_More", items.Count - Listed)));
+        }
+
+        content.Children.Add(new ScrollViewer { Content = list, MaxHeight = 300 });
         content.Children.Add(Text(Strings.Get("Confirm_Body")));
         if (items.Any(i => i.ManualOnly))
         {

@@ -78,6 +78,7 @@ public sealed partial class GpuPage : Page
         Show(CheckingPanel);
         var channels = new GpuChannels(AppConfig.Settings.NvidiaChannel, AppConfig.Settings.AmdChannel);
         var runLog = new RunLog(LogKind.GraphicsCheck, DateTimeOffset.UtcNow);
+        CheckLog.Attach(runLog);
         runLog.Line($"Channels: NVIDIA {channels.Nvidia}, AMD {channels.Amd}");
         try
         {
@@ -239,6 +240,7 @@ public sealed partial class GpuPage : Page
 
         StartRunView(check);
         var runLog = new RunLog(LogKind.GraphicsUpdate, DateTimeOffset.UtcNow);
+        RunLogView.Attach(runLog);
         runLog.Line($"Planned: {check.Gpu.Device.DisplayName}: {check.Gpu.Device.Driver?.Version ?? "no driver"} -> {check.Offer!.Name} ({check.Offer.Vendor}, {check.Channel})");
         using var cancel = new CancellationTokenSource();
         _runCancel = cancel;

@@ -137,10 +137,10 @@ internal sealed class CheckSteps
 
     public ObservableCollection<CheckStep> Items { get; }
 
-    public string LogText => _log.Text;
+    /// <summary>The check's log: shown live under the steps, and saved as a file.</summary>
+    public RunLog RunLog => _log;
 
-    /// <summary>Raised on the UI thread after a line was added.</summary>
-    public event EventHandler? LogChanged;
+    public string LogText => _log.Text;
 
     public static CheckStep Step(string titleKey) => new() { Title = Strings.Get(titleKey) };
 
@@ -190,10 +190,9 @@ internal sealed class CheckSteps
     public void Log(string line)
     {
         _log.Line(line);
-        LogChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>Saves the log as a file (the Logs list on the About page); a later save writes the same file again.</summary>
+    /// <summary>Saves the log as a file (the Logs tab); a later save writes the same file again.</summary>
     public void Save(LogResult result, string summary)
     {
         _saved = (result, summary);

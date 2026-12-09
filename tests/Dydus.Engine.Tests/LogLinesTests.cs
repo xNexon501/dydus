@@ -67,6 +67,33 @@ public class RunTextTests
     }
 
     [Fact]
+    public void Event_DownloadFinishedNamesTheUrlSizeAndHashes()
+    {
+        var download = new PackageDownload(new Uri("https://catalog.s.download.windowsupdate.com/d/msdownload/a.cab"), "a.cab", new byte[32], new byte[20]);
+
+        Assert.Equal(
+            "[2] Downloaded https://catalog.s.download.windowsupdate.com/d/msdownload/a.cab (12.5 MB), SHA-256 and SHA-1 match",
+            LogLines.Event(new DownloadFinished(1, download, 13_107_200)));
+        Assert.Equal(
+            "[1] Downloaded https://catalog.s.download.windowsupdate.com/d/msdownload/a.cab (2 KB), SHA-256 matches",
+            LogLines.Event(new DownloadFinished(0, download with { Sha1 = null }, 1025)));
+    }
+
+    [Fact]
+    public void Event_DownloadFinishedWithoutAHashSaysTheSignatureDecides()
+    {
+        var download = new PackageDownload(new Uri("https://us.download.nvidia.com/a.exe"), "a.exe", null, null) { SignerOnly = true };
+
+        Assert.EndsWith("no hash published by the source, so the signature is what decides", LogLines.Event(new DownloadFinished(0, download, 10)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Event_PackageVerifiedNamesTheFileAndSigner() =>
+        Assert.Equal(
+            "[3] Verified: rtwlane.inf is signed by Microsoft Windows Hardware Compatibility Publisher and fits the device",
+            LogLines.Event(new PackageVerified(2, "rtwlane.inf", "Microsoft Windows Hardware Compatibility Publisher")));
+
+    [Fact]
     public void Event_DownloadProgressHasNoLine() =>
         Assert.Null(LogLines.Event(new DownloadProgressed(0, new Sources.Download.DownloadProgress(10, 100))));
 

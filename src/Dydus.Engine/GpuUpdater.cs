@@ -82,8 +82,9 @@ public static class GpuUpdater
                 progress?.Report(new DownloadStarted(0, 1, device));
                 using var downloader = GpuInstallerDownload.CreateDownloader(offer.Vendor);
                 var bytes = progress is null ? null : new Updater.InlineProgress<DownloadProgress>(p => progress.Report(new DownloadProgressed(0, p)));
-                installer = await downloader.DownloadAsync(GpuInstallerDownload.For(offer), run.FullName, ct, bytes).ConfigureAwait(false);
-                progress?.Report(new DownloadFinished(0));
+                var download = GpuInstallerDownload.For(offer);
+                installer = await downloader.DownloadAsync(download, run.FullName, ct, bytes).ConfigureAwait(false);
+                progress?.Report(new DownloadFinished(0, download, new FileInfo(installer).Length));
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -107,6 +108,7 @@ public static class GpuUpdater
                 }
 
                 device = Fresh(check.Gpu)?.Device ?? device;
+                progress?.Report(new PackageVerified(0, Path.GetFileName(installer), (offer.Vendor == GpuVendor.Nvidia ? ExpectedSigner.Nvidia : ExpectedSigner.Amd).CommonName));
             }
             catch (Exception ex)
             {

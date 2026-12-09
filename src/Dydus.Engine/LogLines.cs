@@ -17,8 +17,9 @@ public static class LogLines
     public static string? Event(UpdateEvent e) => e switch
     {
         DownloadStarted d => $"[{d.Index + 1}/{d.Count}] Downloading {d.Device.DisplayName}...",
-        DownloadFinished d => $"[{d.Index + 1}] Downloaded",
+        DownloadFinished d => $"[{d.Index + 1}] Downloaded {d.Download.Url.AbsoluteUri} ({Size(d.Bytes)}), {Hashes(d.Download)}",
         VerifyStarted v => $"[{v.Index + 1}] Checking the signature...",
+        PackageVerified v => $"[{v.Index + 1}] Verified: {v.File} is signed by {v.Signer} and fits the device",
         WaitingForDownloads w => $"[{w.Index + 1}] Waiting for the other downloads before the network driver (its install drops the connection)...",
         CatalogQuotaWait q => $"[{q.Index + 1}] Microsoft Update Catalog request limit reached, waiting {Seconds(q.Wait)} s",
         RestorePointStarted => "Creating a restore point...",
@@ -201,6 +202,42 @@ public static class LogLines
 
     /// <summary>WHY invariant: these lines are English diagnostics; a Thai Buddhist calendar would log 2569 for 2026.</summary>
     private static string Date(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    /// <summary>Which published hashes the download matched (the downloader refuses a file whose hash differs).</summary>
+    internal static string Hashes(PackageDownload download)
+    {
+        var names = new List<string>();
+        if (download.Sha256 is not null)
+        {
+            names.Add("SHA-256");
+        }
+
+        if (download.Sha512 is not null)
+        {
+            names.Add("SHA-512");
+        }
+
+        if (download.Sha1 is not null)
+        {
+            names.Add("SHA-1");
+        }
+
+        if (download.Md5 is not null)
+        {
+            names.Add("MD5");
+        }
+
+        return names.Count switch
+        {
+            0 => "no hash published by the source, so the signature is what decides",
+            1 => $"{names[0]} matches",
+            _ => $"{string.Join(" and ", names)} match",
+        };
+    }
+
+    private static string Size(long bytes) => bytes >= 1024 * 1024
+        ? string.Create(CultureInfo.InvariantCulture, $"{bytes / (1024.0 * 1024.0):0.0} MB")
+        : string.Create(CultureInfo.InvariantCulture, $"{Math.Max(1, (bytes + 1023) / 1024)} KB");
 
     private static string Seconds(TimeSpan wait) => Math.Ceiling(wait.TotalSeconds).ToString("0", CultureInfo.InvariantCulture);
 

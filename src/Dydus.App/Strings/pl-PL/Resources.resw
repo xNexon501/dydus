@@ -16,7 +16,7 @@
     <value>Aktualne sterowniki z oficjalnych źródeł</value>
   </data>
   <data name="Start_Body.Text" xml:space="preserve">
-    <value>Sterowniki tylko od Microsoftu, producenta komputera i producenta karty graficznej. Przed instalacją sprawdzany jest podpis każdego pakietu.</value>
+    <value>DYDUŚ odczytuje urządzenia tego komputera, a potem pyta o nowsze sterowniki Windows Update, Microsoft Update Catalog oraz producentów komputera, karty graficznej i chipsetu. Tylko oficjalne źródła: przed instalacją sprawdzany jest podpis każdego pakietu.</value>
   </data>
   <data name="Start_ScanButton.Content" xml:space="preserve">
     <value>Skanuj mój komputer</value>
@@ -136,7 +136,7 @@
     <value>Zainstalować aktualizacje sterowników ({0})?</value>
   </data>
   <data name="Confirm_More" xml:space="preserve">
-    <value>- i jeszcze {0}</value>
+    <value>I jeszcze {0}</value>
   </data>
   <data name="Confirm_Body" xml:space="preserve">
     <value>DYDUŚ najpierw tworzy punkt przywracania systemu i robi kopię zapasową każdego zastępowanego sterownika. Podczas wymiany sterownika urządzenie może na chwilę przestać działać: ekran może mignąć, a sieć na moment się rozłączyć.</value>
@@ -1301,5 +1301,11 @@
   </data>
   <data name="Results_GpusLineWithParts" xml:space="preserve">
     <value>Karty graficzne ({0}) i pozostałe urządzenia z ich pakietu sterownika ({1}) aktualizuje się tylko pakietem producenta: </value>
+  </data>
+  <data name="Log_Show.Content" xml:space="preserve">
+    <value>Pokaż log</value>
+  </data>
+  <data name="Confirm_Item" xml:space="preserve">
+    <value>{0} -> {1}, źródło: {2}</value>
   </data>
 </root>

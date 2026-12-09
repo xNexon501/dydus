@@ -98,6 +98,8 @@ public sealed partial class HistoryPage : Page
 
         SetBusy(true, Strings.Format("Restore_Checking", entry.DeviceName));
         var runLog = new RunLog(LogKind.Rollback, DateTimeOffset.UtcNow);
+        RunLogView.Attach(runLog);
+        RunLogView.Visibility = Visibility.Visible;
         runLog.Line($"Roll back {entry.DeviceName} ({entry.DeviceInstanceId}): {entry.New.Version ?? "(new driver)"} -> {entry.Old.Version}, history entry {entry.Id}");
         try
         {

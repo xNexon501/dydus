@@ -69,6 +69,8 @@
                     <Button x:Name="RestartButton" x:Uid="Update_RestartNow" Click="OnRestartClick" Visibility="Collapsed" />
                 </InfoBar.ActionButton>
             </InfoBar>
+            <!-- The last rollback's log, line by line, shown once a rollback starts. -->
+            <local:LiveLog x:Name="RunLogView" Visibility="Collapsed" Margin="0,0,0,12" />
         </StackPanel>
 
         <TextBlock x:Name="EmptyText" Grid.Row="2" x:Uid="History_Empty" HorizontalAlignment="Center" VerticalAlignment="Center"

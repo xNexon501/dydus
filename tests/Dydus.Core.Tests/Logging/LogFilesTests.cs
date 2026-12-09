@@ -159,6 +159,26 @@ public sealed class LogFilesTests : IDisposable
     }
 
     [Fact]
+    public void Write_RaisesSavedWithThePathSetOnlyWhenWritten()
+    {
+        var log = new RunLog(LogKind.Cleanup, _started);
+        string? pathWhenRaised = null;
+        int raised = 0;
+        log.Saved += (_, _) =>
+        {
+            raised++;
+            pathWhenRaised = log.Path;
+        };
+
+        Assert.Null(LogFiles.Write(() => throw new UnauthorizedAccessException("no"), log, LogResult.Succeeded, "", _started, "0.1.0", "10.0"));
+        Assert.Equal(0, raised);
+
+        string? path = Write(log, LogResult.Succeeded);
+        Assert.Equal(1, raised);
+        Assert.Equal(path, pathWhenRaised);
+    }
+
+    [Fact]
     public void Write_NeverThrows()
     {
         Assert.Null(LogFiles.Write(() => throw new UnauthorizedAccessException("no"), new RunLog(LogKind.Fix, _started), LogResult.Succeeded, "", _started, "0.1.0", "10.0"));
