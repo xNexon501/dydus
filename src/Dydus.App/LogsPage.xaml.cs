@@ -49,6 +49,7 @@ public sealed partial class LogsPage : Page
     private const double NarrowWidth = 760;
 
     private bool _loading;
+    private bool _loadAgain;
     private int _shown;
     private string? _text;
     private string? _select;
@@ -66,6 +67,8 @@ public sealed partial class LogsPage : Page
     {
         if (_loading)
         {
+            // WHY again after it: this load already read which log to select, and a "Show log" since then picks another.
+            _loadAgain = true;
             return;
         }
 
@@ -93,6 +96,12 @@ public sealed partial class LogsPage : Page
         {
             _loading = false;
             RefreshButton.IsEnabled = true;
+        }
+
+        if (_loadAgain)
+        {
+            _loadAgain = false;
+            Load();
         }
     }
 

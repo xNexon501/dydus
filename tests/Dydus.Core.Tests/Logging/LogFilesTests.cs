@@ -179,6 +179,38 @@ public sealed class LogFilesTests : IDisposable
     }
 
     [Fact]
+    public void Write_ASavedHandlerThatThrowsStillReturnsThePath()
+    {
+        var log = new RunLog(LogKind.Update, _started);
+        log.Saved += (_, _) => throw new InvalidOperationException("handler bug");
+
+        string? path = Write(log, LogResult.Succeeded);
+
+        Assert.NotNull(path);
+        Assert.True(File.Exists(path));
+    }
+
+    [Fact]
+    public void Write_AgainWhileTheFileIsOpenForReadingStillSavesIt()
+    {
+        var log = new RunLog(LogKind.Check, _started);
+        log.Line("one");
+        string path = Write(log, LogResult.Succeeded)!;
+
+        // Opened like the Logs tab opens it. Windows refuses to move a file over it, so this is the in-place fallback.
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        {
+            log.Line("two");
+            Assert.Equal(path, Write(log, LogResult.Failed));
+        }
+
+        string text = File.ReadAllText(path);
+        Assert.Contains("Result: failed\n", text, StringComparison.Ordinal);
+        Assert.Contains("  two\n", text, StringComparison.Ordinal);
+        Assert.Single(_folder.GetFiles());
+    }
+
+    [Fact]
     public void Write_NeverThrows()
     {
         Assert.Null(LogFiles.Write(() => throw new UnauthorizedAccessException("no"), new RunLog(LogKind.Fix, _started), LogResult.Succeeded, "", _started, "0.1.0", "10.0"));

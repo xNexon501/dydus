@@ -485,6 +485,12 @@ public sealed partial class DriversPage : Page
 
     private void Show(FrameworkElement panel)
     {
+        if (panel != CheckingPanel)
+        {
+            // WHY: the shown check's log keeps growing on the results screen; the hidden check screen stops following it.
+            CheckLog.Detach();
+        }
+
         foreach (var p in (FrameworkElement[])[StartPanel, CheckingPanel, ResultsPanel, UpdatePanel])
         {
             p.Visibility = p == panel ? Visibility.Visible : Visibility.Collapsed;

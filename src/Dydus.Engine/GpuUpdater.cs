@@ -108,7 +108,6 @@ public static class GpuUpdater
                 }
 
                 device = Fresh(check.Gpu)?.Device ?? device;
-                progress?.Report(new PackageVerified(0, Path.GetFileName(installer), (offer.Vendor == GpuVendor.Nvidia ? ExpectedSigner.Nvidia : ExpectedSigner.Amd).CommonName));
             }
             catch (Exception ex)
             {
@@ -143,6 +142,9 @@ public static class GpuUpdater
                 }
             }
 
+            // WHY only here: for AMD the unpacked package's INFs are checked too, and the log must not say "verified"
+            // before a check that can still refuse the package.
+            progress?.Report(new PackageVerified(0, Path.GetFileName(installer), InstallerSigner(offer.Vendor).CommonName));
             firstVerified.TrySetResult();
 
             RestorePointStep step;
@@ -302,6 +304,9 @@ public static class GpuUpdater
 
     private sealed record VerifyProblem(string Message, Device Device);
 
+    /// <summary>Who must have signed the vendor's installer: the check and the log line name the same signer.</summary>
+    private static ExpectedSigner InstallerSigner(GpuVendor vendor) => vendor == GpuVendor.Nvidia ? ExpectedSigner.Nvidia : ExpectedSigner.Amd;
+
     /// <summary>Null when the installer may run on the GPU as it is now; otherwise why not.</summary>
     private static VerifyProblem? Verify(string installer, GpuDriverOffer offer, GpuDevice gpu, GpuChannel channel, InstallHistory history)
     {
@@ -311,8 +316,7 @@ public static class GpuUpdater
             return new($"the installer's signature is {signature.Describe()}", gpu.Device);
         }
 
-        var signer = offer.Vendor == GpuVendor.Nvidia ? ExpectedSigner.Nvidia : ExpectedSigner.Amd;
-        if (signer.Mismatch(signature.Chain) is { } mismatch)
+        if (InstallerSigner(offer.Vendor).Mismatch(signature.Chain) is { } mismatch)
         {
             return new($"the installer is not signed by {offer.Vendor}: {mismatch}", gpu.Device);
         }

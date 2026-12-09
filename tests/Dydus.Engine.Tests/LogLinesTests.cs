@@ -79,6 +79,17 @@ public class RunTextTests
             LogLines.Event(new DownloadFinished(0, download with { Sha1 = null }, 1025)));
     }
 
+    [Theory]
+    [InlineData(0, "(0 bytes)")]
+    [InlineData(1023, "(1023 bytes)")]
+    [InlineData(1024, "(1 KB)")]
+    public void Event_DownloadFinishedGivesASmallFileInBytes(long bytes, string size)
+    {
+        var download = new PackageDownload(new Uri("https://us.download.nvidia.com/a.exe"), "a.exe", null, null) { SignerOnly = true };
+
+        Assert.Contains(size, LogLines.Event(new DownloadFinished(0, download, bytes)), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Event_DownloadFinishedWithoutAHashSaysTheSignatureDecides()
     {

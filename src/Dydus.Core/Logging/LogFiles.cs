@@ -23,6 +23,11 @@ public static class LogFiles
     private const string Extension = ".txt";
     private const string TimeFormat = "yyyyMMdd-HHmmss-fff";
 
+    /// <summary>WHY short: a check saves its log again on the UI thread.</summary>
+    private const int MoveAttempts = 3;
+
+    private static readonly TimeSpan _moveRetryDelay = TimeSpan.FromMilliseconds(10);
+
     /// <summary>The header only needs the first lines.</summary>
     private const int HeaderBytes = 1024;
 
@@ -88,10 +93,18 @@ public static class LogFiles
     {
         string? written = TryWrite(folder, log, result, summary, nowUtc, version, windowsVersion);
 
-        // WHY outside the write: a handler that throws must reach its caller, not turn a written file into "not saved".
         if (written is not null)
         {
-            log.OnSaved();
+            try
+            {
+                log.OnSaved();
+            }
+#pragma warning disable CA1031 // WHY every exception: callers save right after what they log (an install that already ran); a handler's bug must not undo that.
+            catch (Exception)
+#pragma warning restore CA1031
+            {
+                // WHY outside TryWrite's guard: the file is written, so the result stays its path, not "not saved".
+            }
         }
 
         return written;
@@ -106,13 +119,16 @@ public static class LogFiles
             string text = log.Format(result, summary, nowUtc, version, windowsVersion);
             string directory = folder();
             Directory.CreateDirectory(directory);
-            var (path, stream) = log.Path is { } earlier
-                ? (earlier, new FileStream(earlier, FileMode.Create, FileAccess.Write))
-                : CreateNew(directory, log);
-            using (stream)
-            using (var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)))
+            string path;
+            if (log.Path is { } earlier)
             {
-                writer.Write(text);
+                Rewrite(earlier, text);
+                path = earlier;
+            }
+            else
+            {
+                (path, var stream) = CreateNew(directory, log);
+                WriteText(stream, text);
             }
 
             log.Path = path;
@@ -124,6 +140,64 @@ public static class LogFiles
 #pragma warning restore CA1031
         {
             return null;
+        }
+    }
+
+    private static void WriteText(FileStream stream, string text)
+    {
+        using (stream)
+        using (var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)))
+        {
+            writer.Write(text);
+        }
+    }
+
+    /// <summary>
+    /// Writes a saved log's file again. WHY a new file moved over the old one: the Logs tab may read the file while a
+    /// check saves it again, and rewriting it in place would let that read see it empty or half written. Windows
+    /// refuses the move while the file is open (the Logs tab holds it only for the moment of its read), so the move is
+    /// tried again shortly; when it is still refused, the file is written in place.
+    /// </summary>
+    private static void Rewrite(string path, string text)
+    {
+        // WHY next to the file: a move within one folder replaces the file in one step, never copies it.
+        string directory = System.IO.Path.GetDirectoryName(path)!;
+        // WHY a random name, CreateNew and an extension the list ignores: nothing can be waiting under that name, and
+        // a file left by a crash is never taken for a log.
+        string temp = System.IO.Path.Combine(directory, System.IO.Path.GetRandomFileName() + ".tmp");
+        try
+        {
+            WriteText(new FileStream(temp, FileMode.CreateNew, FileAccess.Write), text);
+            for (int attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    File.Move(temp, path, overwrite: true);
+                    return;
+                }
+                catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && attempt < MoveAttempts)
+                {
+                    Thread.Sleep(_moveRetryDelay);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            TryDelete(temp);
+        }
+
+        WriteText(new FileStream(path, FileMode.Create, FileAccess.Write), text);
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Only a leftover .tmp file, never listed as a log.
         }
     }
 

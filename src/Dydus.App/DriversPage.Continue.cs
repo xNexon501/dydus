@@ -109,6 +109,8 @@ public sealed partial class DriversPage
             // over the list must not get this round's results or a new countdown.
             if (cancel.IsCancellationRequested || !ReferenceEquals(_results, results))
             {
+                results.Log.Log("Microsoft Update Catalog round stopped");
+                results.Log.SaveAgain();
                 return;
             }
 
@@ -120,7 +122,10 @@ public sealed partial class DriversPage
         }
         catch (OperationCanceledException)
         {
-            // Stopped for a new scan, an Acer pack check or an update run; they take over the list.
+            // Stopped for a new scan, an Acer pack check or an update run; they take over the list. WHY saved: the
+            // lines this round added stay in the check's log file.
+            results.Log.Log("Microsoft Update Catalog round stopped");
+            results.Log.SaveAgain();
         }
         catch (Exception ex)
         {

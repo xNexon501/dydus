@@ -28,17 +28,26 @@ public sealed partial class LiveLog : UserControl
     internal void Attach(RunLog log)
     {
         ArgumentNullException.ThrowIfNull(log);
-        if (_log is { } previous)
-        {
-            previous.Changed -= OnChanged;
-            previous.Saved -= OnSaved;
-        }
-
+        Detach();
         _log = log;
         log.Changed += OnChanged;
         log.Saved += OnSaved;
         ShowLogButton.Visibility = log.Path is null ? Visibility.Collapsed : Visibility.Visible;
         Refresh();
+    }
+
+    /// <summary>
+    /// Stops following the log; the lines shown stay. WHY: a check's log keeps growing after its screen is hidden
+    /// (background catalog rounds), and a hidden control must not keep rebuilding its text.
+    /// </summary>
+    internal void Detach()
+    {
+        if (_log is { } previous)
+        {
+            previous.Changed -= OnChanged;
+            previous.Saved -= OnSaved;
+            _log = null;
+        }
     }
 
     /// <summary>
@@ -64,7 +73,13 @@ public sealed partial class LiveLog : UserControl
     private void Refresh()
     {
         Interlocked.Exchange(ref _refreshQueued, 0);
-        LogText.Text = _log?.Text ?? "";
+        if (_log is not { } log)
+        {
+            // Detached after this refresh was queued: the text shown stays.
+            return;
+        }
+
+        LogText.Text = log.Text;
         if (DetailsExpander.IsExpanded)
         {
             ScrollToEnd();

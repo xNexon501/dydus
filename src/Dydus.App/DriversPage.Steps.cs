@@ -135,6 +135,8 @@ public sealed partial class DriversPage
 
         if (results.Log.RunLog.Path is { } path)
         {
+            // WHY saved first: a background catalog round adds lines between its saves; the file must have them all.
+            results.Log.SaveAgain();
             LogsLink.Show(path);
             return;
         }
