@@ -20,6 +20,33 @@ public static class BackgroundCommands
     public const string GraphicsCard = "graphics-card";
 
     /// <summary>
+    /// The CLI's folder inside the installed app's folder. WHY a folder of its own: <c>dydus.exe</c> (CLI) and
+    /// <c>Dydus.exe</c> (app) are the same file name on Windows, so they can't share one folder.
+    /// </summary>
+    public const string CliFolderName = "cli";
+
+    /// <summary>
+    /// The notifier for a program in <paramref name="programFolder"/>: next to it, or one folder up when that folder is
+    /// <see cref="CliFolderName"/> (the installed CLI), so the CLI turns the check on with the app's notifier.
+    /// </summary>
+    public static string NotifierPathFor(string programFolder)
+    {
+        ArgumentNullException.ThrowIfNull(programFolder);
+        string folder = programFolder.TrimEnd('\\', '/');
+        if (string.Equals(WindowsPath.FileName(folder), CliFolderName, StringComparison.OrdinalIgnoreCase))
+        {
+            int separator = folder.LastIndexOfAny(['\\', '/']);
+            if (separator > 0)
+            {
+                // A drive root keeps its separator: "C:" alone would mean the current folder on drive C.
+                folder = folder[separator - 1] == ':' ? folder[..(separator + 1)] : folder[..separator];
+            }
+        }
+
+        return WindowsPath.Combine(folder, NotifierFileName);
+    }
+
+    /// <summary>
     /// Reads the app's command line arguments (without the program name): exactly <see cref="InstallFound"/> and
     /// one of the two tab words, else null (a normal start). WHY this strict: anything that starts the app can pass
     /// arguments, and these start a check without another click.

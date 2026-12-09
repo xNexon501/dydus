@@ -1,5 +1,6 @@
 using Dydus.Core;
 using Dydus.Core.Background;
+using Dydus.Engine;
 using Dydus.Windows;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -30,6 +31,9 @@ public static class Program
             }
         };
         TaskScheduler.UnobservedTaskException += (_, e) => WriteCrashLog(e.Exception);
+
+        // Tells the installer to wait until this window is closed.
+        RunningMarker.Hold();
 
         // On this STA thread the MTA CoInitializeEx inside returns RPC_E_CHANGED_MODE, which it accepts; the
         // security settings themselves are per process, not per thread.

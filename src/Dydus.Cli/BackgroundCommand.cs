@@ -17,7 +17,8 @@ internal static class BackgroundCommand
                 [] or ["status"] => Status(),
                 ["on"] => On(CheckFrequency.Weekly),
                 ["on", "--frequency", var name] when Frequency(name) is { } frequency => On(frequency),
-                ["off"] => Off(),
+                ["off"] => Off(anotherAccountToo: false),
+                ["off", "--uninstall"] => Off(anotherAccountToo: true),
                 _ => Usage(),
             };
         }
@@ -130,13 +131,13 @@ internal static class BackgroundCommand
         return 0;
     }
 
-    private static int Off()
+    private static int Off(bool anotherAccountToo)
     {
-        bool unregistered = BackgroundSchedule.TurnOff();
+        bool unregistered = BackgroundSchedule.TurnOff(anotherAccountToo);
         Console.WriteLine("Background check: off");
         if (!unregistered)
         {
-            Console.Error.WriteLine("Warning: the notifier could not remove its notification registration (its program is gone or did not finish in time).");
+            Console.Error.WriteLine("Warning: the notification registration may be left behind (another account's, or its notifier is gone or did not finish in time).");
         }
 
         return 0;

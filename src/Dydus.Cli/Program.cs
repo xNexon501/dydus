@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Text;
 using Dydus.Cli;
 using Dydus.Core;
+using Dydus.Engine;
 using Dydus.Windows;
 
 // Device names often contain non-ASCII characters (trademark signs, localized names), and JSON must be UTF-8.
@@ -9,6 +10,9 @@ Console.OutputEncoding = Encoding.UTF8;
 
 // Often run from an administrator terminal: files in the user's profile are read and written as the logged-on user.
 UserProfile.UseRunner(ShellUser.Run);
+
+// Tells the installer to wait until this command ends (it may be installing a driver).
+RunningMarker.Hold();
 
 try
 {
@@ -97,8 +101,9 @@ static int PrintUsage(TextWriter writer, int exitCode)
     writer.WriteLine("      Turn the background check on (weekly by default; administrator terminal). A Task Scheduler");
     writer.WriteLine("      task runs dydus-notifier.exe as you: it checks for updates and shows a notification.");
     writer.WriteLine("      It never installs anything.");
-    writer.WriteLine("  dydus background off");
+    writer.WriteLine("  dydus background off [--uninstall]");
     writer.WriteLine("      Turn it off: removes the task, its notification registration and its files.");
+    writer.WriteLine("      --uninstall (used by the uninstaller) also removes a task another account turned on.");
     writer.WriteLine("  dydus --version");
     return exitCode;
 }

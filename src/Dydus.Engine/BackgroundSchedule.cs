@@ -65,8 +65,8 @@ public static class BackgroundSchedule
 
     private static readonly TimeSpan _poll = TimeSpan.FromMilliseconds(250);
 
-    /// <summary>The notifier, shipped next to the app.</summary>
-    public static string NotifierPath => Path.Combine(AppContext.BaseDirectory, BackgroundCommands.NotifierFileName);
+    /// <summary>The notifier, shipped next to the app (one folder above the installed CLI).</summary>
+    public static string NotifierPath => BackgroundCommands.NotifierPathFor(AppContext.BaseDirectory);
 
     /// <summary>The task in DYDUŚ's place, or null when there is none (the check is off).</summary>
     /// <exception cref="ScheduledTaskException">Task Scheduler could not be asked.</exception>
@@ -158,15 +158,27 @@ public static class BackgroundSchedule
     /// False when the registration may still be there: the notifier the task ran is gone (the app was moved), or it did
     /// not finish in time or failed.
     /// </returns>
-    /// <exception cref="InvalidOperationException">The task is another account's.</exception>
+    /// <param name="anotherAccountToo">
+    /// Also deletes a task another account turned on, without its registration (only that account can remove it). For
+    /// the uninstaller: the notifier the task runs is about to be deleted.
+    /// </param>
+    /// <exception cref="InvalidOperationException">The task is another account's (and <paramref name="anotherAccountToo"/> is false).</exception>
     /// <exception cref="ScheduledTaskException">Task Scheduler refused.</exception>
     /// <exception cref="IOException">The files could not be deleted (the task is gone then).</exception>
     /// <exception cref="UnauthorizedAccessException">The same, or the app could not act as the logged-on user.</exception>
-    public static bool TurnOff()
+    public static bool TurnOff(bool anotherAccountToo = false)
     {
         bool unregistered = true;
         if (Read() is { } status)
         {
+            if (anotherAccountToo && status.Kind == BackgroundTaskKind.OtherUser)
+            {
+                ScheduledTask.Stop(CheckTask.Folder, CheckTask.Name);
+                WaitWhile(info => info.Running, _stopWait);
+                ScheduledTask.Delete(CheckTask.Folder, CheckTask.Name);
+                return false;
+            }
+
             RefuseOtherUser(status);
 
             // Always stopped first: a check still running would write its files again after they were deleted.
