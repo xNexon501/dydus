@@ -65,9 +65,9 @@ public static class PortableCleanup
                     // Not recursive: only an app folder left empty goes.
                     app.Delete();
                 }
-                catch (IOException)
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    // Not empty: a copy in use or too new.
+                    // Not empty (a copy in use or too new), or refused; the other folders are still cleaned.
                 }
             }
         }
