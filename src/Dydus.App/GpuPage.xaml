@@ -48,7 +48,7 @@
 
         <!-- Start: nothing is asked of NVIDIA or AMD until the user clicks (here or "Scan my PC"). -->
         <StackPanel x:Name="StartPanel" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="560" Spacing="16">
-            <TextBlock x:Uid="Gpu_StartTitle" Style="{StaticResource TitleLargeTextBlockStyle}" HorizontalAlignment="Center" />
+            <TextBlock x:Uid="Gpu_StartTitle" Style="{StaticResource TitleLargeTextBlockStyle}" HorizontalAlignment="Center" TextAlignment="Center" />
             <TextBlock x:Uid="Gpu_StartBody" Style="{StaticResource BodyTextBlockStyle}" TextAlignment="Center" TextWrapping="Wrap" />
             <Button x:Uid="Gpu_CheckButton" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Center"
                     Padding="32,12" FontSize="18" Click="OnCheckClick" Margin="0,8,0,0" />

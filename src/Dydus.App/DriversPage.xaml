@@ -57,7 +57,7 @@
 
         <!-- Start: nothing happens until the user clicks. -->
         <StackPanel x:Name="StartPanel" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="560" Spacing="16">
-            <TextBlock x:Uid="Start_Title" Style="{StaticResource TitleLargeTextBlockStyle}" HorizontalAlignment="Center" />
+            <TextBlock x:Uid="Start_Title" Style="{StaticResource TitleLargeTextBlockStyle}" HorizontalAlignment="Center" TextAlignment="Center" />
             <TextBlock x:Uid="Start_Body" Style="{StaticResource BodyTextBlockStyle}" TextAlignment="Center" TextWrapping="Wrap" />
             <Button x:Name="ScanButton" x:Uid="Start_ScanButton" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Center"
                     Padding="32,12" FontSize="18" Click="OnScanClick" Margin="0,8,0,0" />
