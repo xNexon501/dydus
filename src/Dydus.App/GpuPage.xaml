@@ -104,6 +104,9 @@
 
         <!-- Install run: one card; turns into the summary at the end. -->
         <Grid x:Name="RunPanel" Grid.Row="1" Visibility="Collapsed" RowSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MaxWidth="900" />
+            </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />

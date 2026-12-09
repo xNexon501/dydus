@@ -104,6 +104,9 @@
 
         <!-- Results: sections filled in by code. -->
         <Grid x:Name="ResultsPanel" Grid.Row="1" Visibility="Collapsed" RowSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MaxWidth="{StaticResource ListMaxWidth}" />
+            </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -183,6 +186,9 @@
 
         <!-- Update run: overall progress, then one line per package; turns into the summary at the end. -->
         <Grid x:Name="UpdatePanel" Grid.Row="1" Visibility="Collapsed" RowSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MaxWidth="{StaticResource ListMaxWidth}" />
+            </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
