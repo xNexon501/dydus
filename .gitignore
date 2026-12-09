@@ -510,3 +510,6 @@ dumps-raw/
 # Maintainer working notes (CLAUDE.md, PROGRESS.md, docs/*.md) stay local, only the README is public.
 *.md
 !/README.md
+# GitHub community files (shown on the repo's pages).
+!/.github/SECURITY.md
+!/.github/CONTRIBUTING.md

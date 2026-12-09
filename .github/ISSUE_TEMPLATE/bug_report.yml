@@ -1,0 +1,46 @@
+name: Bug report
+description: Something does not work, or DYDUŚ offered a wrong driver.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Security problems go through the private "Report a vulnerability" form (Security tab), not here.
+  - type: input
+    id: version
+    attributes:
+      label: DYDUŚ version
+      description: About page, or `dydus --version`.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: form
+    attributes:
+      label: How do you run it?
+      options:
+        - Installed (setup)
+        - Portable exe
+        - Command line (dydus.exe)
+        - Built from source
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead. For a wrong driver offer, name the device and both driver versions.
+    validations:
+      required: true
+  - type: textarea
+    id: system
+    attributes:
+      label: System information
+      description: About page, "Copy" under System information. It has no serial numbers, but check it before posting.
+      render: text
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: On the Drivers tab, "Check details" then "Copy". It can contain device IDs; remove anything you don't want to share.
+      render: text
