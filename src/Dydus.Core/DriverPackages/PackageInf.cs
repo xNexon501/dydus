@@ -110,10 +110,15 @@ public sealed record PackageInf(
             }
         }
 
-        // SourceDisksFiles(.arch) entries are "filename = diskid[,subdir[,size]]".
+        // SourceDisksFiles(.arch) entries are "filename = diskid[,subdir[,size]]". WHY the architecture's section first and
+        // its file names skipped in the general one: Windows looks a file up in that order (Microsoft Learn, "INF
+        // SourceDisksFiles Section"). INFs use it to name the x86 copy in the general section and the x64 one in
+        // .amd64; asking for both would refuse a package that, rightly, holds only the x64 one.
         var files = new List<string>();
-        foreach (string section in (string[])["SourceDisksFiles", $"SourceDisksFiles.{platform.Architecture}"])
+        var decorated = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string section in (string[])[$"SourceDisksFiles.{platform.Architecture}", "SourceDisksFiles"])
         {
+            bool general = section == "SourceDisksFiles";
             foreach (var line in file.GetSection(section))
             {
                 if (line.Key is not { } name)
@@ -121,9 +126,20 @@ public sealed record PackageInf(
                     continue;
                 }
 
+                string fileName = file.Expand(name).Trim();
+                if (general && decorated.Contains(fileName))
+                {
+                    continue;
+                }
+
+                if (!general)
+                {
+                    decorated.Add(fileName);
+                }
+
                 string disk = line.Value(0) is { } d && disks.TryGetValue(d.Trim(), out var diskPath) ? diskPath : "";
                 string subdir = line.Value(1) is { } s ? file.Expand(s) : "";
-                files.Add(PackagePath(WindowsPath.Combine(infDir, Trim(disk)), WindowsPath.Combine(Trim(subdir), file.Expand(name).Trim())));
+                files.Add(PackagePath(WindowsPath.Combine(infDir, Trim(disk)), WindowsPath.Combine(Trim(subdir), fileName)));
             }
         }
 

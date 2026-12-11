@@ -322,4 +322,14 @@ public class PackageCheckTests
         Assert.False(notAnUpdate);
         Assert.Contains("Netwtw.dat", reason, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Read_ArchitectureSectionWinsOverTheGeneralOneForTheSameFile()
+    {
+        // As in Intel's PTIMon and ICCWDT INFs: the general section names the x86 copy, .amd64 the x64 one.
+        string text = Inf(files: "Netwtw.sys = 1,x86\r\nNetwtw.dat = 1,fw")
+            + "\r\n[SourceDisksFiles.amd64]\r\nNETWTW.sys = 1,x64\r\n[SourceDisksFiles.x86]\r\nother.sys = 1\r\n";
+
+        Assert.Equal(["drivers\\fw\\Netwtw.dat", "drivers\\x64\\NETWTW.sys"], Read(text).SourceFiles.Order(StringComparer.Ordinal));
+    }
 }
