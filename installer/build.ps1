@@ -20,6 +20,31 @@ function Invoke-Checked([string] $FilePath, [string[]] $Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "$FilePath failed with exit code $LASTEXITCODE" }
 }
 
+# Makes a published exe's version resource name the exe. WHY: the compiler writes the assembly's name (Dydus.dll) into
+# OriginalFilename and InternalName, and the SDK copies that resource into the exe as it is. VirusTotal then lists the
+# portable exe as "Dydus.dll", which looks like a disguised file. Both names have the same length, so the bytes are
+# replaced in place and nothing in the file moves (a single-file exe finds its bundled files by their offsets).
+function Set-EmbeddedExeName([string] $Path) {
+    $exeName = [IO.Path]::GetFileName($Path)
+    $dllName = [IO.Path]::ChangeExtension($exeName, '.dll')
+    $latin1 = [Text.Encoding]::GetEncoding(28591) # one char per byte, so string positions are file offsets
+    $bytes = [IO.File]::ReadAllBytes($Path)
+    $text = $latin1.GetString($bytes)
+    $old = $latin1.GetString([Text.Encoding]::Unicode.GetBytes($dllName))
+    $new = [Text.Encoding]::Unicode.GetBytes($exeName)
+    $count = 0
+    for ($at = $text.IndexOf($old, [StringComparison]::Ordinal); $at -ge 0; $at = $text.IndexOf($old, $at + $old.Length, [StringComparison]::Ordinal)) {
+        [Array]::Copy($new, 0, $bytes, $at, $new.Length)
+        $count++
+    }
+    if ($count -ne 2) { throw "$Path names $dllName $count times, expected 2 (OriginalFilename and InternalName)" }
+    [IO.File]::WriteAllBytes($Path, $bytes)
+    $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($Path)
+    if ($info.OriginalFilename -cne $exeName -or $info.InternalName -cne $exeName) {
+        throw "$Path still names '$($info.OriginalFilename)' / '$($info.InternalName)' in its version resource"
+    }
+}
+
 [xml] $props = Get-Content -Raw (Join-Path $root 'Directory.Build.props')
 $version = $props.SelectSingleNode("/Project/PropertyGroup/Version").InnerText.Trim()
 if ($version -notmatch '^(\d+\.\d+\.\d+)(-[0-9A-Za-z.-]+)?$') { throw "Unexpected version '$version'" }
@@ -44,6 +69,8 @@ Invoke-Checked dotnet (@('publish', (Join-Path $root 'src/Dydus.App/Dydus.App.cs
 Invoke-Checked dotnet (@('publish', (Join-Path $root 'src/Dydus.Notifier/Dydus.Notifier.csproj'), '-o', "$publish/notifier") + $common)
 Invoke-Checked dotnet (@('publish', (Join-Path $root 'src/Dydus.Cli/Dydus.Cli.csproj'), '-o', "$publish/cli", '--self-contained',
         '-p:PublishSingleFile=true', '-p:EnableCompressionInSingleFile=true') + $common)
+
+foreach ($exe in 'app/Dydus.exe', 'notifier/dydus-notifier.exe', 'cli/dydus.exe') { Set-EmbeddedExeName (Join-Path $publish $exe) }
 
 Copy-Item -Recurse "$publish/app/*" $installed
 $appFolder = (Resolve-Path "$publish/app").Path
@@ -79,6 +106,7 @@ Invoke-Checked dotnet (@('publish', (Join-Path $root 'src/Dydus.App/Dydus.App.cs
         '-p:PublishSingleFile=true', '-p:IncludeAllContentForSelfExtract=true', '-p:EnableCompressionInSingleFile=true') + $common)
 $portableFiles = @(Get-ChildItem -File "$publish/portable")
 if ($portableFiles.Count -ne 1 -or $portableFiles[0].Name -ne 'Dydus.exe') { throw "The portable publish is not one Dydus.exe: $($portableFiles.Name)" }
+Set-EmbeddedExeName $portableFiles[0].FullName
 Copy-Item $portableFiles[0].FullName (Join-Path $release "Dydus-$version-portable.exe")
 
 Invoke-Checked $Iscc @('/Q', "/DAppVersion=$version", "/DAppNumericVersion=$numeric", "/DSourceDir=$installed", "/O$release",
