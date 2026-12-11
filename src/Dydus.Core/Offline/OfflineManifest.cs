@@ -300,31 +300,12 @@ public static partial class OfflineManifestSerializer
                 throw new InvalidDataException("A package entry of the manifest is incomplete.");
             }
 
-            if (!IsSafeRelativePath(package.Folder) || !folders.Add(package.Folder))
-            {
-                throw new InvalidDataException($"The package folder '{package.Folder}' is not allowed.");
-            }
-
-            if (package.Files.Count == 0 || package.Files.Count > MaxFilesPerPackage
-                || (package.Kind == OfflinePackageKind.Cab && package.Files.Count != 1))
+            if (package.Kind == OfflinePackageKind.Cab && package.Files.Count != 1)
             {
                 throw new InvalidDataException($"The package in '{package.Folder}' lists {package.Files.Count} files.");
             }
 
-            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var file in package.Files)
-            {
-                if (file?.Path is null || !IsSafePackageFile(package.Folder, file.Path) || !names.Add(file.Path))
-                {
-                    throw new InvalidDataException($"The file '{file?.Path}' in '{package.Folder}' is not allowed.");
-                }
-
-                if (file.Sha256 is null || !Sha256Hex().IsMatch(file.Sha256) || file.Bytes is < 0 or > MaxFileBytes)
-                {
-                    throw new InvalidDataException($"The file '{file.Path}' in '{package.Folder}' has no valid hash or size.");
-                }
-            }
-
+            ValidateFiles(package.Folder, package.Files, folders);
             if (package.Candidate.Source is null || package.Candidate.Id is null || package.Candidate.Title is null
                 || package.Candidate.HardwareIds is null || package.Candidate.Architectures is null)
             {
@@ -340,6 +321,38 @@ public static partial class OfflineManifestSerializer
 
             // WHY parsed here: a manifest that can't be turned into candidates fails as a whole, before any choice.
             _ = package.Candidate.ToCandidate();
+        }
+    }
+
+    /// <summary>
+    /// The checks of one package folder and its files, shared with the driver backup's manifest. The folder must not
+    /// be in <paramref name="folders"/> yet and is added to it.
+    /// </summary>
+    /// <exception cref="InvalidDataException">A path, size or hash is not allowed.</exception>
+    internal static void ValidateFiles(string folder, IReadOnlyList<OfflineFile> files, HashSet<string> folders)
+    {
+        if (!IsSafeRelativePath(folder) || !folders.Add(folder))
+        {
+            throw new InvalidDataException($"The package folder '{folder}' is not allowed.");
+        }
+
+        if (files.Count is 0 or > MaxFilesPerPackage)
+        {
+            throw new InvalidDataException($"The package in '{folder}' lists {files.Count} files.");
+        }
+
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in files)
+        {
+            if (file?.Path is null || !IsSafePackageFile(folder, file.Path) || !names.Add(file.Path))
+            {
+                throw new InvalidDataException($"The file '{file?.Path}' in '{folder}' is not allowed.");
+            }
+
+            if (file.Sha256 is null || !Sha256Hex().IsMatch(file.Sha256) || file.Bytes is < 0 or > MaxFileBytes)
+            {
+                throw new InvalidDataException($"The file '{file.Path}' in '{folder}' has no valid hash or size.");
+            }
         }
     }
 

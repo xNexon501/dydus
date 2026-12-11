@@ -266,6 +266,9 @@ Generated_Code/
 # because we have git ;-)
 _UpgradeReport_Files/
 Backup*/
+# Source folders of the driver backup feature.
+!src/Dydus.Core/Backup/
+!tests/Dydus.Core.Tests/Backup/
 UpgradeLog*.XML
 UpgradeLog*.htm
 ServiceFabricBackup/
