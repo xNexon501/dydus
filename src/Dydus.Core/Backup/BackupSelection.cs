@@ -24,12 +24,18 @@ public enum BackupLeftOut
 
     /// <summary>An extension INF or a component that belongs to a driver built into Windows.</summary>
     WindowsDriverAddon,
+
+    /// <summary>
+    /// Only software devices use it (e.g. PawnIO). WHY not saved: after a reinstall such a device does not exist until
+    /// the program that makes it is installed again, and that program brings the driver.
+    /// </summary>
+    SoftwareDevice,
 }
 
 public sealed record BackupOmission(StorePackage Package, BackupLeftOut Reason);
 
 /// <param name="Items">What can be saved, in name order.</param>
-/// <param name="Omissions">Used packages that are not saved, and why (shown to the user).</param>
+/// <param name="Omissions">Used packages that are not saved, and why.</param>
 public sealed record BackupChoice(IReadOnlyList<BackupItem> Items, IReadOnlyList<BackupOmission> Omissions);
 
 /// <summary>
@@ -89,6 +95,11 @@ public static class BackupSelection
                 else if (IsComponent(device))
                 {
                     AddTo(Owner(device), own);
+                }
+                else if (DeviceFixes.IsSoftwareDevice(device))
+                {
+                    // A package that serves a hardware device as well is still saved: see the omissions below.
+                    Omit(own, BackupLeftOut.SoftwareDevice);
                 }
                 else if (drivers.TryGetValue(own, out var users))
                 {
@@ -160,6 +171,10 @@ public static class BackupSelection
             if (owner is not null && graphics.Contains(owner.InstanceId))
             {
                 Omit(addon, BackupLeftOut.Graphics);
+            }
+            else if (owner is not null && DeviceFixes.IsSoftwareDevice(owner))
+            {
+                Omit(addon, BackupLeftOut.SoftwareDevice);
             }
             else if (owner is not null && PackageOf(owner) is { } driver && !ReferenceEquals(driver, addon) && !IsPrinter(driver))
             {

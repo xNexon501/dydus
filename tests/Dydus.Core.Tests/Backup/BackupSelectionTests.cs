@@ -143,6 +143,35 @@ public class BackupSelectionTests
         Assert.Equal(BackupLeftOut.Graphics, Assert.Single(choice.Omissions).Reason);
     }
 
+    [Theory]
+    [InlineData(@"ROOT\PAWNIO\0000")]
+    [InlineData(@"SWD\WINTUN\{1}")]
+    public void SoftwareDeviceWithItsAddons_IsLeftOut(string id)
+    {
+        var choice = BackupSelection.Find(
+            [Package("oem1.inf"), Package("oem2.inf", "Extension"), Package("oem3.inf", "SoftwareComponent")],
+            [Device(id, "oem1.inf", "PawnIO", extensions: ["oem2.inf"]), Component("oem3.inf", id)],
+            []);
+
+        Assert.Empty(choice.Items);
+        Assert.Equal(["oem1.inf", "oem2.inf", "oem3.inf"], choice.Omissions.Select(o => o.Package.PublishedName));
+        Assert.All(choice.Omissions, o => Assert.Equal(BackupLeftOut.SoftwareDevice, o.Reason));
+    }
+
+    [Fact]
+    public void PackageForAHardwareAndASoftwareDevice_IsSavedForTheHardwareOne()
+    {
+        var choice = BackupSelection.Find(
+            [Package("oem1.inf")],
+            [Device(@"ROOT\NET\0000", "oem1.inf", "Virtual adapter")],
+            [Device(@"USB\A", "oem1.inf", "Adapter")]);
+
+        var item = Assert.Single(choice.Items);
+        Assert.Equal("Adapter", Assert.Single(item.Devices).DisplayName);
+        Assert.False(item.Connected);
+        Assert.Empty(choice.Omissions);
+    }
+
     [Fact]
     public void Printer_IsLeftOut()
     {

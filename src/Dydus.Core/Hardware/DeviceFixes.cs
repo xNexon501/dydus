@@ -54,6 +54,16 @@ public static class DeviceFixes
     /// </summary>
     private static readonly string[] _softwareEnumerators = [@"ROOT\", @"SWD\", @"HTREE\"];
 
+    /// <summary>
+    /// A device made by a program and not by hardware (a virtual network adapter, a helper like PawnIO): it exists
+    /// only once that program is installed.
+    /// </summary>
+    public static bool IsSoftwareDevice(Device device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        return _softwareEnumerators.Any(e => device.InstanceId.StartsWith(e, StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>Every device that reports a problem code, hidden ones too, by name.</summary>
     public static IReadOnlyList<Device> Problems(IEnumerable<Device> devices)
     {
@@ -99,7 +109,7 @@ public static class DeviceFixes
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(present);
-        if (_softwareEnumerators.Any(e => device.InstanceId.StartsWith(e, StringComparison.OrdinalIgnoreCase)))
+        if (IsSoftwareDevice(device))
         {
             return false;
         }
