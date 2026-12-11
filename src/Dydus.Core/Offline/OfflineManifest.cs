@@ -255,6 +255,16 @@ public static partial class OfflineManifestSerializer
         return true;
     }
 
+    /// <summary>
+    /// Whether a file may be listed at <paramref name="path"/> inside the package folder
+    /// <paramref name="packageFolder"/>: a safe relative path, and the two together within the length limit.
+    /// </summary>
+    public static bool IsSafePackageFile(string packageFolder, string path)
+    {
+        ArgumentNullException.ThrowIfNull(packageFolder);
+        return IsSafeRelativePath(path) && packageFolder.Length + 1 + path.Length <= MaxPathLength;
+    }
+
     private static bool IsDeviceName(string part)
     {
         string stem = part.Split('.')[0].TrimEnd();
@@ -263,8 +273,14 @@ public static partial class OfflineManifestSerializer
                 && stem[3] is (>= '0' and <= '9') or '¹' or '²' or '³');
     }
 
-    private static void Validate(OfflineManifest manifest)
+    /// <summary>
+    /// The checks a manifest read from a folder must pass. Also run before one is written, so a folder never gets a
+    /// manifest its own reader would refuse.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The manifest is not usable; the message says why.</exception>
+    public static void Validate(OfflineManifest manifest)
     {
+        ArgumentNullException.ThrowIfNull(manifest);
         if (manifest.Packages is null || manifest.ToolVersion is null)
         {
             throw new InvalidDataException("The manifest is incomplete.");
@@ -298,8 +314,7 @@ public static partial class OfflineManifestSerializer
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var file in package.Files)
             {
-                if (file?.Path is null || !IsSafeRelativePath(file.Path) || !names.Add(file.Path)
-                    || package.Folder.Length + 1 + file.Path.Length > MaxPathLength)
+                if (file?.Path is null || !IsSafePackageFile(package.Folder, file.Path) || !names.Add(file.Path))
                 {
                     throw new InvalidDataException($"The file '{file?.Path}' in '{package.Folder}' is not allowed.");
                 }
@@ -314,6 +329,13 @@ public static partial class OfflineManifestSerializer
                 || package.Candidate.HardwareIds is null || package.Candidate.Architectures is null)
             {
                 throw new InvalidDataException($"The package in '{package.Folder}' has an incomplete description.");
+            }
+
+            // WHY: a CAB comes from the Microsoft Update Catalog and a maker's package is kept unpacked, so a download
+            // address belongs to a Folder package only, and a Folder package always has one (it names its maker).
+            if ((package.Kind == OfflinePackageKind.Folder) != (package.Candidate.DownloadUrl is not null))
+            {
+                throw new InvalidDataException($"The package in '{package.Folder}' does not match its kind.");
             }
 
             // WHY parsed here: a manifest that can't be turned into candidates fails as a whole, before any choice.

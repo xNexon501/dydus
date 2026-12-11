@@ -41,6 +41,11 @@ public class OfflineManifestTests
         Candidate = OfflineCandidate.From(Candidate()),
     };
 
+    private static OfflinePackage MakerPackage() => Package(kind: OfflinePackageKind.Folder) with
+    {
+        Candidate = OfflineCandidate.From(Candidate(new PackageDownload(new Uri("https://downloads.dell.com/FOLDER1/Network_Driver.EXE"), "Network_Driver.EXE", null, null))),
+    };
+
     [Fact]
     public void RoundTrip_KeepsPackagesAndCandidate()
     {
@@ -156,7 +161,7 @@ public class OfflineManifestTests
     [Fact]
     public void Deserialize_AcceptsAFolderPackageWithManyFiles()
     {
-        var package = Package(kind: OfflinePackageKind.Folder) with
+        var package = MakerPackage() with
         {
             Files = [new OfflineFile("Drivers/a.inf", Hash, 1), new OfflineFile("Drivers/a.cat", Hash, 1), new OfflineFile("Drivers/a.sys", Hash, 1)],
         };
@@ -164,6 +169,34 @@ public class OfflineManifestTests
         var copy = OfflineManifestSerializer.Deserialize(OfflineManifestSerializer.Serialize(Manifest(package)));
 
         Assert.Equal(3, Assert.Single(copy.Packages).Files.Count);
+    }
+
+    [Fact]
+    public void Deserialize_RefusesACabPackageWithADownloadAddress()
+    {
+        var package = MakerPackage() with { Kind = OfflinePackageKind.Cab };
+
+        Assert.Throws<InvalidDataException>(() => OfflineManifestSerializer.Deserialize(OfflineManifestSerializer.Serialize(Manifest(package))));
+    }
+
+    [Fact]
+    public void Deserialize_RefusesAFolderPackageWithoutItsMakersDownload()
+    {
+        var package = Package(kind: OfflinePackageKind.Folder);
+
+        Assert.Throws<InvalidDataException>(() => OfflineManifestSerializer.Deserialize(OfflineManifestSerializer.Serialize(Manifest(package))));
+    }
+
+    [Fact]
+    public void Validate_RefusesAFileWhosePathWithItsFolderIsTooLong()
+    {
+        // Each part alone is fine; together with "packages/1/" the path passes 200 characters.
+        string path = new string('a', 100) + "/" + new string('b', 95);
+        var package = Package(file: path);
+
+        Assert.True(OfflineManifestSerializer.IsSafeRelativePath(path));
+        Assert.False(OfflineManifestSerializer.IsSafePackageFile("packages/1", path));
+        Assert.Throws<InvalidDataException>(() => OfflineManifestSerializer.Validate(Manifest(package)));
     }
 
     [Theory]

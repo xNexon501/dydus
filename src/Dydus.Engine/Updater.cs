@@ -266,9 +266,12 @@ public static class Updater
         using var downloader = intelGraphics
             ? new PackageDownloader(MicrosoftUpdateCatalogSource.DownloadHosts, maxBytes: PackageDownloader.VendorMaxBytes, totalTimeout: GpuInstallerDownload.TotalTimeout, reserveBytes: GpuInstallerDownload.ReserveBytes)
             : new PackageDownloader(MicrosoftUpdateCatalogSource.DownloadHosts);
-        // WHY one downloader per PC maker: each may only fetch from its own maker's hosts.
-        var oemDownloaders = plan.Select(p => p.Best!.Candidate).Where(c => c.Download is not null).Select(c => c.Source).Distinct()
-            .ToDictionary(s => s, s => new PackageDownloader(OemCatalogs.Hosts(s)));
+        // WHY one downloader per PC maker: each may only fetch from its own maker's hosts. None for an offline
+        // folder: nothing is downloaded, and its manifest's source names are not trusted to be known ones.
+        var oemDownloaders = offline is not null
+            ? []
+            : plan.Select(p => p.Best!.Candidate).Where(c => c.Download is not null).Select(c => c.Source).Distinct()
+                .ToDictionary(s => s, s => new PackageDownloader(OemCatalogs.Hosts(s)));
         DownloadRun<Fetched>? downloads = null;
         Task<RestorePointStep>? restore = null;
         try

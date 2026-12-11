@@ -185,6 +185,13 @@ public static class OfflineDrivers
         ArgumentNullException.ThrowIfNull(list);
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(platform);
+        // WHY the folder's own list is read again: the stick may have been swapped since the check, and drivers for
+        // one PC must not be written next to another PC's list.
+        if (ReadList(folder).CreatedUtc != list.CreatedUtc)
+        {
+            throw new InvalidDataException("The device list in the folder changed since the check. Check the folder again.");
+        }
+
         var manifest = ReadManifest(folder);
         if (manifest is not null && manifest.ListCreatedUtc != list.CreatedUtc)
         {
@@ -335,8 +342,19 @@ public static class OfflineDrivers
 
         progress?.Report(new PackageVerified(index, infName, ExpectedSigner.MicrosoftWhql.CommonName));
         var saved = WritePackage(folder, packages, kind, files, item, ct);
+        try
+        {
+            WriteManifest(folder, list, [.. packages, saved]);
+        }
+        catch
+        {
+            // WHY removed: a package the manifest doesn't list is never installed, and a later run would not know it.
+            TryDelete(OfflinePath(folder, saved.Folder));
+            throw;
+        }
+
+        // WHY only now: a package counts as in the folder once the manifest lists it.
         packages.Add(saved);
-        WriteManifest(folder, list, packages);
         long bytes = saved.Files.Sum(f => f.Bytes);
         progress?.Report(new PackageSaved(index, saved, bytes));
         return new OfflineSaveEntry(item, OfflineSaveResult.Saved, null, saved);
@@ -380,6 +398,11 @@ public static class OfflineDrivers
         DeviceUpdateCheck item,
         CancellationToken ct)
     {
+        if (packages.Count >= OfflineManifestSerializer.MaxPackages)
+        {
+            throw new PackageVerificationException($"The folder already holds {packages.Count} packages, the most it may hold.");
+        }
+
         long needed = files.Sum(f => new FileInfo(f.Source).Length);
         RequireFreeSpace(folder, needed);
         int number = packages.Select(p => PackageNumber(p.Folder)).DefaultIfEmpty(0).Max() + 1;
@@ -394,6 +417,13 @@ public static class OfflineDrivers
 
             // A leftover of an earlier run that stopped before its manifest was written.
             number++;
+        }
+
+        // WHY checked before anything is written: the reader refuses the whole manifest for one such name, which
+        // would cost the user every package already in the folder.
+        if (files.FirstOrDefault(f => !OfflineManifestSerializer.IsSafePackageFile(relativeFolder, f.Relative)) is { Relative: { } bad })
+        {
+            throw new PackageVerificationException($"The package holds a file name DYDUŚ can't keep in the folder: {bad}");
         }
 
         string target = OfflinePath(folder, relativeFolder);
@@ -438,13 +468,15 @@ public static class OfflineDrivers
     /// <summary>WHY written to a temporary file first: a stick pulled out halfway must not leave a cut manifest.</summary>
     internal static void WriteManifest(string folder, HardwareDump list, List<OfflinePackage> packages)
     {
-        string json = OfflineManifestSerializer.Serialize(new OfflineManifest
+        var manifest = new OfflineManifest
         {
             CreatedUtc = DateTimeOffset.UtcNow,
             ToolVersion = ProductInfo.Version,
             ListCreatedUtc = list.CreatedUtc,
             Packages = [.. packages],
-        });
+        };
+        OfflineManifestSerializer.Validate(manifest);
+        string json = OfflineManifestSerializer.Serialize(manifest);
         ShellUser.RunForChosenFile(() =>
         {
             string temp = Path.Combine(folder, ManifestTemp);

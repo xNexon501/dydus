@@ -115,6 +115,29 @@ public sealed class OfflineDriversTests : IDisposable
     }
 
     [Fact]
+    public void WritePackage_RefusesANameTheManifestWouldRefuseAndWritesNothing()
+    {
+        string folder = Folder();
+        string file = SourceFile("long.inf", "inf");
+        string tooLong = new string('a', 100) + "/" + new string('b', 95);
+
+        Assert.Throws<PackageVerificationException>(() => OfflineDrivers.WritePackage(
+            folder, [], OfflinePackageKind.Folder, [(file, tooLong)], PlanItem(Wifi(), WifiCandidate()), TestContext.Current.CancellationToken));
+        Assert.False(Directory.Exists(Path.Combine(folder, "packages")));
+    }
+
+    [Fact]
+    public void WriteManifest_RefusesAManifestItsReaderWouldRefuse()
+    {
+        string folder = Folder();
+        string cab = SourceFile("netwtw.cab", "a cab");
+        var package = OfflineDrivers.WritePackage(folder, [], OfflinePackageKind.Cab, [(cab, "netwtw.cab")], PlanItem(Wifi(), WifiCandidate()), TestContext.Current.CancellationToken);
+
+        Assert.Throws<InvalidDataException>(() => OfflineDrivers.WriteManifest(folder, List(), [package, package]));
+        Assert.False(File.Exists(Path.Combine(folder, "manifest.json")));
+    }
+
+    [Fact]
     public void WritePackage_UnpackedPackageKeepsItsSubfolders()
     {
         string folder = Folder();
