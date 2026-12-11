@@ -147,14 +147,14 @@ public static class Updater
         Func<Device, string, string?> Backup,
         Func<string, string, InstallAttempt> Update)
     {
-        public static InstallCalls Windows(TargetPlatform platform, AcerPackCheck? pack) => new(
+        public static InstallCalls Windows(TargetPlatform platform, AcerPackCheck? pack, OfflineCheck? offline = null) => new(
             DeviceScanner.Scan,
-            (fetched, device, ct) => PreparePackage(fetched, device, platform, pack, ct),
+            (fetched, device, ct) => PreparePackage(fetched, device, platform, pack, offline, ct),
             DriverBackup.Backup,
             DriverInstaller.Update);
     }
 
-    private sealed record Lookup(DriverOffer Offer, Guid UpdateId, string Source);
+    internal sealed record Lookup(DriverOffer Offer, Guid UpdateId, string Source);
 
     /// <summary>
     /// The plan index whose lookup or download is running on this async flow. WHY: the catalog source is shared by
@@ -162,6 +162,9 @@ public static class Updater
     /// start, so <see cref="CatalogQuotaWait"/> can name the item.
     /// </summary>
     private static readonly AsyncLocal<int> _catalogItem = new();
+
+    /// <summary>The plan index whose catalog lookup or download runs on this async flow (see <c>_catalogItem</c>).</summary>
+    internal static int CurrentCatalogItem => _catalogItem.Value;
 
     public static Task<UpdateOutcome> RunAsync(
         IReadOnlyList<DeviceUpdateCheck> plan,
@@ -197,11 +200,37 @@ public static class Updater
         return RunAsync(plan!, platform, history, options, progress, log, intelGraphics: false, pack, ct);
     }
 
+    /// <summary>
+    /// Installs from an offline folder checked with <see cref="OfflineDrivers.Check"/>: nothing is downloaded. Each
+    /// package is copied from the folder into the admin-only work folder, its files must match the folder's manifest,
+    /// and it is verified again for the device as it is right before its install. Revocation is skipped only when its
+    /// servers can't be reached (the PC has no internet); the PC that downloaded the package checked it with revocation.
+    /// </summary>
+    public static Task<UpdateOutcome> RunAsync(
+        IReadOnlyList<DeviceUpdateCheck> plan,
+        OfflineCheck offline,
+        TargetPlatform platform,
+        HistoryFile history,
+        UpdateOptions options,
+        IProgress<UpdateEvent>? progress,
+        Action<string>? log,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(offline);
+        if (plan?.Any(p => p.Best?.Candidate is not { } c || !offline.Packages.ContainsKey(c)) == true)
+        {
+            throw new ArgumentException("Every planned offer must come from this offline folder's check.", nameof(plan));
+        }
+
+        return RunAsync(plan!, platform, history, options, progress, log, intelGraphics: false, pack: null, ct, offline);
+    }
+
     /// <param name="intelGraphics">
     /// The plan is an Intel GPU's catalog package from the GPU tab: the GPU guard lets that one GPU through, and the
     /// download gets a vendor GPU package's limits.
     /// </param>
     /// <param name="pack">An unpacked Acer driver pack every offer of the plan comes from; null for downloads.</param>
+    /// <param name="offline">An offline folder every offer of the plan comes from; null for downloads.</param>
     internal static async Task<UpdateOutcome> RunAsync(
         IReadOnlyList<DeviceUpdateCheck> plan,
         TargetPlatform platform,
@@ -211,7 +240,8 @@ public static class Updater
         Action<string>? log,
         bool intelGraphics,
         AcerPackCheck? pack,
-        CancellationToken ct)
+        CancellationToken ct,
+        OfflineCheck? offline = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(history);
@@ -250,16 +280,20 @@ public static class Updater
             downloads = ParallelDownloads.Start(
                 plan,
                 options.MaxParallelDownloads,
-                // WHY no lookup or download with a pack: it is already unpacked; each item only points at it.
-                (item, index, token) => pack is null
+                // WHY no lookup or download with a pack or an offline folder: the package is already here; each item
+                // only points at it. The history source is the same as for a download, so a maker package that kept
+                // the current driver is not offered again either way.
+                (item, index, token) => pack is null && offline is null
                     ? LookupAsync(catalog, item, index, platform, token)
                     : Task.FromResult(new Lookup(item.Best!, Guid.Empty, MakerRefusal.HistorySource(item.Best!.Candidate))),
                 // WHY no download for AMD's chipset package: the check already unpacked it into its admin-only cache.
-                (item, index, found, token) => pack is null && !AmdChipset.IsFrom(found.Offer.Candidate)
+                (item, index, found, token) => offline is not null
+                    ? OfflineDrivers.CopyToWorkAsync(offline, item, index, plan.Count, found.Offer, found.Source, run.FullName, progress, token)
+                    : pack is null && !AmdChipset.IsFrom(found.Offer.Candidate)
                     ? DownloadAsync(catalog, found.Offer.Candidate.Download is null ? downloader : oemDownloaders[found.Offer.Candidate.Source], item, index, plan.Count, found, run.FullName, progress, token)
                     : Task.FromResult(new Fetched(found.Offer, pack?.Folder ?? "", found.Source)),
                 stop.Token);
-            return await InstallAsync(plan, downloads, restore, firstVerified, history, progress, intelGraphics, InstallCalls.Windows(platform, pack), ct).ConfigureAwait(false);
+            return await InstallAsync(plan, downloads, restore, firstVerified, history, progress, intelGraphics, InstallCalls.Windows(platform, pack, offline), ct).ConfigureAwait(false);
         }
         finally
         {
@@ -294,7 +328,7 @@ public static class Updater
         }
     }
 
-    private static async Task<Lookup> LookupAsync(MicrosoftUpdateCatalogSource catalog, DeviceUpdateCheck item, int index, TargetPlatform platform, CancellationToken ct)
+    internal static async Task<Lookup> LookupAsync(MicrosoftUpdateCatalogSource catalog, DeviceUpdateCheck item, int index, TargetPlatform platform, CancellationToken ct)
     {
         _catalogItem.Value = index;
         var candidate = item.Best!.Candidate;
@@ -309,7 +343,7 @@ public static class Updater
         return new Lookup(offer, updateId, $"{MicrosoftUpdateCatalogSource.SourceName} {updateId}");
     }
 
-    private static async Task<Fetched> DownloadAsync(
+    internal static async Task<Fetched> DownloadAsync(
         MicrosoftUpdateCatalogSource catalog,
         PackageDownloader downloader,
         DeviceUpdateCheck item,
@@ -596,9 +630,14 @@ public static class Updater
     }
 
     /// <summary>The verified package of a download for the device as it is now; see <see cref="InstallCalls.Prepare"/>.</summary>
-    private static (VerifiedPackage? Package, string? NotAnUpdate) PreparePackage(Fetched fetched, Device device, TargetPlatform platform, AcerPackCheck? pack, CancellationToken ct)
+    private static (VerifiedPackage? Package, string? NotAnUpdate) PreparePackage(Fetched fetched, Device device, TargetPlatform platform, AcerPackCheck? pack, OfflineCheck? offline, CancellationToken ct)
     {
         string? notAnUpdate;
+        if (offline is not null)
+        {
+            return (OfflineDrivers.Prepare(offline, fetched, device, platform, ct, out notAnUpdate), notAnUpdate);
+        }
+
         if (pack is not null)
         {
             // WHY chosen again: the device may have changed since the pack was checked (an earlier install of this run).

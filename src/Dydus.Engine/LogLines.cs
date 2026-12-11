@@ -36,7 +36,20 @@ public static class LogLines
         GpuPartSkipped p => $"{p.Device.DisplayName} is left as it is: {p.Reason}",
         GpuInstallStarted s => $"Installing {s.Version} on {s.Device.DisplayName}...",
         PackageRemovalStarted s => $"Removing {s.Candidate.Package.PublishedName} ({s.Candidate.Package.OriginalName})...",
+        CopyStarted c => $"[{c.Index + 1}/{c.Count}] Copying the package for {c.Device.DisplayName} from the folder...",
+        CopyFinished c => $"[{c.Index + 1}] Copied ({Size(c.Bytes)}); every file matches the folder's SHA-256 list",
+        PackageSaved s => $"[{s.Index + 1}] Saved to {s.Package.Folder} ({Size(s.Bytes)})",
+        PackageNotSaved n => $"[{n.Index + 1}] {n.Entry.Item.Device.DisplayName}: {NotSaved(n.Entry)}",
         _ => null,
+    };
+
+    /// <summary>Why a planned package is not in the offline folder (or that it already was).</summary>
+    public static string NotSaved(OfflineSaveEntry entry) => entry.Result switch
+    {
+        OfflineSaveResult.AlreadyInFolder => $"already in the folder ({entry.Package?.Folder})",
+        OfflineSaveResult.NotAnUpdate => $"not saved, {entry.Message}",
+        OfflineSaveResult.Cancelled => "cancelled, not saved",
+        _ => $"failed, {entry.Message}",
     };
 
     /// <summary>One planned update: device, installed and new version, source.</summary>

@@ -4,6 +4,7 @@ using Dydus.Core.Gpu;
 using Dydus.Core.Hardware;
 using Dydus.Core.History;
 using Dydus.Core.Inf;
+using Dydus.Core.Offline;
 using Dydus.Sources;
 using Dydus.Sources.Chipset;
 using Dydus.Sources.Download;
@@ -158,7 +159,7 @@ public static class UpdateChecker
         // WHY a reserve: "Scan my PC" checks the graphics cards right after this, and an Intel GPU is looked up in the
         // catalog too. Without it the Drivers check would often use up the whole budget first.
         int reserve = !graphicsCheckFollows || fromDump ? 0 : gpus.Count(g => g.Vendor == GpuVendor.Intel) * GpuChecker.CatalogRequestsPerIntelGpu;
-        await AskCatalogAsync(devices, platform, candidates, errors, notChecked, reserve, progress, log, ct).ConfigureAwait(false);
+        await AskCatalogAsync(devices, platform, candidates, errors, notChecked, reserve, networkFirst: fromDump, progress, log, ct).ConfigureAwait(false);
         var realtek = await AskRealtekLanAsync(devices, notes, log, ct).ConfigureAwait(false);
 
         var results = devices
@@ -197,7 +198,7 @@ public static class UpdateChecker
         var candidates = pending.ToDictionary(r => r.Device, KnownCandidates);
         var errors = new Dictionary<Device, string>();
         var notChecked = new HashSet<Device>();
-        await AskCatalogAsync([.. candidates.Keys], platform, candidates, errors, notChecked, reserve: 0, progress, log, ct).ConfigureAwait(false);
+        await AskCatalogAsync([.. candidates.Keys], platform, candidates, errors, notChecked, reserve: 0, networkFirst: false, progress, log, ct).ConfigureAwait(false);
         return Merge(previous, platform, candidates, errors, notChecked);
     }
 
@@ -486,6 +487,28 @@ public static class UpdateChecker
         }
     }
 
+    /// <summary>The devices to look up in the Microsoft Update Catalog, in the order the budget is spent on them.</summary>
+    internal static List<Device> CatalogQueue(
+        IEnumerable<Device> devices,
+        Dictionary<Device, List<DriverCandidate>> candidates,
+        TargetPlatform platform,
+        bool networkFirst)
+    {
+        // WHY a PC maker's offer doesn't take a device out: it is provisional. At install the package's own INF decides,
+        // and if it isn't an update for this device variant, a catalog driver must still have been found. Those
+        // devices go last, as their maker's offer is usually right.
+        bool HasUpdate(Device d, Func<DriverCandidate, bool> which) =>
+            DriverRanker.Check(d, platform, [.. candidates[d].Where(which)]).Status == UpdateStatus.UpdateAvailable;
+
+        // WHY network adapters first for a saved list: the list usually comes from a PC without internet, and its
+        // network driver is the one that matters before the budget runs out. The sorts are stable, so the budget
+        // order stays within each group.
+        return MicrosoftUpdateCatalogSource.BudgetOrder(devices.Where(d => !HasUpdate(d, c => c.Download is null)))
+            .OrderBy(d => !(networkFirst && NetworkAdapters.IsNetworkAdapter(d)))
+            .ThenBy(d => HasUpdate(d, _ => true))
+            .ToList();
+    }
+
     /// <summary>
     /// The catalog only gets a small request budget per run (it rate-limits per client), spent on the most
     /// valuable devices first. Devices Windows Update already has an update for are left out. Once the budget
@@ -499,18 +522,14 @@ public static class UpdateChecker
         Dictionary<Device, string> errors,
         HashSet<Device> notChecked,
         int reserve,
+        bool networkFirst,
         IProgress<CheckEvent>? progress,
         Action<string>? log,
         CancellationToken ct)
     {
-        // WHY a PC maker's offer doesn't take a device out: it is provisional. At install the package's own INF decides,
-        // and if it isn't an update for this device variant, a catalog driver must still have been found. Those
-        // devices go last, as their maker's offer is usually right.
-        bool HasUpdate(Device d, Func<DriverCandidate, bool> which) =>
-            DriverRanker.Check(d, platform, [.. candidates[d].Where(which)]).Status == UpdateStatus.UpdateAvailable;
-        var queue = MicrosoftUpdateCatalogSource.BudgetOrder(devices.Where(d => !HasUpdate(d, c => c.Download is null)))
-            .OrderBy(d => HasUpdate(d, _ => true))
-            .ToList();
+        bool HasUpdate(Device d) =>
+            DriverRanker.Check(d, platform, candidates[d]).Status == UpdateStatus.UpdateAvailable;
+        var queue = CatalogQueue(devices, candidates, platform, networkFirst);
         if (queue.Count == 0)
         {
             return;
@@ -543,7 +562,7 @@ public static class UpdateChecker
                 notChecked.UnionWith(queue.Skip(i));
                 break;
             }
-            catch (SourceException ex) when (HasUpdate(device, _ => true))
+            catch (SourceException ex) when (HasUpdate(device))
             {
                 // The maker's offer still stands; an error would hide it.
                 log?.Invoke($"Catalog failed for {device.DisplayName}: {ex.Message}");

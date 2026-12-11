@@ -32,6 +32,7 @@ try
         ["fix", .. var rest] => FixCommand.Run(rest),
         ["cleanup", .. var rest] => await CleanupCommand.RunAsync(rest),
         ["background", .. var rest] => BackgroundCommand.Run(rest),
+        ["offline", .. var rest] => await OfflineCommand.RunAsync(rest),
         _ => PrintUsage(Console.Error, 1),
     };
 }
@@ -99,6 +100,16 @@ static int PrintUsage(TextWriter writer, int exitCode)
     writer.WriteLine("      Remove the listed packages after a restore point (administrator terminal). Devices that");
     writer.WriteLine("      are not connected are uninstalled first. Right before each removal it checks again that");
     writer.WriteLine("      no device uses the package.");
+    writer.WriteLine("  dydus offline save <folder>");
+    writer.WriteLine("      On a PC without internet: save its device list (anonymized) to <folder>\\DYDUS-offline,");
+    writer.WriteLine("      e.g. on a USB stick. An earlier list and its downloaded drivers there are replaced.");
+    writer.WriteLine("  dydus offline download <folder> [--network-only] [--yes] [--verbose]");
+    writer.WriteLine("      On a PC with internet: check that list (PC maker's catalog and Microsoft Update Catalog;");
+    writer.WriteLine("      Windows Update can only check this PC), then download, verify and save the updates to the");
+    writer.WriteLine("      folder. Installs nothing here. --network-only: only network adapters (administrator terminal).");
+    writer.WriteLine("  dydus offline install <folder> [--yes] [--skip-restore-point] [--json] [--verbose]");
+    writer.WriteLine("      Back on the PC without internet: like update, from the folder. Every package is checked");
+    writer.WriteLine("      again (SHA-256, signature, fits the device) before it is installed (administrator terminal).");
     writer.WriteLine("  dydus background [status]");
     writer.WriteLine("      Show whether the background check is on, how often it runs, and its last and next check.");
     writer.WriteLine("  dydus background on [--frequency daily|weekly|monthly]");

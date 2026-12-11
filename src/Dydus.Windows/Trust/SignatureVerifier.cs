@@ -55,8 +55,13 @@ public sealed record SignatureCheck(int Status, IReadOnlyList<X509Certificate2> 
 /// </summary>
 public static unsafe class SignatureVerifier
 {
-    /// <summary>Verifies the embedded signature of <paramref name="path"/> (CAB, .cat, PE).</summary>
-    public static SignatureCheck VerifyFile(string path)
+    /// <summary>
+    /// Verifies the embedded signature of <paramref name="path"/> (CAB, .cat, PE). <paramref name="acceptRevocationOffline"/>
+    /// works as for <see cref="VerifyCatalogMember"/>: only a failure to find out the revocation state is retried
+    /// without revocation checking, and only when the caller asks (a package installed on a PC without internet that
+    /// was checked with revocation on the PC that downloaded it).
+    /// </summary>
+    public static SignatureCheck VerifyFile(string path, bool acceptRevocationOffline = false)
     {
         // WHY our own handle with FileShare.Read: nobody can change the file while it is being checked.
         using var file = OpenRead(path);
@@ -70,7 +75,16 @@ public static unsafe class SignatureVerifier
             };
             var data = NewData(WINTRUST_DATA_UNION_CHOICE.WTD_CHOICE_FILE);
             data.pFile = &fileInfo;
-            return Run(ref data);
+            var check = Run(ref data);
+            if (!acceptRevocationOffline || !SignatureCheck.IsRevocationUnavailable(check.Status))
+            {
+                return check;
+            }
+
+            var offline = NewData(WINTRUST_DATA_UNION_CHOICE.WTD_CHOICE_FILE, checkRevocation: false);
+            offline.pFile = &fileInfo;
+            var retried = Run(ref offline);
+            return retried.IsTrusted ? retried with { RevocationChecked = false } : retried;
         }
     }
 

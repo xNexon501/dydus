@@ -129,4 +129,57 @@ public class UpdateCheckerTests
         Assert.Equal([gpu], gpus.Select(g => g.Device));
         Assert.Equal([component], components);
     }
+
+    private static Device NoDriver(string id, params string[] compatibleIds) => new()
+    {
+        InstanceId = id,
+        FriendlyName = id,
+        HardwareIds = [id],
+        CompatibleIds = compatibleIds,
+        ProblemCode = 28,
+    };
+
+    [Fact]
+    public void CatalogQueue_SavedList_NetworkAdaptersFirst()
+    {
+        var audio = NoDriver("AUDIO_1", @"PCI\CC_0403");
+        var chipset = Dev("CHIPSET_1", "1.0.0.0");
+        var wifi = NoDriver("WIFI_1", @"PCI\CC_0280");
+        var devices = new List<Device> { audio, chipset, wifi };
+        var candidates = devices.ToDictionary(d => d, _ => new List<DriverCandidate>());
+
+        var queue = UpdateChecker.CatalogQueue(devices, candidates, _win11, networkFirst: true);
+
+        // The rest keeps the budget order: devices without a driver before third-party drivers.
+        Assert.Equal([wifi, audio, chipset], queue);
+    }
+
+    [Fact]
+    public void CatalogQueue_ThisPc_KeepsTheBudgetOrder()
+    {
+        var audio = NoDriver("AUDIO_1", @"PCI\CC_0403");
+        var chipset = Dev("CHIPSET_1", "1.0.0.0");
+        var wifi = NoDriver("WIFI_1", @"PCI\CC_0280");
+        var devices = new List<Device> { chipset, audio, wifi };
+        var candidates = devices.ToDictionary(d => d, _ => new List<DriverCandidate>());
+
+        var queue = UpdateChecker.CatalogQueue(devices, candidates, _win11, networkFirst: false);
+
+        Assert.Equal([audio, wifi, chipset], queue);
+    }
+
+    [Fact]
+    public void CatalogQueue_SavedList_NetworkAdapterWithAMakerOfferStillBeforeOthers()
+    {
+        var audio = NoDriver("AUDIO_1", @"PCI\CC_0403");
+        var wifi = NoDriver("WIFI_1", @"PCI\CC_0280");
+        var devices = new List<Device> { audio, wifi };
+        var candidates = devices.ToDictionary(d => d, _ => new List<DriverCandidate>());
+        var download = new PackageDownload(new Uri("https://downloads.dell.com/a.exe"), "a.exe", new byte[32], null);
+        candidates[wifi].Add(Candidate("WIFI_1", "Dell", new DriverVersion(2, 0, 0, 0)) with { Download = download });
+
+        var queue = UpdateChecker.CatalogQueue(devices, candidates, _win11, networkFirst: true);
+
+        Assert.Equal([wifi, audio], queue);
+    }
 }

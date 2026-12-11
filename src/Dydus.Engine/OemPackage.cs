@@ -75,6 +75,7 @@ internal static class OemPackage
     /// </summary>
     /// <param name="files">Every file of the package, relative to <paramref name="packageDirectory"/>.</param>
     /// <param name="infs">The package's readable INFs, <paramref name="unreadable"/> the others.</param>
+    /// <param name="acceptRevocationOffline">See <see cref="SignatureVerifier.VerifyFile"/>.</param>
     /// <exception cref="PackageVerificationException">The package can't be used; the message says why.</exception>
     internal static VerifiedPackage? Choose(
         string packageDirectory,
@@ -85,7 +86,8 @@ internal static class OemPackage
         DriverOffer offer,
         TargetPlatform platform,
         CancellationToken ct,
-        out string? notAnUpdate)
+        out string? notAnUpdate,
+        bool acceptRevocationOffline = false)
     {
         notAnUpdate = null;
         string source = offer.Candidate.Source;
@@ -107,7 +109,7 @@ internal static class OemPackage
             return null;
         }
 
-        PackageVerifier.VerifyImported(packageDirectory, choice.Inf, infs, files, unreadable, ExpectedSigner.MicrosoftWhql, ct);
+        PackageVerifier.VerifyImported(packageDirectory, choice.Inf, infs, files, unreadable, ExpectedSigner.MicrosoftWhql, ct, acceptRevocationOffline);
         return new VerifiedPackage(Path.Combine(packageDirectory, choice.Inf.RelativePath), choice.Offer, packageDirectory);
     }
 

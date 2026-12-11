@@ -28,14 +28,15 @@ public static class PackageVerifier
         Device device,
         DriverOffer offer,
         TargetPlatform platform,
-        ExpectedSigner signer)
+        ExpectedSigner signer,
+        bool acceptRevocationOffline = false)
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(offer);
         ArgumentNullException.ThrowIfNull(platform);
         ArgumentNullException.ThrowIfNull(signer);
 
-        RequireSigner(SignatureVerifier.VerifyFile(cabinetPath), signer, Path.GetFileName(cabinetPath));
+        RequireSigner(SignatureVerifier.VerifyFile(cabinetPath, acceptRevocationOffline), signer, Path.GetFileName(cabinetPath));
         var files = CabinetExtractor.Extract(cabinetPath, packageDirectory);
 
         var infNames = files.Where(f => f.EndsWith(".inf", StringComparison.OrdinalIgnoreCase)).ToList();
@@ -63,7 +64,7 @@ public static class PackageVerifier
         var choice = PackageCheck.Choose(infs, files, device, offer, platform, out string? reason)
             ?? throw new PackageVerificationException(unreadable.Count == 0 ? reason! : $"{reason}; unreadable: {string.Join("; ", unreadable)}");
 
-        VerifyCoverage(packageDirectory, choice.Inf, signer);
+        VerifyCoverage(packageDirectory, choice.Inf, signer, acceptRevocationOffline);
         return new VerifiedPackage(Path.Combine(packageDirectory, choice.Inf.RelativePath), choice.Offer, packageDirectory);
     }
 
@@ -120,7 +121,8 @@ public static class PackageVerifier
         IReadOnlyCollection<string> files,
         IReadOnlyDictionary<string, string> unreadable,
         ExpectedSigner signer,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool acceptRevocationOffline = false)
     {
         ArgumentNullException.ThrowIfNull(chosen);
         ArgumentNullException.ThrowIfNull(infs);
@@ -145,7 +147,7 @@ public static class PackageVerifier
                 throw new PackageVerificationException($"{inf.RelativePath} brings further driver packages");
             }
 
-            VerifyCoverage(packageDirectory, inf, signer);
+            VerifyCoverage(packageDirectory, inf, signer, acceptRevocationOffline);
         }
     }
 
@@ -169,7 +171,7 @@ public static class PackageVerifier
     /// WHY every file: Windows copies exactly these into the driver store, so nothing unsigned gets installed.
     /// </summary>
     /// <exception cref="PackageVerificationException">No catalog named, a bad signature, or a file the catalog doesn't cover.</exception>
-    public static void VerifyCoverage(string packageDirectory, PackageInf inf, ExpectedSigner signer)
+    public static void VerifyCoverage(string packageDirectory, PackageInf inf, ExpectedSigner signer, bool acceptRevocationOffline = false)
     {
         ArgumentNullException.ThrowIfNull(inf);
         ArgumentNullException.ThrowIfNull(signer);
@@ -179,10 +181,10 @@ public static class PackageVerifier
         }
 
         string catalog = Path.Combine(packageDirectory, inf.CatalogFile);
-        RequireSigner(SignatureVerifier.VerifyFile(catalog), signer, inf.CatalogFile);
+        RequireSigner(SignatureVerifier.VerifyFile(catalog, acceptRevocationOffline), signer, inf.CatalogFile);
         foreach (string member in inf.SourceFiles.Prepend(inf.RelativePath))
         {
-            var check = SignatureVerifier.VerifyCatalogMember(catalog, Path.Combine(packageDirectory, member));
+            var check = SignatureVerifier.VerifyCatalogMember(catalog, Path.Combine(packageDirectory, member), acceptRevocationOffline);
             if (!check.IsTrusted)
             {
                 throw new PackageVerificationException($"{member} is not covered by {inf.CatalogFile}: {check.Describe()}");

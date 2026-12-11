@@ -107,7 +107,7 @@ internal static class UpdateCommand
         }
     }
 
-    private sealed record RunOptions(IReadOnlyCollection<string>? DeviceIds, bool Yes, bool SkipRestorePoint, bool Json, Action<string>? Log);
+    internal sealed record RunOptions(IReadOnlyCollection<string>? DeviceIds, bool Yes, bool SkipRestorePoint, bool Json, Action<string>? Log);
 
     private static async Task<int> UpdateAsync(RunOptions options, HistoryFile history, AppSettings settings, CancellationToken ct)
     {
@@ -208,7 +208,8 @@ internal static class UpdateCommand
     }
 
     /// <param name="pack">Set for <c>dydus acer</c>: install from this pack.</param>
-    private static async Task<int> PlanAndInstallAsync(
+    /// <param name="offline">Set for <c>dydus offline install</c>: install from this folder.</param>
+    internal static async Task<int> PlanAndInstallAsync(
         CheckRun check,
         HardwareDump dump,
         TargetPlatform platform,
@@ -216,7 +217,8 @@ internal static class UpdateCommand
         RunOptions options,
         HistoryFile history,
         AppSettings settings,
-        CancellationToken ct)
+        CancellationToken ct,
+        OfflineCheck? offline = null)
     {
         bool incomplete = PrintCheckGaps(check);
         var plan = UpdatePlanner.Plan(check, dump.Devices, options.DeviceIds, settings);
@@ -252,7 +254,9 @@ internal static class UpdateCommand
 
         var updateOptions = new UpdateOptions(options.SkipRestorePoint);
         var events = new SyncProgress<UpdateEvent>(PrintProgress);
-        var outcome = pack is null
+        var outcome = offline is not null
+            ? await Updater.RunAsync(plan.Items, offline, platform, history, updateOptions, events, options.Log, ct).ConfigureAwait(false)
+            : pack is null
             ? await Updater.RunAsync(plan.Items, platform, history, updateOptions, events, options.Log, ct).ConfigureAwait(false)
             : await Updater.RunAsync(plan.Items, pack, platform, history, updateOptions, events, options.Log, ct).ConfigureAwait(false);
         switch (outcome.Stop)
@@ -278,7 +282,7 @@ internal static class UpdateCommand
             case CatalogQuotaWait q:
                 Console.Error.WriteLine($"[{q.Index + 1}] {CatalogWaitText(q.Wait)}");
                 break;
-            case DownloadStarted or DownloadFinished or PackageVerified or RestorePointStarted or RestorePointReused or RestorePointNotClosed or WaitingForDownloads or InstallStarted or WorkFolderNotDeleted:
+            case DownloadStarted or DownloadFinished or CopyStarted or CopyFinished or PackageVerified or RestorePointStarted or RestorePointReused or RestorePointNotClosed or WaitingForDownloads or InstallStarted or WorkFolderNotDeleted:
                 Console.Error.WriteLine(LogLines.Event(e));
                 break;
         }
@@ -292,7 +296,7 @@ internal static class UpdateCommand
     /// Tells what the check could not cover, so an empty or short plan doesn't read as "everything is up to date".
     /// True when something was left out.
     /// </summary>
-    private static bool PrintCheckGaps(CheckRun check)
+    internal static bool PrintCheckGaps(CheckRun check)
     {
         foreach (string note in check.Notes)
         {
@@ -348,7 +352,7 @@ internal static class UpdateCommand
         return exitCode;
     }
 
-    private static void PrintPlan(IReadOnlyList<DeviceUpdateCheck> plan, int manualOnly, bool all)
+    internal static void PrintPlan(IReadOnlyList<DeviceUpdateCheck> plan, int manualOnly, bool all)
     {
         Console.WriteLine("Will install, in this order:");
         foreach (var c in plan)
@@ -378,7 +382,7 @@ internal static class UpdateCommand
     {
         if (Console.IsInputRedirected)
         {
-            Console.Error.WriteLine("No terminal to ask in; run again with --yes to install without asking.");
+            Console.Error.WriteLine("No terminal to ask in; run again with --yes to go on without asking.");
             return false;
         }
 
