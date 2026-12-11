@@ -69,6 +69,46 @@ public static class ShellUser
         }
     }
 
+    /// <summary>
+    /// Like <see cref="Run"/>, for a file the person at the keyboard picked (a save dialog, a path on the command line).
+    /// When the shell's user can't be acted as, <paramref name="work"/> runs with this process's own rights instead.
+    /// WHY the fallback here and not in <see cref="Run"/>: a standard user who starts DYDUŚ with an administrator's
+    /// password has a shell of another account, and could otherwise never save a report. That administrator picked
+    /// the path in their own session, so it is their choice where the file goes, as with any program they run.
+    /// </summary>
+    public static void RunForChosenFile(Action work)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        bool started = false;
+        try
+        {
+            Run(() =>
+            {
+                started = true;
+                work();
+            });
+        }
+        catch (UnauthorizedAccessException) when (!started)
+        {
+            work();
+        }
+    }
+
+    /// <inheritdoc cref="RunForChosenFile(Action)"/>
+    public static T RunForChosenFile<T>(Func<T> work)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        T result = default!;
+
+        // WHY a block body: "() => result = work()" is an expression of type T, so it would bind to this overload
+        // again and recurse until the stack overflows.
+        RunForChosenFile(() =>
+        {
+            result = work();
+        });
+        return result;
+    }
+
     /// <summary>The user of the shell (<c>explorer.exe</c>) on this desktop, with its token.</summary>
     private static WindowsIdentity OpenShellIdentity()
     {

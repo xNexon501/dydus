@@ -53,6 +53,7 @@
         <StackPanel>
             <InfoBar x:Name="WarningBar" Severity="Warning" IsOpen="False" IsClosable="True" Margin="0,0,0,12" />
             <InfoBar x:Name="ErrorBar" Severity="Error" IsOpen="False" IsClosable="True" Margin="0,0,0,12" />
+            <InfoBar x:Name="ReportBar" Severity="Success" IsOpen="False" IsClosable="True" Margin="0,0,0,12" />
         </StackPanel>
 
         <!-- Start: nothing happens until the user clicks. -->
@@ -129,6 +130,7 @@
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <Button x:Uid="Results_CheckDetails" Click="OnCheckDetailsClick" />
+                    <Button x:Name="SaveReportButton" x:Uid="Results_SaveReport" Click="OnSaveReportClick" />
                     <Button x:Uid="Results_ScanAgain" Click="OnScanClick" />
                 </StackPanel>
             </Grid>

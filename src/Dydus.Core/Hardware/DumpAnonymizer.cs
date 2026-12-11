@@ -27,6 +27,13 @@ public static partial class DumpAnonymizer
     /// </summary>
     private const string BluetoothEnumeratorPrefix = "BTH";
 
+    /// <summary>Whether the device's name may have been chosen by a person (Bluetooth, software and WSD devices).</summary>
+    public static bool HasPersonalName(Device device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        return HasPersonalName(device.Enumerator ?? EnumeratorOf(device.InstanceId));
+    }
+
     internal static bool HasPersonalName(string enumerator) =>
         enumerator.StartsWith(BluetoothEnumeratorPrefix, StringComparison.OrdinalIgnoreCase)
         || _personalNameEnumerators.Contains(enumerator);

@@ -23,6 +23,7 @@ try
         ["scan", .. var rest] => Commands.Scan(rest),
         ["export-dump", .. var rest] => Commands.ExportDump(rest),
         ["check", .. var rest] => await CheckCommand.RunAsync(rest),
+        ["report", .. var rest] => await CheckCommand.ReportAsync(rest),
         ["update", .. var rest] => await UpdateCommand.RunAsync(rest),
         ["acer", .. var rest] => await UpdateCommand.RunAsync(rest, acerPack: true),
         ["gpu", .. var rest] => await GpuCommand.RunAsync(rest),
@@ -62,6 +63,9 @@ static int PrintUsage(TextWriter writer, int exitCode)
     writer.WriteLine("      Read-only: nothing is downloaded or installed. --from-dump checks a saved dump's");
     writer.WriteLine("      devices against the catalog only (Windows Update can only check this PC).");
     writer.WriteLine("      --verbose logs every catalog request to stderr.");
+    writer.WriteLine("  dydus report [<file>] [--verbose]");
+    writer.WriteLine("      Run the check and save a driver report: every device, its installed driver and the update");
+    writer.WriteLine("      found for it. A .csv file gets CSV for Excel, any other name plain text. Read-only.");
     writer.WriteLine("  dydus update [--device <instance-id>]... [--yes] [--skip-restore-point] [--json] [--verbose]");
     writer.WriteLine("      Check, show the plan, ask, then download, verify and install the updates. Needs an");
     writer.WriteLine("      administrator terminal. Creates one restore point and backs up every replaced driver.");

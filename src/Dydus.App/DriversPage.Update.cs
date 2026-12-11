@@ -46,6 +46,7 @@ public sealed partial class DriversPage
         }
 
         ErrorBar.IsOpen = false;
+        ReportBar.IsOpen = false;
         FileStream? runLock;
         try
         {

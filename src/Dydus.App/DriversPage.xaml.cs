@@ -94,6 +94,7 @@ public sealed partial class DriversPage : Page
 
         DiscardAcerPack();
         ErrorBar.IsOpen = false;
+        ReportBar.IsOpen = false;
         var steps = ShowScanSteps();
         using var cancel = new CancellationTokenSource();
         _cancel = cancel;
@@ -173,6 +174,7 @@ public sealed partial class DriversPage : Page
         }
 
         ErrorBar.IsOpen = false;
+        ReportBar.IsOpen = false;
         var steps = ShowAcerSteps();
         steps.View.Run(steps.Download);
         using var cancel = new CancellationTokenSource();
@@ -298,6 +300,10 @@ public sealed partial class DriversPage : Page
         }
 
         bool fromPack = _acerPack is not null && ReferenceEquals(_acerPack.Run, run);
+
+        // WHY no report of the Acer pack's results: they compare the devices with the pack only, so a driver Windows
+        // Update offers would show as "no update found". The report is of the regular check.
+        SaveReportButton.Visibility = fromPack ? Visibility.Collapsed : Visibility.Visible;
         ScheduleContinue(fromPack ? 0 : CatalogPendingCount(run));
 
         // WHY only a count of the package's other devices in the line: their names made it six lines long on a small

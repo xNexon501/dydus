@@ -124,3 +124,5 @@ OpenProcess
 CommandLineToArgv
 LocalFree
 AllowSetForegroundWindow
+GetLocaleInfoEx
+LOCALE_SLIST

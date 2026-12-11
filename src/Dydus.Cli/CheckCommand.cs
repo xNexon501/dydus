@@ -52,6 +52,32 @@ internal static class CheckCommand
             }
         }
 
+        var (checkedRun, exitCode) = await RunCheckAsync(dumpPath, verbose).ConfigureAwait(false);
+        if (checkedRun is not { } outcome)
+        {
+            return exitCode;
+        }
+
+        var (dump, platform, run, settings) = outcome;
+        if (json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(ToReport(dump, dumpPath is not null, platform, run, settings), _json.CheckReport));
+        }
+        else
+        {
+            PrintReport(run, settings);
+        }
+
+        return run.WuaFailed || run.Results.Any(r => r.Error is not null) ? 3 : 0;
+    }
+
+    /// <summary>A finished check with what was checked and the settings it is shown with.</summary>
+    private sealed record CheckOutcome(HardwareDump Dump, TargetPlatform Platform, CheckRun Run, AppSettings Settings);
+
+    /// <summary>Scans this PC (or reads a dump) and runs the check, shared by <c>check</c> and <c>report</c>.</summary>
+    /// <returns>The outcome, or null with the exit code when the check could not run or was cancelled.</returns>
+    private static async Task<(CheckOutcome? Outcome, int ExitCode)> RunCheckAsync(string? dumpPath, bool verbose)
+    {
         HardwareDump dump;
         try
         {
@@ -60,22 +86,25 @@ internal static class CheckCommand
         catch (Exception ex) when (ex is JsonException or InvalidDataException or FileNotFoundException or DirectoryNotFoundException)
         {
             Console.Error.WriteLine($"Error: cannot read the dump: {ex.Message}");
-            return 2;
+            return (null, 2);
         }
 
         if (TargetPlatform.FromSystemInfo(dump.System) is not { } platform)
         {
             Console.Error.WriteLine($"Error: unsupported architecture '{dump.System.Architecture}'.");
-            return 2;
+            return (null, 2);
         }
 
         using var cancel = new CancellationTokenSource();
-        Console.CancelKeyPress += (_, e) =>
+        void OnCancelKey(object? sender, ConsoleCancelEventArgs e)
         {
             e.Cancel = true;
             cancel.Cancel();
-        };
+        }
 
+        // WHY removed again in finally: the token source is disposed when this method returns, and a later Ctrl+C
+        // (while the report is written) must not reach it.
+        Console.CancelKeyPress += OnCancelKey;
         CheckRun run;
         try
         {
@@ -87,7 +116,11 @@ internal static class CheckCommand
         {
             Console.Error.WriteLine();
             Console.Error.WriteLine("Cancelled.");
-            return 130;
+            return (null, 130);
+        }
+        finally
+        {
+            Console.CancelKeyPress -= OnCancelKey;
         }
 
         // WHY not an error: a check installs nothing, and without admin rights the settings folder can't be opened.
@@ -99,16 +132,85 @@ internal static class CheckCommand
                 : "Note: settings are read only in an administrator terminal; ignored updates are listed as usual.");
         }
 
-        if (json)
+        return (new CheckOutcome(dump, platform, run, settings), 0);
+    }
+
+    /// <summary><c>dydus report [&lt;file&gt;]</c>: runs the check and saves the driver report, CSV for a .csv file.</summary>
+    public static async Task<int> ReportAsync(string[] options)
+    {
+        var verbose = false;
+        string? path = null;
+        foreach (string option in options)
         {
-            Console.WriteLine(JsonSerializer.Serialize(ToReport(dump, dumpPath is not null, platform, run, settings), _json.CheckReport));
-        }
-        else
-        {
-            PrintReport(run, settings);
+            if (option == "--verbose")
+            {
+                verbose = true;
+            }
+            else if (option.StartsWith('-') || path is not null)
+            {
+                Console.Error.WriteLine($"Unknown option: {option}. Run 'dydus --help' for usage.");
+                return 1;
+            }
+            else
+            {
+                path = option;
+            }
         }
 
-        return run.WuaFailed || run.Results.Any(r => r.Error is not null) ? 3 : 0;
+        path = Path.GetFullPath(path ?? DriverReport.DefaultFileName(DateTimeOffset.Now, ReportFormat.Text));
+
+        // WHY the file is created before the check: the check takes minutes, and a path that can't be written (an
+        // administrator terminal starts in System32) must fail right away. CreateNew never overwrites a file. WHY as
+        // the logged-on user: in an administrator terminal a folder on the path could be a link to a system folder.
+        FileStream stream;
+        try
+        {
+            stream = ShellUser.RunForChosenFile(() => new FileStream(path, FileMode.CreateNew, FileAccess.Write));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Error: cannot create {path}: {ex.Message}");
+            Console.Error.WriteLine("Give a file in a folder you can write to, e.g. dydus report \"%USERPROFILE%\\Documents\\drivers.txt\"");
+            return 2;
+        }
+
+        bool written = false;
+        CheckOutcome outcome;
+        try
+        {
+            var (checkedRun, exitCode) = await RunCheckAsync(null, verbose).ConfigureAwait(false);
+            if (checkedRun is null)
+            {
+                return exitCode;
+            }
+
+            outcome = checkedRun;
+            var system = SystemReport.From(outcome.Dump.System, MachineInfoReader.Read(), outcome.Dump.Devices);
+            byte[] bytes = DriverReport.Create(
+                DriverReport.FormatFor(path), outcome.Run, outcome.Settings, system, DateTimeOffset.Now, RegionalSettings.ListSeparator());
+            stream.Write(bytes);
+            written = true;
+        }
+        finally
+        {
+            stream.Dispose();
+            if (!written)
+            {
+                // The empty file made above; nothing else is ever deleted here.
+                try
+                {
+                    ShellUser.RunForChosenFile(() => File.Delete(path));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    Console.Error.WriteLine($"Note: the empty file {path} could not be removed: {ex.Message}");
+                }
+            }
+        }
+
+        Console.WriteLine($"Saved the driver report ({(DriverReport.FormatFor(path) == ReportFormat.Csv ? "CSV" : "text")}) to {path}");
+        Console.WriteLine("Read-only: no driver was installed and nothing was changed.");
+        return outcome.Run.WuaFailed || outcome.Run.Results.Any(r => r.Error is not null) ? 3 : 0;
     }
 
     /// <summary>For --verbose: timestamped lines on stderr.</summary>
