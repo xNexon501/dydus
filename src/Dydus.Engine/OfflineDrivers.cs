@@ -607,6 +607,14 @@ public static class OfflineDrivers
     }
 
     /// <summary>The same package of the same source, whatever the device it was downloaded for.</summary>
+    /// <summary>Whether <paramref name="manifest"/> already holds the package of <paramref name="candidate"/>.</summary>
+    public static bool HasPackage(OfflineManifest manifest, DriverCandidate candidate)
+    {
+        ArgumentNullException.ThrowIfNull(manifest);
+        ArgumentNullException.ThrowIfNull(candidate);
+        return manifest.Packages.Any(p => SamePackage(p.Candidate, candidate));
+    }
+
     private static bool SamePackage(OfflineCandidate saved, DriverCandidate wanted) =>
         saved.Source == wanted.Source && saved.Id == wanted.Id && saved.Version == wanted.Version.ToString();
 

@@ -78,6 +78,14 @@ public sealed partial class OfflineRow : INotifyPropertyChanged
 
     public Brush StatusBrush => (Brush)Application.Current.Resources[_problem ? "SystemFillColorCautionBrush" : "TextFillColorSecondaryBrush"];
 
+    /// <summary>The package is in the folder already: shown so, and not downloaded again.</summary>
+    public void MarkInFolder()
+    {
+        Selected = false;
+        CanSelect = false;
+        SetStatus(Strings.Get("Offline_RowAlreadyInFolder"));
+    }
+
     /// <param name="problem">Shown in the caution color (the package was not saved).</param>
     public void SetStatus(string status, bool problem = false)
     {

@@ -436,6 +436,14 @@ public sealed partial class ToolsPage
             }
         }
 
+        if (FolderManifest(offline) is { } manifest)
+        {
+            foreach (var row in _offlineRows.Where(r => OfflineDrivers.HasPackage(manifest, r.Check.Best!.Candidate)))
+            {
+                row.MarkInFolder();
+            }
+        }
+
         int notChecked = run.Results.Count(r => r.CatalogPending);
         string note = Strings.Get("Offline_ListNote");
         if (notChecked > 0)
@@ -464,6 +472,22 @@ public sealed partial class ToolsPage
         }
 
         RefreshOfflineList();
+    }
+
+    /// <summary>
+    /// The folder's manifest when it belongs to the checked list; null when nothing was downloaded yet, or when it
+    /// can't be used (the download then says why).
+    /// </summary>
+    private static OfflineManifest? FolderManifest(SavedList offline)
+    {
+        try
+        {
+            return OfflineDrivers.ReadManifest(offline.Folder) is { } manifest && manifest.ListCreatedUtc == offline.List.CreatedUtc ? manifest : null;
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     private void RefreshOfflineList()

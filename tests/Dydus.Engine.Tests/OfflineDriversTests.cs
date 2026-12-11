@@ -127,6 +127,19 @@ public sealed class OfflineDriversTests : IDisposable
     }
 
     [Fact]
+    public void HasPackage_MatchesTheSameCatalogPackageOnly()
+    {
+        string folder = Folder();
+        string cab = SourceFile("netwtw.cab", "a cab");
+        var package = OfflineDrivers.WritePackage(folder, [], OfflinePackageKind.Cab, [(cab, "netwtw.cab")], PlanItem(Wifi(), WifiCandidate()), TestContext.Current.CancellationToken);
+        OfflineDrivers.WriteManifest(folder, List(), [package]);
+        var manifest = OfflineDrivers.ReadManifest(folder)!;
+
+        Assert.True(OfflineDrivers.HasPackage(manifest, WifiCandidate()));
+        Assert.False(OfflineDrivers.HasPackage(manifest, WifiCandidate("23.6.0.1")));
+    }
+
+    [Fact]
     public void WriteManifest_RefusesAManifestItsReaderWouldRefuse()
     {
         string folder = Folder();
