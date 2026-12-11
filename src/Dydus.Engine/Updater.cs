@@ -67,7 +67,7 @@ public sealed record RestorePointNotClosed : UpdateEvent;
 
 public sealed record InstallStarted(int Index, int Count, Device Device, DriverVersion Version) : UpdateEvent;
 
-/// <summary>An add-on of the driver was added to the driver store before the install; <paramref name="Error"/> says why not.</summary>
+/// <summary>An add-on of the driver was added to the driver store before the install, or was not: <paramref name="Error"/> says why.</summary>
 public sealed record AddonStaged(int Index, string Inf, string? Error) : UpdateEvent;
 
 /// <summary>A history entry was saved: one per planned item, whatever happened to it.</summary>
@@ -133,7 +133,11 @@ public static class Updater
     public const string NoRestorePointReason = "no restore point";
 
     /// <summary>A downloaded package whose hash matched, not verified yet.</summary>
-    internal sealed record Fetched(DriverOffer Offer, string Cab, string Source);
+    internal sealed record Fetched(DriverOffer Offer, string Cab, string Source)
+    {
+        /// <summary>Add-ons of a driver backup that could not be copied: their position in the backup's list, and why.</summary>
+        public IReadOnlyDictionary<int, string> AddonErrors { get; init; } = new Dictionary<int, string>();
+    }
 
     /// <summary>
     /// The Windows calls of the install loop. WHY not called directly: the loop decides what gets installed and what
@@ -652,6 +656,12 @@ public static class Updater
             // WHY before the driver: Windows applies the extension INFs and components it finds in the driver store while
             // it installs the device. WHY a failure here doesn't stop the install: the driver works without its add-ons.
             var notStaged = new List<string>();
+            foreach (var (inf, reason) in package.UnusableAddons)
+            {
+                progress?.Report(new AddonStaged(index, inf, reason));
+                notStaged.Add($"the add-on {inf} was not restored: {reason}");
+            }
+
             foreach (string addon in package.AddonInfs)
             {
                 string? error = calls.Stage(addon);

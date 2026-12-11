@@ -1,6 +1,7 @@
 using Dydus.Core.DriverPackages;
 using Dydus.Core.Gpu;
 using Dydus.Core.Hardware;
+using Dydus.Core.Inf;
 
 namespace Dydus.Core.Backup;
 
@@ -49,14 +50,17 @@ public static class BackupSelection
     /// <summary>WHY a limit: the parent IDs come from a scan, and a loop in them must not hang the app.</summary>
     private const int MaxDepth = 32;
 
+    /// <param name="platform">This PC's Windows, to read which devices an extension INF is for.</param>
     public static BackupChoice Find(
         IReadOnlyList<StorePackage> packages,
         IReadOnlyCollection<Device> present,
-        IReadOnlyCollection<Device> notPresent)
+        IReadOnlyCollection<Device> notPresent,
+        TargetPlatform platform)
     {
         ArgumentNullException.ThrowIfNull(packages);
         ArgumentNullException.ThrowIfNull(present);
         ArgumentNullException.ThrowIfNull(notPresent);
+        ArgumentNullException.ThrowIfNull(platform);
 
         var all = present.Concat(notPresent).ToList();
         var byId = new Dictionary<string, Device>(StringComparer.OrdinalIgnoreCase);
@@ -73,6 +77,15 @@ public static class BackupSelection
         var published = packages
             .GroupBy(p => p.PublishedName, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        // WHY matched by their IDs when no device at all names one: Windows 10 does not record the applied extension INFs
+        // (see Device.ExtensionConfigurations), and leaving them out would go unnoticed.
+        var unrecorded = all.Any(d => d.ExtensionConfigurations.Count > 0)
+            ? []
+            : packages
+                .Where(p => p.Inf.ClassGuid == StoreCleanup.ExtensionClass)
+                .Select(p => (Package: p, Ids: p.Inf.GetModels(platform).SelectMany(m => m.DeviceIds).ToHashSet(StringComparer.OrdinalIgnoreCase)))
+                .ToList();
 
         var drivers = new Dictionary<StorePackage, List<Device>>(ReferenceEqualityComparer.Instance);
         var addons = new Dictionary<StorePackage, HashSet<StorePackage>>(ReferenceEqualityComparer.Instance);
@@ -111,12 +124,9 @@ public static class BackupSelection
                 }
             }
 
-            foreach (string name in device.ExtensionInfs)
+            foreach (var extension in ExtensionsOf(device))
             {
-                if (published.TryGetValue(name, out var extension))
-                {
-                    AddTo(IsComponent(device) ? Owner(device) : device, extension);
-                }
+                AddTo(IsComponent(device) ? Owner(device) : device, extension);
             }
         }
 
@@ -143,6 +153,16 @@ public static class BackupSelection
 
         StorePackage? PackageOf(Device device) =>
             device.Driver?.InfPath is { } inf ? published.GetValueOrDefault(WindowsPath.FileName(inf)) : null;
+
+        // Microsoft Learn, "Using an Extension INF File": of the matching extension INFs with one ExtensionId, Windows
+        // applies only the one with the newest DriverVer, date first.
+        IEnumerable<StorePackage> ExtensionsOf(Device device) => unrecorded.Count == 0
+            ? device.ExtensionInfs.Select(name => published.GetValueOrDefault(name)).OfType<StorePackage>()
+            : unrecorded
+                .Where(e => device.HardwareIds.Concat(device.CompatibleIds).Any(e.Ids.Contains))
+                .Select(e => e.Package)
+                .GroupBy(p => p.Inf.ExtensionId?.ToString() ?? p.PublishedName, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.OrderByDescending(p => p.Inf.DriverDate).ThenByDescending(p => p.Inf.DriverVersion).First());
 
         // The device a software component was made for: the first one up the tree that is no component itself.
         Device? Owner(Device component)

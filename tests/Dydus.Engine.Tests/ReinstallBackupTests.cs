@@ -261,16 +261,82 @@ public sealed class ReinstallBackupTests : IDisposable
         Assert.True(File.Exists(Path.Combine(_root, "work", "1", "addon1", "ext.inf")));
     }
 
-    [Theory]
-    [InlineData("1", "rtlan.sys")]
-    [InlineData("2", "ext.sys")]
-    public async Task CopyToWork_ChangedFile_IsRefused(string package, string file)
+    [Fact]
+    public async Task CopyToWork_ChangedFile_IsRefused()
     {
         string folder = Save([LanItem(Extension())]).Folder!;
-        File.WriteAllText(Path.Combine(folder, "packages", package, file), "changed");
+        File.WriteAllText(Path.Combine(folder, "packages", "1", "rtlan.sys"), "changed");
 
         var ex = await Assert.ThrowsAsync<PackageVerificationException>(() => Copied(folder, Lan()));
-        Assert.Contains(file, ex.Message, StringComparison.Ordinal);
+        Assert.Contains("rtlan.sys", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DamagedAddon_IsNeverUsed_AndTheDriverGoesOn(bool deleted)
+    {
+        string folder = Save([LanItem(Extension())]).Folder!;
+        string file = Path.Combine(folder, "packages", "2", "ext.sys");
+        if (deleted)
+        {
+            File.Delete(file);
+        }
+        else
+        {
+            File.WriteAllText(file, "changed");
+        }
+
+        var (check, fetched) = await Copied(folder, Lan());
+        var (infs, unusable) = ReinstallBackup.PrepareAddons(check.Manifest.Packages[0], fetched, _win11, TestContext.Current.CancellationToken);
+
+        Assert.True(File.Exists(Path.Combine(fetched.Cab, "rtlan.sys")));
+        Assert.Empty(infs);
+        var (inf, reason) = Assert.Single(unusable);
+        Assert.Equal("ext.inf", inf);
+        Assert.Contains("ext.sys", reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AddonWithoutMicrosoftsSignature_IsNeverUsed()
+    {
+        string folder = Save([LanItem(Extension())]).Folder!;
+        var (check, fetched) = await Copied(folder, Lan());
+
+        var (infs, unusable) = ReinstallBackup.PrepareAddons(check.Manifest.Packages[0], fetched, _win11, TestContext.Current.CancellationToken);
+
+        Assert.Empty(fetched.AddonErrors);
+        Assert.Empty(infs);
+        Assert.Equal("ext.inf", Assert.Single(unusable).Inf);
+    }
+
+    [Fact]
+    public void Save_PathTooLongForTheBackup_CostsOnlyThatDriver()
+    {
+        // Short enough on its own, too long with the backup's folder in front.
+        string name = new string('a', 98) + "/" + new string('b', 97);
+        var outcome = Save([LanItem(), CodecItem()], p =>
+        {
+            var read = ReadUnsigned(p);
+            return p.PublishedName == "oem1.inf" ? read with { Files = [.. read.Files, (read.Files[0].Source, name)] } : read;
+        });
+
+        Assert.Null(outcome.Entries[0].Saved);
+        Assert.Contains(name, outcome.Entries[0].Message, StringComparison.Ordinal);
+        Assert.NotNull(outcome.Entries[1].Saved);
+    }
+
+    [Fact]
+    public void RenamedBackup_StaysReachable()
+    {
+        string renamed = Path.Combine(Picked, "my drivers");
+        Directory.Move(Save([LanItem()]).Folder!, renamed);
+
+        var next = ReinstallBackup.Save(renamed, [LanItem()], "", null, _win11, _today, ReadUnsigned, null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(Picked, Path.GetDirectoryName(next.Folder));
+        Assert.Equal([renamed], ReinstallBackup.FindFolders(renamed));
+        Assert.Equal([next.Folder!], ReinstallBackup.FindFolders(Picked));
     }
 
     [Fact]

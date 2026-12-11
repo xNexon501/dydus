@@ -15,6 +15,9 @@ public sealed record VerifiedPackage(string InfPath, DriverOffer Offer, string P
     /// admin-only folder. They go into the driver store before the driver is installed.
     /// </summary>
     public IReadOnlyList<string> AddonInfs { get; init; } = [];
+
+    /// <summary>Add-ons that failed a check, with the reason. They are never used; the driver works without them.</summary>
+    public IReadOnlyList<(string Inf, string Reason)> UnusableAddons { get; init; } = [];
 }
 
 /// <summary>

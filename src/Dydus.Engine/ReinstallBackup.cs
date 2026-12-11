@@ -90,6 +90,9 @@ public static class ReinstallBackup
     /// <summary>WHY a limit: a folder with more backups than this is not one a person made.</summary>
     private const int MaxAttempts = 1000;
 
+    /// <summary>The longest folder name a package can get (see <see cref="BackupManifestSerializer.Validate"/>).</summary>
+    private static readonly string _longestFolder = string.Create(CultureInfo.InvariantCulture, $"{BackupFolder.PackagesFolder}/{OfflineManifestSerializer.MaxPackages}");
+
     /// <summary>A package in the driver store that passed every check, with the files to copy.</summary>
     internal sealed record StoredPackage(PackageInf Inf, IReadOnlyList<(string Source, string Relative)> Files);
 
@@ -97,11 +100,12 @@ public static class ReinstallBackup
     /// The drivers this PC can save, read from the driver store and the devices Windows knows, connected or not. A
     /// local read: no network, no admin rights.
     /// </summary>
-    public static BackupList Find()
+    public static BackupList Find(TargetPlatform platform)
     {
+        ArgumentNullException.ThrowIfNull(platform);
         var packages = DriverStore.ReadPackages(out var unread);
         var (present, notPresent) = DeviceScanner.ScanWithNotPresent();
-        return new BackupList(BackupSelection.Find(packages, present, notPresent), unread);
+        return new BackupList(BackupSelection.Find(packages, present, notPresent, platform), unread);
     }
 
     /// <summary>
@@ -165,6 +169,9 @@ public static class ReinstallBackup
                     {
                         throw new PackageVerificationException($"{driver.Inf.RelativePath} names no driver version");
                     }
+
+                    // WHY here and not only while copying: there it would end the whole backup, not this one driver.
+                    PackageFolder.RequireSafeNames(_longestFolder, driver.Files);
 
                     var problems = new List<BackupAddonProblem>();
                     ready.Add((i, driver, candidate, ReadAddons(item, read, problems, ct), problems));
@@ -254,6 +261,7 @@ public static class ReinstallBackup
 
                 // WHY the restore's own rule here too: an add-on it would refuse must not be in the folder.
                 RequireAddon(addon.Inf);
+                PackageFolder.RequireSafeNames(_longestFolder, addon.Files);
                 addons.Add(addon);
             }
             catch (Exception ex) when (IsPackageProblem(ex))
@@ -294,13 +302,39 @@ public static class ReinstallBackup
 
     /// <summary>
     /// The folder the new backup goes into: the picked one, or the one next to it when the picked folder is itself a
-    /// backup (the user opened the last one).
+    /// backup (the user opened the last one), whatever it is called.
     /// </summary>
     internal static string ParentFor(string picked)
     {
         string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(picked));
-        return Path.GetFileName(full).StartsWith(BackupFolder.Prefix, StringComparison.OrdinalIgnoreCase) && HasManifest(full)
-            && Path.GetDirectoryName(full) is { } parent ? parent : full;
+        return IsBackup(full) && Path.GetDirectoryName(full) is { } parent ? parent : full;
+    }
+
+    /// <summary>
+    /// Whether the folder itself is a driver backup. WHY the manifest is read when the name doesn't say so: many
+    /// programs have a <c>manifest.json</c>.
+    /// </summary>
+    private static bool IsBackup(string folder)
+    {
+        if (!HasManifest(folder))
+        {
+            return false;
+        }
+
+        if (Path.GetFileName(folder).StartsWith(BackupFolder.Prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        try
+        {
+            BackupManifestSerializer.ReadFile(Path.Combine(folder, BackupFolder.ManifestFile));
+            return true;
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private static string CreateFolder(string parent, DateOnly today) => ShellUser.RunForChosenFile(() =>
@@ -350,9 +384,9 @@ public static class ReinstallBackup
             platform);
 
     /// <summary>
-    /// The backup folders directly in the folder a user picked, newest first; when there are none, the picked folder
-    /// itself if it has a manifest (the user opened the backup, whatever they renamed it to). Only
-    /// <see cref="Check"/> reads the manifest, so it can say what is wrong with one.
+    /// The picked folder itself when it is a backup (whatever the user renamed it to), otherwise the backup folders
+    /// directly in it, newest first. A folder whose own manifest can't be used still counts when it holds no backups:
+    /// <see cref="Check"/> then says what is wrong with it.
     /// </summary>
     /// <exception cref="IOException">The folder can't be read.</exception>
     /// <exception cref="UnauthorizedAccessException">The folder can't be read.</exception>
@@ -360,6 +394,11 @@ public static class ReinstallBackup
     {
         ArgumentException.ThrowIfNullOrEmpty(picked);
         string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(picked));
+        if (IsBackup(full))
+        {
+            return [full];
+        }
+
         int dated = BackupFolder.Prefix.Length + "yyyy-MM-dd".Length;
 
         // By date, then by the day's attempt; a longer name is a higher attempt ("-10" after "-2").
@@ -428,7 +467,11 @@ public static class ReinstallBackup
         return new BackupCheck(folder, manifest, new CheckRun(results, [], false, gpus, components), packages, unusable);
     }
 
-    /// <summary>Copies a planned driver and its add-ons from the backup into the run's admin-only work folder.</summary>
+    /// <summary>
+    /// Copies a planned driver and its add-ons from the backup into the run's admin-only work folder. WHY a damaged
+    /// add-on doesn't fail the driver: the driver is verified on its own and works without it, and after a reinstall
+    /// it may be the one that brings the network back. The add-on itself is never used.
+    /// </summary>
     internal static Task<Updater.Fetched> CopyToWorkAsync(BackupCheck backup, Updater.FolderItem item, CancellationToken ct) => Task.Run(
         () =>
         {
@@ -437,14 +480,22 @@ public static class ReinstallBackup
             string dir = Directory.CreateDirectory(Path.Combine(item.RunDir, (item.Index + 1).ToString(CultureInfo.InvariantCulture))).FullName;
             string copy = Path.Combine(dir, "copy");
             long total = PackageFolder.Read(backup.Folder, package.Folder, package.Files, copy, Mismatch, ct);
+            var errors = new Dictionary<int, string>();
             for (int i = 0; i < package.Addons.Count; i++)
             {
                 var addon = package.Addons[i];
-                total += PackageFolder.Read(backup.Folder, addon.Folder, addon.Files, AddonFolder(dir, i), Mismatch, ct);
+                try
+                {
+                    total += PackageFolder.Read(backup.Folder, addon.Folder, addon.Files, AddonFolder(dir, i), Mismatch, ct);
+                }
+                catch (Exception ex) when (IsPackageProblem(ex))
+                {
+                    errors[i] = ex.Message;
+                }
             }
 
             item.Progress?.Report(new CopyFinished(item.Index, total));
-            return new Updater.Fetched(item.Offer, copy, item.Source);
+            return new Updater.Fetched(item.Offer, copy, item.Source) { AddonErrors = errors };
         },
         ct);
 
@@ -452,7 +503,7 @@ public static class ReinstallBackup
     /// The verified driver of a copied package for the device as it is now, with its verified add-ons; null with
     /// <paramref name="notAnUpdate"/> when the device's driver is already as new.
     /// </summary>
-    /// <exception cref="PackageVerificationException">The driver or one of its add-ons can't be used.</exception>
+    /// <exception cref="PackageVerificationException">The driver can't be used.</exception>
     internal static VerifiedPackage? Prepare(BackupCheck backup, Updater.Fetched fetched, Device device, TargetPlatform platform, CancellationToken ct, out string? notAnUpdate)
     {
         notAnUpdate = null;
@@ -467,20 +518,42 @@ public static class ReinstallBackup
         }
 
         Verify(copy, choice.Inf, infs, names, unreadable, ct);
-        string dir = Path.GetDirectoryName(copy)!;
-        var addons = new List<string>(package.Addons.Count);
+        var (addons, unusable) = PrepareAddons(package, fetched, platform, ct);
+        return new VerifiedPackage(Path.Combine(copy, choice.Inf.RelativePath), choice.Offer, copy) { AddonInfs = addons, UnusableAddons = unusable };
+    }
+
+    /// <summary>The add-ons that passed every check, and the others with the reason (see <see cref="CopyToWorkAsync"/>).</summary>
+    internal static (List<string> Infs, List<(string Inf, string Reason)> Unusable) PrepareAddons(BackupPackage package, Updater.Fetched fetched, TargetPlatform platform, CancellationToken ct)
+    {
+        string dir = Path.GetDirectoryName(fetched.Cab)!;
+        var infs = new List<string>(package.Addons.Count);
+        var unusable = new List<(string Inf, string Reason)>();
         for (int i = 0; i < package.Addons.Count; i++)
         {
+            ct.ThrowIfCancellationRequested();
             var addon = package.Addons[i];
-            string addonFolder = AddonFolder(dir, i);
-            var addonNames = addon.Files.Select(f => f.Path).ToList();
-            var addonInf = ReadInf(addonFolder, addon.Inf, addonNames, platform, out var addonInfs, out var addonUnreadable);
-            RequireAddon(addonInf);
-            Verify(addonFolder, addonInf, addonInfs, addonNames, addonUnreadable, ct);
-            addons.Add(Path.Combine(addonFolder, addonInf.RelativePath));
+            if (fetched.AddonErrors.TryGetValue(i, out string? error))
+            {
+                unusable.Add((addon.Inf, error));
+                continue;
+            }
+
+            try
+            {
+                string folder = AddonFolder(dir, i);
+                var names = addon.Files.Select(f => f.Path).ToList();
+                var inf = ReadInf(folder, addon.Inf, names, platform, out var all, out var unreadable);
+                RequireAddon(inf);
+                Verify(folder, inf, all, names, unreadable, ct);
+                infs.Add(Path.Combine(folder, inf.RelativePath));
+            }
+            catch (Exception ex) when (IsPackageProblem(ex))
+            {
+                unusable.Add((addon.Inf, ex.Message));
+            }
         }
 
-        return new VerifiedPackage(Path.Combine(copy, choice.Inf.RelativePath), choice.Offer, copy) { AddonInfs = addons };
+        return (infs, unusable);
     }
 
     private static string AddonFolder(string itemDir, int index) =>
@@ -490,7 +563,9 @@ public static class ReinstallBackup
     {
         if (!PackageCheck.CanBeAnAddon(inf))
         {
-            throw new PackageVerificationException($"{inf.RelativePath} is not an add-on of another driver (extension INF or software component)");
+            throw new PackageVerificationException(inf.HardwareIds.Count == 0
+                ? $"{inf.RelativePath} is not for this version of Windows"
+                : $"{inf.RelativePath} is not an add-on of another driver (extension INF or software component)");
         }
     }
 

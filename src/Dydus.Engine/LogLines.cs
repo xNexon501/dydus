@@ -42,7 +42,7 @@ public static class LogLines
         PackageSaved s => $"[{s.Index + 1}] Saved to {s.Package.Folder} ({Size(s.Bytes)})",
         PackageNotSaved n => $"[{n.Index + 1}] {n.Entry.Item.Device.DisplayName}: {NotSaved(n.Entry)}",
         AddonStaged { Error: null } a => $"[{a.Index + 1}] Added {a.Inf} (an add-on of the driver) to the driver store",
-        AddonStaged a => $"[{a.Index + 1}] Warning: Windows did not accept the add-on {a.Inf}: {a.Error}",
+        AddonStaged a => $"[{a.Index + 1}] Warning: the add-on {a.Inf} was not added to the driver store: {a.Error}",
         BackupChecking c => $"[{c.Index + 1}/{c.Count}] Checking the signature of {c.Item.Package.OriginalName} ({c.Item.Devices[0].DisplayName})...",
         BackupCopying c => $"[{c.Index + 1}/{c.Count}] Saving {c.Item.Package.OriginalName} ({c.Item.Devices[0].DisplayName})...",
         BackupEntryDone d => $"[{d.Index + 1}] {Saved(d.Entry)}",

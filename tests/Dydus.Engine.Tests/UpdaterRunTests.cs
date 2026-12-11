@@ -191,6 +191,21 @@ public sealed class UpdaterRunTests : IDisposable
     }
 
     [Fact]
+    public async Task UnusableAddon_IsNotStaged_DriverIsStillInstalledAndTheEntrySaysSo()
+    {
+        var item = Item(Device(1));
+        var package = new VerifiedPackage(@"C:\work\a.inf", item.Best!, @"C:\work") { UnusableAddons = [("ext.inf", "damaged")] };
+        var windows = new FakeWindows(item.Device) { PrepareAnswer = _ => (package, null) };
+
+        var outcome = await Run([item], Downloads(Task.FromResult(Fetched(item))), windows);
+
+        Assert.Equal(["prepare Device 1", "backup Device 1", "install Device 1"], windows.Log);
+        var entry = Assert.Single(outcome.Entries);
+        Assert.Equal(InstallResult.Installed, entry.Result);
+        Assert.Equal("the add-on ext.inf was not restored: damaged", entry.Message);
+    }
+
+    [Fact]
     public async Task BackupFailed_NoAddonReachesTheDriverStore()
     {
         var item = Item(Device(1));

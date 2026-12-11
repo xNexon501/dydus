@@ -9,6 +9,11 @@ public class BackupSelectionTests
 {
     private const string AudioId = @"HDAUDIO\FUNC_01&VEN_10EC&DEV_0897\4&1";
 
+    private static readonly TargetPlatform _windows = new("amd64", 10, 0, 19045);
+
+    private static BackupChoice Find(IReadOnlyList<StorePackage> packages, IReadOnlyCollection<Device> present, IReadOnlyCollection<Device> notPresent) =>
+        BackupSelection.Find(packages, present, notPresent, _windows);
+
     private static StorePackage Package(string published, string cls = "System") => new()
     {
         PublishedName = published,
@@ -45,7 +50,7 @@ public class BackupSelectionTests
     [Fact]
     public void UsedPackage_IsSaved_UnusedOneIsNotMentioned()
     {
-        var choice = BackupSelection.Find([Package("oem1.inf"), Package("oem2.inf")], [Device(AudioId, "oem2.inf", "Audio")], []);
+        var choice = Find([Package("oem1.inf"), Package("oem2.inf")], [Device(AudioId, "oem2.inf", "Audio")], []);
 
         var item = Assert.Single(choice.Items);
         Assert.Equal("oem2.inf", item.Package.PublishedName);
@@ -56,7 +61,7 @@ public class BackupSelectionTests
     [Fact]
     public void OnePackageForSeveralDevices_IsSavedOnce_ConnectedOnesFirst()
     {
-        var choice = BackupSelection.Find(
+        var choice = Find(
             [Package("oem1.inf")],
             [Device(@"PCI\B", "oem1.inf", "Zeta")],
             [Device(@"PCI\A", "oem1.inf", "Alpha")]);
@@ -69,7 +74,7 @@ public class BackupSelectionTests
     [Fact]
     public void DeviceNotConnected_IsMarked()
     {
-        var choice = BackupSelection.Find([Package("oem1.inf")], [], [Device(@"USB\A", "oem1.inf", "Headset")]);
+        var choice = Find([Package("oem1.inf")], [], [Device(@"USB\A", "oem1.inf", "Headset")]);
 
         Assert.False(Assert.Single(choice.Items).Connected);
     }
@@ -78,7 +83,7 @@ public class BackupSelectionTests
     public void ExtensionAndComponents_GoWithTheirDevicesDriver()
     {
         const string first = @"SWD\DRIVERENUM\{1}#SVC";
-        var choice = BackupSelection.Find(
+        var choice = Find(
             [Package("oem1.inf", "MEDIA"), Package("oem2.inf", "Extension"), Package("oem3.inf", "SoftwareComponent"), Package("oem4.inf", "SoftwareComponent")],
             [
                 Device(AudioId, "oem1.inf", "Audio", extensions: ["oem2.inf"]),
@@ -93,10 +98,52 @@ public class BackupSelectionTests
         Assert.Empty(choice.Omissions);
     }
 
+    private static StorePackage Extension(string published, string extensionId, string id, string driverVer) => new()
+    {
+        PublishedName = published,
+        OriginalName = "ext.inf",
+        Inf = DriverInf.FromFile(InfFile.Parse($$"""
+            [Version]
+            Signature   = "$WINDOWS NT$"
+            Class       = Extension
+            ClassGuid   = {e2f84ce7-8efa-411c-aa69-97454ca4cb57}
+            ExtensionId = {{{extensionId}}}
+            Provider    = Contoso
+            DriverVer   = {{driverVer}}
+
+            [Manufacturer]
+            Contoso = Models, NTamd64
+
+            [Models.NTamd64]
+            Ext = Install, {{id}}
+            """)),
+    };
+
+    [Fact]
+    public void WindowsRecordsNoExtensions_TheNewestMatchingOneOfEachIdIsSaved()
+    {
+        const string first = "11111111-1111-1111-1111-111111111111";
+        const string second = "22222222-2222-2222-2222-222222222222";
+        StorePackage[] packages =
+        [
+            Package("oem1.inf", "MEDIA"),
+            Extension("oem2.inf", first, @"HDAUDIO\A", "01/01/2025,9.0.0.0"),
+            Extension("oem3.inf", first, @"HDAUDIO\A", "01/01/2026,1.0.0.0"),
+            Extension("oem4.inf", second, @"HDAUDIO\A", "01/01/2024,1.0.0.0"),
+            Extension("oem5.inf", second, @"HDAUDIO\OTHER", "01/01/2026,1.0.0.0"),
+        ];
+
+        var guessed = Find(packages, [Device(@"HDAUDIO\A", "oem1.inf", "Audio")], []);
+        var recorded = Find(packages, [Device(@"HDAUDIO\A", "oem1.inf", "Audio", extensions: ["oem2.inf"])], []);
+
+        Assert.Equal(["oem3.inf", "oem4.inf"], Assert.Single(guessed.Items).Addons.Select(a => a.PublishedName));
+        Assert.Equal(["oem2.inf"], Assert.Single(recorded.Items).Addons.Select(a => a.PublishedName));
+    }
+
     [Fact]
     public void AddonsOfAWindowsDriver_AreLeftOut()
     {
-        var choice = BackupSelection.Find(
+        var choice = Find(
             [Package("oem2.inf", "Extension"), Package("oem3.inf", "SoftwareComponent")],
             [Device(@"USB\A", "wdma_usb.inf", "Headset", extensions: ["oem2.inf"]), Component("oem3.inf", @"USB\A")],
             []);
@@ -111,7 +158,7 @@ public class BackupSelectionTests
     {
         const string first = @"SWD\DRIVERENUM\{1}#SVC";
         const string second = @"SWD\DRIVERENUM\{2}#SVC";
-        var choice = BackupSelection.Find(
+        var choice = Find(
             [Package("oem1.inf"), Package("oem2.inf"), Package("oem3.inf")],
             [Component("oem1.inf", second, first), Component("oem2.inf", first, second), Component("oem3.inf", @"PCI\GONE", @"SWD\DRIVERENUM\{3}#SVC")],
             []);
@@ -124,7 +171,7 @@ public class BackupSelectionTests
     public void GraphicsCardWithItsComponents_IsLeftOut()
     {
         var gpu = Gpu("oem1.inf");
-        var choice = BackupSelection.Find(
+        var choice = Find(
             [Package("oem1.inf", "Display"), Package("oem2.inf", "SoftwareComponent"), Package("oem3.inf", "Extension")],
             [gpu with { ExtensionConfigurations = [@"oem3.inf:X\Y,Install,01/15/2026,1.0.0.0"] }, Component("oem2.inf", gpu.InstanceId)],
             []);
@@ -137,7 +184,7 @@ public class BackupSelectionTests
     [Fact]
     public void GraphicsCardNotConnected_IsLeftOutToo()
     {
-        var choice = BackupSelection.Find([Package("oem1.inf", "Display")], [], [Gpu("oem1.inf")]);
+        var choice = Find([Package("oem1.inf", "Display")], [], [Gpu("oem1.inf")]);
 
         Assert.Empty(choice.Items);
         Assert.Equal(BackupLeftOut.Graphics, Assert.Single(choice.Omissions).Reason);
@@ -148,7 +195,7 @@ public class BackupSelectionTests
     [InlineData(@"SWD\WINTUN\{1}")]
     public void SoftwareDeviceWithItsAddons_IsLeftOut(string id)
     {
-        var choice = BackupSelection.Find(
+        var choice = Find(
             [Package("oem1.inf"), Package("oem2.inf", "Extension"), Package("oem3.inf", "SoftwareComponent")],
             [Device(id, "oem1.inf", "PawnIO", extensions: ["oem2.inf"]), Component("oem3.inf", id)],
             []);
@@ -161,7 +208,7 @@ public class BackupSelectionTests
     [Fact]
     public void PackageForAHardwareAndASoftwareDevice_IsSavedForTheHardwareOne()
     {
-        var choice = BackupSelection.Find(
+        var choice = Find(
             [Package("oem1.inf")],
             [Device(@"ROOT\NET\0000", "oem1.inf", "Virtual adapter")],
             [Device(@"USB\A", "oem1.inf", "Adapter")]);
@@ -175,7 +222,7 @@ public class BackupSelectionTests
     [Fact]
     public void Printer_IsLeftOut()
     {
-        var choice = BackupSelection.Find([Package("oem1.inf", "Printer")], [Device(@"SWD\PRINTENUM\{1}", "oem1.inf", "Office printer")], []);
+        var choice = Find([Package("oem1.inf", "Printer")], [Device(@"SWD\PRINTENUM\{1}", "oem1.inf", "Office printer")], []);
 
         Assert.Empty(choice.Items);
         Assert.Equal(BackupLeftOut.Printer, Assert.Single(choice.Omissions).Reason);

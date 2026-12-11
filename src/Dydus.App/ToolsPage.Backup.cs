@@ -1,3 +1,5 @@
+using Dydus.Core.DriverPackages;
+using Dydus.Core.Hardware;
 using Dydus.Core.Inf;
 using Dydus.Core.Logging;
 using Dydus.Engine;
@@ -38,8 +40,12 @@ public sealed partial class ToolsPage
         ShowBackupRows(null);
         try
         {
-            await RunStepAsync(BackupStep, Strings.Get("Cleanup_Finding"), stoppable: false, async _ => ShowBackupRows(await Task.Run(ReinstallBackup.Find)));
-            if (_backupRows.Count == 0)
+            await RunStepAsync(BackupStep, Strings.Get("Cleanup_Finding"), stoppable: false, async _ => ShowBackupRows(await Task.Run(() => ReinstallBackup.Find(ReadPlatform(SystemInfoReader.Read())))));
+            if (_backup is { Unread: { Count: > 0 } unread })
+            {
+                ShowBackupResult(InfoBarSeverity.Warning, Strings.Get("Cleanup_UnreadTitle"), UnreadText(unread));
+            }
+            else if (_backupRows.Count == 0)
             {
                 ShowBackupResult(InfoBarSeverity.Informational, Strings.Get("Backup_EmptyTitle"), Strings.Get("Backup_Empty"));
             }
@@ -120,14 +126,10 @@ public sealed partial class ToolsPage
                     OnBackupEvent(rows, ev);
                 });
                 var system = await Task.Run(SystemInfoReader.Read, CancellationToken.None);
-                if (TargetPlatform.FromSystemInfo(system) is not { } platform)
-                {
-                    throw new PlatformNotSupportedException(Strings.Format("Error_Architecture", system.Architecture));
-                }
-
+                var platform = ReadPlatform(system);
                 string readme = Strings.Get("Backup_Readme");
                 var outcome = await ReinstallBackup.SaveAsync(picked, [.. rows.Select(r => r.Item)], readme, system, platform, progress, ct);
-                ShowBackupOutcome(runLog, rows, outcome);
+                ShowBackupOutcome(runLog, rows, list.Unread, outcome);
             });
         }
         catch (Exception ex)
@@ -183,7 +185,7 @@ public sealed partial class ToolsPage
         }
     }
 
-    private void ShowBackupOutcome(RunLog runLog, List<BackupRow> rows, BackupSaveOutcome outcome)
+    private void ShowBackupOutcome(RunLog runLog, List<BackupRow> rows, IReadOnlyList<UnreadPackage> unread, BackupSaveOutcome outcome)
     {
         if (outcome.Cancelled)
         {
@@ -200,7 +202,7 @@ public sealed partial class ToolsPage
         }
 
         int saved = outcome.Entries.Count(e => e.Saved is not null);
-        bool all = saved == rows.Count && outcome.Entries.All(e => e.AddonProblems.Count == 0);
+        bool all = saved == rows.Count && unread.Count == 0 && outcome.Entries.All(e => e.AddonProblems.Count == 0);
         string summary = $"{saved} of {rows.Count} drivers saved" + (outcome.Folder is { } path ? $" in {path}" : "");
         AppLogs.Save(runLog, all ? LogResult.Succeeded : LogResult.Failed, summary);
         if (outcome.Folder is not { } folder)
@@ -214,8 +216,16 @@ public sealed partial class ToolsPage
             all && !onWindowsDrive ? InfoBarSeverity.Success : InfoBarSeverity.Warning,
             Strings.Get(all ? "Backup_SavedTitle" : "Backup_PartlySavedTitle"),
             Strings.Format("Backup_Saved", saved, rows.Count, Size(outcome.Entries.Sum(e => e.Bytes)), folder)
-                + " " + Strings.Get(onWindowsDrive ? "Backup_SavedOnWindowsDrive" : "Backup_SavedNext"));
+                + " " + Strings.Get(onWindowsDrive ? "Backup_SavedOnWindowsDrive" : "Backup_SavedNext")
+                + (unread.Count > 0 ? " " + UnreadText(unread) : ""));
     }
+
+    /// <summary>WHY said on the screen: the driver of a device in use may be among them, and the list can't show it.</summary>
+    private static string UnreadText(IReadOnlyList<UnreadPackage> unread) =>
+        Strings.Format("Backup_Unread", string.Join(", ", unread.Select(u => Strings.Format("Cleanup_Unread", u.PublishedName, u.Error))));
+
+    private static TargetPlatform ReadPlatform(SystemInfo system) =>
+        TargetPlatform.FromSystemInfo(system) ?? throw new PlatformNotSupportedException(Strings.Format("Error_Architecture", system.Architecture));
 
     private void ClearBackupStatus()
     {

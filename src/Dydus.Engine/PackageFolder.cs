@@ -54,7 +54,7 @@ internal static class PackageFolder
     }
 
     /// <summary>
-    /// Refuses a package with a file the manifest may not list. WHY before anything is written: the reader refuses the
+    /// Refuses a package with a file the manifest may not list (its name, path or size). WHY before anything is written: the reader refuses the
     /// whole manifest for one such name, which would cost the user every package in the folder.
     /// </summary>
     /// <exception cref="PackageVerificationException">A file name is not allowed.</exception>
@@ -63,6 +63,11 @@ internal static class PackageFolder
         if (files.FirstOrDefault(f => !OfflineManifestSerializer.IsSafePackageFile(relativeFolder, f.Relative)) is { Relative: { } bad })
         {
             throw new PackageVerificationException($"The package holds a file name DYDUŚ can't keep in the folder: {bad}");
+        }
+
+        if (files.FirstOrDefault(f => new FileInfo(f.Source).Length > OfflineManifestSerializer.MaxFileBytes) is { Relative: { } big })
+        {
+            throw new PackageVerificationException($"The package holds a file larger than 4 GB: {big}");
         }
     }
 

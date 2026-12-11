@@ -2,6 +2,7 @@ using Dydus.Core.Backup;
 using Dydus.Core.Inf;
 using Dydus.Engine;
 using Dydus.Windows;
+using Dydus.Windows.Trust;
 
 namespace Dydus.Cli;
 
@@ -93,10 +94,10 @@ internal static class BackupCommand
             return 2;
         }
 
-        var list = ReinstallBackup.Find();
+        var list = ReinstallBackup.Find(platform);
         foreach (var unread in list.Unread)
         {
-            Console.Error.WriteLine($"Warning: {unread.PublishedName} could not be read: {unread.Error}");
+            Console.Error.WriteLine($"Warning: {unread.PublishedName} could not be read, so it is not in the backup: {unread.Error}");
         }
 
         foreach (var omission in list.Choice.Omissions)
@@ -113,8 +114,10 @@ internal static class BackupCommand
 
         if (chosen.Count == 0)
         {
-            Console.WriteLine("No drivers to save: this PC's devices use the drivers that come with Windows, or only graphics card and printer drivers.");
-            return 0;
+            Console.WriteLine(list.Unread.Count > 0
+                ? "No drivers to save among the packages that could be read."
+                : "No drivers to save: this PC's devices use the drivers that come with Windows, or only graphics card and printer drivers.");
+            return list.Unread.Count > 0 ? 3 : 0;
         }
 
         BackupSaveOutcome outcome;
@@ -122,7 +125,7 @@ internal static class BackupCommand
         {
             outcome = await ReinstallBackup.SaveAsync(picked, chosen, ReinstallBackup.EnglishReadme, system, platform, new SyncProgress<UpdateEvent>(Print), ct).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or PackageVerificationException)
         {
             Console.Error.WriteLine($"Error: the drivers could not be saved in {picked}: {ex.Message}");
             return 2;
@@ -149,7 +152,7 @@ internal static class BackupCommand
         }
 
         Console.WriteLine("Next, after the reinstall: dydus backup restore <the same folder>");
-        return saved == chosen.Count && outcome.Entries.All(e => e.AddonProblems.Count == 0) ? 0 : 3;
+        return saved == chosen.Count && list.Unread.Count == 0 && outcome.Entries.All(e => e.AddonProblems.Count == 0) ? 0 : 3;
     }
 
     private static async Task<int> RestoreAsync(string picked, UpdateCommand.RunOptions options, CancellationToken ct)
