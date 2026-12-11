@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Definitely Yours Driver Updater Software</b><br>
-  A free driver updater for Windows 10 and 11. Official sources only, and nothing to sell you.
+  A FOSS Driver Updater for Windows 10 and 11. Official sources only, officially yours.
 </p>
 
 <p align="center">
