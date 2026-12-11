@@ -513,3 +513,6 @@ dumps-raw/
 # GitHub community files (shown on the repo's pages).
 !/.github/SECURITY.md
 !/.github/CONTRIBUTING.md
+
+# Screenshots linked from the release notes (the build output rule above ignores any folder named Releases)
+!/.github/releases/
