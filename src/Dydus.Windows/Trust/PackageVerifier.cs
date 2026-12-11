@@ -8,7 +8,14 @@ namespace Dydus.Windows.Trust;
 /// <summary>A package that passed every check, ready to install.</summary>
 /// <param name="InfPath">Full path of the INF to install, inside the admin-only package folder.</param>
 /// <param name="Offer">The offer as re-ranked from the INF itself.</param>
-public sealed record VerifiedPackage(string InfPath, DriverOffer Offer, string PackageDirectory);
+public sealed record VerifiedPackage(string InfPath, DriverOffer Offer, string PackageDirectory)
+{
+    /// <summary>
+    /// Full paths of the verified INFs of the driver's add-ons (extension INFs, software components), each in its own
+    /// admin-only folder. They go into the driver store before the driver is installed.
+    /// </summary>
+    public IReadOnlyList<string> AddonInfs { get; init; } = [];
+}
 
 /// <summary>
 /// The full check of a downloaded CAB before installing it: the CAB's signature and signer, safe extraction, the INF

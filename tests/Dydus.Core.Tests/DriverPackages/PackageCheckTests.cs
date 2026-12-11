@@ -332,4 +332,12 @@ public class PackageCheckTests
 
         Assert.Equal(["drivers\\fw\\Netwtw.dat", "drivers\\x64\\NETWTW.sys"], Read(text).SourceFiles.Order(StringComparer.Ordinal));
     }
+
+    [Theory]
+    [InlineData("{e2f84ce7-8efa-411c-aa69-97454ca4cb57}", Ax210Subsys, true)] // extension INF
+    [InlineData("{5c4c3332-344d-483c-8739-259e934c9cc8}", @"SWC\VEN_8086&AID_0001", true)] // software component
+    [InlineData("{4d36e972-e325-11ce-bfc1-08002be10318}", Ax210Subsys, false)] // the driver of real hardware
+    [InlineData("{5c4c3332-344d-483c-8739-259e934c9cc8}", @"SWC\VEN_8086&AID_0001," + Ax210Subsys, false)] // also real hardware
+    public void CanBeAnAddon_OnlyExtensionsAndSoftwareComponents(string classGuid, string ids, bool expected) =>
+        Assert.Equal(expected, PackageCheck.CanBeAnAddon(Read(Inf(ids: ids).Replace("{4d36e972-e325-11ce-bfc1-08002be10318}", classGuid, StringComparison.Ordinal))));
 }

@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Security.Cryptography;
 using Dydus.Core;
 using Dydus.Core.DriverPackages;
 using Dydus.Core.Drivers;
@@ -58,11 +57,7 @@ public sealed record OfflineCheck(string Folder, OfflineManifest Manifest, Check
 /// Drivers for a PC without internet, carried on a USB stick in three steps: <see cref="SaveList"/> on that PC,
 /// <see cref="DownloadAsync"/> on a PC with internet (after a check of the list with
 /// <see cref="UpdateChecker.CheckAsync"/>), then <see cref="Check"/> and the install on the first PC again.
-/// <para>
-/// WHY every write to the folder runs as the logged-on user (<see cref="ShellUser.RunForChosenFile(Action)"/>): the
-/// user picked the folder, it may be anywhere, and an elevated process writing or deleting there would follow any link
-/// someone planted. Reads run with the process's own rights and everything read is verified before it is used.
-/// </para>
+/// <para>Every write to the folder runs as the logged-on user; <see cref="PackageFolder"/> says why.</para>
 /// </summary>
 public static class OfflineDrivers
 {
@@ -337,7 +332,7 @@ public static class OfflineDrivers
                 return new OfflineSaveEntry(item, OfflineSaveResult.NotAnUpdate, notAnUpdate, null);
             }
 
-            (kind, files, infName) = (OfflinePackageKind.Folder, UnpackedFiles(packageDir), Path.GetFileName(verified.InfPath));
+            (kind, files, infName) = (OfflinePackageKind.Folder, PackageFolder.ListFiles(packageDir), Path.GetFileName(verified.InfPath));
         }
 
         progress?.Report(new PackageVerified(index, infName, ExpectedSigner.MicrosoftWhql.CommonName));
@@ -349,7 +344,7 @@ public static class OfflineDrivers
         catch
         {
             // WHY removed: a package the manifest doesn't list is never installed, and a later run would not know it.
-            TryDelete(OfflinePath(folder, saved.Folder));
+            PackageFolder.TryDelete(PackageFolder.PathIn(folder, saved.Folder));
             throw;
         }
 
@@ -358,32 +353,6 @@ public static class OfflineDrivers
         long bytes = saved.Files.Sum(f => f.Bytes);
         progress?.Report(new PackageSaved(index, saved, bytes));
         return new OfflineSaveEntry(item, OfflineSaveResult.Saved, null, saved);
-    }
-
-    /// <summary>Every file of an unpacked package, with its path relative to the package's folder.</summary>
-    /// <exception cref="PackageVerificationException">A name can't be kept in the offline folder.</exception>
-    private static List<(string Source, string Relative)> UnpackedFiles(string packageDir)
-    {
-        // WHY no links: the folder was filled by unpacking a package, and a link there would copy something else.
-        var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
-        var files = new List<(string, string)>();
-        foreach (string file in Directory.EnumerateFiles(packageDir, "*", options))
-        {
-            string relative = Path.GetRelativePath(packageDir, file).Replace('\\', '/');
-            if (!OfflineManifestSerializer.IsSafeRelativePath(relative))
-            {
-                throw new PackageVerificationException($"The package holds a file name DYDUŚ can't keep in the folder: {relative}");
-            }
-
-            files.Add((file, relative));
-        }
-
-        if (files.Count > OfflineManifestSerializer.MaxFilesPerPackage)
-        {
-            throw new PackageVerificationException($"The package has {files.Count} files, more than the {OfflineManifestSerializer.MaxFilesPerPackage} the folder may hold.");
-        }
-
-        return files;
     }
 
     /// <summary>
@@ -404,13 +373,13 @@ public static class OfflineDrivers
         }
 
         long needed = files.Sum(f => new FileInfo(f.Source).Length);
-        RequireFreeSpace(folder, needed);
+        PackageFolder.RequireFreeSpace(folder, needed);
         int number = packages.Select(p => PackageNumber(p.Folder)).DefaultIfEmpty(0).Max() + 1;
         string relativeFolder;
         while (true)
         {
             relativeFolder = $"{OfflineFolder.PackagesFolder}/{number.ToString(CultureInfo.InvariantCulture)}";
-            if (!ShellUser.RunForChosenFile(() => Directory.Exists(OfflinePath(folder, relativeFolder))))
+            if (!ShellUser.RunForChosenFile(() => Directory.Exists(PackageFolder.PathIn(folder, relativeFolder))))
             {
                 break;
             }
@@ -419,38 +388,7 @@ public static class OfflineDrivers
             number++;
         }
 
-        // WHY checked before anything is written: the reader refuses the whole manifest for one such name, which
-        // would cost the user every package already in the folder.
-        if (files.FirstOrDefault(f => !OfflineManifestSerializer.IsSafePackageFile(relativeFolder, f.Relative)) is { Relative: { } bad })
-        {
-            throw new PackageVerificationException($"The package holds a file name DYDUŚ can't keep in the folder: {bad}");
-        }
-
-        string target = OfflinePath(folder, relativeFolder);
-        var written = new List<OfflineFile>(files.Count);
-        try
-        {
-            ShellUser.RunForChosenFile(() => Directory.CreateDirectory(target));
-            foreach (var (source, relative) in files)
-            {
-                ct.ThrowIfCancellationRequested();
-                string destination = OfflinePath(target, relative);
-                using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read);
-                using var output = ShellUser.RunForChosenFile(() =>
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                    return new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                });
-                var (hash, bytes) = CopyHashing(input, output, long.MaxValue, ct);
-                written.Add(new OfflineFile(relative, hash, bytes));
-            }
-        }
-        catch
-        {
-            TryDelete(target);
-            throw;
-        }
-
+        var written = PackageFolder.Write(folder, relativeFolder, files, ct);
         return new OfflinePackage
         {
             Kind = kind,
@@ -483,27 +421,6 @@ public static class OfflineDrivers
             File.WriteAllText(temp, json);
             File.Move(temp, Path.Combine(folder, OfflineFolder.ManifestFile), overwrite: true);
         });
-    }
-
-    /// <exception cref="IOException">Clearly not enough free space.</exception>
-    private static void RequireFreeSpace(string folder, long needed)
-    {
-        long free;
-        try
-        {
-            free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(folder))!).AvailableFreeSpace;
-        }
-        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
-        {
-            // A network share or a drive Windows can't describe: the copy itself will tell.
-            return;
-        }
-
-        if (free < needed)
-        {
-            throw new IOException(string.Create(CultureInfo.InvariantCulture,
-                $"not enough free space on the drive: the package needs {needed / (1024 * 1024) + 1} MB, {free / (1024 * 1024)} MB are free"));
-        }
     }
 
     /// <summary>
@@ -556,32 +473,13 @@ public static class OfflineDrivers
             var package = offline.Packages[offer.Candidate];
             progress?.Report(new CopyStarted(index, count, item.Device));
             string dir = Directory.CreateDirectory(Path.Combine(runDir, (index + 1).ToString(CultureInfo.InvariantCulture))).FullName;
-            string copy = Directory.CreateDirectory(Path.Combine(dir, "copy")).FullName;
-            long total = 0;
-            foreach (var file in package.Files)
-            {
-                ct.ThrowIfCancellationRequested();
-                string from = OfflinePath(OfflinePath(offline.Folder, package.Folder), file.Path);
-                string to = OfflinePath(copy, file.Path);
-                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
-                using (var input = new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.Read))
-                using (var output = new FileStream(to, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                {
-                    // WHY a limit of the listed size + 1: a bigger file is wrong anyway, and copying stops there.
-                    var (hash, bytes) = CopyHashing(input, output, file.Bytes + 1, ct);
-                    if (bytes != file.Bytes || hash != file.Sha256)
-                    {
-                        throw new PackageVerificationException($"{package.Folder}/{file.Path} on the stick is not the file that was downloaded (size or SHA-256 differs); download it again");
-                    }
-                }
-
-                total += file.Bytes;
-            }
-
+            string copy = Path.Combine(dir, "copy");
+            long total = PackageFolder.Read(
+                offline.Folder, package.Folder, package.Files, copy, "on the stick is not the file that was downloaded (size or SHA-256 differs); download it again", ct);
             progress?.Report(new CopyFinished(index, total));
 
             // A CAB is the file itself; an unpacked package is its folder.
-            string path = package.Kind == OfflinePackageKind.Cab ? OfflinePath(copy, package.Files[0].Path) : copy;
+            string path = package.Kind == OfflinePackageKind.Cab ? PackageFolder.PathIn(copy, package.Files[0].Path) : copy;
             return new Updater.Fetched(offer, path, source);
         },
         ct);
@@ -606,7 +504,6 @@ public static class OfflineDrivers
         return OemPackage.Choose(fetched.Cab, files, infs, unreadable, device, fetched.Offer, platform, ct, out notAnUpdate, acceptRevocationOffline: true);
     }
 
-    /// <summary>The same package of the same source, whatever the device it was downloaded for.</summary>
     /// <summary>Whether <paramref name="manifest"/> already holds the package of <paramref name="candidate"/>.</summary>
     public static bool HasPackage(OfflineManifest manifest, DriverCandidate candidate)
     {
@@ -615,50 +512,7 @@ public static class OfflineDrivers
         return manifest.Packages.Any(p => SamePackage(p.Candidate, candidate));
     }
 
+    /// <summary>The same package of the same source, whatever the device it was downloaded for.</summary>
     private static bool SamePackage(OfflineCandidate saved, DriverCandidate wanted) =>
         saved.Source == wanted.Source && saved.Id == wanted.Id && saved.Version == wanted.Version.ToString();
-
-    /// <summary>A validated '/'-separated relative path under <paramref name="root"/>.</summary>
-    private static string OfflinePath(string root, string relative) =>
-        Path.Combine([root, .. relative.Split('/')]);
-
-    private static (string Sha256, long Bytes) CopyHashing(Stream input, Stream output, long limit, CancellationToken ct)
-    {
-        using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        byte[] buffer = new byte[1024 * 1024];
-        long total = 0;
-        int read;
-        while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
-        {
-            ct.ThrowIfCancellationRequested();
-            total += read;
-            if (total > limit)
-            {
-                break;
-            }
-
-            sha.AppendData(buffer, 0, read);
-            output.Write(buffer, 0, read);
-        }
-
-        return (Convert.ToHexStringLower(sha.GetHashAndReset()), total);
-    }
-
-    private static void TryDelete(string target)
-    {
-        try
-        {
-            ShellUser.RunForChosenFile(() =>
-            {
-                if (Directory.Exists(target))
-                {
-                    Directory.Delete(target, recursive: true);
-                }
-            });
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // Left behind; the next download skips the folder number and a new list deletes it.
-        }
-    }
 }

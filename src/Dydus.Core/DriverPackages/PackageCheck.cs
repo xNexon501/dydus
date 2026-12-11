@@ -70,6 +70,20 @@ public static class PackageCheck
     }
 
     /// <summary>
+    /// True for an INF a driver backup may keep and restore as a driver's add-on: an extension INF, or the driver of a
+    /// software component (every ID it lists for this system starts with <c>SWC\</c>). WHY a rule at all: add-ons go
+    /// into the driver store without being matched to a device, so a backup folder someone changed must not bring in
+    /// the driver of real hardware that way.
+    /// </summary>
+    public static bool CanBeAnAddon(PackageInf inf)
+    {
+        ArgumentNullException.ThrowIfNull(inf);
+        return inf.Inf.HasValidSignature
+            && (inf.Inf.ClassGuid == _extensionClass
+                || (inf.HardwareIds.Count > 0 && inf.HardwareIds.All(id => id.StartsWith(@"SWC\", StringComparison.OrdinalIgnoreCase))));
+    }
+
+    /// <summary>
     /// For a vendor package that comes without a per-device offer (a GPU vendor's installer holds one display INF for
     /// hundreds of cards): the one INF that the ranker accepts as an update for the device, described by the INF
     /// itself, with the same package rules as <see cref="Choose"/>. Null with a reason otherwise.

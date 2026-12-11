@@ -40,8 +40,23 @@ public static class LogLines
         CopyFinished c => $"[{c.Index + 1}] Copied ({Size(c.Bytes)}); every file matches the folder's SHA-256 list",
         PackageSaved s => $"[{s.Index + 1}] Saved to {s.Package.Folder} ({Size(s.Bytes)})",
         PackageNotSaved n => $"[{n.Index + 1}] {n.Entry.Item.Device.DisplayName}: {NotSaved(n.Entry)}",
+        AddonStaged { Error: null } a => $"[{a.Index + 1}] Added {a.Inf} (an add-on of the driver) to the driver store",
+        AddonStaged a => $"[{a.Index + 1}] Warning: Windows did not accept the add-on {a.Inf}: {a.Error}",
+        BackupChecking c => $"[{c.Index + 1}/{c.Count}] Checking the signature of {c.Item.Package.OriginalName} ({c.Item.Devices[0].DisplayName})...",
+        BackupCopying c => $"[{c.Index + 1}/{c.Count}] Saving {c.Item.Package.OriginalName} ({c.Item.Devices[0].DisplayName})...",
+        BackupEntryDone d => $"[{d.Index + 1}] {Saved(d.Entry)}",
         _ => null,
     };
+
+    /// <summary>What happened to one driver of a backup, with the add-ons that were left out.</summary>
+    public static string Saved(BackupSaveEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        string line = entry.Saved is { } saved
+            ? $"Saved {entry.Item.Package.OriginalName} to {saved.Folder} ({Size(entry.Bytes)}, {saved.Addons.Count} add-ons)"
+            : $"{entry.Item.Package.OriginalName} is not saved: {entry.Message}";
+        return string.Concat(entry.AddonProblems.Select(p => $"; its add-on {p.Package.OriginalName} is not saved: {p.Reason}").Prepend(line));
+    }
 
     /// <summary>Why a planned package is not in the offline folder (or that it already was).</summary>
     public static string NotSaved(OfflineSaveEntry entry) => entry.Result switch

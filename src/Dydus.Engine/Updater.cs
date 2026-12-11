@@ -67,6 +67,9 @@ public sealed record RestorePointNotClosed : UpdateEvent;
 
 public sealed record InstallStarted(int Index, int Count, Device Device, DriverVersion Version) : UpdateEvent;
 
+/// <summary>An add-on of the driver was added to the driver store before the install; <paramref name="Error"/> says why not.</summary>
+public sealed record AddonStaged(int Index, string Inf, string? Error) : UpdateEvent;
+
 /// <summary>A history entry was saved: one per planned item, whatever happened to it.</summary>
 public sealed record EntryRecorded(int Index, HistoryEntry Entry) : UpdateEvent;
 
@@ -141,18 +144,34 @@ public static class Updater
     /// The verified package of a download for the device as it is now, or a null package with the reason it is not
     /// an update. Throws when the package can't be used.
     /// </param>
+    /// <param name="Stage">Adds an add-on's INF to the driver store; returns why that failed, or null.</param>
     internal sealed record InstallCalls(
         Func<IReadOnlyList<Device>> Scan,
         Func<Fetched, Device, CancellationToken, (VerifiedPackage? Package, string? NotAnUpdate)> Prepare,
         Func<Device, string, string?> Backup,
+        Func<string, string?> Stage,
         Func<string, string, InstallAttempt> Update)
     {
-        public static InstallCalls Windows(TargetPlatform platform, AcerPackCheck? pack, OfflineCheck? offline = null) => new(
+        public static InstallCalls Windows(TargetPlatform platform, AcerPackCheck? pack, FolderPackages? folder = null) => new(
             DeviceScanner.Scan,
-            (fetched, device, ct) => PreparePackage(fetched, device, platform, pack, offline, ct),
+            (fetched, device, ct) => folder?.Prepare(fetched, device, ct) ?? PreparePackage(fetched, device, platform, pack, ct),
             DriverBackup.Backup,
+            DriverInstaller.Stage,
             DriverInstaller.Update);
     }
+
+    /// <summary>
+    /// Packages that come from a folder the user picked instead of a download: a PC without internet's folder
+    /// (<see cref="OfflineDrivers"/>) or a driver backup (<see cref="ReinstallBackup"/>).
+    /// </summary>
+    /// <param name="Copy">Copies a planned package into the run's work folder and checks its files against the manifest.</param>
+    /// <param name="Prepare">See <see cref="InstallCalls.Prepare"/>.</param>
+    internal sealed record FolderPackages(
+        Func<FolderItem, CancellationToken, Task<Fetched>> Copy,
+        Func<Fetched, Device, CancellationToken, (VerifiedPackage? Package, string? NotAnUpdate)> Prepare);
+
+    /// <summary>A planned item to copy; <paramref name="Source"/> is what the history names as its source.</summary>
+    internal sealed record FolderItem(DeviceUpdateCheck Item, int Index, int Count, DriverOffer Offer, string Source, string RunDir, IProgress<UpdateEvent>? Progress);
 
     internal sealed record Lookup(DriverOffer Offer, Guid UpdateId, string Source);
 
@@ -222,7 +241,38 @@ public static class Updater
             throw new ArgumentException("Every planned offer must come from this offline folder's check.", nameof(plan));
         }
 
-        return RunAsync(plan!, platform, history, options, progress, log, intelGraphics: false, pack: null, ct, offline);
+        var folder = new FolderPackages(
+            (f, token) => OfflineDrivers.CopyToWorkAsync(offline, f.Item, f.Index, f.Count, f.Offer, f.Source, f.RunDir, f.Progress, token),
+            (fetched, device, token) => (OfflineDrivers.Prepare(offline, fetched, device, platform, token, out string? notAnUpdate), notAnUpdate));
+        return RunAsync(plan!, platform, history, options, progress, log, intelGraphics: false, pack: null, ct, folder);
+    }
+
+    /// <summary>
+    /// Restores from a driver backup checked with <see cref="ReinstallBackup.Check"/>: nothing is downloaded. Each
+    /// package is copied into the admin-only work folder with its add-ons, must match the backup's manifest, and is
+    /// verified for the device as it is right before its install. A maker's driver may take the place of Microsoft's
+    /// generic one whatever its version (<see cref="DriverRanker.ReplacesGeneric"/>); otherwise never a downgrade.
+    /// </summary>
+    public static Task<UpdateOutcome> RunAsync(
+        IReadOnlyList<DeviceUpdateCheck> plan,
+        BackupCheck backup,
+        TargetPlatform platform,
+        HistoryFile history,
+        UpdateOptions options,
+        IProgress<UpdateEvent>? progress,
+        Action<string>? log,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(backup);
+        if (plan?.Any(p => p.Best?.Candidate is not { } c || !backup.Packages.ContainsKey(c)) == true)
+        {
+            throw new ArgumentException("Every planned offer must come from this backup's check.", nameof(plan));
+        }
+
+        var folder = new FolderPackages(
+            (f, token) => ReinstallBackup.CopyToWorkAsync(backup, f, token),
+            (fetched, device, token) => (ReinstallBackup.Prepare(backup, fetched, device, platform, token, out string? notAnUpdate), notAnUpdate));
+        return RunAsync(plan!, platform, history, options, progress, log, intelGraphics: false, pack: null, ct, folder);
     }
 
     /// <param name="intelGraphics">
@@ -230,7 +280,7 @@ public static class Updater
     /// download gets a vendor GPU package's limits.
     /// </param>
     /// <param name="pack">An unpacked Acer driver pack every offer of the plan comes from; null for downloads.</param>
-    /// <param name="offline">An offline folder every offer of the plan comes from; null for downloads.</param>
+    /// <param name="folder">The folder every offer of the plan comes from; null for downloads.</param>
     internal static async Task<UpdateOutcome> RunAsync(
         IReadOnlyList<DeviceUpdateCheck> plan,
         TargetPlatform platform,
@@ -241,7 +291,7 @@ public static class Updater
         bool intelGraphics,
         AcerPackCheck? pack,
         CancellationToken ct,
-        OfflineCheck? offline = null)
+        FolderPackages? folder = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(history);
@@ -266,9 +316,9 @@ public static class Updater
         using var downloader = intelGraphics
             ? new PackageDownloader(MicrosoftUpdateCatalogSource.DownloadHosts, maxBytes: PackageDownloader.VendorMaxBytes, totalTimeout: GpuInstallerDownload.TotalTimeout, reserveBytes: GpuInstallerDownload.ReserveBytes)
             : new PackageDownloader(MicrosoftUpdateCatalogSource.DownloadHosts);
-        // WHY one downloader per PC maker: each may only fetch from its own maker's hosts. None for an offline
+        // WHY one downloader per PC maker: each may only fetch from its own maker's hosts. None for a
         // folder: nothing is downloaded, and its manifest's source names are not trusted to be known ones.
-        var oemDownloaders = offline is not null
+        var oemDownloaders = folder is not null
             ? []
             : plan.Select(p => p.Best!.Candidate).Where(c => c.Download is not null).Select(c => c.Source).Distinct()
                 .ToDictionary(s => s, s => new PackageDownloader(OemCatalogs.Hosts(s)));
@@ -283,20 +333,20 @@ public static class Updater
             downloads = ParallelDownloads.Start(
                 plan,
                 options.MaxParallelDownloads,
-                // WHY no lookup or download with a pack or an offline folder: the package is already here; each item
+                // WHY no lookup or download with a pack or a folder: the package is already here; each item
                 // only points at it. The history source is the same as for a download, so a maker package that kept
                 // the current driver is not offered again either way.
-                (item, index, token) => pack is null && offline is null
+                (item, index, token) => pack is null && folder is null
                     ? LookupAsync(catalog, item, index, platform, token)
                     : Task.FromResult(new Lookup(item.Best!, Guid.Empty, MakerRefusal.HistorySource(item.Best!.Candidate))),
                 // WHY no download for AMD's chipset package: the check already unpacked it into its admin-only cache.
-                (item, index, found, token) => offline is not null
-                    ? OfflineDrivers.CopyToWorkAsync(offline, item, index, plan.Count, found.Offer, found.Source, run.FullName, progress, token)
+                (item, index, found, token) => folder is not null
+                    ? folder.Copy(new FolderItem(item, index, plan.Count, found.Offer, found.Source, run.FullName, progress), token)
                     : pack is null && !AmdChipset.IsFrom(found.Offer.Candidate)
                     ? DownloadAsync(catalog, found.Offer.Candidate.Download is null ? downloader : oemDownloaders[found.Offer.Candidate.Source], item, index, plan.Count, found, run.FullName, progress, token)
                     : Task.FromResult(new Fetched(found.Offer, pack?.Folder ?? "", found.Source)),
                 stop.Token);
-            return await InstallAsync(plan, downloads, restore, firstVerified, history, progress, intelGraphics, InstallCalls.Windows(platform, pack, offline), ct).ConfigureAwait(false);
+            return await InstallAsync(plan, downloads, restore, firstVerified, history, progress, intelGraphics, InstallCalls.Windows(platform, pack, folder), ct).ConfigureAwait(false);
         }
         finally
         {
@@ -599,6 +649,19 @@ public static class Updater
                 return;
             }
 
+            // WHY before the driver: Windows applies the extension INFs and components it finds in the driver store while
+            // it installs the device. WHY a failure here doesn't stop the install: the driver works without its add-ons.
+            var notStaged = new List<string>();
+            foreach (string addon in package.AddonInfs)
+            {
+                string? error = calls.Stage(addon);
+                progress?.Report(new AddonStaged(index, Path.GetFileName(addon), error));
+                if (error is not null)
+                {
+                    notStaged.Add($"Windows did not accept the add-on {Path.GetFileName(addon)}: {error}");
+                }
+            }
+
             var attempt = calls.Update(package.Offer.MatchedId, package.InfPath);
             Device? after;
             try
@@ -613,6 +676,11 @@ public static class Updater
             }
 
             var (result, message) = InfResult(attempt, package.Offer.Candidate.Version, after);
+            if (notStaged.Count > 0)
+            {
+                message = string.Join("; ", notStaged.Prepend(message).OfType<string>());
+            }
+
             Record(index, Entry(history, device, package.Offer, source, backup, result, message, point, entryId));
         }
     }
@@ -633,14 +701,9 @@ public static class Updater
     }
 
     /// <summary>The verified package of a download for the device as it is now; see <see cref="InstallCalls.Prepare"/>.</summary>
-    private static (VerifiedPackage? Package, string? NotAnUpdate) PreparePackage(Fetched fetched, Device device, TargetPlatform platform, AcerPackCheck? pack, OfflineCheck? offline, CancellationToken ct)
+    private static (VerifiedPackage? Package, string? NotAnUpdate) PreparePackage(Fetched fetched, Device device, TargetPlatform platform, AcerPackCheck? pack, CancellationToken ct)
     {
         string? notAnUpdate;
-        if (offline is not null)
-        {
-            return (OfflineDrivers.Prepare(offline, fetched, device, platform, ct, out notAnUpdate), notAnUpdate);
-        }
-
         if (pack is not null)
         {
             // WHY chosen again: the device may have changed since the pack was checked (an earlier install of this run).

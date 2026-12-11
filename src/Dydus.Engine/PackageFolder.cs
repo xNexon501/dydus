@@ -1,0 +1,202 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using Dydus.Core.Offline;
+using Dydus.Windows;
+using Dydus.Windows.Trust;
+
+namespace Dydus.Engine;
+
+/// <summary>
+/// Driver packages in a folder the user picked (a USB stick, another drive): copied into it with their hashes, and back
+/// out of it into the admin-only work folder with the hashes checked.
+/// <para>
+/// WHY every write runs as the logged-on user (<see cref="ShellUser.RunForChosenFile(Action)"/>): the folder may be
+/// anywhere, and an elevated process writing or deleting there would follow any link someone planted. Reads run with
+/// the process's own rights and everything read is verified before it is used.
+/// </para>
+/// </summary>
+internal static class PackageFolder
+{
+    /// <summary>A validated '/'-separated relative path under <paramref name="root"/>.</summary>
+    internal static string PathIn(string root, string relative) =>
+        Path.Combine([root, .. relative.Split('/')]);
+
+    /// <summary>Every file below <paramref name="packageDir"/>, with its path relative to that folder.</summary>
+    /// <param name="skip">File names to leave out; null for none.</param>
+    /// <exception cref="PackageVerificationException">A name can't be kept in the folder, or there are too many files.</exception>
+    internal static List<(string Source, string Relative)> ListFiles(string packageDir, Func<string, bool>? skip = null)
+    {
+        // WHY no links: a package's folder was filled from a package, and a link there would copy something else.
+        var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
+        var files = new List<(string, string)>();
+        foreach (string file in Directory.EnumerateFiles(packageDir, "*", options))
+        {
+            if (skip?.Invoke(Path.GetFileName(file)) == true)
+            {
+                continue;
+            }
+
+            string relative = Path.GetRelativePath(packageDir, file).Replace('\\', '/');
+            if (!OfflineManifestSerializer.IsSafeRelativePath(relative))
+            {
+                throw new PackageVerificationException($"The package holds a file name DYDUŚ can't keep in the folder: {relative}");
+            }
+
+            files.Add((file, relative));
+        }
+
+        if (files.Count > OfflineManifestSerializer.MaxFilesPerPackage)
+        {
+            throw new PackageVerificationException($"The package has {files.Count} files, more than the {OfflineManifestSerializer.MaxFilesPerPackage} the folder may hold.");
+        }
+
+        return files;
+    }
+
+    /// <summary>
+    /// Refuses a package with a file the manifest may not list. WHY before anything is written: the reader refuses the
+    /// whole manifest for one such name, which would cost the user every package in the folder.
+    /// </summary>
+    /// <exception cref="PackageVerificationException">A file name is not allowed.</exception>
+    internal static void RequireSafeNames(string relativeFolder, IReadOnlyList<(string Source, string Relative)> files)
+    {
+        if (files.FirstOrDefault(f => !OfflineManifestSerializer.IsSafePackageFile(relativeFolder, f.Relative)) is { Relative: { } bad })
+        {
+            throw new PackageVerificationException($"The package holds a file name DYDUŚ can't keep in the folder: {bad}");
+        }
+    }
+
+    /// <summary>
+    /// Copies a package's files into the new folder <paramref name="relativeFolder"/> under <paramref name="folder"/>,
+    /// hashing each as it goes. A copy that fails halfway is removed again.
+    /// </summary>
+    internal static List<OfflineFile> Write(string folder, string relativeFolder, IReadOnlyList<(string Source, string Relative)> files, CancellationToken ct)
+    {
+        RequireSafeNames(relativeFolder, files);
+        string target = PathIn(folder, relativeFolder);
+        var written = new List<OfflineFile>(files.Count);
+        try
+        {
+            ShellUser.RunForChosenFile(() => Directory.CreateDirectory(target));
+            foreach (var (source, relative) in files)
+            {
+                ct.ThrowIfCancellationRequested();
+                string destination = PathIn(target, relative);
+                using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read);
+                using var output = ShellUser.RunForChosenFile(() =>
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                    return new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                });
+                var (hash, bytes) = CopyHashing(input, output, long.MaxValue, ct);
+                written.Add(new OfflineFile(relative, hash, bytes));
+            }
+        }
+        catch
+        {
+            TryDelete(target);
+            throw;
+        }
+
+        return written;
+    }
+
+    /// <summary>
+    /// Copies a package from the folder into <paramref name="target"/> (admin-only). Each file must have the size and
+    /// SHA-256 the manifest lists. WHY copied first: the stick could be changed or pulled out while the package is
+    /// verified and installed; the copy can't.
+    /// </summary>
+    /// <param name="mismatch">What a file that differs is not, and what to do, for the error message.</param>
+    /// <returns>The bytes copied.</returns>
+    /// <exception cref="PackageVerificationException">A file differs from the manifest.</exception>
+    internal static long Read(string folder, string relativeFolder, IReadOnlyList<OfflineFile> files, string target, string mismatch, CancellationToken ct)
+    {
+        Directory.CreateDirectory(target);
+        long total = 0;
+        foreach (var file in files)
+        {
+            ct.ThrowIfCancellationRequested();
+            string from = PathIn(PathIn(folder, relativeFolder), file.Path);
+            string to = PathIn(target, file.Path);
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            using (var input = new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (var output = new FileStream(to, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                // WHY a limit of the listed size + 1: a bigger file is wrong anyway, and copying stops there.
+                var (hash, bytes) = CopyHashing(input, output, file.Bytes + 1, ct);
+                if (bytes != file.Bytes || hash != file.Sha256)
+                {
+                    throw new PackageVerificationException($"{relativeFolder}/{file.Path} {mismatch}");
+                }
+            }
+
+            total += file.Bytes;
+        }
+
+        return total;
+    }
+
+    /// <exception cref="IOException">Clearly not enough free space.</exception>
+    internal static void RequireFreeSpace(string folder, long needed)
+    {
+        long free;
+        try
+        {
+            free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(folder))!).AvailableFreeSpace;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            // A network share or a drive Windows can't describe: the copy itself will tell.
+            return;
+        }
+
+        if (free < needed)
+        {
+            throw new IOException(string.Create(CultureInfo.InvariantCulture,
+                $"not enough free space on the drive: {needed / (1024 * 1024) + 1} MB are needed, {free / (1024 * 1024)} MB are free"));
+        }
+    }
+
+    /// <summary>Deletes a folder this run made. False when it (or a part of it) is still there.</summary>
+    internal static bool TryDelete(string target)
+    {
+        try
+        {
+            ShellUser.RunForChosenFile(() =>
+            {
+                if (Directory.Exists(target))
+                {
+                    // A link inside is removed as a link, its target stays (and the user's own rights apply anyway).
+                    Directory.Delete(target, recursive: true);
+                }
+            });
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static (string Sha256, long Bytes) CopyHashing(Stream input, Stream output, long limit, CancellationToken ct)
+    {
+        using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        byte[] buffer = new byte[1024 * 1024];
+        long total = 0;
+        int read;
+        while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            ct.ThrowIfCancellationRequested();
+            total += read;
+            if (total > limit)
+            {
+                break;
+            }
+
+            sha.AppendData(buffer, 0, read);
+            output.Write(buffer, 0, read);
+        }
+
+        return (Convert.ToHexStringLower(sha.GetHashAndReset()), total);
+    }
+}

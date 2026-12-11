@@ -1,0 +1,307 @@
+using Dydus.Core.Backup;
+using Dydus.Core.DriverPackages;
+using Dydus.Core.Drivers;
+using Dydus.Core.Hardware;
+using Dydus.Core.Inf;
+using Dydus.Windows.Trust;
+
+namespace Dydus.Engine.Tests;
+
+public sealed class ReinstallBackupTests : IDisposable
+{
+    private const string NetClass = "{4d36e972-e325-11ce-bfc1-08002be10318}";
+    private const string MediaClass = "{4d36e96c-e325-11ce-bfc1-08002be10318}";
+    private const string ExtensionClass = "{e2f84ce7-8efa-411c-aa69-97454ca4cb57}";
+    private const string LanId = @"PCI\VEN_10EC&DEV_8125";
+    private const string CodecId = @"HDAUDIO\FUNC_01&VEN_10EC&DEV_0897";
+
+    private static readonly TargetPlatform _win11 = new("amd64", 10, 0, 26100);
+    private static readonly DateOnly _today = new(2026, 12, 11);
+
+    private readonly string _root;
+
+    /// <summary>WHY Windows only: see <see cref="OfflineDriversTests"/>; the backup is written the same way.</summary>
+    public ReinstallBackupTests()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The backup folder is written through the Windows user token.");
+        _root = Directory.CreateTempSubdirectory("dydus-backup-test-").FullName;
+    }
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+
+    private string Picked => Directory.CreateDirectory(Path.Combine(_root, "stick")).FullName;
+
+    private static Device Lan(string version = "1168.10.0.0") => new()
+    {
+        InstanceId = LanId + @"\1",
+        FriendlyName = "Realtek 2.5GbE",
+        ClassGuid = new Guid(NetClass),
+        ClassName = "Net",
+        HardwareIds = [LanId],
+        Driver = new InstalledDriver { Version = version, Date = new DateOnly(2024, 1, 1), Provider = "Realtek", InfPath = "oem1.inf", MatchingDeviceId = LanId },
+    };
+
+    /// <summary>A codec on Windows' own generic HD Audio driver, as right after a reinstall.</summary>
+    private static Device Codec() => new()
+    {
+        InstanceId = CodecId + @"\1",
+        FriendlyName = "High Definition Audio Device",
+        ClassGuid = new Guid(MediaClass),
+        ClassName = "MEDIA",
+        HardwareIds = [CodecId],
+        CompatibleIds = [@"HDAUDIO\FUNC_01&VEN_10EC", @"HDAUDIO\FUNC_01"],
+        Driver = new InstalledDriver { Version = "10.0.26100.1", Date = new DateOnly(2024, 4, 1), Provider = "Microsoft", InfPath = "hdaudio.inf", MatchingDeviceId = @"HDAUDIO\FUNC_01" },
+    };
+
+    private static string Inf(string name, string classGuid, string id, string version) => $$"""
+        [Version]
+        Signature = "$WINDOWS NT$"
+        Class = Net
+        ClassGuid = {{classGuid}}
+        Provider = "Realtek"
+        CatalogFile = {{name}}.cat
+        DriverVer = 12/24/2025,{{version}}
+
+        [Manufacturer]
+        "Realtek" = Models, NTamd64
+
+        [Models.NTamd64]
+        "Device" = Install, {{id}}
+
+        [SourceDisksNames]
+        1 = "Disk"
+
+        [SourceDisksFiles]
+        {{name}}.sys = 1
+        """;
+
+    /// <summary>A package in a fake driver store folder, with the .pnf file Windows adds.</summary>
+    private StorePackage Store(string published, string name, string classGuid, string id, string version)
+    {
+        string dir = Directory.CreateDirectory(Path.Combine(_root, "store", published)).FullName;
+        File.WriteAllText(Path.Combine(dir, name + ".inf"), Inf(name, classGuid, id, version));
+        File.WriteAllText(Path.Combine(dir, name + ".cat"), "not a signature");
+        File.WriteAllText(Path.Combine(dir, name + ".sys"), "sys of " + name);
+        File.WriteAllText(Path.Combine(dir, name + ".PNF"), "Windows' own");
+        return new StorePackage { PublishedName = published, OriginalName = name + ".inf", Inf = DriverInf.Load(Path.Combine(dir, name + ".inf")) };
+    }
+
+    private BackupItem LanItem(params StorePackage[] addons) =>
+        new(Store("oem1.inf", "rtlan", NetClass, LanId, "1168.28.1224.2025"), [Lan()], true, addons);
+
+    private BackupItem CodecItem() => new(Store("oem2.inf", "rtaudio", MediaClass, CodecId, "6.0.9700.1"), [Codec()], true, []);
+
+    private StorePackage Extension() => Store("oem3.inf", "ext", ExtensionClass, LanId, "1.0.0.1");
+
+    /// <summary>What <see cref="ReinstallBackup.ReadStored"/> gives, without the signature check (test files are not signed).</summary>
+    private ReinstallBackup.StoredPackage ReadUnsigned(StorePackage package) => new(
+        PackageInf.Read(package.OriginalName, package.Inf, _win11),
+        PackageFolder.ListFiles(Path.Combine(_root, "store", package.PublishedName), n => n.EndsWith(".pnf", StringComparison.OrdinalIgnoreCase)));
+
+    private BackupSaveOutcome Save(IReadOnlyList<BackupItem> items, Func<StorePackage, ReinstallBackup.StoredPackage>? read = null, CancellationToken? ct = null) =>
+        ReinstallBackup.Save(Picked, items, "line 1\nline 2", "Gigabyte Z590 D", _win11, _today, read ?? ReadUnsigned, null, ct ?? TestContext.Current.CancellationToken);
+
+    private async Task<(BackupCheck Check, Updater.Fetched Fetched)> Copied(string folder, Device device)
+    {
+        var check = ReinstallBackup.Check(folder, [device], _win11);
+        var item = Assert.Single(check.Run.Results).Check!;
+        string work = Directory.CreateDirectory(Path.Combine(_root, "work")).FullName;
+        var fetched = await ReinstallBackup.CopyToWorkAsync(check, new Updater.FolderItem(item, 0, 1, item.Best!, "test", work, null), TestContext.Current.CancellationToken);
+        return (check, fetched);
+    }
+
+    [Fact]
+    public void Save_WritesDriversAddonsManifestAndReadme()
+    {
+        var outcome = Save([LanItem(Extension()), CodecItem()]);
+
+        Assert.Equal(Path.Combine(Picked, "DYDUS-backup-2026-12-11"), outcome.Folder);
+        Assert.All(outcome.Entries, e => Assert.NotNull(e.Saved));
+        var manifest = BackupManifestSerializer.ReadFile(Path.Combine(outcome.Folder!, "manifest.json"));
+        Assert.Equal("Gigabyte Z590 D", manifest.PcModel);
+        Assert.Equal(["packages/1", "packages/3"], manifest.Packages.Select(p => p.Folder));
+        var lan = manifest.Packages[0];
+        Assert.True(lan.NetworkAdapter);
+        Assert.Equal("rtlan.inf", lan.Inf);
+        Assert.Equal(["rtlan.cat", "rtlan.inf", "rtlan.sys"], lan.Files.Select(f => f.Path).Order(StringComparer.Ordinal));
+        Assert.Equal("packages/2", Assert.Single(lan.Addons).Folder);
+        Assert.Equal("sys of ext", File.ReadAllText(Path.Combine(outcome.Folder!, "packages", "2", "ext.sys")));
+        Assert.Equal("line 1\r\nline 2", File.ReadAllText(Path.Combine(outcome.Folder!, "README.txt")));
+        Assert.False(File.Exists(Path.Combine(outcome.Folder!, "manifest.json.tmp")));
+    }
+
+    [Fact]
+    public void Save_Again_MakesANewFolderNextToTheEarlierOne()
+    {
+        var item = LanItem();
+        string first = Save([item]).Folder!;
+
+        var second = ReinstallBackup.Save(first, [item], "", null, _win11, _today, ReadUnsigned, null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(first + "-2", second.Folder);
+        Assert.Equal([second.Folder!, first], ReinstallBackup.FindFolders(Picked));
+    }
+
+    [Fact]
+    public void Save_PackageWithAnotherSignature_IsReportedAndTheOthersAreSaved()
+    {
+        var outcome = Save([LanItem(), CodecItem()], p => p.PublishedName == "oem1.inf" ? throw new PackageVerificationException("signed by someone else") : ReadUnsigned(p));
+
+        Assert.Null(outcome.Entries[0].Saved);
+        Assert.Equal("signed by someone else", outcome.Entries[0].Message);
+        Assert.NotNull(outcome.Entries[1].Saved);
+        Assert.Single(ReinstallBackup.Check(outcome.Folder!, [Lan(), Codec()], _win11).Manifest.Packages);
+    }
+
+    [Fact]
+    public void Save_AddonTheRestoreWouldRefuse_IsLeftOutAndReported()
+    {
+        // The driver of real hardware, not an extension INF or a component.
+        var outcome = Save([LanItem(Store("oem4.inf", "other", NetClass, @"PCI\VEN_1234&DEV_0001", "1.0.0.0"))]);
+
+        var entry = Assert.Single(outcome.Entries);
+        Assert.Empty(entry.Saved!.Addons);
+        Assert.Equal("other.inf", Assert.Single(entry.AddonProblems).Package.OriginalName);
+    }
+
+    [Fact]
+    public void Save_NothingUsable_LeavesNoFolder()
+    {
+        var outcome = Save([LanItem()], _ => throw new PackageVerificationException("no"));
+
+        Assert.Null(outcome.Folder);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Picked));
+    }
+
+    [Fact]
+    public void Save_CancelledWhileCopying_LeavesNoHalfBackup()
+    {
+        using var stop = new CancellationTokenSource();
+        var progress = new StopAfterFirstSaved(stop);
+
+        var outcome = ReinstallBackup.Save(Picked, [LanItem(), CodecItem()], "", null, _win11, _today, ReadUnsigned, progress, stop.Token);
+
+        Assert.True(outcome.Cancelled);
+        Assert.Null(outcome.Folder);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Picked));
+    }
+
+    private sealed class StopAfterFirstSaved(CancellationTokenSource stop) : IProgress<UpdateEvent>
+    {
+        public void Report(UpdateEvent value)
+        {
+            if (value is BackupEntryDone)
+            {
+                stop.Cancel();
+            }
+        }
+    }
+
+    [Fact]
+    public void FindFolders_NewestFirst_AndARenamedBackupItself()
+    {
+        foreach (string name in (string[])["DYDUS-backup-2026-12-11-10", "DYDUS-backup-2026-12-11-2", "DYDUS-backup-2026-12-12", "DYDUS-backup-2026-12-11", "my drivers"])
+        {
+            string dir = Directory.CreateDirectory(Path.Combine(Picked, name)).FullName;
+            File.WriteAllText(Path.Combine(dir, "manifest.json"), "{}");
+        }
+
+        // Never finished: no manifest.
+        Directory.CreateDirectory(Path.Combine(Picked, "DYDUS-backup-2026-12-13"));
+
+        Assert.Equal(
+            ["DYDUS-backup-2026-12-12", "DYDUS-backup-2026-12-11-10", "DYDUS-backup-2026-12-11-2", "DYDUS-backup-2026-12-11"],
+            ReinstallBackup.FindFolders(Picked).Select(Path.GetFileName));
+        string renamed = Path.Combine(Picked, "my drivers");
+        Assert.Equal([renamed], ReinstallBackup.FindFolders(renamed));
+        Assert.Empty(ReinstallBackup.FindFolders(_root));
+    }
+
+    [Fact]
+    public void Check_OffersTheMakersDriverOverTheGenericOne_AndNeverADowngrade()
+    {
+        string folder = Save([LanItem(), CodecItem()]).Folder!;
+
+        var check = ReinstallBackup.Check(folder, [Lan("1168.30.0.0"), Codec()], _win11);
+
+        Assert.Equal(UpdateStatus.UpToDate, check.Run.Results[0].Check!.Status);
+        var audio = check.Run.Results[1].Check!;
+        Assert.Equal(new DriverVersion(6, 0, 9700, 1), audio.Best!.Candidate.Version);
+        Assert.Equal(ReinstallBackup.SourceName, audio.Best.Candidate.Source);
+        Assert.Equal("rtaudio.inf", check.Packages[audio.Best.Candidate].Inf);
+        Assert.Empty(check.Unusable);
+    }
+
+    [Fact]
+    public void Check_DamagedInf_IsReportedAndTheOthersStay()
+    {
+        string folder = Save([LanItem(), CodecItem()]).Folder!;
+        File.Delete(Path.Combine(folder, "packages", "1", "rtlan.inf"));
+
+        var check = ReinstallBackup.Check(folder, [Lan(), Codec()], _win11);
+
+        Assert.Equal("rtlan.inf", Assert.Single(check.Unusable).Package.Inf);
+        Assert.Equal(UpdateStatus.NotFound, check.Run.Results[0].Check!.Status);
+        Assert.Equal(UpdateStatus.UpdateAvailable, check.Run.Results[1].Check!.Status);
+    }
+
+    [Fact]
+    public void Check_FolderWithoutAManifest_IsNotABackup() =>
+        Assert.Throws<InvalidDataException>(() => ReinstallBackup.Check(Picked, [Lan()], _win11));
+
+    [Fact]
+    public async Task CopyToWork_CopiesTheDriverAndItsAddons()
+    {
+        string folder = Save([LanItem(Extension())]).Folder!;
+
+        var (_, fetched) = await Copied(folder, Lan());
+
+        Assert.Equal(Path.Combine(_root, "work", "1", "copy"), fetched.Cab);
+        Assert.True(File.Exists(Path.Combine(fetched.Cab, "rtlan.sys")));
+        Assert.True(File.Exists(Path.Combine(_root, "work", "1", "addon1", "ext.inf")));
+    }
+
+    [Theory]
+    [InlineData("1", "rtlan.sys")]
+    [InlineData("2", "ext.sys")]
+    public async Task CopyToWork_ChangedFile_IsRefused(string package, string file)
+    {
+        string folder = Save([LanItem(Extension())]).Folder!;
+        File.WriteAllText(Path.Combine(folder, "packages", package, file), "changed");
+
+        var ex = await Assert.ThrowsAsync<PackageVerificationException>(() => Copied(folder, Lan()));
+        Assert.Contains(file, ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Prepare_PackageWithoutMicrosoftsSignature_IsRefused()
+    {
+        string folder = Save([LanItem()]).Folder!;
+        var (check, fetched) = await Copied(folder, Lan());
+
+        Assert.Throws<PackageVerificationException>(() => ReinstallBackup.Prepare(check, fetched, Lan(), _win11, TestContext.Current.CancellationToken, out _));
+    }
+
+    [Fact]
+    public async Task Prepare_DeviceGotANewerDriverMeanwhile_KeepsIt()
+    {
+        string folder = Save([LanItem()]).Folder!;
+        var (check, fetched) = await Copied(folder, Lan());
+
+        var package = ReinstallBackup.Prepare(check, fetched, Lan("1168.30.0.0"), _win11, TestContext.Current.CancellationToken, out string? notAnUpdate);
+
+        Assert.Null(package);
+        Assert.Contains("NotNewerVersion", notAnUpdate, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Updater_RefusesAPlanFromAnotherCheck()
+    {
+        string folder = Save([LanItem()]).Folder!;
+        var check = ReinstallBackup.Check(folder, [Lan()], _win11);
+        var foreign = ReinstallBackup.Check(folder, [Lan()], _win11).Run.Results.Single().Check!;
+
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => Updater.RunAsync([foreign], check, _win11, null!, new UpdateOptions(), null, null, TestContext.Current.CancellationToken));
+    }
+}

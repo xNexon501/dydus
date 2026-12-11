@@ -63,6 +63,8 @@ public sealed class UpdaterRunTests : IDisposable
 
         public Exception? BackupError { get; init; }
 
+        public string? StageError { get; init; }
+
         public Exception? ScanAfterInstallError { get; init; }
 
         public Action? OnInstall { get; init; }
@@ -88,6 +90,11 @@ public sealed class UpdaterRunTests : IDisposable
             {
                 Log.Add($"backup {device.FriendlyName}");
                 return BackupError is { } error ? throw error : $"C:\\backup\\{entryId}";
+            },
+            addon =>
+            {
+                Log.Add($"stage {Path.GetFileName(addon)}");
+                return StageError;
             },
             (hardwareId, inf) =>
             {
@@ -157,6 +164,45 @@ public sealed class UpdaterRunTests : IDisposable
         Assert.Single(_history.Current.Entries);
         Assert.Single(HistoryFile.OpenUnchecked(_history.Path).Current.Entries);
     }
+
+    [Fact]
+    public async Task Addons_GoIntoTheDriverStoreAfterTheBackupAndBeforeTheDriver()
+    {
+        var item = Item(Device(1));
+        var windows = new FakeWindows(item.Device) { PrepareAnswer = _ => (WithAddons(item), null) };
+
+        var outcome = await Run([item], Downloads(Task.FromResult(Fetched(item))), windows);
+
+        Assert.Equal(["prepare Device 1", "backup Device 1", "stage ext.inf", "stage swc.inf", "install Device 1"], windows.Log);
+        Assert.Null(Assert.Single(outcome.Entries).Message);
+    }
+
+    [Fact]
+    public async Task AddonNotAccepted_DriverIsStillInstalledAndTheEntrySaysSo()
+    {
+        var item = Item(Device(1));
+        var windows = new FakeWindows(item.Device) { PrepareAnswer = _ => (WithAddons(item), null), StageError = "no" };
+
+        var outcome = await Run([item], Downloads(Task.FromResult(Fetched(item))), windows);
+
+        var entry = Assert.Single(outcome.Entries);
+        Assert.Equal(InstallResult.Installed, entry.Result);
+        Assert.Equal("Windows did not accept the add-on ext.inf: no; Windows did not accept the add-on swc.inf: no", entry.Message);
+    }
+
+    [Fact]
+    public async Task BackupFailed_NoAddonReachesTheDriverStore()
+    {
+        var item = Item(Device(1));
+        var windows = new FakeWindows(item.Device) { PrepareAnswer = _ => (WithAddons(item), null), BackupError = new IOException("full") };
+
+        await Run([item], Downloads(Task.FromResult(Fetched(item))), windows);
+
+        Assert.Equal(["prepare Device 1", "backup Device 1"], windows.Log);
+    }
+
+    private static VerifiedPackage WithAddons(DeviceUpdateCheck item) =>
+        new(@"C:\work\a.inf", item.Best!, @"C:\work") { AddonInfs = [Path.Combine("addon1", "ext.inf"), Path.Combine("addon2", "swc.inf")] };
 
     [Fact]
     public async Task DownloadFailed_RecordedWithItsError_NextItemStillInstalled()

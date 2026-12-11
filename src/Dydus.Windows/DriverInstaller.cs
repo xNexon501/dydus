@@ -71,6 +71,38 @@ public static unsafe class DriverInstaller
     }
 
     /// <summary>
+    /// Adds a verified package to the driver store without installing it on any device. Null when it is there
+    /// (also when it already was), otherwise why not. WHY <c>SetupCopyOEMInfW</c>: Microsoft Learn's "Preinstalling
+    /// Driver Packages" names it for exactly this, while <c>DiInstallDriverW</c> would also install the package on the
+    /// devices it fits. WHY no <c>SP_COPY_NOOVERWRITE</c>: with it a package that is already there counts as an error.
+    /// </summary>
+    public static string? Stage(string infPath)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(infPath);
+        RequireX64();
+
+        // WHY: same as INSTALLFLAG_NONINTERACTIVE for an install, no Windows dialog may wait for an answer.
+        var before = PInvoke.SetupSetNonInteractiveMode(true);
+        try
+        {
+            fixed (char* pInf = Path.GetFullPath(infPath))
+            {
+                if (PInvoke.SetupCopyOEMInf(pInf, null, OEM_SOURCE_MEDIA_TYPE.SPOST_PATH, 0, null, 0, null, null))
+                {
+                    return null;
+                }
+            }
+
+            int error = Marshal.GetLastPInvokeError();
+            return $"{new Win32Exception(error).Message} (0x{(uint)error:X8})";
+        }
+        finally
+        {
+            PInvoke.SetupSetNonInteractiveMode(before);
+        }
+    }
+
+    /// <summary>
     /// Puts a backed-up driver back on one device: the driver list is built from <paramref name="infPath"/> only
     /// (DI_ENUMSINGLEINF) for that device, the entry with <paramref name="version"/> is installed with
     /// <c>DiInstallDevice</c>. WHY this API: it is the documented one for "a specific driver on a specific device",

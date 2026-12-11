@@ -1,0 +1,515 @@
+using System.ComponentModel;
+using System.Globalization;
+using Dydus.Core;
+using Dydus.Core.Backup;
+using Dydus.Core.DriverPackages;
+using Dydus.Core.Drivers;
+using Dydus.Core.Hardware;
+using Dydus.Core.Inf;
+using Dydus.Core.Offline;
+using Dydus.Windows;
+using Dydus.Windows.Trust;
+
+namespace Dydus.Engine;
+
+/// <summary>A driver and its add-ons are being read from the driver store and their signatures checked.</summary>
+public sealed record BackupChecking(int Index, int Count, BackupItem Item) : UpdateEvent;
+
+/// <summary>A checked driver is being copied into the backup folder.</summary>
+public sealed record BackupCopying(int Index, int Count, BackupItem Item) : UpdateEvent;
+
+/// <summary>A driver is in the backup folder, or will not be; <paramref name="Entry"/> says which.</summary>
+public sealed record BackupEntryDone(int Index, BackupSaveEntry Entry) : UpdateEvent;
+
+/// <param name="Unread">Packages of the driver store that could not be read, so nothing is known about them.</param>
+public sealed record BackupList(BackupChoice Choice, IReadOnlyList<UnreadPackage> Unread);
+
+/// <summary>An add-on left out of the backup, although its driver was saved.</summary>
+public sealed record BackupAddonProblem(StorePackage Package, string Reason);
+
+/// <param name="Saved">The package as the manifest lists it, or null when it was not saved.</param>
+/// <param name="Message">Why it was not saved.</param>
+public sealed record BackupSaveEntry(BackupItem Item, BackupPackage? Saved, string? Message, IReadOnlyList<BackupAddonProblem> AddonProblems)
+{
+    /// <summary>Bytes in the backup folder, add-ons included.</summary>
+    public long Bytes => Saved is null ? 0 : Saved.Files.Sum(f => f.Bytes) + Saved.Addons.Sum(a => a.Files.Sum(f => f.Bytes));
+}
+
+/// <param name="Folder">The new backup folder, or null when nothing was saved.</param>
+/// <param name="Entries">One per chosen driver, in the order given; empty when cancelled.</param>
+public sealed record BackupSaveOutcome(string? Folder, IReadOnlyList<BackupSaveEntry> Entries, bool Cancelled);
+
+/// <summary>A package of a backup that can't be used, and why (its INF is missing or damaged).</summary>
+public sealed record UnusableBackupPackage(BackupPackage Package, string Reason);
+
+/// <summary>
+/// A backup's drivers ranked against this PC's devices, ready for <see cref="UpdatePlanner.Plan"/> and
+/// <see cref="Updater.RunAsync(IReadOnlyList{DeviceUpdateCheck}, BackupCheck, TargetPlatform, HistoryFile, UpdateOptions, IProgress{UpdateEvent}?, Action{string}?, CancellationToken)"/>.
+/// </summary>
+/// <param name="Packages">Which package each candidate of <paramref name="Run"/> comes from (by reference).</param>
+public sealed record BackupCheck(
+    string Folder,
+    BackupManifest Manifest,
+    CheckRun Run,
+    IReadOnlyDictionary<DriverCandidate, BackupPackage> Packages,
+    IReadOnlyList<UnusableBackupPackage> Unusable);
+
+/// <summary>
+/// A backup of the PC's own drivers for a Windows reinstall: <see cref="Find"/> and <see cref="SaveAsync"/> before it,
+/// <see cref="FindFolders"/>, <see cref="Check"/> and the install after it. Nothing is downloaded at any point.
+/// Only packages covered by Microsoft's WHQL signature are saved and restored, as everywhere in DYDUŚ.
+/// </summary>
+public static class ReinstallBackup
+{
+    /// <summary>The source a restored driver has in the plan and the history.</summary>
+    public const string SourceName = "Driver backup";
+
+    /// <summary>The <see cref="BackupFolder.ReadmeFile"/> text in English (the CLI's; the app passes its own language).</summary>
+    public const string EnglishReadme =
+        """
+        DYDUŚ driver backup
+        ===================
+
+        This folder was made by DYDUŚ, a free, open-source driver updater (https://github.com/xNexon501/dydus).
+
+        What is in it:
+        - packages: the drivers this PC's devices used, copied from Windows as they were.
+        - manifest.json: the list of those drivers with their SHA-256 hashes, and the PC's maker and model.
+        Graphics card drivers and printer drivers are not in it: install fresh ones from their makers.
+
+        How to use it:
+        1. Keep this folder on a USB stick or another drive. Reinstalling Windows can erase the system drive.
+        2. After the reinstall: DYDUŚ > Tools > Driver backup > Restore, then choose this folder.
+        Every driver is checked again (signature, and that it fits the device) before it is installed. A driver Windows
+        already has in a newer version is left as it is.
+
+        """;
+
+    private const string Mismatch = "in the backup is not the file that was saved (size or SHA-256 differs)";
+
+    /// <summary>WHY a limit: a folder with more backups than this is not one a person made.</summary>
+    private const int MaxAttempts = 1000;
+
+    /// <summary>A package in the driver store that passed every check, with the files to copy.</summary>
+    internal sealed record StoredPackage(PackageInf Inf, IReadOnlyList<(string Source, string Relative)> Files);
+
+    /// <summary>
+    /// The drivers this PC can save, read from the driver store and the devices Windows knows, connected or not. A
+    /// local read: no network, no admin rights.
+    /// </summary>
+    public static BackupList Find()
+    {
+        var packages = DriverStore.ReadPackages(out var unread);
+        var (present, notPresent) = DeviceScanner.ScanWithNotPresent();
+        return new BackupList(BackupSelection.Find(packages, present, notPresent), unread);
+    }
+
+    /// <summary>
+    /// Checks the chosen drivers (from <see cref="Find"/>) and copies them with a manifest and a README into a new
+    /// folder in <paramref name="picked"/>. A driver that can't be saved is reported and the others go on. When the
+    /// copying itself fails or is cancelled, the folder is removed again.
+    /// </summary>
+    /// <param name="readme">The README text, in the user's language.</param>
+    /// <exception cref="IOException">The folder can't be written (full, read-only, removed).</exception>
+    /// <exception cref="UnauthorizedAccessException">The user may not write there.</exception>
+    public static Task<BackupSaveOutcome> SaveAsync(
+        string picked,
+        IReadOnlyList<BackupItem> chosen,
+        string readme,
+        SystemInfo system,
+        TargetPlatform platform,
+        IProgress<UpdateEvent>? progress,
+        CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(picked);
+        ArgumentNullException.ThrowIfNull(chosen);
+        ArgumentNullException.ThrowIfNull(readme);
+        ArgumentNullException.ThrowIfNull(system);
+        ArgumentNullException.ThrowIfNull(platform);
+        string model = string.Join(" ", new[] { system.SystemManufacturer, system.SystemProductName }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+        // WHY not ct for Task.Run: it throws when the token is already cancelled, and a cancel is a result here.
+        return Task.Run(
+            () => Save(picked, chosen, readme, model.Length > 0 ? model : null, platform, DateOnly.FromDateTime(DateTime.Now), package => ReadStored(package, platform, ct), progress, ct),
+            CancellationToken.None);
+    }
+
+    /// <param name="read">Reads and verifies a driver store package (<see cref="ReadStored"/>); a test seam.</param>
+    internal static BackupSaveOutcome Save(
+        string picked,
+        IReadOnlyList<BackupItem> chosen,
+        string readme,
+        string? pcModel,
+        TargetPlatform platform,
+        DateOnly today,
+        Func<StorePackage, StoredPackage> read,
+        IProgress<UpdateEvent>? progress,
+        CancellationToken ct)
+    {
+        var entries = new BackupSaveEntry[chosen.Count];
+        var ready = new List<(int Index, StoredPackage Driver, DriverCandidate Candidate, List<StoredPackage> Addons, List<BackupAddonProblem> Problems)>();
+        string? folder = null;
+        try
+        {
+            // WHY everything is checked before anything is written: the free space is then known, and a backup
+            // without a single usable driver leaves no folder behind.
+            for (int i = 0; i < chosen.Count; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var item = chosen[i];
+                progress?.Report(new BackupChecking(i, chosen.Count, item));
+                try
+                {
+                    var driver = read(item.Package);
+                    if (!PackageCheck.CanBeTheDriver(driver.Inf.Inf) || Describe(driver, platform) is not { } candidate)
+                    {
+                        throw new PackageVerificationException($"{driver.Inf.RelativePath} names no driver version");
+                    }
+
+                    var problems = new List<BackupAddonProblem>();
+                    ready.Add((i, driver, candidate, ReadAddons(item, read, problems, ct), problems));
+                }
+                catch (Exception ex) when (IsPackageProblem(ex))
+                {
+                    entries[i] = new BackupSaveEntry(item, null, ex.Message, []);
+                    progress?.Report(new BackupEntryDone(i, entries[i]));
+                }
+            }
+
+            if (ready.Count == 0)
+            {
+                return new BackupSaveOutcome(null, entries, false);
+            }
+
+            string parent = ParentFor(picked);
+            PackageFolder.RequireFreeSpace(parent, ready.Sum(r => Size(r.Driver) + r.Addons.Sum(Size)));
+            folder = CreateFolder(parent, today);
+            int number = 0;
+            foreach (var (index, driver, candidate, addons, problems) in ready)
+            {
+                var item = chosen[index];
+                progress?.Report(new BackupCopying(index, chosen.Count, item));
+                string own = NextFolder();
+                var files = PackageFolder.Write(folder, own, driver.Files, ct);
+                var savedAddons = new List<BackupAddon>(addons.Count);
+                foreach (var addon in addons)
+                {
+                    string addonFolder = NextFolder();
+                    savedAddons.Add(new BackupAddon { Folder = addonFolder, Inf = addon.Inf.RelativePath, Files = PackageFolder.Write(folder, addonFolder, addon.Files, ct) });
+                }
+
+                var saved = new BackupPackage
+                {
+                    Folder = own,
+                    Inf = driver.Inf.RelativePath,
+                    Files = files,
+                    DeviceName = item.Devices[0].DisplayName,
+                    NetworkAdapter = item.Devices.Any(NetworkAdapters.IsNetworkAdapter),
+                    Candidate = OfflineCandidate.From(candidate),
+                    Addons = savedAddons,
+                };
+                entries[index] = new BackupSaveEntry(item, saved, null, problems);
+                progress?.Report(new BackupEntryDone(index, entries[index]));
+            }
+
+            WriteManifest(folder, readme, new BackupManifest
+            {
+                Kind = BackupManifest.BackupKind,
+                CreatedUtc = DateTimeOffset.UtcNow,
+                ToolVersion = ProductInfo.Version,
+                PcModel = pcModel,
+                Packages = [.. entries.Select(e => e.Saved).OfType<BackupPackage>()],
+            });
+            return new BackupSaveOutcome(folder, entries, false);
+
+            string NextFolder() => string.Create(CultureInfo.InvariantCulture, $"{BackupFolder.PackagesFolder}/{++number}");
+        }
+        catch (Exception ex)
+        {
+            // WHY the whole folder: half a backup looks like a whole one, and nobody finds out before the reinstall.
+            // If it can't be deleted (stick pulled out), it has no manifest, so the restore refuses it.
+            if (folder is not null)
+            {
+                PackageFolder.TryDelete(folder);
+            }
+
+            if (ex is OperationCanceledException && ct.IsCancellationRequested)
+            {
+                return new BackupSaveOutcome(null, [], true);
+            }
+
+            throw;
+        }
+    }
+
+    private static List<StoredPackage> ReadAddons(BackupItem item, Func<StorePackage, StoredPackage> read, List<BackupAddonProblem> problems, CancellationToken ct)
+    {
+        var addons = new List<StoredPackage>();
+        foreach (var package in item.Addons)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                var addon = read(package);
+
+                // WHY the restore's own rule here too: an add-on it would refuse must not be in the folder.
+                RequireAddon(addon.Inf);
+                addons.Add(addon);
+            }
+            catch (Exception ex) when (IsPackageProblem(ex))
+            {
+                problems.Add(new BackupAddonProblem(package, ex.Message));
+            }
+        }
+
+        return addons;
+    }
+
+    /// <summary>What a problem with one package throws; anything else is a bug and ends the backup.</summary>
+    private static bool IsPackageProblem(Exception ex) =>
+        ex is PackageVerificationException or InfFormatException or Win32Exception or IOException or UnauthorizedAccessException;
+
+    /// <summary>
+    /// The store's copy of a package, checked: still the one that was listed, and covered by Microsoft's WHQL signature.
+    /// </summary>
+    internal static StoredPackage ReadStored(StorePackage package, TargetPlatform platform, CancellationToken ct)
+    {
+        string storeInf = DriverBackup.DriverStoreInf(package.PublishedName);
+        string folder = Path.GetDirectoryName(storeInf)!;
+
+        // WHY without .pnf: Windows makes that file from the INF for itself; it is no part of the package.
+        var files = PackageFolder.ListFiles(folder, name => name.EndsWith(".pnf", StringComparison.OrdinalIgnoreCase));
+        var names = files.Select(f => f.Relative).ToList();
+        var inf = ReadInf(folder, Path.GetFileName(storeInf), names, platform, out var infs, out var unreadable);
+
+        // WHY: Windows gives a free oemN.inf name to the next package it adds, so the name alone may mean another one by now.
+        if (!string.Equals(inf.RelativePath, package.OriginalName, StringComparison.OrdinalIgnoreCase) || inf.Inf.DriverVersion != package.Inf.DriverVersion)
+        {
+            throw new PackageVerificationException($"{package.PublishedName} changed since the list was read; read the list again");
+        }
+
+        Verify(folder, inf, infs, names, unreadable, ct);
+        return new StoredPackage(inf, files);
+    }
+
+    /// <summary>
+    /// The folder the new backup goes into: the picked one, or the one next to it when the picked folder is itself a
+    /// backup (the user opened the last one).
+    /// </summary>
+    internal static string ParentFor(string picked)
+    {
+        string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(picked));
+        return Path.GetFileName(full).StartsWith(BackupFolder.Prefix, StringComparison.OrdinalIgnoreCase) && HasManifest(full)
+            && Path.GetDirectoryName(full) is { } parent ? parent : full;
+    }
+
+    private static string CreateFolder(string parent, DateOnly today) => ShellUser.RunForChosenFile(() =>
+    {
+        for (int attempt = 1; attempt <= MaxAttempts; attempt++)
+        {
+            string folder = Path.Combine(parent, BackupFolder.Name(today, attempt));
+            if (!Directory.Exists(folder) && !File.Exists(folder))
+            {
+                return Directory.CreateDirectory(folder).FullName;
+            }
+        }
+
+        throw new IOException($"{parent} already holds {MaxAttempts} backups of today.");
+    });
+
+    /// <summary>WHY last: a folder with a manifest is a whole backup; one without was never finished.</summary>
+    private static void WriteManifest(string folder, string readme, BackupManifest manifest)
+    {
+        BackupManifestSerializer.Validate(manifest);
+        string json = BackupManifestSerializer.Serialize(manifest);
+        ShellUser.RunForChosenFile(() =>
+        {
+            File.WriteAllText(Path.Combine(folder, BackupFolder.ReadmeFile), readme.ReplaceLineEndings("\r\n"));
+
+            // WHY a temporary file first: a stick pulled out halfway must not leave a cut manifest.
+            string temp = Path.Combine(folder, BackupFolder.ManifestFile + ".tmp");
+            File.WriteAllText(temp, json);
+            File.Move(temp, Path.Combine(folder, BackupFolder.ManifestFile));
+        });
+    }
+
+    private static long Size(StoredPackage package) => package.Files.Sum(f => new FileInfo(f.Source).Length);
+
+    /// <summary>What the package's INF says about itself, or null without a readable version and date.</summary>
+    private static DriverCandidate? Describe(StoredPackage package, TargetPlatform platform) =>
+        package.Inf.AsCandidate(
+            new DriverCandidate
+            {
+                Source = SourceName,
+                Id = package.Inf.RelativePath,
+                Title = package.Inf.RelativePath,
+                Version = default,
+                Date = default,
+                SizeBytes = Size(package),
+            },
+            platform);
+
+    /// <summary>
+    /// The backup folders directly in the folder a user picked, newest first; when there are none, the picked folder
+    /// itself if it has a manifest (the user opened the backup, whatever they renamed it to). Only
+    /// <see cref="Check"/> reads the manifest, so it can say what is wrong with one.
+    /// </summary>
+    /// <exception cref="IOException">The folder can't be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">The folder can't be read.</exception>
+    public static IReadOnlyList<string> FindFolders(string picked)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(picked);
+        string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(picked));
+        int dated = BackupFolder.Prefix.Length + "yyyy-MM-dd".Length;
+
+        // By date, then by the day's attempt; a longer name is a higher attempt ("-10" after "-2").
+        List<string> inside = [.. Directory.EnumerateDirectories(full, BackupFolder.Prefix + "*")
+            .Where(HasManifest)
+            .Select(f => (Folder: f, Name: Path.GetFileName(f)))
+            .OrderByDescending(f => f.Name[..Math.Min(dated, f.Name.Length)], StringComparer.OrdinalIgnoreCase)
+            .ThenByDescending(f => f.Name.Length)
+            .ThenByDescending(f => f.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(f => f.Folder)];
+        return inside.Count > 0 ? inside : HasManifest(full) ? [full] : [];
+    }
+
+    private static bool HasManifest(string folder) => File.Exists(Path.Combine(folder, BackupFolder.ManifestFile));
+
+    /// <summary>
+    /// The backup's drivers ranked against <paramref name="present"/> (this PC's devices now). Devices no driver names
+    /// come back as <see cref="UpdateStatus.NotFound"/>.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The folder is not a driver backup this version can use.</exception>
+    public static BackupCheck Check(string folder, IReadOnlyList<Device> present, TargetPlatform platform)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(folder);
+        ArgumentNullException.ThrowIfNull(present);
+        ArgumentNullException.ThrowIfNull(platform);
+        string path = Path.Combine(folder, BackupFolder.ManifestFile);
+        if (!File.Exists(path))
+        {
+            throw new InvalidDataException("The folder is not a driver backup.");
+        }
+
+        var manifest = BackupManifestSerializer.ReadFile(path);
+        var packages = new Dictionary<DriverCandidate, BackupPackage>(ReferenceEqualityComparer.Instance);
+        var unusable = new List<UnusableBackupPackage>();
+        foreach (var package in manifest.Packages)
+        {
+            try
+            {
+                // WHY the INF and not the manifest's description: the reinstalled Windows may be another version, and
+                // only the INF says which devices it lists for that one. Its signature is checked before the install.
+                string inf = package.Inf;
+                var read = PackageInf.Read(inf, DriverInf.Load(PackageFolder.PathIn(PackageFolder.PathIn(folder, package.Folder), inf)), platform);
+                var template = package.Candidate.ToCandidate() with { Source = SourceName, Id = read.RelativePath, Title = read.RelativePath };
+                if (!PackageCheck.CanBeTheDriver(read.Inf) || read.AsCandidate(template, platform) is not { } candidate)
+                {
+                    throw new InfFormatException($"{inf} is not a device driver's INF");
+                }
+
+                packages[candidate] = package;
+            }
+            catch (Exception ex) when (ex is InfFormatException or IOException or UnauthorizedAccessException)
+            {
+                unusable.Add(new UnusableBackupPackage(package, ex.Message));
+            }
+        }
+
+        var (devices, gpus, components) = UpdateChecker.Checkable(present);
+        var candidates = packages.Keys.ToList();
+        var results = devices
+            .Select(d => new DeviceResult(d, DriverRanker.Check(d, platform, candidates, replaceGeneric: true), null, false))
+            .ToArray();
+        return new BackupCheck(folder, manifest, new CheckRun(results, [], false, gpus, components), packages, unusable);
+    }
+
+    /// <summary>Copies a planned driver and its add-ons from the backup into the run's admin-only work folder.</summary>
+    internal static Task<Updater.Fetched> CopyToWorkAsync(BackupCheck backup, Updater.FolderItem item, CancellationToken ct) => Task.Run(
+        () =>
+        {
+            var package = backup.Packages[item.Offer.Candidate];
+            item.Progress?.Report(new CopyStarted(item.Index, item.Count, item.Item.Device));
+            string dir = Directory.CreateDirectory(Path.Combine(item.RunDir, (item.Index + 1).ToString(CultureInfo.InvariantCulture))).FullName;
+            string copy = Path.Combine(dir, "copy");
+            long total = PackageFolder.Read(backup.Folder, package.Folder, package.Files, copy, Mismatch, ct);
+            for (int i = 0; i < package.Addons.Count; i++)
+            {
+                var addon = package.Addons[i];
+                total += PackageFolder.Read(backup.Folder, addon.Folder, addon.Files, AddonFolder(dir, i), Mismatch, ct);
+            }
+
+            item.Progress?.Report(new CopyFinished(item.Index, total));
+            return new Updater.Fetched(item.Offer, copy, item.Source);
+        },
+        ct);
+
+    /// <summary>
+    /// The verified driver of a copied package for the device as it is now, with its verified add-ons; null with
+    /// <paramref name="notAnUpdate"/> when the device's driver is already as new.
+    /// </summary>
+    /// <exception cref="PackageVerificationException">The driver or one of its add-ons can't be used.</exception>
+    internal static VerifiedPackage? Prepare(BackupCheck backup, Updater.Fetched fetched, Device device, TargetPlatform platform, CancellationToken ct, out string? notAnUpdate)
+    {
+        notAnUpdate = null;
+        var package = backup.Packages[fetched.Offer.Candidate];
+        string copy = fetched.Cab;
+        var names = package.Files.Select(f => f.Path).ToList();
+        var inf = ReadInf(copy, package.Inf, names, platform, out var infs, out var unreadable);
+        if (PackageCheck.ChooseUpdate([inf], names, device, fetched.Offer.Candidate, platform, out string? reason, out bool noUpdate, replaceGeneric: true) is not { } choice)
+        {
+            notAnUpdate = noUpdate ? reason : throw new PackageVerificationException(reason!);
+            return null;
+        }
+
+        Verify(copy, choice.Inf, infs, names, unreadable, ct);
+        string dir = Path.GetDirectoryName(copy)!;
+        var addons = new List<string>(package.Addons.Count);
+        for (int i = 0; i < package.Addons.Count; i++)
+        {
+            var addon = package.Addons[i];
+            string addonFolder = AddonFolder(dir, i);
+            var addonNames = addon.Files.Select(f => f.Path).ToList();
+            var addonInf = ReadInf(addonFolder, addon.Inf, addonNames, platform, out var addonInfs, out var addonUnreadable);
+            RequireAddon(addonInf);
+            Verify(addonFolder, addonInf, addonInfs, addonNames, addonUnreadable, ct);
+            addons.Add(Path.Combine(addonFolder, addonInf.RelativePath));
+        }
+
+        return new VerifiedPackage(Path.Combine(copy, choice.Inf.RelativePath), choice.Offer, copy) { AddonInfs = addons };
+    }
+
+    private static string AddonFolder(string itemDir, int index) =>
+        Path.Combine(itemDir, string.Create(CultureInfo.InvariantCulture, $"addon{index + 1}"));
+
+    private static void RequireAddon(PackageInf inf)
+    {
+        if (!PackageCheck.CanBeAnAddon(inf))
+        {
+            throw new PackageVerificationException($"{inf.RelativePath} is not an add-on of another driver (extension INF or software component)");
+        }
+    }
+
+    /// <summary>The package's own INF <paramref name="name"/> ('/' or '\' separated) among all it holds.</summary>
+    private static PackageInf ReadInf(
+        string folder,
+        string name,
+        List<string> files,
+        TargetPlatform platform,
+        out IReadOnlyList<PackageInf> infs,
+        out IReadOnlyDictionary<string, string> unreadable)
+    {
+        infs = PackageVerifier.ReadInfs(folder, files, platform, out unreadable);
+        string path = name.Replace('/', '\\');
+        return infs.FirstOrDefault(i => string.Equals(i.RelativePath, path, StringComparison.OrdinalIgnoreCase))
+            ?? throw new PackageVerificationException($"{path}: {unreadable.GetValueOrDefault(path, "not in the package")}");
+    }
+
+    /// <summary>
+    /// WHY accepting an unreachable revocation server, when saving and when restoring: the PC may have no internet,
+    /// right after a reinstall most of all. Windows checked the signature when it took the package in, and a
+    /// certificate known to be revoked still fails here.
+    /// </summary>
+    private static void Verify(string folder, PackageInf inf, IReadOnlyList<PackageInf> infs, List<string> files, IReadOnlyDictionary<string, string> unreadable, CancellationToken ct) =>
+        PackageVerifier.VerifyImported(folder, inf, infs, files, unreadable, ExpectedSigner.MicrosoftWhql, ct, acceptRevocationOffline: true);
+}
