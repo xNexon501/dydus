@@ -106,8 +106,11 @@ public sealed partial class DriversPage
                 OnUpdateEvent(e);
             });
             var pack = _acerPack;
+            var offline = _offline is { } folder && ReferenceEquals(folder.Run, results.Run) ? folder : null;
             outcome = await Task.Run(
-                () => pack is null
+                () => offline is not null
+                    ? Updater.RunAsync(plan.Items, offline, results.Platform, history, options, progress, runLog.Line, cancel.Token)
+                    : pack is null
                     ? Updater.RunAsync(plan.Items, results.Platform, history, options, progress, runLog.Line, cancel.Token)
                     : Updater.RunAsync(plan.Items, pack, results.Platform, history, options, progress, runLog.Line, cancel.Token),
                 CancellationToken.None);
@@ -128,6 +131,7 @@ public sealed partial class DriversPage
 
             // WHY now: what was installed is in the driver store; the run view offers only "Scan again" from here.
             DiscardAcerPack();
+            _offline = null;
         }
 
         AppLogs.Save(runLog, outcome);
@@ -236,6 +240,13 @@ public sealed partial class DriversPage
             case DownloadFinished f:
                 _items[f.Index].IsBusy = false;
                 _items[f.Index].Status = Strings.Get("Item_Downloaded");
+                break;
+            case CopyStarted c:
+                _items[c.Index].Busy(Strings.Get("Item_Copying"));
+                break;
+            case CopyFinished c:
+                _items[c.Index].IsBusy = false;
+                _items[c.Index].Status = Strings.Get("Item_Copied");
                 break;
             case VerifyStarted v:
                 _items[v.Index].Busy(Strings.Get("Item_Verifying"));

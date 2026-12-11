@@ -24,6 +24,12 @@ public sealed partial class MainWindow : Window
         AppWindow.Closing += OnClosing;
         DriversView.ScanFinished += (_, devices) => GpuView.CheckFromScan(devices);
         DriversView.OpenGpuTabRequested += (_, _) => Navigation.SelectedItem = GpuItem;
+        ToolsView.CanOpenOfflineFolder = () => DriversView.CanOpenOfflineFolder && !Activity.Busy;
+        ToolsView.OpenOfflineFolderRequested += (_, folder) =>
+        {
+            Navigation.SelectedItem = DriversItem;
+            DriversView.OpenOfflineFolder(folder);
+        };
         LogsLink.Requested += (_, path) =>
         {
             LogsView.Select(path);
@@ -138,6 +144,15 @@ public sealed partial class MainWindow : Window
                 // Closes again once the check has cleaned up; then no check runs.
                 args.Cancel = true;
                 await stopping;
+                Close();
+                return;
+            }
+
+            if (ToolsView.StopOffline() is { } stoppingOffline)
+            {
+                // WHY wait: a package half written to the offline folder is removed when the download stops.
+                args.Cancel = true;
+                await stoppingOffline;
                 Close();
                 return;
             }

@@ -48,6 +48,49 @@
                 <TextBlock Grid.Column="2" Text="{x:Bind Size}" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" />
             </Grid>
         </DataTemplate>
+        <DataTemplate x:Key="OfflineRowTemplate" x:DataType="local:OfflineRow">
+            <Grid Margin="0,0,0,4" Padding="16,12" ColumnSpacing="12" CornerRadius="{StaticResource ControlCornerRadius}"
+                  Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <CheckBox IsChecked="{x:Bind Selected, Mode=TwoWay}" IsEnabled="{x:Bind CanSelect}" Click="OnOfflineRowClick" MinWidth="0" VerticalAlignment="Center"
+                          AutomationProperties.Name="{x:Bind Name}" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                        <Border Visibility="{x:Bind NetworkVisibility}" Padding="6,1" CornerRadius="4" VerticalAlignment="Center"
+                                Background="{ThemeResource AccentFillColorDefaultBrush}">
+                            <TextBlock x:Uid="Offline_NetworkBadge" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                        </Border>
+                    </StackPanel>
+                    <TextBlock Text="{x:Bind Versions}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
+                    <TextBlock Text="{x:Bind Details}" Style="{StaticResource CaptionTextBlockStyle}" IsTextSelectionEnabled="True"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{x:Bind Status, Mode=OneWay}" Visibility="{x:Bind StatusVisibility, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
+                               TextWrapping="Wrap" Foreground="{x:Bind StatusBrush, Mode=OneWay}" />
+                </StackPanel>
+                <TextBlock Grid.Column="2" Text="{x:Bind Size}" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" />
+            </Grid>
+        </DataTemplate>
+        <!-- One step of "PC without internet": its number, what to do on which PC, and the button that does it. -->
+        <Style x:Key="OfflineStepCard" TargetType="Grid">
+            <Setter Property="Padding" Value="16,12" />
+            <Setter Property="ColumnSpacing" Value="16" />
+            <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style x:Key="OfflineStepNumber" TargetType="Border">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+        </Style>
     </Page.Resources>
 
     <ScrollViewer>
@@ -123,6 +166,89 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="CleanupTotalText" VerticalAlignment="Center" TextWrapping="Wrap" />
                     <Button x:Name="RemoveButton" Grid.Column="1" x:Uid="Cleanup_Remove" Style="{StaticResource AccentButtonStyle}" Click="OnRemoveClick" />
+                </Grid>
+
+                <StackPanel Spacing="4" Margin="0,24,0,0">
+                    <TextBlock x:Uid="Offline_Title" Style="{StaticResource SubtitleTextBlockStyle}" />
+                    <TextBlock x:Uid="Offline_Body" Style="{StaticResource BodyTextBlockStyle}" TextWrapping="Wrap"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <Grid Style="{StaticResource OfflineStepCard}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource OfflineStepNumber}">
+                        <TextBlock Text="1" HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                   Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" AutomationProperties.AccessibilityView="Raw" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock x:Uid="Offline_Step1Title" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                        <TextBlock x:Uid="Offline_Step1Body" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                    <Button x:Name="SaveListButton" Grid.Column="2" x:Uid="Offline_SaveList" VerticalAlignment="Center" Click="OnSaveListClick" />
+                </Grid>
+                <Grid Style="{StaticResource OfflineStepCard}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource OfflineStepNumber}">
+                        <TextBlock Text="2" HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                   Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" AutomationProperties.AccessibilityView="Raw" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock x:Uid="Offline_Step2Title" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                        <TextBlock x:Uid="Offline_Step2Body" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                    <Button x:Name="DownloadForButton" Grid.Column="2" x:Uid="Offline_DownloadFor" VerticalAlignment="Center" Click="OnDownloadForClick" />
+                </Grid>
+                <Grid Style="{StaticResource OfflineStepCard}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource OfflineStepNumber}">
+                        <TextBlock Text="3" HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                   Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" AutomationProperties.AccessibilityView="Raw" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock x:Uid="Offline_Step3Title" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                        <TextBlock x:Uid="Offline_Step3Body" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                    <Button x:Name="InstallFromButton" Grid.Column="2" x:Uid="Offline_InstallFrom" VerticalAlignment="Center" Click="OnInstallFromClick" />
+                </Grid>
+
+                <StackPanel x:Name="OfflineBusyPanel" Orientation="Horizontal" Spacing="12" Visibility="Collapsed">
+                    <ProgressRing IsActive="True" Width="20" Height="20" />
+                    <TextBlock x:Name="OfflineBusyText" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <Button x:Name="OfflineStopButton" x:Uid="Offline_Stop" Click="OnOfflineStopClick" Visibility="Collapsed" />
+                </StackPanel>
+                <InfoBar x:Name="OfflineResultBar" IsOpen="False" IsClosable="True" />
+                <!-- About the downloaded list: whose PC it is, what Windows Update can't do from here, the catalog's limit. -->
+                <InfoBar x:Name="OfflineNoteBar" IsOpen="False" IsClosable="False" Severity="Informational">
+                    <InfoBar.ActionButton>
+                        <Button x:Name="OfflineContinueButton" x:Uid="Offline_CheckRest" Click="OnOfflineContinueClick" Visibility="Collapsed" />
+                    </InfoBar.ActionButton>
+                </InfoBar>
+                <InfoBar x:Name="OfflineNetworkBar" IsOpen="False" IsClosable="True" Severity="Warning" />
+                <!-- The last download's log, line by line. -->
+                <local:LiveLog x:Name="OfflineLogView" Visibility="Collapsed" />
+
+                <ItemsControl x:Name="OfflineList" ItemTemplate="{StaticResource OfflineRowTemplate}" />
+                <Grid x:Name="OfflineFooter" ColumnSpacing="16" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="OfflineTotalText" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <Button x:Name="OfflineDownloadButton" Grid.Column="1" x:Uid="Offline_DownloadSelected" Style="{StaticResource AccentButtonStyle}" Click="OnOfflineDownloadClick" />
                 </Grid>
             </StackPanel>
         </Grid>

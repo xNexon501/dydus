@@ -83,8 +83,8 @@ public static class OfflineDrivers
 
         How to use it:
         1. On the PC without internet: DYDUŚ > Tools > PC without internet > Save device list.
-        2. On a PC with internet: open the same folder in DYDUŚ > Download drivers.
-        3. Back on the PC without internet: open the folder > Install.
+        2. On a PC with internet: DYDUŚ > Tools > Download drivers, then choose this folder.
+        3. Back on the PC without internet: DYDUŚ > Tools > Install from folder.
         Every package is checked again (signature, and that it fits the device) before it is installed.
         You can delete this folder when you no longer need it.
 

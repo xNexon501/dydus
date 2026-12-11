@@ -14,6 +14,9 @@ public enum LogKind
     Cleanup,
     Fix,
     Crash,
+
+    /// <summary>Drivers downloaded into an offline folder for another PC.</summary>
+    OfflineDownload,
 }
 
 /// <summary>How an operation ended.</summary>

@@ -145,6 +145,8 @@
                                 <Button x:Name="CheckAcerPackButton" x:Uid="Results_CheckAcerPack" Click="OnCheckAcerPackClick" />
                             </InfoBar.ActionButton>
                         </InfoBar>
+                        <!-- Drivers from an offline folder (a USB stick): only the folder's packages were compared. -->
+                        <InfoBar x:Name="OfflineBar" Margin="0,0,0,8" Severity="Informational" IsOpen="False" IsClosable="False" />
                         <!-- Realtek: a newer LAN driver on realtek.com, which DYDUŚ can't fetch (captcha). The address is copied, not
                              opened: a browser started from this elevated app would run elevated too. -->
                         <InfoBar x:Name="RealtekBar" Margin="0,0,0,8" Severity="Informational" IsOpen="False" IsClosable="True">

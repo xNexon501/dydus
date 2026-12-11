@@ -12,7 +12,8 @@ public sealed partial class DriversPage
 {
     private async void OnSaveReportClick(object sender, RoutedEventArgs e)
     {
-        if (_results is not { } results || Dialogs.AnyOpen || (_acerPack is not null && ReferenceEquals(_acerPack.Run, results.Run)))
+        if (_results is not { } results || Dialogs.AnyOpen || (_acerPack is not null && ReferenceEquals(_acerPack.Run, results.Run))
+            || (_offline is not null && ReferenceEquals(_offline.Run, results.Run)))
         {
             return;
         }

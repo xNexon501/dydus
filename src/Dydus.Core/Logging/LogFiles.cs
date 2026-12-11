@@ -44,6 +44,7 @@ public static class LogFiles
         LogKind.Cleanup => "cleanup",
         LogKind.Fix => "fix",
         LogKind.Crash => "crash",
+        LogKind.OfflineDownload => "offline-download",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 

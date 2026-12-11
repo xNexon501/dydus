@@ -1324,4 +1324,238 @@
   <data name="Report_SaveFailed" xml:space="preserve">
     <value>The report could not be saved: {0}</value>
   </data>
+  <data name="Offline_Title.Text" xml:space="preserve">
+    <value>PC without internet</value>
+  </data>
+  <data name="Offline_Body.Text" xml:space="preserve">
+    <value>Get drivers onto a PC that can't go online yet, for example when its network card has no driver after a Windows install. You need a USB stick and a PC with internet. Put DYDUŚ (the portable version) on the stick too, so you can run it on both PCs.</value>
+  </data>
+  <data name="Offline_Step1Title.Text" xml:space="preserve">
+    <value>On the PC without internet</value>
+  </data>
+  <data name="Offline_Step1Body.Text" xml:space="preserve">
+    <value>Save this PC's device list to the stick. Serial numbers, network addresses and names you gave your devices are left out.</value>
+  </data>
+  <data name="Offline_SaveList.Content" xml:space="preserve">
+    <value>Save device list...</value>
+  </data>
+  <data name="Offline_Step2Title.Text" xml:space="preserve">
+    <value>On a PC with internet</value>
+  </data>
+  <data name="Offline_Step2Body.Text" xml:space="preserve">
+    <value>Open the same folder. DYDUŚ checks the list in the official sources and downloads the drivers into the folder, with the same checks as always. Nothing is installed on that PC.</value>
+  </data>
+  <data name="Offline_DownloadFor.Content" xml:space="preserve">
+    <value>Download drivers...</value>
+  </data>
+  <data name="Offline_Step3Title.Text" xml:space="preserve">
+    <value>Back on the PC without internet</value>
+  </data>
+  <data name="Offline_Step3Body.Text" xml:space="preserve">
+    <value>Open the folder. The Drivers tab lists the drivers from it, and you install them as usual, with a restore point. Every package is checked again first.</value>
+  </data>
+  <data name="Offline_InstallFrom.Content" xml:space="preserve">
+    <value>Install from folder...</value>
+  </data>
+  <data name="Offline_Stop.Content" xml:space="preserve">
+    <value>Stop</value>
+  </data>
+  <data name="Offline_CheckRest.Content" xml:space="preserve">
+    <value>Check the rest</value>
+  </data>
+  <data name="Offline_DownloadSelected.Content" xml:space="preserve">
+    <value>Download to folder</value>
+  </data>
+  <data name="Offline_NetworkBadge.Text" xml:space="preserve">
+    <value>Needed for internet</value>
+  </data>
+  <data name="Offline_PickSave" xml:space="preserve">
+    <value>Choose where to save the device list (e.g. your USB stick)</value>
+  </data>
+  <data name="Offline_PickDownload" xml:space="preserve">
+    <value>Choose the folder with the saved device list</value>
+  </data>
+  <data name="Offline_PickInstall" xml:space="preserve">
+    <value>Choose the folder with the downloaded drivers</value>
+  </data>
+  <data name="Offline_Saving" xml:space="preserve">
+    <value>Scanning this PC and saving its device list...</value>
+  </data>
+  <data name="Offline_SavedTitle" xml:space="preserve">
+    <value>Device list saved</value>
+  </data>
+  <data name="Offline_Saved" xml:space="preserve">
+    <value>The list of {0} devices is in {1}. Now take the stick to a PC with internet, open DYDUŚ there and use step 2.</value>
+  </data>
+  <data name="Offline_SaveFailed" xml:space="preserve">
+    <value>The device list could not be saved: {0}</value>
+  </data>
+  <data name="Offline_ReplaceTitle" xml:space="preserve">
+    <value>Replace the saved list?</value>
+  </data>
+  <data name="Offline_ReplaceBody" xml:space="preserve">
+    <value>{0} already holds a saved device list. Saving replaces it.</value>
+  </data>
+  <data name="Offline_ReplaceBodyDrivers" xml:space="preserve">
+    <value>{0} already holds a saved device list and {1} driver(s) downloaded for it. Saving replaces the list and deletes those drivers.</value>
+  </data>
+  <data name="Offline_ReplaceButton" xml:space="preserve">
+    <value>Replace</value>
+  </data>
+  <data name="Offline_NoListTitle" xml:space="preserve">
+    <value>No device list in this folder</value>
+  </data>
+  <data name="Offline_NoList" xml:space="preserve">
+    <value>{0} has no saved device list. Save it on the PC without internet first (step 1).</value>
+  </data>
+  <data name="Offline_ListUnreadable" xml:space="preserve">
+    <value>The saved device list can't be read: {0}</value>
+  </data>
+  <data name="Offline_Checking" xml:space="preserve">
+    <value>Checking the drivers for {0}...</value>
+  </data>
+  <data name="Offline_CheckingOem" xml:space="preserve">
+    <value>Checking {0}'s driver catalog...</value>
+  </data>
+  <data name="Offline_CheckingCatalog" xml:space="preserve">
+    <value>Checking the Microsoft Update Catalog: device {0} of {1}...</value>
+  </data>
+  <data name="Offline_CheckFailed" xml:space="preserve">
+    <value>The check failed: {0}</value>
+  </data>
+  <data name="Offline_ListTitle" xml:space="preserve">
+    <value>Device list of {0}, saved {1}</value>
+  </data>
+  <data name="Offline_ListNote" xml:space="preserve">
+    <value>Windows Update can only check the PC it runs on, so the PC maker's catalog and the Microsoft Update Catalog were asked. Once that PC is online, a normal check may find more.</value>
+  </data>
+  <data name="Offline_NotChecked" xml:space="preserve">
+    <value>{0} device(s) are not checked yet: the Microsoft Update Catalog allows only a few requests every few minutes. Check the rest in a few minutes, or download what was found now.</value>
+  </data>
+  <data name="Offline_NoNetworkDriver" xml:space="preserve">
+    <value>No driver was found for: {0}. DYDUŚ offers drivers from official sources only; look for one on the support page of the PC or motherboard maker.</value>
+  </data>
+  <data name="Offline_NoneFoundTitle" xml:space="preserve">
+    <value>Nothing to download</value>
+  </data>
+  <data name="Offline_NoneFound" xml:space="preserve">
+    <value>No newer drivers were found for this list.</value>
+  </data>
+  <data name="Offline_Total" xml:space="preserve">
+    <value>{0} selected, {1}</value>
+  </data>
+  <data name="Offline_TotalAtLeast" xml:space="preserve">
+    <value>{0} selected, at least {1}</value>
+  </data>
+  <data name="Offline_Downloading" xml:space="preserve">
+    <value>Downloading and checking the drivers...</value>
+  </data>
+  <data name="Offline_DownloadFailed" xml:space="preserve">
+    <value>The download failed: {0}</value>
+  </data>
+  <data name="Offline_RowSkipped" xml:space="preserve">
+    <value>Left out: {0}</value>
+  </data>
+  <data name="Offline_RowDownloading" xml:space="preserve">
+    <value>Downloading... {0}%</value>
+  </data>
+  <data name="Offline_RowSaved" xml:space="preserve">
+    <value>Saved to the folder</value>
+  </data>
+  <data name="Offline_RowAlreadyInFolder" xml:space="preserve">
+    <value>Already in the folder</value>
+  </data>
+  <data name="Offline_RowNotAnUpdate" xml:space="preserve">
+    <value>Not saved: {0}</value>
+  </data>
+  <data name="Offline_RowCancelled" xml:space="preserve">
+    <value>Stopped, not saved</value>
+  </data>
+  <data name="Offline_RowFailed" xml:space="preserve">
+    <value>Not saved: {0}</value>
+  </data>
+  <data name="Offline_DownloadStoppedTitle" xml:space="preserve">
+    <value>Download stopped</value>
+  </data>
+  <data name="Offline_DownloadStopped" xml:space="preserve">
+    <value>{0} of {1} drivers are saved in {2}. Download the rest later, or take the stick to the PC without internet.</value>
+  </data>
+  <data name="Offline_NothingSavedTitle" xml:space="preserve">
+    <value>Nothing was saved</value>
+  </data>
+  <data name="Offline_NothingSaved" xml:space="preserve">
+    <value>None of the drivers could be saved. The log above says why.</value>
+  </data>
+  <data name="Offline_DownloadedTitle" xml:space="preserve">
+    <value>Drivers downloaded</value>
+  </data>
+  <data name="Offline_PartlyDownloadedTitle" xml:space="preserve">
+    <value>Some drivers downloaded</value>
+  </data>
+  <data name="Offline_Downloaded" xml:space="preserve">
+    <value>{0} of {1} drivers are saved in {2}. Take the stick back to the PC without internet, open DYDUŚ there and use step 3.</value>
+  </data>
+  <data name="Offline_NoDriversTitle" xml:space="preserve">
+    <value>No drivers in this folder</value>
+  </data>
+  <data name="Offline_NoDrivers" xml:space="preserve">
+    <value>{0} holds no downloaded drivers yet. Download them on a PC with internet first (step 2).</value>
+  </data>
+  <data name="Offline_DriversBusyTitle" xml:space="preserve">
+    <value>The Drivers tab is busy</value>
+  </data>
+  <data name="Offline_DriversBusy" xml:space="preserve">
+    <value>A check or an update is running on the Drivers tab. Wait for it to finish, or stop it, then open the folder again.</value>
+  </data>
+  <data name="Offline_Stopping" xml:space="preserve">
+    <value>Stopping...</value>
+  </data>
+  <data name="Offline_UnknownPc" xml:space="preserve">
+    <value>the PC</value>
+  </data>
+  <data name="Log_OfflineDownload" xml:space="preserve">
+    <value>Download for a PC without internet</value>
+  </data>
+  <data name="Item_Copying" xml:space="preserve">
+    <value>Copying from the folder...</value>
+  </data>
+  <data name="Item_Copied" xml:space="preserve">
+    <value>Copied, waiting for its turn</value>
+  </data>
+  <data name="Check_OfflineTitle" xml:space="preserve">
+    <value>Reading the drivers from the folder</value>
+  </data>
+  <data name="Step_OfflineRead" xml:space="preserve">
+    <value>Comparing the folder's drivers with this PC</value>
+  </data>
+  <data name="Step_OfflineReadDone" xml:space="preserve">
+    <value>{0} packages in the folder</value>
+  </data>
+  <data name="Error_OfflineFolder" xml:space="preserve">
+    <value>The folder can't be used: {0}</value>
+  </data>
+  <data name="Results_FromOfflineFolder" xml:space="preserve">
+    <value>These results come from the folder {0} (downloaded {1}): only the drivers in it are compared with this PC. Without internet, certificate revocation can't be checked here; the PC that downloaded the drivers checked it.</value>
+  </data>
+  <data name="Offline_Readme" xml:space="preserve">
+    <value>DYDUŚ drivers for a PC without internet
+=======================================
+
+This folder was made by DYDUŚ, a free, open-source driver updater (https://github.com/xNexon501/dydus).
+
+What is in it:
+- devices.json: the device list of the PC without internet. It holds hardware IDs, driver versions, the
+  Windows version and the PC's maker and model. Serial numbers, network (MAC) addresses and names people
+  gave their devices (Bluetooth headphones, printers) are removed. Nothing in this folder is sent anywhere.
+- packages and manifest.json: the drivers downloaded for that list, from official sources only (the PC
+  maker's catalog and the Microsoft Update Catalog), with their SHA-256 hashes.
+
+How to use it:
+1. On the PC without internet: DYDUŚ &gt; Tools &gt; PC without internet &gt; Save device list.
+2. On a PC with internet: DYDUŚ &gt; Tools &gt; Download drivers, then choose this folder.
+3. Back on the PC without internet: DYDUŚ &gt; Tools &gt; Install from folder.
+Every package is checked again (signature, and that it fits the device) before it is installed.
+You can delete this folder when you no longer need it.
+</value>
+  </data>
 </root>

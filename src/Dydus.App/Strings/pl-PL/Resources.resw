@@ -1323,4 +1323,239 @@
   <data name="Report_SaveFailed" xml:space="preserve">
     <value>Nie udało się zapisać raportu: {0}</value>
   </data>
+  <data name="Offline_Title.Text" xml:space="preserve">
+    <value>Komputer bez internetu</value>
+  </data>
+  <data name="Offline_Body.Text" xml:space="preserve">
+    <value>Przenieś sterowniki na komputer, który nie może jeszcze połączyć się z siecią, np. gdy po instalacji Windowsa karta sieciowa nie ma sterownika. Potrzebny jest pendrive i komputer z internetem. Wgraj na pendrive też DYDUŚ (wersję portable), żeby uruchomić go na obu komputerach.</value>
+  </data>
+  <data name="Offline_Step1Title.Text" xml:space="preserve">
+    <value>Na komputerze bez internetu</value>
+  </data>
+  <data name="Offline_Step1Body.Text" xml:space="preserve">
+    <value>Zapisz listę urządzeń tego komputera na pendrive. Numery seryjne, adresy sieciowe i nazwy nadane urządzeniom są pomijane.</value>
+  </data>
+  <data name="Offline_SaveList.Content" xml:space="preserve">
+    <value>Zapisz listę urządzeń...</value>
+  </data>
+  <data name="Offline_Step2Title.Text" xml:space="preserve">
+    <value>Na komputerze z internetem</value>
+  </data>
+  <data name="Offline_Step2Body.Text" xml:space="preserve">
+    <value>Otwórz ten sam folder. DYDUŚ sprawdzi listę w oficjalnych źródłach i pobierze sterowniki do folderu, z tymi samymi kontrolami co zawsze. Na tym komputerze nic nie zostanie zainstalowane.</value>
+  </data>
+  <data name="Offline_DownloadFor.Content" xml:space="preserve">
+    <value>Pobierz sterowniki...</value>
+  </data>
+  <data name="Offline_Step3Title.Text" xml:space="preserve">
+    <value>Z powrotem na komputerze bez internetu</value>
+  </data>
+  <data name="Offline_Step3Body.Text" xml:space="preserve">
+    <value>Otwórz folder. Zakładka Sterowniki pokaże sterowniki z niego, a zainstalujesz je jak zwykle, z punktem przywracania. Każdy pakiet jest najpierw sprawdzany ponownie.</value>
+  </data>
+  <data name="Offline_InstallFrom.Content" xml:space="preserve">
+    <value>Zainstaluj z folderu...</value>
+  </data>
+  <data name="Offline_Stop.Content" xml:space="preserve">
+    <value>Zatrzymaj</value>
+  </data>
+  <data name="Offline_CheckRest.Content" xml:space="preserve">
+    <value>Sprawdź resztę</value>
+  </data>
+  <data name="Offline_DownloadSelected.Content" xml:space="preserve">
+    <value>Pobierz do folderu</value>
+  </data>
+  <data name="Offline_NetworkBadge.Text" xml:space="preserve">
+    <value>Potrzebny do internetu</value>
+  </data>
+  <data name="Offline_PickSave" xml:space="preserve">
+    <value>Wybierz, gdzie zapisać listę urządzeń (np. pendrive)</value>
+  </data>
+  <data name="Offline_PickDownload" xml:space="preserve">
+    <value>Wybierz folder z zapisaną listą urządzeń</value>
+  </data>
+  <data name="Offline_PickInstall" xml:space="preserve">
+    <value>Wybierz folder z pobranymi sterownikami</value>
+  </data>
+  <data name="Offline_Saving" xml:space="preserve">
+    <value>Skanowanie komputera i zapisywanie listy urządzeń...</value>
+  </data>
+  <data name="Offline_SavedTitle" xml:space="preserve">
+    <value>Lista urządzeń zapisana</value>
+  </data>
+  <data name="Offline_Saved" xml:space="preserve">
+    <value>Lista {0} urządzeń jest w {1}. Teraz zanieś pendrive do komputera z internetem, otwórz tam DYDUŚ i użyj kroku 2.</value>
+  </data>
+  <data name="Offline_SaveFailed" xml:space="preserve">
+    <value>Nie udało się zapisać listy urządzeń: {0}</value>
+  </data>
+  <data name="Offline_ReplaceTitle" xml:space="preserve">
+    <value>Zastąpić zapisaną listę?</value>
+  </data>
+  <data name="Offline_ReplaceBody" xml:space="preserve">
+    <value>W {0} jest już zapisana lista urządzeń. Zapisanie ją zastąpi.</value>
+  </data>
+  <data name="Offline_ReplaceBodyDrivers" xml:space="preserve">
+    <value>W {0} jest już zapisana lista urządzeń i pobrane do niej sterowniki ({1}). Zapisanie zastąpi listę i usunie te sterowniki.</value>
+  </data>
+  <data name="Offline_ReplaceButton" xml:space="preserve">
+    <value>Zastąp</value>
+  </data>
+  <data name="Offline_NoListTitle" xml:space="preserve">
+    <value>Brak listy urządzeń w tym folderze</value>
+  </data>
+  <data name="Offline_NoList" xml:space="preserve">
+    <value>W {0} nie ma zapisanej listy urządzeń. Najpierw zapisz ją na komputerze bez internetu (krok 1).</value>
+  </data>
+  <data name="Offline_ListUnreadable" xml:space="preserve">
+    <value>Nie można odczytać zapisanej listy urządzeń: {0}</value>
+  </data>
+  <data name="Offline_Checking" xml:space="preserve">
+    <value>Sprawdzanie sterowników dla {0}...</value>
+  </data>
+  <data name="Offline_CheckingOem" xml:space="preserve">
+    <value>Sprawdzanie katalogu sterowników {0}...</value>
+  </data>
+  <data name="Offline_CheckingCatalog" xml:space="preserve">
+    <value>Sprawdzanie w Microsoft Update Catalog: urządzenie {0} z {1}...</value>
+  </data>
+  <data name="Offline_CheckFailed" xml:space="preserve">
+    <value>Sprawdzanie nie powiodło się: {0}</value>
+  </data>
+  <data name="Offline_ListTitle" xml:space="preserve">
+    <value>Lista urządzeń: {0}, zapisana {1}</value>
+  </data>
+  <data name="Offline_ListNote" xml:space="preserve">
+    <value>Windows Update sprawdza tylko komputer, na którym działa, więc zapytano katalog producenta komputera i Microsoft Update Catalog. Gdy tamten komputer będzie już w sieci, zwykłe sprawdzenie może znaleźć więcej.</value>
+  </data>
+  <data name="Offline_NotChecked" xml:space="preserve">
+    <value>Niesprawdzone urządzenia: {0}. Microsoft Update Catalog pozwala tylko na kilka zapytań co kilka minut. Sprawdź resztę za kilka minut albo pobierz już teraz to, co znaleziono.</value>
+  </data>
+  <data name="Offline_NoNetworkDriver" xml:space="preserve">
+    <value>Nie znaleziono sterownika dla: {0}. DYDUŚ pobiera sterowniki tylko z oficjalnych źródeł; poszukaj go na stronie wsparcia producenta komputera lub płyty głównej.</value>
+  </data>
+  <data name="Offline_NoneFoundTitle" xml:space="preserve">
+    <value>Nic do pobrania</value>
+  </data>
+  <data name="Offline_NoneFound" xml:space="preserve">
+    <value>Nie znaleziono nowszych sterowników dla tej listy.</value>
+  </data>
+  <data name="Offline_Total" xml:space="preserve">
+    <value>Zaznaczone: {0}, {1}</value>
+  </data>
+  <data name="Offline_TotalAtLeast" xml:space="preserve">
+    <value>Zaznaczone: {0}, co najmniej {1}</value>
+  </data>
+  <data name="Offline_Downloading" xml:space="preserve">
+    <value>Pobieranie i sprawdzanie sterowników...</value>
+  </data>
+  <data name="Offline_DownloadFailed" xml:space="preserve">
+    <value>Pobieranie nie powiodło się: {0}</value>
+  </data>
+  <data name="Offline_RowSkipped" xml:space="preserve">
+    <value>Pominięty: {0}</value>
+  </data>
+  <data name="Offline_RowDownloading" xml:space="preserve">
+    <value>Pobieranie... {0}%</value>
+  </data>
+  <data name="Offline_RowSaved" xml:space="preserve">
+    <value>Zapisany w folderze</value>
+  </data>
+  <data name="Offline_RowAlreadyInFolder" xml:space="preserve">
+    <value>Już jest w folderze</value>
+  </data>
+  <data name="Offline_RowNotAnUpdate" xml:space="preserve">
+    <value>Nie zapisany: {0}</value>
+  </data>
+  <data name="Offline_RowCancelled" xml:space="preserve">
+    <value>Zatrzymany, nie zapisany</value>
+  </data>
+  <data name="Offline_RowFailed" xml:space="preserve">
+    <value>Nie zapisany: {0}</value>
+  </data>
+  <data name="Offline_DownloadStoppedTitle" xml:space="preserve">
+    <value>Pobieranie zatrzymane</value>
+  </data>
+  <data name="Offline_DownloadStopped" xml:space="preserve">
+    <value>Zapisane sterowniki: {0} z {1}, w folderze {2}. Resztę pobierz później albo zanieś pendrive do komputera bez internetu.</value>
+  </data>
+  <data name="Offline_NothingSavedTitle" xml:space="preserve">
+    <value>Nic nie zapisano</value>
+  </data>
+  <data name="Offline_NothingSaved" xml:space="preserve">
+    <value>Żadnego sterownika nie udało się zapisać. Powód jest w logu powyżej.</value>
+  </data>
+  <data name="Offline_DownloadedTitle" xml:space="preserve">
+    <value>Sterowniki pobrane</value>
+  </data>
+  <data name="Offline_PartlyDownloadedTitle" xml:space="preserve">
+    <value>Pobrano część sterowników</value>
+  </data>
+  <data name="Offline_Downloaded" xml:space="preserve">
+    <value>Zapisane sterowniki: {0} z {1}, w folderze {2}. Zanieś pendrive z powrotem do komputera bez internetu, otwórz tam DYDUŚ i użyj kroku 3.</value>
+  </data>
+  <data name="Offline_NoDriversTitle" xml:space="preserve">
+    <value>Brak sterowników w tym folderze</value>
+  </data>
+  <data name="Offline_NoDrivers" xml:space="preserve">
+    <value>W {0} nie ma jeszcze pobranych sterowników. Najpierw pobierz je na komputerze z internetem (krok 2).</value>
+  </data>
+  <data name="Offline_DriversBusyTitle" xml:space="preserve">
+    <value>Zakładka Sterowniki jest zajęta</value>
+  </data>
+  <data name="Offline_DriversBusy" xml:space="preserve">
+    <value>W zakładce Sterowniki trwa sprawdzanie albo aktualizacja. Poczekaj na koniec albo ją zatrzymaj i otwórz folder jeszcze raz.</value>
+  </data>
+  <data name="Offline_Stopping" xml:space="preserve">
+    <value>Zatrzymywanie...</value>
+  </data>
+  <data name="Offline_UnknownPc" xml:space="preserve">
+    <value>komputera</value>
+  </data>
+  <data name="Log_OfflineDownload" xml:space="preserve">
+    <value>Pobieranie dla komputera bez internetu</value>
+  </data>
+  <data name="Item_Copying" xml:space="preserve">
+    <value>Kopiowanie z folderu...</value>
+  </data>
+  <data name="Item_Copied" xml:space="preserve">
+    <value>Skopiowano, czeka na swoją kolej</value>
+  </data>
+  <data name="Check_OfflineTitle" xml:space="preserve">
+    <value>Odczytywanie sterowników z folderu</value>
+  </data>
+  <data name="Step_OfflineRead" xml:space="preserve">
+    <value>Porównywanie sterowników z folderu z tym komputerem</value>
+  </data>
+  <data name="Step_OfflineReadDone" xml:space="preserve">
+    <value>Pakiety w folderze: {0}</value>
+  </data>
+  <data name="Error_OfflineFolder" xml:space="preserve">
+    <value>Tego folderu nie można użyć: {0}</value>
+  </data>
+  <data name="Results_FromOfflineFolder" xml:space="preserve">
+    <value>Te wyniki pochodzą z folderu {0} (pobrane {1}): z tym komputerem porównano tylko sterowniki z folderu. Bez internetu nie da się tu sprawdzić unieważnienia certyfikatów; sprawdził je komputer, który pobrał sterowniki.</value>
+  </data>
+  <data name="Offline_Readme" xml:space="preserve">
+    <value>Sterowniki DYDUŚ dla komputera bez internetu
+============================================
+
+Ten folder utworzył DYDUŚ, darmowy program do aktualizacji sterowników z otwartym kodem
+(https://github.com/xNexon501/dydus).
+
+Co tu jest:
+- devices.json: lista urządzeń komputera bez internetu. Zawiera identyfikatory sprzętu, wersje sterowników,
+  wersję Windowsa oraz producenta i model komputera. Numery seryjne, adresy sieciowe (MAC) i nazwy nadane
+  urządzeniom (słuchawki Bluetooth, drukarki) są usunięte. Nic z tego folderu nie jest nigdzie wysyłane.
+- packages i manifest.json: sterowniki pobrane dla tej listy, tylko z oficjalnych źródeł (katalog producenta
+  komputera i Microsoft Update Catalog), z ich sumami SHA-256.
+
+Jak tego użyć:
+1. Na komputerze bez internetu: DYDUŚ &gt; Narzędzia &gt; Komputer bez internetu &gt; Zapisz listę urządzeń.
+2. Na komputerze z internetem: DYDUŚ &gt; Narzędzia &gt; Pobierz sterowniki, potem wybierz ten folder.
+3. Z powrotem na komputerze bez internetu: DYDUŚ &gt; Narzędzia &gt; Zainstaluj z folderu.
+Przed instalacją każdy pakiet jest sprawdzany ponownie (podpis i dopasowanie do urządzenia).
+Folder możesz usunąć, gdy nie będzie już potrzebny.
+</value>
+  </data>
 </root>

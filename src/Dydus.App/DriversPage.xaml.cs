@@ -78,7 +78,7 @@ public sealed partial class DriversPage : Page
     internal void CheckFromNotification()
     {
         // WHY not with a checked Acer pack: a new check discards it (a 2 GB download); the user can scan again.
-        if (!_updating && !IsChecking && _acerPack is null)
+        if (!_updating && !IsChecking && _acerPack is null && _offline is null)
         {
             Scan(tickFound: true);
         }
@@ -93,6 +93,7 @@ public sealed partial class DriversPage : Page
         }
 
         DiscardAcerPack();
+        _offline = null;
         ErrorBar.IsOpen = false;
         ReportBar.IsOpen = false;
         var steps = ShowScanSteps();
@@ -300,11 +301,14 @@ public sealed partial class DriversPage : Page
         }
 
         bool fromPack = _acerPack is not null && ReferenceEquals(_acerPack.Run, run);
+        bool fromFolder = _offline is not null && ReferenceEquals(_offline.Run, run);
 
-        // WHY no report of the Acer pack's results: they compare the devices with the pack only, so a driver Windows
-        // Update offers would show as "no update found". The report is of the regular check.
-        SaveReportButton.Visibility = fromPack ? Visibility.Collapsed : Visibility.Visible;
-        ScheduleContinue(fromPack ? 0 : CatalogPendingCount(run));
+        // WHY no report of the Acer pack's or an offline folder's results: they compare the devices with the pack or
+        // the folder only, so a driver Windows Update offers would show as "no update found". The report is of the
+        // regular check.
+        SaveReportButton.Visibility = fromPack || fromFolder ? Visibility.Collapsed : Visibility.Visible;
+        ScheduleContinue(fromPack || fromFolder ? 0 : CatalogPendingCount(run));
+        ShowOfflineBar(fromFolder);
 
         // WHY only a count of the package's other devices in the line: their names made it six lines long on a small
         // window. The names are in the tooltip and the check's log.
@@ -316,7 +320,9 @@ public sealed partial class DriversPage : Page
         ToolTipService.SetToolTip(GpuLine, run.GpuComponents.Count > 0
             ? Strings.Format("Results_GpuComponents", string.Join(", ", run.GpuComponents.Select(d => d.DisplayName)))
             : null);
-        GpuLine.Visibility = run.Gpus.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        // WHY hidden for an offline folder: the graphics tab checks the maker's site, which a PC without internet
+        // can't reach.
+        GpuLine.Visibility = run.Gpus.Count > 0 && !fromFolder ? Visibility.Visible : Visibility.Collapsed;
 
         if (run.AcerPack is { } acer)
         {
@@ -341,7 +347,13 @@ public sealed partial class DriversPage : Page
 
         UpdateSelection();
         Show(ResultsPanel);
-        ShowBackgroundOffer();
+
+        // WHY not after an offline folder: a weekly online check means nothing to a PC without internet; the offer
+        // comes after its first regular check.
+        if (!fromFolder)
+        {
+            ShowBackgroundOffer();
+        }
     }
 
     /// <summary>
