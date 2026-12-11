@@ -252,7 +252,7 @@ internal static class CheckCommand
 
         foreach (var realtek in run.RealtekLanNotes)
         {
-            // WHY only a note: every download on realtek.com goes through a captcha, so DYDUĹš can't fetch it.
+            // WHY only a note: every download on realtek.com goes through a captcha, so DYDUŚ can't fetch it.
             Console.WriteLine($"Note: Realtek has a newer driver for {realtek.Device.DisplayName}: {realtek.Release.PackageVersion} ({Date(realtek.Release.Date)}), installed {realtek.InstalledVersion}. "
                 + $"Realtek's site asks for a captcha, so get it yourself: {RealtekLanPage.PageUri.AbsoluteUri}, Windows, \"{RealtekLanPage.RowName(realtek.Release.Family)}\".");
         }
