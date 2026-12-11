@@ -70,6 +70,7 @@ internal static class Activity
     private static bool _updating;
     private static bool _restoring;
     private static bool _fixing;
+    private static bool _usingFolder;
 
     /// <summary>Raised on the UI thread when <see cref="Busy"/> may have changed.</summary>
     public static event EventHandler? Changed;
@@ -110,7 +111,27 @@ internal static class Activity
         }
     }
 
+    /// <summary>
+    /// A step of "Driver backup" or "PC without internet" is running. WHY not part of <see cref="Busy"/>: closing the
+    /// window stops it at once instead of waiting for its end.
+    /// </summary>
+    public static bool UsingFolder
+    {
+        get => _usingFolder;
+        set
+        {
+            _usingFolder = value;
+            Changed?.Invoke(null, EventArgs.Empty);
+        }
+    }
+
     public static bool Busy => _updating || _restoring || _fixing;
+
+    /// <summary>
+    /// Whether the app may end (or restart Windows) on its own right now. WHY not only <see cref="Busy"/>: ending in
+    /// the middle of a copy leaves half a backup in the user's folder.
+    /// </summary>
+    public static bool CanExit => !Busy && !_usingFolder;
 
     /// <summary>The user closed the window while busy: it closes once the run ends; no automatic restart then.</summary>
     public static bool CloseWhenDone { get; set; }

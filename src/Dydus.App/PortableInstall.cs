@@ -46,7 +46,7 @@ internal static class PortableInstall
             return null;
         }
 
-        if (Activity.Busy)
+        if (!Activity.CanExit)
         {
             return Strings.Get("Portable_Busy");
         }
@@ -73,7 +73,7 @@ internal static class PortableInstall
 
             // WHY checked again: an update may have been started during the download, and the installer would wait
             // for it and then give up.
-            if (Activity.Busy)
+            if (!Activity.CanExit)
             {
                 return Strings.Get("Portable_Busy");
             }

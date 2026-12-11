@@ -135,7 +135,7 @@ internal static class RunDialogs
     /// </summary>
     public static void Restart(Action<string> showError)
     {
-        if (Activity.Busy || !RunLockFree())
+        if (!Activity.CanExit || !RunLockFree())
         {
             showError(Strings.Get("Error_RestartBusy"));
             return;

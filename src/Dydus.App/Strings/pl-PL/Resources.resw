@@ -295,7 +295,7 @@
     <value>Nie udało się ponownie uruchomić Windows: {0}. Zrób to z menu Start.</value>
   </data>
   <data name="Error_RestartBusy" xml:space="preserve">
-    <value>Nie uruchomiono ponownie Windows: nadal trwa aktualizacja sterownika, przywracanie albo naprawa urządzenia. Uruchom ponownie, gdy się skończy.</value>
+    <value>Nie uruchomiono ponownie Windows: nadal trwa aktualizacja sterownika, przywracanie, naprawa urządzenia albo praca na folderze ze sterownikami. Uruchom ponownie, gdy się skończy.</value>
   </data>
   <data name="Result_Cancelled" xml:space="preserve">
     <value>Anulowano, nie zainstalowano</value>
@@ -1225,7 +1225,7 @@
     <value>Nie zainstalowano DYDUŚ: {0} Instalator możesz pobrać samodzielnie: {1}</value>
   </data>
   <data name="Portable_Busy" xml:space="preserve">
-    <value>Nie teraz: nadal trwa aktualizacja sterownika, przywracanie albo naprawa urządzenia. Zainstaluj, gdy się skończy.</value>
+    <value>Nie teraz: nadal trwa aktualizacja sterownika, przywracanie, naprawa urządzenia albo praca na folderze ze sterownikami. Zainstaluj, gdy się skończy.</value>
   </data>
   <data name="Log_Check" xml:space="preserve">
     <value>Sprawdzanie sterowników</value>
@@ -1605,6 +1605,9 @@ Folder możesz usunąć, gdy nie będzie już potrzebny.
   </data>
   <data name="Backup_Empty" xml:space="preserve">
     <value>Poza kartami graficznymi i drukarkami urządzenia tego komputera używają sterowników wbudowanych w Windows.</value>
+  </data>
+  <data name="Backup_Unread" xml:space="preserve">
+    <value>Nie ma ich na liście ani w kopii, bo DYDUŚ nie mógł ich odczytać: {0}</value>
   </data>
   <data name="Backup_Saving" xml:space="preserve">
     <value>Zapisywanie sterowników...</value>

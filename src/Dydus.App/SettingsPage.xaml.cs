@@ -35,7 +35,7 @@ public sealed partial class SettingsPage : Page
             Refresh();
             SyncBackgroundCopy();
         };
-        Activity.Changed += (_, _) => RestartAppButton.IsEnabled = !Activity.Busy;
+        Activity.Changed += (_, _) => RestartAppButton.IsEnabled = Activity.CanExit;
         Refresh();
     }
 
@@ -102,7 +102,7 @@ public sealed partial class SettingsPage : Page
             // Only the language read at startup is in use; a different saved choice needs a restart.
             LanguageRestartBar.IsOpen = settings.Language != AppConfig.StartupLanguage
                 && AppConfig.LanguageTag(settings.Language) != AppConfig.LanguageTag(AppConfig.StartupLanguage);
-            RestartAppButton.IsEnabled = !Activity.Busy;
+            RestartAppButton.IsEnabled = Activity.CanExit;
             if (AppConfig.LoadError is { } error)
             {
                 ShowError(Strings.Format("Warning_Settings", error));
@@ -141,7 +141,7 @@ public sealed partial class SettingsPage : Page
     /// <summary>Starts a new DYDUŚ and ends this one, so the language is applied.</summary>
     private void OnRestartAppClick(object sender, RoutedEventArgs e)
     {
-        if (Activity.Busy || Environment.ProcessPath is not { } path)
+        if (!Activity.CanExit || Environment.ProcessPath is not { } path)
         {
             return;
         }

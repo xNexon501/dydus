@@ -296,7 +296,7 @@
     <value>Windows could not be restarted: {0}. Restart it from the Start menu.</value>
   </data>
   <data name="Error_RestartBusy" xml:space="preserve">
-    <value>Windows was not restarted: a driver update, rollback or device fix is still running. Restart when it ends.</value>
+    <value>Windows was not restarted: a driver update, rollback, device fix or work on a driver folder is still running. Restart when it ends.</value>
   </data>
   <data name="Result_Cancelled" xml:space="preserve">
     <value>Cancelled, not installed</value>
@@ -1226,7 +1226,7 @@
     <value>DYDUŚ was not installed: {0} You can download the installer yourself: {1}</value>
   </data>
   <data name="Portable_Busy" xml:space="preserve">
-    <value>Not now: a driver update, rollback or device fix is still running. Install when it ends.</value>
+    <value>Not now: a driver update, rollback, device fix or work on a driver folder is still running. Install when it ends.</value>
   </data>
   <data name="Log_Check" xml:space="preserve">
     <value>Driver check</value>
@@ -1605,6 +1605,9 @@ You can delete this folder when you no longer need it.
   </data>
   <data name="Backup_Empty" xml:space="preserve">
     <value>Apart from graphics cards and printers, this PC's devices use drivers that come with Windows.</value>
+  </data>
+  <data name="Backup_Unread" xml:space="preserve">
+    <value>Not on the list and not in the backup, because DYDUŚ could not read them: {0}</value>
   </data>
   <data name="Backup_Saving" xml:space="preserve">
     <value>Saving drivers...</value>

@@ -53,6 +53,7 @@ public sealed partial class ToolsPage
         _folderCancel = cancel;
         _folderDone = done;
         _folderStep = step;
+        Activity.UsingFolder = true;
         SetFolderBusy(step, true, busyText, stoppable);
         try
         {
@@ -63,6 +64,7 @@ public sealed partial class ToolsPage
             _folderCancel = null;
             _folderDone = null;
             _folderStep = null;
+            Activity.UsingFolder = false;
             SetFolderBusy(step, false, "", stoppable: false);
             done.SetResult();
         }
