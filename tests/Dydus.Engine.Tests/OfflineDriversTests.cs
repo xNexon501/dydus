@@ -13,7 +13,17 @@ public sealed class OfflineDriversTests : IDisposable
     private static readonly TargetPlatform _win11 = new("amd64", 10, 0, 26100);
     private static readonly DateTimeOffset _listCreated = new(2026, 12, 11, 9, 0, 0, TimeSpan.Zero);
 
-    private readonly string _root = Directory.CreateTempSubdirectory("dydus-offline-test-").FullName;
+    private readonly string _root;
+
+    /// <summary>
+    /// WHY the whole class needs Windows: the folder on the stick is written as the logged-on user (a Windows token),
+    /// and its paths follow Windows rules. The skip comes first, so a skipped test leaves no temporary folder.
+    /// </summary>
+    public OfflineDriversTests()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The offline folder is written through the Windows user token.");
+        _root = Directory.CreateTempSubdirectory("dydus-offline-test-").FullName;
+    }
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
