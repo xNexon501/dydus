@@ -114,8 +114,9 @@ public static class DriverRanker
     /// <summary>
     /// Whether <paramref name="candidate"/>, matched on <paramref name="matchedId"/>, is the maker's own driver for a
     /// device that runs one of Microsoft's generic drivers: the installed driver ships with Windows, comes from
-    /// Microsoft and matched a compatible ID that names no maker (e.g. <c>HDAUDIO\FUNC_01</c>, any HD Audio codec),
-    /// while the candidate is not Microsoft's and matched an ID that names the maker.
+    /// Microsoft and matched an ID that names no maker (e.g. <c>HDAUDIO\FUNC_01</c>, any HD Audio codec), while the
+    /// candidate is not Microsoft's and matched an ID that names the maker. WHY not only compatible IDs: Windows lists
+    /// a mouse's generic <c>HID_DEVICE_SYSTEM_MOUSE</c> among its hardware IDs.
     /// <para>
     /// WHY: the two version numbers don't belong to one series. Windows' generic audio driver is 10.0.x, Realtek's
     /// is 6.0.x, so comparing them would refuse the right driver as "older". WHY the IDs decide and not the provider
@@ -132,7 +133,7 @@ public static class DriverRanker
         return device.Driver is { InfPath: { } inf, MatchingDeviceId: { } installedId } driver
             && !WindowsPath.FileName(inf).StartsWith("oem", StringComparison.OrdinalIgnoreCase)
             && IsMicrosoft(driver.Provider)
-            && InstalledMatchIndex(device) >= device.HardwareIds.Count
+            && InstalledMatchIndex(device) is not null
             && !NamesMaker(installedId)
             && !string.IsNullOrWhiteSpace(candidate.Provider)
             && !IsMicrosoft(candidate.Provider)
@@ -142,9 +143,34 @@ public static class DriverRanker
     private static bool IsMicrosoft(string? provider) =>
         provider?.Trim().StartsWith("Microsoft", StringComparison.OrdinalIgnoreCase) == true;
 
-    /// <summary>A vendor ID in the device ID: <c>VEN_</c> (PCI, HD Audio, ACPI) or <c>VID_</c> (USB, HID).</summary>
-    private static bool NamesMaker(string id) =>
-        id.Contains("VEN_", StringComparison.OrdinalIgnoreCase) || id.Contains("VID_", StringComparison.OrdinalIgnoreCase);
+    /// <summary>ACPI vendor IDs of standard devices (a system timer, a lid switch), whoever made the PC.</summary>
+    private static readonly string[] _standardVendors = ["PNP", "ACPI", "MSFT"];
+
+    /// <summary>
+    /// Whether the device ID names who made the device: <c>VEN_</c> (PCI, HD Audio, ACPI), <c>VID_</c> (USB, HID),
+    /// <c>_VID&amp;</c> (Bluetooth services), or a vendor's letters and four hex digits after <c>MONITOR\</c>,
+    /// <c>ACPI\</c> or <c>*</c> (<c>MONITOR\GBT2724</c>, <c>ACPI\INT33A1</c>).
+    /// </summary>
+    private static bool NamesMaker(string id)
+    {
+        if (id.Contains("VID_", StringComparison.OrdinalIgnoreCase) || id.Contains("_VID&", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (id.IndexOf("VEN_", StringComparison.OrdinalIgnoreCase) is var vendor and >= 0)
+        {
+            string rest = id[(vendor + 4)..];
+            return !_standardVendors.Any(v => rest.Equals(v, StringComparison.OrdinalIgnoreCase) || rest.StartsWith(v + "&", StringComparison.OrdinalIgnoreCase));
+        }
+
+        string? prefix = ((string[])[@"MONITOR\", @"ACPI\", "*"]).FirstOrDefault(p => id.StartsWith(p, StringComparison.OrdinalIgnoreCase));
+        string name = prefix is null ? "" : id[prefix.Length..];
+        return name.Length is 7 or 8
+            && name[..^4].All(char.IsAsciiLetter)
+            && name[^4..].All(char.IsAsciiHexDigit)
+            && !_standardVendors.Contains(name[..^4], StringComparer.OrdinalIgnoreCase);
+    }
 
     /// <summary>
     /// Among offers equal in version, date and match: the PC maker's package first (made for this model), then the

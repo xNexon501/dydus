@@ -298,6 +298,35 @@ public class DriverRankerTests
         Assert.Null(result.Best);
     }
 
+    private static UpdateStatus RestoreOver(string installedId, string[] hardwareIds, string[] compatibleIds, string candidateId)
+    {
+        var device = new Device
+        {
+            InstanceId = hardwareIds[0] + @"\1",
+            HardwareIds = hardwareIds,
+            CompatibleIds = compatibleIds,
+            Driver = new InstalledDriver { Version = "10.0.26100.1", Date = new DateOnly(2024, 4, 1), Provider = "Microsoft", InfPath = "windows.inf", MatchingDeviceId = installedId },
+        };
+        return DriverRanker.Check(device, _win11, [Candidate("5.0.0.0", "2023-01-01", [candidateId]) with { Provider = "Contoso" }], replaceGeneric: true).Status;
+    }
+
+    [Theory]
+    [InlineData("HID_DEVICE_SYSTEM_MOUSE", @"HID\VID_258A&PID_1007&MI_00", true)] // Generic, and yet a hardware ID.
+    [InlineData("*PNP09FF", @"MONITOR\GBT2724", false)]
+    [InlineData(@"BTHENUM\{0000110b-0000-1000-8000-00805f9b34fb}", @"BTHENUM\{0000110b-0000-1000-8000-00805f9b34fb}_VID&0001004c_PID&2024", true)]
+    [InlineData("*PNP0C0A", @"ACPI\VEN_CTS&DEV_0001", false)]
+    public void ReplaceGeneric_EveryKindOfMakersId_IsOffered(string installed, string makers, bool installedIsAHardwareId) =>
+        Assert.Equal(
+            UpdateStatus.UpdateAvailable,
+            installedIsAHardwareId ? RestoreOver(installed, [makers, installed], [], makers) : RestoreOver(installed, [makers], [installed], makers));
+
+    [Theory]
+    [InlineData(@"ACPI\INT33A1", @"ACPI\VEN_INT&DEV_33A1")] // Windows' driver for this very chip.
+    [InlineData("*PNP0501", @"ACPI\VEN_PNP&DEV_0501")] // A standard device: neither ID names a maker.
+    [InlineData("*PNP0501", @"ACPI\PNP0501")]
+    public void ReplaceGeneric_NoGenericDriverOrNoMakersId_IsComparedByVersion(string installed, string candidate) =>
+        Assert.Equal(UpdateStatus.UpToDate, RestoreOver(installed, [candidate, installed], [], candidate));
+
     [Fact]
     public void ReplaceGeneric_SameMaker_StillNeverDowngrades()
     {
