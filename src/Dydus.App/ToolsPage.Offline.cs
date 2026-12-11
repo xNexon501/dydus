@@ -8,7 +8,6 @@ using Dydus.Core.Settings;
 using Dydus.Engine;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.Windows.Storage.Pickers;
 
 namespace Dydus.App;
 
@@ -21,8 +20,6 @@ public sealed partial class ToolsPage
 {
     private SavedList? _offline;
     private List<OfflineRow> _offlineRows = [];
-    private CancellationTokenSource? _offlineCancel;
-    private TaskCompletionSource? _offlineDone;
 
     /// <summary>A saved list checked on this PC (step 2): its folder, the list and the check.</summary>
     private sealed record SavedList(string Folder, HardwareDump List, TargetPlatform Platform, CheckRun Run);
@@ -30,14 +27,11 @@ public sealed partial class ToolsPage
     /// <summary>The user opened an offline folder to install from (step 3); the Drivers tab takes it.</summary>
     internal event EventHandler<string>? OpenOfflineFolderRequested;
 
-    /// <summary>Whether the Drivers tab can open a folder now; set by the window.</summary>
-    internal Func<bool> CanOpenOfflineFolder { get; set; } = () => true;
-
-    private bool OfflineBusy => _offlineDone is not null;
+    private FolderStep OfflineStep => new(OfflineBusyPanel, OfflineBusyText, OfflineStopButton, OfflineResultBar);
 
     private async void OnSaveListClick(object sender, RoutedEventArgs e)
     {
-        if (OfflineBusy || await PickOfflineFolderAsync("Offline_PickSave") is not { } folder)
+        if (FolderBusy || await PickOfflineFolderAsync("Offline_PickSave") is not { } folder)
         {
             return;
         }
@@ -49,7 +43,7 @@ public sealed partial class ToolsPage
                 return;
             }
 
-            await RunOfflineAsync(Strings.Get("Offline_Saving"), stoppable: false, async _ =>
+            await RunStepAsync(OfflineStep, Strings.Get("Offline_Saving"), stoppable: false, async _ =>
             {
                 string readme = Strings.Get("Offline_Readme").ReplaceLineEndings("\r\n");
                 var list = await Task.Run(() => OfflineDrivers.SaveList(folder, readme));
@@ -89,7 +83,7 @@ public sealed partial class ToolsPage
 
     private async void OnDownloadForClick(object sender, RoutedEventArgs e)
     {
-        if (OfflineBusy || await PickOfflineFolderAsync("Offline_PickDownload") is not { } folder)
+        if (FolderBusy || await PickOfflineFolderAsync("Offline_PickDownload") is not { } folder)
         {
             return;
         }
@@ -122,7 +116,7 @@ public sealed partial class ToolsPage
         runLog.Line($"Checking the saved device list in {folder}: {list.System.SystemManufacturer} {list.System.SystemProductName}, {list.Devices.Count} devices, saved {list.CreatedUtc:yyyy-MM-dd HH:mm} UTC with DYDUŚ {list.ToolVersion}");
         try
         {
-            await RunOfflineAsync(Strings.Format("Offline_Checking", PcName(list)), stoppable: true, async ct =>
+            await RunStepAsync(OfflineStep, Strings.Format("Offline_Checking", PcName(list)), stoppable: true, async ct =>
             {
                 var progress = new Progress<CheckEvent>(OnOfflineCheckEvent);
                 var run = await Task.Run(() => UpdateChecker.CheckAsync(list, platform, fromDump: true, graphicsCheckFollows: false, history: null, progress, LogTo(runLog), ct), ct);
@@ -145,7 +139,7 @@ public sealed partial class ToolsPage
     /// <summary>"Check the rest": the devices the catalog's request limit left out, once it allows requests again.</summary>
     private async void OnOfflineContinueClick(object sender, RoutedEventArgs e)
     {
-        if (OfflineBusy || _offline is not { } offline)
+        if (FolderBusy || _offline is not { } offline)
         {
             return;
         }
@@ -154,7 +148,7 @@ public sealed partial class ToolsPage
         runLog.Line($"Checking the rest of the saved device list in {offline.Folder} in the Microsoft Update Catalog");
         try
         {
-            await RunOfflineAsync(Strings.Format("Offline_Checking", PcName(offline.List)), stoppable: true, async ct =>
+            await RunStepAsync(OfflineStep, Strings.Format("Offline_Checking", PcName(offline.List)), stoppable: true, async ct =>
             {
                 var progress = new Progress<CheckEvent>(OnOfflineCheckEvent);
                 var run = await Task.Run(() => UpdateChecker.ContinueAsync(offline.Run, offline.Platform, progress, LogTo(runLog), ct), ct);
@@ -177,7 +171,7 @@ public sealed partial class ToolsPage
     private async void OnOfflineDownloadClick(object sender, RoutedEventArgs e)
     {
         var chosen = _offlineRows.Where(r => r.Selected == true && r.CanSelect).ToList();
-        if (OfflineBusy || _offline is not { } offline || chosen.Count == 0)
+        if (FolderBusy || _offline is not { } offline || chosen.Count == 0)
         {
             return;
         }
@@ -213,7 +207,7 @@ public sealed partial class ToolsPage
 
         try
         {
-            await RunOfflineAsync(Strings.Get("Offline_Downloading"), stoppable: true, async ct =>
+            await RunStepAsync(OfflineStep, Strings.Get("Offline_Downloading"), stoppable: true, async ct =>
             {
                 var progress = new Progress<UpdateEvent>(ev =>
                 {
@@ -310,7 +304,7 @@ public sealed partial class ToolsPage
 
     private async void OnInstallFromClick(object sender, RoutedEventArgs e)
     {
-        if (OfflineBusy || await PickOfflineFolderAsync("Offline_PickInstall") is not { } folder)
+        if (FolderBusy || await PickOfflineFolderAsync("Offline_PickInstall") is not { } folder)
         {
             return;
         }
@@ -329,70 +323,13 @@ public sealed partial class ToolsPage
             return;
         }
 
-        if (!CanOpenOfflineFolder())
+        if (DriversTabBusy(OfflineStep))
         {
-            ShowOfflineResult(InfoBarSeverity.Warning, Strings.Get("Offline_DriversBusyTitle"), Strings.Get("Offline_DriversBusy"));
             return;
         }
 
         OfflineResultBar.IsOpen = false;
         OpenOfflineFolderRequested?.Invoke(this, folder);
-    }
-
-    private void OnOfflineStopClick(object sender, RoutedEventArgs e) => StopOffline();
-
-    /// <summary>
-    /// Stops a running check or download of step 2; the task completes once it has ended (a package half written to
-    /// the folder is removed). Null when none runs.
-    /// </summary>
-    internal Task? StopOffline()
-    {
-        if (_offlineDone is not { } done)
-        {
-            return null;
-        }
-
-        OfflineStopButton.IsEnabled = false;
-        OfflineBusyText.Text = Strings.Get("Offline_Stopping");
-        _offlineCancel?.Cancel();
-        return done.Task;
-    }
-
-    private void OnOfflineRowClick(object sender, RoutedEventArgs e) => UpdateOfflineTotal();
-
-    /// <summary>Runs one step with the busy line (and Stop when <paramref name="stoppable"/>); one step at a time.</summary>
-    private async Task RunOfflineAsync(string busyText, bool stoppable, Func<CancellationToken, Task> work)
-    {
-        using var cancel = new CancellationTokenSource();
-        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _offlineCancel = cancel;
-        _offlineDone = done;
-        SetOfflineBusy(true, busyText, stoppable);
-        try
-        {
-            await work(cancel.Token);
-        }
-        finally
-        {
-            _offlineCancel = null;
-            _offlineDone = null;
-            SetOfflineBusy(false, "", stoppable: false);
-            done.SetResult();
-        }
-    }
-
-    private void SetOfflineBusy(bool busy, string text, bool stoppable)
-    {
-        OfflineBusyText.Text = text;
-        OfflineBusyPanel.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
-        OfflineStopButton.Visibility = busy && stoppable ? Visibility.Visible : Visibility.Collapsed;
-        OfflineStopButton.IsEnabled = true;
-        SaveListButton.IsEnabled = !busy;
-        DownloadForButton.IsEnabled = !busy;
-        InstallFromButton.IsEnabled = !busy;
-        OfflineContinueButton.IsEnabled = !busy;
-        OfflineList.IsEnabled = !busy;
-        UpdateOfflineTotal();
     }
 
     private void OnOfflineCheckEvent(CheckEvent e)
@@ -403,7 +340,7 @@ public sealed partial class ToolsPage
             CatalogDeviceStarted d => Strings.Format("Offline_CheckingCatalog", d.Number, d.Total),
             _ => null,
         };
-        if (text is not null && OfflineBusy && OfflineStopButton.IsEnabled)
+        if (text is not null && FolderBusy && OfflineStopButton.IsEnabled)
         {
             OfflineBusyText.Text = text;
         }
@@ -517,37 +454,15 @@ public sealed partial class ToolsPage
         bool someUnknown = chosen.Any(r => r.Check.Best!.Candidate.SizeBytes is null);
         string size = StoreCleanup.FormatSize(known, CultureInfo.CurrentCulture);
         OfflineTotalText.Text = Strings.Format(someUnknown ? "Offline_TotalAtLeast" : "Offline_Total", chosen.Count, size);
-        OfflineDownloadButton.IsEnabled = !OfflineBusy && chosen.Count > 0;
+        OfflineDownloadButton.IsEnabled = !FolderBusy && chosen.Count > 0;
     }
 
-    private void ShowOfflineResult(InfoBarSeverity severity, string title, string message)
-    {
-        OfflineResultBar.Severity = severity;
-        OfflineResultBar.Title = title;
-        OfflineResultBar.Message = message;
-        OfflineResultBar.IsOpen = true;
-    }
+    private void ShowOfflineResult(InfoBarSeverity severity, string title, string message) =>
+        ShowStepResult(OfflineStep, severity, title, message);
 
     /// <summary>The offline folder for the folder the user picks, or null when the dialog was cancelled.</summary>
-    private async Task<string?> PickOfflineFolderAsync(string titleKey)
-    {
-        // WHY this picker: the older Windows.Storage.Pickers one does not open in an app running as administrator.
-        var picker = new FolderPicker(XamlRoot.ContentIslandEnvironment.AppWindowId)
-        {
-            Title = Strings.Get(titleKey),
-            SuggestedStartLocation = PickerLocationId.ComputerFolder,
-        };
-        try
-        {
-            return await picker.PickSingleFolderAsync() is { Path: { Length: > 0 } picked } ? OfflineDrivers.Resolve(picked) : null;
-        }
-        catch (Exception ex)
-        {
-            // WHY every exception: called from async void handlers; a picker that can't open must not end the app.
-            ShowOfflineResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), ex.Message);
-            return null;
-        }
-    }
+    private async Task<string?> PickOfflineFolderAsync(string titleKey) =>
+        await PickFolderAsync(OfflineStep, titleKey) is { } picked ? OfflineDrivers.Resolve(picked) : null;
 
     /// <summary>The engine's log callback, queued on the UI thread so its lines keep their order.</summary>
     private Action<string> LogTo(RunLog log) => line => DispatcherQueue.TryEnqueue(() => log.Line(line));

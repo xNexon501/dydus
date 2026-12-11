@@ -1558,4 +1558,133 @@ Every package is checked again (signature, and that it fits the device) before i
 You can delete this folder when you no longer need it.
 </value>
   </data>
+  <data name="Backup_Title.Text" xml:space="preserve">
+    <value>Driver backup</value>
+  </data>
+  <data name="Backup_Body.Text" xml:space="preserve">
+    <value>Save this PC's drivers before you reinstall Windows and put them back afterwards, without internet too. Graphics card and printer drivers are not included: after the reinstall, get fresh ones from their makers.</value>
+  </data>
+  <data name="Backup_Step1Title.Text" xml:space="preserve">
+    <value>Before the reinstall</value>
+  </data>
+  <data name="Backup_Step1Body.Text" xml:space="preserve">
+    <value>Choose the drivers and save them to a USB stick or another drive. Put DYDUŚ (the portable version) there too.</value>
+  </data>
+  <data name="Backup_Find.Content" xml:space="preserve">
+    <value>Choose drivers</value>
+  </data>
+  <data name="Backup_Step2Title.Text" xml:space="preserve">
+    <value>After the reinstall</value>
+  </data>
+  <data name="Backup_Step2Body.Text" xml:space="preserve">
+    <value>Open the folder with the backup. The Drivers tab shows the drivers that fit this PC, and you install them as usual, with a restore point.</value>
+  </data>
+  <data name="Backup_Restore.Content" xml:space="preserve">
+    <value>Restore from backup...</value>
+  </data>
+  <data name="Backup_NotConnected.Text" xml:space="preserve">
+    <value>Devices that are not connected now</value>
+  </data>
+  <data name="Backup_Save.Content" xml:space="preserve">
+    <value>Save backup...</value>
+  </data>
+  <data name="Backup_PickSave" xml:space="preserve">
+    <value>Choose where to save the driver backup (e.g. a USB stick)</value>
+  </data>
+  <data name="Backup_PickRestore" xml:space="preserve">
+    <value>Choose the folder with the driver backup</value>
+  </data>
+  <data name="Backup_RowDevices" xml:space="preserve">
+    <value>Devices: {0}</value>
+  </data>
+  <data name="Backup_RowAddonFailed" xml:space="preserve">
+    <value>Saved, but without its add-on: {0}</value>
+  </data>
+  <data name="Backup_EmptyTitle" xml:space="preserve">
+    <value>Nothing to save</value>
+  </data>
+  <data name="Backup_Empty" xml:space="preserve">
+    <value>Apart from graphics cards and printers, this PC's devices use drivers that come with Windows.</value>
+  </data>
+  <data name="Backup_Saving" xml:space="preserve">
+    <value>Saving drivers...</value>
+  </data>
+  <data name="Backup_Checking" xml:space="preserve">
+    <value>Checking signatures: {0} of {1}</value>
+  </data>
+  <data name="Backup_Copying" xml:space="preserve">
+    <value>Saving {0} of {1}: {2}</value>
+  </data>
+  <data name="Backup_SaveFailed" xml:space="preserve">
+    <value>The backup could not be saved: {0}</value>
+  </data>
+  <data name="Backup_StoppedTitle" xml:space="preserve">
+    <value>Backup stopped</value>
+  </data>
+  <data name="Backup_Stopped" xml:space="preserve">
+    <value>Nothing was saved: the unfinished folder was removed.</value>
+  </data>
+  <data name="Backup_NothingSaved" xml:space="preserve">
+    <value>None of the drivers could be saved. The reason is shown on each of them.</value>
+  </data>
+  <data name="Backup_SavedTitle" xml:space="preserve">
+    <value>Backup saved</value>
+  </data>
+  <data name="Backup_PartlySavedTitle" xml:space="preserve">
+    <value>Part of the drivers saved</value>
+  </data>
+  <data name="Backup_Saved" xml:space="preserve">
+    <value>Drivers saved: {0} of {1} ({2}), in {3}.</value>
+  </data>
+  <data name="Backup_SavedNext" xml:space="preserve">
+    <value>After the reinstall, use step 2.</value>
+  </data>
+  <data name="Backup_SavedOnWindowsDrive" xml:space="preserve">
+    <value>This is the drive with Windows, and a reinstall can erase it. Copy the folder to a USB stick or another drive.</value>
+  </data>
+  <data name="Backup_NoneTitle" xml:space="preserve">
+    <value>No backup in this folder</value>
+  </data>
+  <data name="Backup_None" xml:space="preserve">
+    <value>There is no driver backup in {0}. Its folder is called DYDUS-backup and the date.</value>
+  </data>
+  <data name="Backup_UnknownPc" xml:space="preserve">
+    <value>unknown PC</value>
+  </data>
+  <data name="Results_FolderNoUpdates" xml:space="preserve">
+    <value>The folder has nothing newer for this PC</value>
+  </data>
+  <data name="Results_FolderDetail" xml:space="preserve">
+    <value>Devices compared: {0}. Already up to date: {1}.</value>
+  </data>
+  <data name="Results_FromBackup" xml:space="preserve">
+    <value>Drivers from the backup in {0}, saved {1} ({2}). Only the backup was compared with this PC; a normal scan may find newer ones.</value>
+  </data>
+  <data name="Results_BackupUnusable" xml:space="preserve">
+    <value>Damaged in the backup: {0}.</value>
+  </data>
+  <data name="Results_BackupOlder" xml:space="preserve">
+    <value>This is the newest backup there; to use an older one, choose its own folder.</value>
+  </data>
+  <data name="Log_Backup" xml:space="preserve">
+    <value>Driver backup</value>
+  </data>
+  <data name="Backup_Readme" xml:space="preserve">
+    <value>DYDUŚ driver backup
+===================
+
+This folder was made by DYDUŚ, a free, open-source driver updater (https://github.com/xNexon501/dydus).
+
+What is in it:
+- packages: the drivers this PC's devices used, copied from Windows as they were.
+- manifest.json: the list of those drivers with their SHA-256 hashes, and the PC's maker and model.
+Graphics card drivers and printer drivers are not in it: install fresh ones from their makers.
+
+How to use it:
+1. Keep this folder on a USB stick or another drive. Reinstalling Windows can erase the system drive.
+2. After the reinstall: DYDUŚ &gt; Tools &gt; Driver backup &gt; Restore, then choose this folder.
+Every driver is checked again (signature, and that it fits the device) before it is installed. A driver Windows
+already has in a newer version is left as it is.
+</value>
+  </data>
 </root>

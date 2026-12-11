@@ -78,7 +78,7 @@ public sealed partial class DriversPage : Page
     internal void CheckFromNotification()
     {
         // WHY not with a checked Acer pack: a new check discards it (a 2 GB download); the user can scan again.
-        if (!_updating && !IsChecking && _acerPack is null && _offline is null)
+        if (!_updating && !IsChecking && _acerPack is null && _folder is null)
         {
             Scan(tickFound: true);
         }
@@ -93,7 +93,7 @@ public sealed partial class DriversPage : Page
         }
 
         DiscardAcerPack();
-        _offline = null;
+        _folder = null;
         ErrorBar.IsOpen = false;
         ReportBar.IsOpen = false;
         var steps = ShowScanSteps();
@@ -301,14 +301,14 @@ public sealed partial class DriversPage : Page
         }
 
         bool fromPack = _acerPack is not null && ReferenceEquals(_acerPack.Run, run);
-        bool fromFolder = _offline is not null && ReferenceEquals(_offline.Run, run);
+        bool fromFolder = _folder is not null && ReferenceEquals(_folder.Run, run);
 
         // WHY no report of the Acer pack's or an offline folder's results: they compare the devices with the pack or
         // the folder only, so a driver Windows Update offers would show as "no update found". The report is of the
         // regular check.
         SaveReportButton.Visibility = fromPack || fromFolder ? Visibility.Collapsed : Visibility.Visible;
         ScheduleContinue(fromPack || fromFolder ? 0 : CatalogPendingCount(run));
-        ShowOfflineBar(fromFolder);
+        ShowFolderBar(fromFolder);
 
         // WHY only a count of the package's other devices in the line: their names made it six lines long on a small
         // window. The names are in the tooltip and the check's log.
@@ -321,8 +321,8 @@ public sealed partial class DriversPage : Page
             ? Strings.Format("Results_GpuComponents", string.Join(", ", run.GpuComponents.Select(d => d.DisplayName)))
             : null);
         // WHY hidden for an offline folder: the graphics tab checks the maker's site, which a PC without internet
-        // can't reach.
-        GpuLine.Visibility = run.Gpus.Count > 0 && !fromFolder ? Visibility.Visible : Visibility.Collapsed;
+        // can't reach. Shown for a driver backup: graphics drivers are not in it, and the line says where they are.
+        GpuLine.Visibility = run.Gpus.Count > 0 && (!fromFolder || _folder!.ShowGraphics) ? Visibility.Visible : Visibility.Collapsed;
 
         if (run.AcerPack is { } acer)
         {
@@ -348,7 +348,7 @@ public sealed partial class DriversPage : Page
         UpdateSelection();
         Show(ResultsPanel);
 
-        // WHY not after an offline folder: a weekly online check means nothing to a PC without internet; the offer
+        // WHY not after a folder: a weekly online check means nothing to a PC that may have no internet; the offer
         // comes after its first regular check.
         if (!fromFolder)
         {
@@ -382,13 +382,18 @@ public sealed partial class DriversPage : Page
         int upToDate = run.Results.Count(r => r.Status == DeviceStatus.UpToDate);
         int nothing = run.Results.Count(r => r.Status == DeviceStatus.NotFound);
         int failed = run.Results.Count(r => r.Status == DeviceStatus.Error);
+
+        // WHY other words for a folder: only its drivers were compared, no official source was asked.
+        bool fromFolder = _folder is not null && ReferenceEquals(_folder.Run, run);
         ResultsSummary.Text = updates switch
         {
-            0 => Strings.Get("Results_NoUpdates"),
+            0 => Strings.Get(fromFolder ? "Results_FolderNoUpdates" : "Results_NoUpdates"),
             1 => Strings.Get("Results_OneUpdate"),
             _ => Strings.Format("Results_Updates", updates),
         };
-        ResultsDetail.Text = Strings.Format("Results_Detail", run.Results.Count, upToDate, nothing)
+        ResultsDetail.Text = (fromFolder
+                ? Strings.Format("Results_FolderDetail", run.Results.Count, upToDate)
+                : Strings.Format("Results_Detail", run.Results.Count, upToDate, nothing))
             + (ignored > 0 ? " " + Strings.Format("Results_Ignored", ignored) : "")
             + (failed > 0 ? " " + Strings.Format("Results_Failed", failed) : "");
         UpdateSelection();

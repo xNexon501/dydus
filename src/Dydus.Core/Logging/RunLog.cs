@@ -17,6 +17,9 @@ public enum LogKind
 
     /// <summary>Drivers downloaded into an offline folder for another PC.</summary>
     OfflineDownload,
+
+    /// <summary>The PC's drivers saved into a folder before a Windows reinstall.</summary>
+    Backup,
 }
 
 /// <summary>How an operation ended.</summary>

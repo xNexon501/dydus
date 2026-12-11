@@ -1,4 +1,5 @@
 using System.Globalization;
+using Dydus.Core.Backup;
 using Dydus.Core.DriverPackages;
 using Dydus.Core.Drivers;
 using Dydus.Core.Gpu;
@@ -49,6 +50,19 @@ public static class LogLines
     };
 
     /// <summary>What happened to one driver of a backup, with the add-ons that were left out.</summary>
+    public static string LeftOut(BackupOmission omission)
+    {
+        ArgumentNullException.ThrowIfNull(omission);
+        string reason = omission.Reason switch
+        {
+            BackupLeftOut.Graphics => "part of a graphics card's driver",
+            BackupLeftOut.Printer => "a printer driver",
+            BackupLeftOut.WindowsDriverAddon => "an add-on of a driver that comes with Windows",
+            _ => "used only by a device that a program makes",
+        };
+        return $"Left out of the backup: {omission.Package.OriginalName} ({omission.Package.PublishedName}), {reason}";
+    }
+
     public static string Saved(BackupSaveEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);

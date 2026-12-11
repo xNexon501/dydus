@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using Dydus.Core.Backup;
 using Dydus.Core.DriverPackages;
 using Dydus.Core.Drivers;
 using Dydus.Core.Offline;
@@ -10,37 +11,14 @@ using Microsoft.UI.Xaml.Media;
 namespace Dydus.App;
 
 /// <summary>
-/// One driver found for a device of a saved list (step 2 of "PC without internet" on the Tools tab), with a checkbox
-/// and, once downloaded, what happened to it.
+/// A driver on the Tools tab that can go into a folder, with a checkbox and, once saved, what happened to it.
 /// </summary>
-public sealed partial class OfflineRow : INotifyPropertyChanged
+public abstract partial class FolderRow : INotifyPropertyChanged
 {
     private string _status = "";
     private bool _problem;
 
-    public OfflineRow(DeviceUpdateCheck check)
-    {
-        ArgumentNullException.ThrowIfNull(check);
-        Check = check;
-        var candidate = check.Best!.Candidate;
-        IsNetwork = NetworkAdapters.IsNetworkAdapter(check.Device);
-
-        // WHY storage controllers unticked: the same default as on the Drivers tab (a storage driver that doesn't
-        // work can stop Windows from booting); the user can still tick them.
-        Selected = !check.ManualOnly;
-        Name = check.Device.DisplayName;
-        Versions = Strings.Format("Confirm_Item", check.Device.Driver?.Version ?? Strings.Get("Row_NoDriver"), candidate.Version, candidate.Source);
-        Details = string.Join("  |  ", new[] { candidate.Title, candidate.Date.ToString("d", CultureInfo.CurrentCulture) }.Where(s => !string.IsNullOrWhiteSpace(s)));
-        Size = candidate.SizeBytes is { } bytes ? StoreCleanup.FormatSize(bytes, CultureInfo.CurrentCulture) : Strings.Get("Cleanup_SizeUnknown");
-        if (check.ManualOnly)
-        {
-            _status = Strings.Get("Row_ManualOnly");
-        }
-    }
-
     public event PropertyChangedEventHandler? PropertyChanged;
-
-    public DeviceUpdateCheck Check { get; }
 
     /// <summary>Bound two-way to the row's checkbox.</summary>
     public bool? Selected { get; set; }
@@ -48,17 +26,17 @@ public sealed partial class OfflineRow : INotifyPropertyChanged
     /// <summary>False once the package is in the folder or while a download runs.</summary>
     public bool CanSelect { get; set; } = true;
 
-    public bool IsNetwork { get; }
+    public bool IsNetwork { get; protected init; }
 
     public Visibility NetworkVisibility => IsNetwork ? Visibility.Visible : Visibility.Collapsed;
 
-    public string Name { get; }
+    public string Name { get; protected init; } = "";
 
-    public string Versions { get; }
+    public string Versions { get; protected init; } = "";
 
-    public string Details { get; }
+    public string Details { get; protected init; } = "";
 
-    public string Size { get; }
+    public string Size { get; protected init; } = "";
 
     public string Status
     {
@@ -78,14 +56,6 @@ public sealed partial class OfflineRow : INotifyPropertyChanged
 
     public Brush StatusBrush => (Brush)Application.Current.Resources[_problem ? "SystemFillColorCautionBrush" : "TextFillColorSecondaryBrush"];
 
-    /// <summary>The package is in the folder already: shown so, and not downloaded again.</summary>
-    public void MarkInFolder()
-    {
-        Selected = false;
-        CanSelect = false;
-        SetStatus(Strings.Get("Offline_RowAlreadyInFolder"));
-    }
-
     /// <param name="problem">Shown in the caution color (the package was not saved).</param>
     public void SetStatus(string status, bool problem = false)
     {
@@ -94,6 +64,69 @@ public sealed partial class OfflineRow : INotifyPropertyChanged
         OnPropertyChanged(nameof(StatusBrush));
     }
 
+    protected static string Join(params string?[] parts) => string.Join("  |  ", parts.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+    protected static string SizeText(long? bytes) =>
+        bytes is { } known ? StoreCleanup.FormatSize(known, CultureInfo.CurrentCulture) : Strings.Get("Cleanup_SizeUnknown");
+
     private void OnPropertyChanged([CallerMemberName] string? name = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}
+
+/// <summary>One driver found for a device of a saved list (step 2 of "PC without internet").</summary>
+public sealed partial class OfflineRow : FolderRow
+{
+    public OfflineRow(DeviceUpdateCheck check)
+    {
+        ArgumentNullException.ThrowIfNull(check);
+        Check = check;
+        var candidate = check.Best!.Candidate;
+        IsNetwork = NetworkAdapters.IsNetworkAdapter(check.Device);
+
+        // WHY storage controllers unticked: the same default as on the Drivers tab (a storage driver that doesn't
+        // work can stop Windows from booting); the user can still tick them.
+        Selected = !check.ManualOnly;
+        Name = check.Device.DisplayName;
+        Versions = Strings.Format("Confirm_Item", check.Device.Driver?.Version ?? Strings.Get("Row_NoDriver"), candidate.Version, candidate.Source);
+        Details = Join(candidate.Title, candidate.Date.ToString("d", CultureInfo.CurrentCulture));
+        Size = SizeText(candidate.SizeBytes);
+        if (check.ManualOnly)
+        {
+            SetStatus(Strings.Get("Row_ManualOnly"));
+        }
+    }
+
+    public DeviceUpdateCheck Check { get; }
+
+    /// <summary>The package is in the folder already: shown so, and not downloaded again.</summary>
+    public void MarkInFolder()
+    {
+        Selected = false;
+        CanSelect = false;
+        SetStatus(Strings.Get("Offline_RowAlreadyInFolder"));
+    }
+}
+
+/// <summary>One driver of this PC that can go into a driver backup, with its add-ons.</summary>
+public sealed partial class BackupRow : FolderRow
+{
+    public BackupRow(BackupItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        Item = item;
+        var inf = item.Package.Inf;
+        Selected = item.Connected;
+        IsNetwork = item.Devices.Any(NetworkAdapters.IsNetworkAdapter);
+        Name = item.Devices[0].DisplayName;
+        Versions = Join(inf.Provider, inf.DriverVersion?.ToString(), inf.DriverDate?.ToString("d", CultureInfo.CurrentCulture));
+        Details = Join(item.Package.OriginalName, item.Devices.Count > 1 ? Strings.Format("Backup_RowDevices", item.Devices.Count) : null);
+        var packages = item.Addons.Prepend(item.Package).ToList();
+        Bytes = packages.Any(p => p.Size is null) ? null : packages.Sum(p => p.Size!.Value);
+        Size = SizeText(Bytes);
+    }
+
+    public BackupItem Item { get; }
+
+    /// <summary>The driver with its add-ons; null when one of them could not be measured.</summary>
+    public long? Bytes { get; }
 }

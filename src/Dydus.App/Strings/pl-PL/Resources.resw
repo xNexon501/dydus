@@ -1558,4 +1558,134 @@ Przed instalacją każdy pakiet jest sprawdzany ponownie (podpis i dopasowanie d
 Folder możesz usunąć, gdy nie będzie już potrzebny.
 </value>
   </data>
+  <data name="Backup_Title.Text" xml:space="preserve">
+    <value>Kopia sterowników</value>
+  </data>
+  <data name="Backup_Body.Text" xml:space="preserve">
+    <value>Zapisz sterowniki tego komputera przed reinstalacją Windowsa i przywróć je po niej, także bez internetu. Kopia nie obejmuje sterowników karty graficznej i drukarek: po reinstalacji pobierz świeże od ich producentów.</value>
+  </data>
+  <data name="Backup_Step1Title.Text" xml:space="preserve">
+    <value>Przed reinstalacją</value>
+  </data>
+  <data name="Backup_Step1Body.Text" xml:space="preserve">
+    <value>Wybierz sterowniki i zapisz je na pendrive albo innym dysku. Wgraj tam też DYDUŚ (wersję portable).</value>
+  </data>
+  <data name="Backup_Find.Content" xml:space="preserve">
+    <value>Wybierz sterowniki</value>
+  </data>
+  <data name="Backup_Step2Title.Text" xml:space="preserve">
+    <value>Po reinstalacji</value>
+  </data>
+  <data name="Backup_Step2Body.Text" xml:space="preserve">
+    <value>Otwórz folder z kopią. Zakładka Sterowniki pokaże sterowniki pasujące do tego komputera, a zainstalujesz je jak zwykle, z punktem przywracania.</value>
+  </data>
+  <data name="Backup_Restore.Content" xml:space="preserve">
+    <value>Przywróć z kopii...</value>
+  </data>
+  <data name="Backup_NotConnected.Text" xml:space="preserve">
+    <value>Urządzenia teraz niepodłączone</value>
+  </data>
+  <data name="Backup_Save.Content" xml:space="preserve">
+    <value>Zapisz kopię...</value>
+  </data>
+  <data name="Backup_PickSave" xml:space="preserve">
+    <value>Wybierz, gdzie zapisać kopię sterowników (np. pendrive)</value>
+  </data>
+  <data name="Backup_PickRestore" xml:space="preserve">
+    <value>Wybierz folder z kopią sterowników</value>
+  </data>
+  <data name="Backup_RowDevices" xml:space="preserve">
+    <value>Urządzenia: {0}</value>
+  </data>
+  <data name="Backup_RowAddonFailed" xml:space="preserve">
+    <value>Zapisany, ale bez dodatku: {0}</value>
+  </data>
+  <data name="Backup_EmptyTitle" xml:space="preserve">
+    <value>Nie ma czego zapisywać</value>
+  </data>
+  <data name="Backup_Empty" xml:space="preserve">
+    <value>Poza kartami graficznymi i drukarkami urządzenia tego komputera używają sterowników wbudowanych w Windows.</value>
+  </data>
+  <data name="Backup_Saving" xml:space="preserve">
+    <value>Zapisywanie sterowników...</value>
+  </data>
+  <data name="Backup_Checking" xml:space="preserve">
+    <value>Sprawdzanie podpisów: {0} z {1}</value>
+  </data>
+  <data name="Backup_Copying" xml:space="preserve">
+    <value>Zapisywanie {0} z {1}: {2}</value>
+  </data>
+  <data name="Backup_SaveFailed" xml:space="preserve">
+    <value>Nie udało się zapisać kopii: {0}</value>
+  </data>
+  <data name="Backup_StoppedTitle" xml:space="preserve">
+    <value>Zapisywanie zatrzymane</value>
+  </data>
+  <data name="Backup_Stopped" xml:space="preserve">
+    <value>Nic nie zapisano: niedokończony folder został usunięty.</value>
+  </data>
+  <data name="Backup_NothingSaved" xml:space="preserve">
+    <value>Żadnego sterownika nie udało się zapisać. Powód jest przy każdym z nich.</value>
+  </data>
+  <data name="Backup_SavedTitle" xml:space="preserve">
+    <value>Kopia zapisana</value>
+  </data>
+  <data name="Backup_PartlySavedTitle" xml:space="preserve">
+    <value>Zapisano część sterowników</value>
+  </data>
+  <data name="Backup_Saved" xml:space="preserve">
+    <value>Zapisane sterowniki: {0} z {1} ({2}), w folderze {3}.</value>
+  </data>
+  <data name="Backup_SavedNext" xml:space="preserve">
+    <value>Po reinstalacji użyj kroku 2.</value>
+  </data>
+  <data name="Backup_SavedOnWindowsDrive" xml:space="preserve">
+    <value>To dysk z Windowsem, a reinstalacja może go wymazać. Skopiuj ten folder na pendrive albo inny dysk.</value>
+  </data>
+  <data name="Backup_NoneTitle" xml:space="preserve">
+    <value>Brak kopii w tym folderze</value>
+  </data>
+  <data name="Backup_None" xml:space="preserve">
+    <value>W {0} nie ma kopii sterowników. Jej folder nazywa się DYDUS-backup z datą.</value>
+  </data>
+  <data name="Backup_UnknownPc" xml:space="preserve">
+    <value>nieznany komputer</value>
+  </data>
+  <data name="Results_FolderNoUpdates" xml:space="preserve">
+    <value>W folderze nie ma nic nowszego dla tego komputera</value>
+  </data>
+  <data name="Results_FolderDetail" xml:space="preserve">
+    <value>Porównane urządzenia: {0}. Już aktualne: {1}.</value>
+  </data>
+  <data name="Results_FromBackup" xml:space="preserve">
+    <value>Sterowniki z kopii w {0}, zapisanej {1} ({2}). Z tym komputerem porównano tylko kopię; zwykłe skanowanie może znaleźć nowsze.</value>
+  </data>
+  <data name="Results_BackupUnusable" xml:space="preserve">
+    <value>Uszkodzone w kopii: {0}.</value>
+  </data>
+  <data name="Results_BackupOlder" xml:space="preserve">
+    <value>To najnowsza kopia w tym miejscu; żeby użyć starszej, wybierz jej folder.</value>
+  </data>
+  <data name="Log_Backup" xml:space="preserve">
+    <value>Kopia sterowników</value>
+  </data>
+  <data name="Backup_Readme" xml:space="preserve">
+    <value>Kopia sterowników DYDUŚ
+=======================
+
+Ten folder utworzył DYDUŚ, darmowy program do aktualizacji sterowników z otwartym kodem
+(https://github.com/xNexon501/dydus).
+
+Co tu jest:
+- packages: sterowniki, których używały urządzenia tego komputera, skopiowane z Windowsa bez zmian.
+- manifest.json: lista tych sterowników z ich sumami SHA-256 oraz producent i model komputera.
+Nie ma tu sterowników kart graficznych i drukarek: zainstaluj świeże od ich producentów.
+
+Jak tego użyć:
+1. Trzymaj ten folder na pendrive albo innym dysku. Reinstalacja Windowsa może wymazać dysk systemowy.
+2. Po reinstalacji: DYDUŚ &gt; Narzędzia &gt; Kopia sterowników &gt; Przywróć z kopii, potem wybierz ten folder.
+Przed instalacją każdy sterownik jest sprawdzany ponownie (podpis i dopasowanie do urządzenia). Jeśli Windows
+ma już nowszą wersję sterownika, zostaje ona bez zmian.
+</value>
+  </data>
 </root>

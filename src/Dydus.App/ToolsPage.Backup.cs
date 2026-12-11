@@ -1,0 +1,264 @@
+using Dydus.Core.Inf;
+using Dydus.Core.Logging;
+using Dydus.Engine;
+using Dydus.Windows;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+namespace Dydus.App;
+
+/// <summary>A driver backup the user chose to restore from.</summary>
+/// <param name="HasOlder">The picked folder holds older backups too; this one is the newest.</param>
+internal sealed record BackupToOpen(string Folder, bool HasOlder);
+
+/// <summary>
+/// The "Driver backup" section of the Tools tab: (1) before a Windows reinstall, save the drivers this PC uses into a
+/// folder on a USB stick or another drive, (2) after it, open that folder on the Drivers tab and install as usual.
+/// </summary>
+public sealed partial class ToolsPage
+{
+    private List<BackupRow> _backupRows = [];
+    private BackupList? _backup;
+
+    /// <summary>The user opened a driver backup to restore from; the Drivers tab takes it.</summary>
+    internal event EventHandler<BackupToOpen>? OpenBackupRequested;
+
+    private FolderStep BackupStep => new(BackupBusyPanel, BackupBusyText, BackupStopButton, BackupResultBar);
+
+    /// <summary>Reads the driver store and the devices. Only on a click, like the old driver packages: a local read.</summary>
+    private async void OnBackupFindClick(object sender, RoutedEventArgs e)
+    {
+        if (FolderBusy)
+        {
+            return;
+        }
+
+        BackupResultBar.IsOpen = false;
+        BackupLogView.Visibility = Visibility.Collapsed;
+        ShowBackupRows(null);
+        try
+        {
+            await RunStepAsync(BackupStep, Strings.Get("Cleanup_Finding"), stoppable: false, async _ => ShowBackupRows(await Task.Run(ReinstallBackup.Find)));
+            if (_backupRows.Count == 0)
+            {
+                ShowBackupResult(InfoBarSeverity.Informational, Strings.Get("Backup_EmptyTitle"), Strings.Get("Backup_Empty"));
+            }
+        }
+        catch (Exception ex)
+        {
+            // WHY every exception: an async void handler; anything escaping it would end the app.
+            ShowBackupResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Format("Cleanup_ReadFailed", ex.Message));
+        }
+    }
+
+    private void ShowBackupRows(BackupList? list)
+    {
+        _backup = list;
+        _backupRows = [.. (list?.Choice.Items ?? []).Select(i => new BackupRow(i))];
+        BackupConnectedList.ItemsSource = _backupRows.Where(r => r.Item.Connected).ToList();
+        var notConnected = _backupRows.Where(r => !r.Item.Connected).ToList();
+        BackupNotConnectedList.ItemsSource = notConnected;
+        BackupNotConnectedTitle.Visibility = notConnected.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        BackupFooter.Visibility = _backupRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        UpdateBackupTotal();
+    }
+
+    private void UpdateBackupTotal()
+    {
+        var chosen = _backupRows.Where(r => r.Selected == true).ToList();
+        BackupTotalText.Text = Strings.Format(chosen.Any(r => r.Bytes is null) ? "Offline_TotalAtLeast" : "Offline_Total", chosen.Count, Size(chosen.Sum(r => r.Bytes ?? 0)));
+        BackupSaveButton.IsEnabled = !FolderBusy && chosen.Count > 0;
+    }
+
+    private async void OnBackupSaveClick(object sender, RoutedEventArgs e)
+    {
+        var rows = _backupRows.Where(r => r.Selected == true).ToList();
+        if (FolderBusy || _backup is not { } list || rows.Count == 0 || await PickFolderAsync(BackupStep, "Backup_PickSave") is not { } picked)
+        {
+            return;
+        }
+
+        // WHY the run lock: an update or a cleanup meanwhile would change the driver store the drivers are read from.
+        BackupResultBar.IsOpen = false;
+        using var runLock = TakeLock(ShowBackupResult);
+        if (runLock is null)
+        {
+            return;
+        }
+
+        var runLog = new RunLog(LogKind.Backup, DateTimeOffset.UtcNow);
+        BackupLogView.Attach(runLog);
+        BackupLogView.Visibility = Visibility.Visible;
+        runLog.Line($"Saving {rows.Count} drivers into a new backup folder in {picked}");
+        foreach (var omission in list.Choice.Omissions)
+        {
+            runLog.Line(LogLines.LeftOut(omission));
+        }
+
+        foreach (var unread in list.Unread)
+        {
+            runLog.Line($"Could not be read, so it is not in the list: {unread.PublishedName}: {unread.Error}");
+        }
+
+        ClearBackupStatus();
+
+        // Every driver is checked first, then copied: two steps of the bar each.
+        BackupProgress.Maximum = rows.Count * 2;
+        BackupProgress.Value = 0;
+        BackupProgress.Visibility = Visibility.Visible;
+        try
+        {
+            await RunStepAsync(BackupStep, Strings.Get("Backup_Saving"), stoppable: true, async ct =>
+            {
+                var progress = new Progress<UpdateEvent>(ev =>
+                {
+                    if (LogLines.Event(ev) is { } line)
+                    {
+                        runLog.Line(line);
+                    }
+
+                    OnBackupEvent(rows, ev);
+                });
+                var system = await Task.Run(SystemInfoReader.Read, CancellationToken.None);
+                if (TargetPlatform.FromSystemInfo(system) is not { } platform)
+                {
+                    throw new PlatformNotSupportedException(Strings.Format("Error_Architecture", system.Architecture));
+                }
+
+                string readme = Strings.Get("Backup_Readme");
+                var outcome = await ReinstallBackup.SaveAsync(picked, [.. rows.Select(r => r.Item)], readme, system, platform, progress, ct);
+                ShowBackupOutcome(runLog, rows, outcome);
+            });
+        }
+        catch (Exception ex)
+        {
+            // WHY every exception: an async void handler (a full or read-only stick, or one pulled out).
+            AppLogs.SaveFailure(runLog, ex.Message);
+            ClearBackupStatus();
+            ShowBackupResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Format("Backup_SaveFailed", ex.Message));
+        }
+        finally
+        {
+            BackupProgress.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void OnBackupEvent(List<BackupRow> rows, UpdateEvent e)
+    {
+        // WHY only while it runs and is not stopping: a late event must not replace "Stopping..." or a final status.
+        if (!FolderBusy || !BackupStopButton.IsEnabled)
+        {
+            return;
+        }
+
+        switch (e)
+        {
+            case BackupChecking c:
+                BackupBusyText.Text = Strings.Format("Backup_Checking", c.Index + 1, c.Count);
+                BackupProgress.Value = c.Index;
+                break;
+            case BackupCopying c:
+                BackupBusyText.Text = Strings.Format("Backup_Copying", c.Index + 1, c.Count, rows[c.Index].Name);
+                BackupProgress.Value = c.Count + c.Index;
+                break;
+            case BackupEntryDone d:
+                ShowBackupEntry(rows[d.Index], d.Entry);
+                break;
+        }
+    }
+
+    private static void ShowBackupEntry(BackupRow row, BackupSaveEntry entry)
+    {
+        if (entry.Saved is null)
+        {
+            row.SetStatus(Strings.Format("Offline_RowFailed", entry.Message ?? ""), problem: true);
+        }
+        else if (entry.AddonProblems.Count > 0)
+        {
+            row.SetStatus(Strings.Format("Backup_RowAddonFailed", string.Join(", ", entry.AddonProblems.Select(p => $"{p.Package.OriginalName} ({p.Reason})"))), problem: true);
+        }
+        else
+        {
+            row.SetStatus(Strings.Get("Offline_RowSaved"));
+        }
+    }
+
+    private void ShowBackupOutcome(RunLog runLog, List<BackupRow> rows, BackupSaveOutcome outcome)
+    {
+        if (outcome.Cancelled)
+        {
+            AppLogs.Save(runLog, LogResult.Cancelled, "stopped, the unfinished backup folder was removed");
+            ClearBackupStatus();
+            ShowBackupResult(InfoBarSeverity.Informational, Strings.Get("Backup_StoppedTitle"), Strings.Get("Backup_Stopped"));
+            return;
+        }
+
+        // WHY all of them here: Stop pressed too late to stop anything hides the events after it.
+        for (int i = 0; i < rows.Count; i++)
+        {
+            ShowBackupEntry(rows[i], outcome.Entries[i]);
+        }
+
+        int saved = outcome.Entries.Count(e => e.Saved is not null);
+        bool all = saved == rows.Count && outcome.Entries.All(e => e.AddonProblems.Count == 0);
+        string summary = $"{saved} of {rows.Count} drivers saved" + (outcome.Folder is { } path ? $" in {path}" : "");
+        AppLogs.Save(runLog, all ? LogResult.Succeeded : LogResult.Failed, summary);
+        if (outcome.Folder is not { } folder)
+        {
+            ShowBackupResult(InfoBarSeverity.Error, Strings.Get("Offline_NothingSavedTitle"), Strings.Get("Backup_NothingSaved"));
+            return;
+        }
+
+        // WHY this one warning: reinstalling Windows usually erases exactly this drive, and with it the backup.
+        bool onWindowsDrive = string.Equals(Path.GetPathRoot(folder), Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase);
+        ShowBackupResult(
+            all && !onWindowsDrive ? InfoBarSeverity.Success : InfoBarSeverity.Warning,
+            Strings.Get(all ? "Backup_SavedTitle" : "Backup_PartlySavedTitle"),
+            Strings.Format("Backup_Saved", saved, rows.Count, Size(outcome.Entries.Sum(e => e.Bytes)), folder)
+                + " " + Strings.Get(onWindowsDrive ? "Backup_SavedOnWindowsDrive" : "Backup_SavedNext"));
+    }
+
+    private void ClearBackupStatus()
+    {
+        foreach (var row in _backupRows)
+        {
+            row.SetStatus("");
+        }
+    }
+
+    private async void OnBackupRestoreClick(object sender, RoutedEventArgs e)
+    {
+        if (FolderBusy || await PickFolderAsync(BackupStep, "Backup_PickRestore") is not { } picked)
+        {
+            return;
+        }
+
+        IReadOnlyList<string> folders;
+        try
+        {
+            folders = await Task.Run(() => ReinstallBackup.FindFolders(picked));
+        }
+        catch (Exception ex)
+        {
+            ShowBackupResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Format("Error_OfflineFolder", ex.Message));
+            return;
+        }
+
+        if (folders.Count == 0)
+        {
+            ShowBackupResult(InfoBarSeverity.Warning, Strings.Get("Backup_NoneTitle"), Strings.Format("Backup_None", picked));
+            return;
+        }
+
+        if (DriversTabBusy(BackupStep))
+        {
+            return;
+        }
+
+        BackupResultBar.IsOpen = false;
+        OpenBackupRequested?.Invoke(this, new BackupToOpen(folders[0], folders.Count > 1));
+    }
+
+    private void ShowBackupResult(InfoBarSeverity severity, string title, string message) =>
+        ShowStepResult(BackupStep, severity, title, message);
+}

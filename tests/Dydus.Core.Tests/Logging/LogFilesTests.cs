@@ -20,6 +20,7 @@ public sealed class LogFilesTests : IDisposable
     [InlineData(LogKind.Fix, "fix-20261209-143005-123.txt")]
     [InlineData(LogKind.Crash, "crash-20261209-143005-123.txt")]
     [InlineData(LogKind.OfflineDownload, "offline-download-20261209-143005-123.txt")]
+    [InlineData(LogKind.Backup, "backup-20261209-143005-123.txt")]
     public void FileName_RoundTrips(LogKind kind, string name)
     {
         Assert.Equal(name, LogFiles.FileName(kind, _started.ToOffset(TimeSpan.FromHours(1))));

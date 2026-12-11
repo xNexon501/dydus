@@ -24,11 +24,16 @@ public sealed partial class MainWindow : Window
         AppWindow.Closing += OnClosing;
         DriversView.ScanFinished += (_, devices) => GpuView.CheckFromScan(devices);
         DriversView.OpenGpuTabRequested += (_, _) => Navigation.SelectedItem = GpuItem;
-        ToolsView.CanOpenOfflineFolder = () => DriversView.CanOpenOfflineFolder && !Activity.Busy;
+        ToolsView.CanOpenFolder = () => DriversView.CanOpenFolder && !Activity.Busy;
         ToolsView.OpenOfflineFolderRequested += (_, folder) =>
         {
             Navigation.SelectedItem = DriversItem;
             DriversView.OpenOfflineFolder(folder);
+        };
+        ToolsView.OpenBackupRequested += (_, backup) =>
+        {
+            Navigation.SelectedItem = DriversItem;
+            DriversView.OpenBackup(backup.Folder, backup.HasOlder);
         };
         LogsLink.Requested += (_, path) =>
         {
@@ -148,11 +153,11 @@ public sealed partial class MainWindow : Window
                 return;
             }
 
-            if (ToolsView.StopOffline() is { } stoppingOffline)
+            if (ToolsView.StopFolderStep() is { } stoppingFolder)
             {
-                // WHY wait: a package half written to the offline folder is removed when the download stops.
+                // WHY wait: a package or a driver backup half written to the folder is removed when it stops.
                 args.Cancel = true;
-                await stoppingOffline;
+                await stoppingFolder;
                 Close();
                 return;
             }

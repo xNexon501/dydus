@@ -106,10 +106,10 @@ public sealed partial class DriversPage
                 OnUpdateEvent(e);
             });
             var pack = _acerPack;
-            var offline = _offline is { } folder && ReferenceEquals(folder.Run, results.Run) ? folder : null;
+            var folder = _folder is { } opened && ReferenceEquals(opened.Run, results.Run) ? opened : null;
             outcome = await Task.Run(
-                () => offline is not null
-                    ? Updater.RunAsync(plan.Items, offline, results.Platform, history, options, progress, runLog.Line, cancel.Token)
+                () => folder is not null
+                    ? folder.Install(plan.Items, results.Platform, history, options, progress, runLog.Line, cancel.Token)
                     : pack is null
                     ? Updater.RunAsync(plan.Items, results.Platform, history, options, progress, runLog.Line, cancel.Token)
                     : Updater.RunAsync(plan.Items, pack, results.Platform, history, options, progress, runLog.Line, cancel.Token),
@@ -131,7 +131,7 @@ public sealed partial class DriversPage
 
             // WHY now: what was installed is in the driver store; the run view offers only "Scan again" from here.
             DiscardAcerPack();
-            _offline = null;
+            _folder = null;
         }
 
         AppLogs.Save(runLog, outcome);
