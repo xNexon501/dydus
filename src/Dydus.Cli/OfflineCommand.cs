@@ -166,53 +166,17 @@ internal static class OfflineCommand
         return outcome.Cancelled ? 130 : outcome.Entries.All(e => e.Result is OfflineSaveResult.Saved or OfflineSaveResult.AlreadyInFolder or OfflineSaveResult.NotAnUpdate) ? 0 : 3;
     }
 
-    private static async Task<int> InstallAsync(string folder, UpdateCommand.RunOptions options, CancellationToken ct)
-    {
-        if (!RestorePoint.InitializeComSecurity())
-        {
-            Console.Error.WriteLine("Warning: COM security was already set; creating a restore point may fail.");
-        }
-
-        using var runLock = RunLock.TryTake();
-        if (runLock is null)
-        {
-            Console.Error.WriteLine(UpdateCommand.LockHeldMessage);
-            return 2;
-        }
-
-        if (HistoryCommands.OpenHistory() is not { } history)
-        {
-            return 2;
-        }
-
-        var settings = SettingsFile.Load(out string? settingsError);
-        if (settingsError is not null)
-        {
-            Console.Error.WriteLine($"Error: the settings could not be read: {settingsError}");
-            return 2;
-        }
-
-        var dump = UpdateChecker.TakeDump();
-        if (TargetPlatform.FromSystemInfo(dump.System) is not { } platform)
-        {
-            Console.Error.WriteLine($"Error: unsupported architecture '{dump.System.Architecture}'.");
-            return 2;
-        }
-
-        OfflineCheck offline;
-        try
-        {
-            offline = OfflineDrivers.Check(folder, dump.Devices, platform);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
-        {
-            Console.Error.WriteLine($"Error: the folder {folder} can't be used: {ex.Message}");
-            return 2;
-        }
-
-        Console.Error.WriteLine("Note: without internet the certificates' revocation can't be checked here; the PC that downloaded the packages checked it.");
-        return await UpdateCommand.PlanAndInstallAsync(offline.Run, dump, platform, null, options, history, settings, ct, offline).ConfigureAwait(false);
-    }
+    private static Task<int> InstallAsync(string folder, UpdateCommand.RunOptions options, CancellationToken ct) =>
+        UpdateCommand.InstallFromFolderAsync(
+            folder,
+            options,
+            (dump, platform, history) =>
+            {
+                var offline = OfflineDrivers.Check(folder, dump.Devices, platform);
+                Console.Error.WriteLine("Note: without internet the certificates' revocation can't be checked here; the PC that downloaded the packages checked it.");
+                return (offline.Run, (plan, updateOptions, events) => Updater.RunAsync(plan, offline, platform, history, updateOptions, events, options.Log, ct));
+            },
+            ct);
 
     private static void Print(UpdateEvent e)
     {

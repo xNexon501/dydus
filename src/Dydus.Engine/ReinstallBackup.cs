@@ -373,6 +373,10 @@ public static class ReinstallBackup
         return inside.Count > 0 ? inside : HasManifest(full) ? [full] : [];
     }
 
+    /// <summary>WHY to warn about it: reinstalling Windows usually erases exactly this drive, and with it the backup.</summary>
+    public static bool IsOnWindowsDrive(string folder) =>
+        string.Equals(Path.GetPathRoot(Path.GetFullPath(folder)), Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase);
+
     private static bool HasManifest(string folder) => File.Exists(Path.Combine(folder, BackupFolder.ManifestFile));
 
     /// <summary>

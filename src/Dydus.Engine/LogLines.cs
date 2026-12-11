@@ -49,7 +49,7 @@ public static class LogLines
         _ => null,
     };
 
-    /// <summary>What happened to one driver of a backup, with the add-ons that were left out.</summary>
+    /// <summary>Why a package a device uses is not in the backup.</summary>
     public static string LeftOut(BackupOmission omission)
     {
         ArgumentNullException.ThrowIfNull(omission);
@@ -63,6 +63,7 @@ public static class LogLines
         return $"Left out of the backup: {omission.Package.OriginalName} ({omission.Package.PublishedName}), {reason}";
     }
 
+    /// <summary>What happened to one driver of a backup, with the add-ons that were left out.</summary>
     public static string Saved(BackupSaveEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);

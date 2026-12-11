@@ -119,7 +119,7 @@ internal static class UpdateCommand
         }
 
         var check = await CheckCommand.CheckAsync(dump, platform, fromDump: false, history.Current, options.Log, ct).ConfigureAwait(false);
-        return await PlanAndInstallAsync(check, dump, platform, null, options, history, settings, ct).ConfigureAwait(false);
+        return await PlanAndInstallAsync(check, dump, platform, options, history, settings, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -168,7 +168,9 @@ internal static class UpdateCommand
 
         try
         {
-            return await PlanAndInstallAsync(pack.Run, dump, platform, pack, options, history, settings, ct).ConfigureAwait(false);
+            return await PlanAndInstallAsync(
+                pack.Run, dump, platform, options, history, settings, ct,
+                (plan, updateOptions, events) => Updater.RunAsync(plan, pack, platform, history, updateOptions, events, options.Log, ct)).ConfigureAwait(false);
         }
         finally
         {
@@ -207,18 +209,76 @@ internal static class UpdateCommand
         };
     }
 
-    /// <param name="pack">Set for <c>dydus acer</c>: install from this pack.</param>
-    /// <param name="offline">Set for <c>dydus offline install</c>: install from this folder.</param>
+    /// <summary>The install of a chosen plan, when its packages are not simply downloaded.</summary>
+    internal delegate Task<UpdateOutcome> Install(IReadOnlyList<DeviceUpdateCheck> plan, UpdateOptions options, IProgress<UpdateEvent> progress);
+
+    /// <summary>
+    /// The drivers of a folder the user named (<c>dydus offline install</c>, <c>dydus backup restore</c>) for this PC:
+    /// the same plan, question and install as <c>update</c>. Nothing is downloaded.
+    /// </summary>
+    /// <param name="read">Reads the folder and compares it with this PC's devices.</param>
+    internal static async Task<int> InstallFromFolderAsync(
+        string folder,
+        RunOptions options,
+        Func<HardwareDump, TargetPlatform, HistoryFile, (CheckRun Check, Install Install)> read,
+        CancellationToken ct)
+    {
+        if (!RestorePoint.InitializeComSecurity())
+        {
+            Console.Error.WriteLine("Warning: COM security was already set; creating a restore point may fail.");
+        }
+
+        using var runLock = RunLock.TryTake();
+        if (runLock is null)
+        {
+            Console.Error.WriteLine(LockHeldMessage);
+            return 2;
+        }
+
+        if (HistoryCommands.OpenHistory() is not { } history)
+        {
+            return 2;
+        }
+
+        var settings = SettingsFile.Load(out string? settingsError);
+        if (settingsError is not null)
+        {
+            Console.Error.WriteLine($"Error: the settings could not be read: {settingsError}");
+            return 2;
+        }
+
+        var dump = UpdateChecker.TakeDump();
+        if (TargetPlatform.FromSystemInfo(dump.System) is not { } platform)
+        {
+            Console.Error.WriteLine($"Error: unsupported architecture '{dump.System.Architecture}'.");
+            return 2;
+        }
+
+        CheckRun check;
+        Install install;
+        try
+        {
+            (check, install) = read(dump, platform, history);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            Console.Error.WriteLine($"Error: the folder {folder} can't be used: {ex.Message}");
+            return 2;
+        }
+
+        return await PlanAndInstallAsync(check, dump, platform, options, history, settings, ct, install).ConfigureAwait(false);
+    }
+
+    /// <param name="install">Set when the packages come from Acer's pack or from a folder; null downloads them.</param>
     internal static async Task<int> PlanAndInstallAsync(
         CheckRun check,
         HardwareDump dump,
         TargetPlatform platform,
-        AcerPackCheck? pack,
         RunOptions options,
         HistoryFile history,
         AppSettings settings,
         CancellationToken ct,
-        OfflineCheck? offline = null)
+        Install? install = null)
     {
         bool incomplete = PrintCheckGaps(check);
         var plan = UpdatePlanner.Plan(check, dump.Devices, options.DeviceIds, settings);
@@ -254,11 +314,9 @@ internal static class UpdateCommand
 
         var updateOptions = new UpdateOptions(options.SkipRestorePoint);
         var events = new SyncProgress<UpdateEvent>(PrintProgress);
-        var outcome = offline is not null
-            ? await Updater.RunAsync(plan.Items, offline, platform, history, updateOptions, events, options.Log, ct).ConfigureAwait(false)
-            : pack is null
+        var outcome = install is null
             ? await Updater.RunAsync(plan.Items, platform, history, updateOptions, events, options.Log, ct).ConfigureAwait(false)
-            : await Updater.RunAsync(plan.Items, pack, platform, history, updateOptions, events, options.Log, ct).ConfigureAwait(false);
+            : await install(plan.Items, updateOptions, events).ConfigureAwait(false);
         switch (outcome.Stop)
         {
             case UpdateStop.NoRestorePoint:
@@ -282,7 +340,7 @@ internal static class UpdateCommand
             case CatalogQuotaWait q:
                 Console.Error.WriteLine($"[{q.Index + 1}] {CatalogWaitText(q.Wait)}");
                 break;
-            case DownloadStarted or DownloadFinished or CopyStarted or CopyFinished or PackageVerified or RestorePointStarted or RestorePointReused or RestorePointNotClosed or WaitingForDownloads or InstallStarted or WorkFolderNotDeleted:
+            case DownloadStarted or DownloadFinished or CopyStarted or CopyFinished or PackageVerified or RestorePointStarted or RestorePointReused or RestorePointNotClosed or WaitingForDownloads or AddonStaged or InstallStarted or WorkFolderNotDeleted:
                 Console.Error.WriteLine(LogLines.Event(e));
                 break;
         }

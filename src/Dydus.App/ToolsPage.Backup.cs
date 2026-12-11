@@ -209,8 +209,7 @@ public sealed partial class ToolsPage
             return;
         }
 
-        // WHY this one warning: reinstalling Windows usually erases exactly this drive, and with it the backup.
-        bool onWindowsDrive = string.Equals(Path.GetPathRoot(folder), Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase);
+        bool onWindowsDrive = ReinstallBackup.IsOnWindowsDrive(folder);
         ShowBackupResult(
             all && !onWindowsDrive ? InfoBarSeverity.Success : InfoBarSeverity.Warning,
             Strings.Get(all ? "Backup_SavedTitle" : "Backup_PartlySavedTitle"),

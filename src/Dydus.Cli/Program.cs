@@ -33,6 +33,7 @@ try
         ["cleanup", .. var rest] => await CleanupCommand.RunAsync(rest),
         ["background", .. var rest] => BackgroundCommand.Run(rest),
         ["offline", .. var rest] => await OfflineCommand.RunAsync(rest),
+        ["backup", .. var rest] => await BackupCommand.RunAsync(rest),
         _ => PrintUsage(Console.Error, 1),
     };
 }
@@ -110,6 +111,14 @@ static int PrintUsage(TextWriter writer, int exitCode)
     writer.WriteLine("  dydus offline install <folder> [--yes] [--skip-restore-point] [--json] [--verbose]");
     writer.WriteLine("      Back on the PC without internet: like update, from the folder. Every package is checked");
     writer.WriteLine("      again (SHA-256, signature, fits the device) before it is installed (administrator terminal).");
+    writer.WriteLine("  dydus backup save <folder> [--not-connected]");
+    writer.WriteLine("      Before a Windows reinstall: copy the drivers this PC uses into a new folder in <folder>, e.g.");
+    writer.WriteLine("      on a USB stick (administrator terminal). Without graphics card and printer drivers.");
+    writer.WriteLine("      --not-connected: also the drivers of devices that are not connected now.");
+    writer.WriteLine("  dydus backup restore <folder> [--device <instance-id>]... [--yes] [--skip-restore-point] [--json] [--verbose]");
+    writer.WriteLine("      After the reinstall: like update, from the newest backup in <folder>. Every driver is checked");
+    writer.WriteLine("      again (SHA-256, signature, fits the device) before it is installed (administrator terminal).");
+    writer.WriteLine("      Storage controllers are only restored when named with --device.");
     writer.WriteLine("  dydus background [status]");
     writer.WriteLine("      Show whether the background check is on, how often it runs, and its last and next check.");
     writer.WriteLine("  dydus background on [--frequency daily|weekly|monthly]");
