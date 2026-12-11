@@ -80,6 +80,7 @@ public static class PackageCheck
     /// less specific match); false when null comes from the package itself or from this system (no usable INF,
     /// Windows build, architecture).
     /// </param>
+    /// <param name="replaceGeneric">See <see cref="DriverRanker.Check"/>.</param>
     public static PackageChoice? ChooseUpdate(
         IReadOnlyList<PackageInf> infs,
         IReadOnlyCollection<string> packageFiles,
@@ -87,7 +88,8 @@ public static class PackageCheck
         DriverCandidate template,
         TargetPlatform platform,
         out string? reason,
-        out bool notAnUpdate)
+        out bool notAnUpdate,
+        bool replaceGeneric = false)
     {
         ArgumentNullException.ThrowIfNull(infs);
         ArgumentNullException.ThrowIfNull(packageFiles);
@@ -107,7 +109,7 @@ public static class PackageCheck
                 continue;
             }
 
-            var check = DriverRanker.Check(device, platform, [candidate]);
+            var check = DriverRanker.Check(device, platform, [candidate], replaceGeneric);
             if (check.Best is { } best)
             {
                 updates.Add((inf, best));
@@ -152,11 +154,11 @@ public static class PackageCheck
 
         var (chosen, offer) = updates[0];
         var files = new HashSet<string>(packageFiles.Select(f => f.Replace('/', '\\')), StringComparer.OrdinalIgnoreCase);
-        reason = Problem(chosen, files, device, offer, platform, out var recheck);
+        reason = Problem(chosen, files, device, offer, platform, out var recheck, replaceGeneric);
         return reason is null ? new PackageChoice(chosen, recheck!) : null;
     }
 
-    private static string? Problem(PackageInf inf, HashSet<string> files, Device device, DriverOffer offer, TargetPlatform platform, out DriverOffer? recheck)
+    private static string? Problem(PackageInf inf, HashSet<string> files, Device device, DriverOffer offer, TargetPlatform platform, out DriverOffer? recheck, bool replaceGeneric = false)
     {
         recheck = null;
         if (!inf.Inf.HasValidSignature)
@@ -189,7 +191,7 @@ public static class PackageCheck
             return $"{inf.RelativePath} has no readable DriverVer";
         }
 
-        var check = DriverRanker.Check(device, platform, [candidate]);
+        var check = DriverRanker.Check(device, platform, [candidate], replaceGeneric);
         if (check.Best is not { } best)
         {
             var why = check.Rejected.Count > 0 ? check.Rejected[0].Reason.ToString() : check.Status.ToString();

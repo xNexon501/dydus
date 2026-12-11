@@ -20,7 +20,11 @@ public static class DriverRanker
         new("4d36e96a-e325-11ce-bfc1-08002be10318"), // HDC
     };
 
-    public static DeviceUpdateCheck Check(Device device, TargetPlatform platform, IEnumerable<DriverCandidate> candidates)
+    /// <param name="replaceGeneric">
+    /// Whether a maker's driver may take the place of Microsoft's generic one whatever its version
+    /// (<see cref="ReplacesGeneric"/>). Only for restoring a driver backup; a normal check compares versions always.
+    /// </param>
+    public static DeviceUpdateCheck Check(Device device, TargetPlatform platform, IEnumerable<DriverCandidate> candidates, bool replaceGeneric = false)
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(platform);
@@ -88,7 +92,7 @@ public static class DriverRanker
                 return (RejectReason.LessSpecificMatch, null);
             }
 
-            if (hasDriver)
+            if (hasDriver && !(replaceGeneric && ReplacesGeneric(device, c, usableIds[index])))
             {
                 // WHY reject an unparsable installed version: "newer" can't be proven, and never
                 // downgrading matters more than offering an update.
@@ -106,6 +110,41 @@ public static class DriverRanker
             return (null, new DriverOffer(c, usableIds[index], index));
         }
     }
+
+    /// <summary>
+    /// Whether <paramref name="candidate"/>, matched on <paramref name="matchedId"/>, is the maker's own driver for a
+    /// device that runs one of Microsoft's generic drivers: the installed driver ships with Windows, comes from
+    /// Microsoft and matched a compatible ID that names no maker (e.g. <c>HDAUDIO\FUNC_01</c>, any HD Audio codec),
+    /// while the candidate is not Microsoft's and matched an ID that names the maker.
+    /// <para>
+    /// WHY: the two version numbers don't belong to one series. Windows' generic audio driver is 10.0.x, Realtek's
+    /// is 6.0.x, so comparing them would refuse the right driver as "older". WHY the IDs decide and not the provider
+    /// names alone: one maker writes its name in several ways (Intel, Intel Corporation, Intel(R) Corporation), and
+    /// many network drivers that ship with Windows say "Microsoft" but keep the chip maker's version numbers. Those
+    /// matched an ID that names the maker, so they are still compared by version and never downgraded.
+    /// </para>
+    /// </summary>
+    public static bool ReplacesGeneric(Device device, DriverCandidate candidate, string matchedId)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(candidate);
+        ArgumentException.ThrowIfNullOrEmpty(matchedId);
+        return device.Driver is { InfPath: { } inf, MatchingDeviceId: { } installedId } driver
+            && !WindowsPath.FileName(inf).StartsWith("oem", StringComparison.OrdinalIgnoreCase)
+            && IsMicrosoft(driver.Provider)
+            && InstalledMatchIndex(device) >= device.HardwareIds.Count
+            && !NamesMaker(installedId)
+            && !string.IsNullOrWhiteSpace(candidate.Provider)
+            && !IsMicrosoft(candidate.Provider)
+            && NamesMaker(matchedId);
+    }
+
+    private static bool IsMicrosoft(string? provider) =>
+        provider?.Trim().StartsWith("Microsoft", StringComparison.OrdinalIgnoreCase) == true;
+
+    /// <summary>A vendor ID in the device ID: <c>VEN_</c> (PCI, HD Audio, ACPI) or <c>VID_</c> (USB, HID).</summary>
+    private static bool NamesMaker(string id) =>
+        id.Contains("VEN_", StringComparison.OrdinalIgnoreCase) || id.Contains("VID_", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Among offers equal in version, date and match: the PC maker's package first (made for this model), then the

@@ -246,4 +246,63 @@ public class DriverRankerTests
         Assert.True(result.ManualOnly);
         Assert.False(DriverRanker.Check(Ax210(), _win11, []).ManualOnly);
     }
+
+    private const string RealtekId = "HDAUDIO\\FUNC_01&VEN_10EC&DEV_0897&SUBSYS_1458A194";
+
+    /// <summary>Realtek audio right after a Windows install: Microsoft's generic driver, matched on "any HD Audio codec".</summary>
+    private static Device RealtekOnGeneric(string inf = "hdaudio.inf", string provider = "Microsoft", string matched = "HDAUDIO\\FUNC_01") => new()
+    {
+        InstanceId = RealtekId + "\\4&1",
+        ClassName = "MEDIA",
+        HardwareIds = [RealtekId + "&REV_1004", RealtekId],
+        CompatibleIds = ["HDAUDIO\\FUNC_01&VEN_10EC&DEV_0897", "HDAUDIO\\FUNC_01&VEN_10EC", "HDAUDIO\\FUNC_01"],
+        Driver = new InstalledDriver { Version = "10.0.26100.9818", Date = new DateOnly(2026, 8, 1), Provider = provider, InfPath = inf, MatchingDeviceId = matched },
+    };
+
+    private static DriverCandidate Realtek(string? provider = "Realtek Semiconductor Corp.", string[]? ids = null) =>
+        Candidate("6.0.9805.1", "2025-03-04", ids ?? [RealtekId]) with { Provider = provider };
+
+    [Fact]
+    public void GenericWindowsDriver_IsReplacedByTheMakers_OnlyWhenAsked()
+    {
+        var normal = DriverRanker.Check(RealtekOnGeneric(), _win11, [Realtek()]);
+        var restore = DriverRanker.Check(RealtekOnGeneric(), _win11, [Realtek()], replaceGeneric: true);
+
+        Assert.Equal(RejectReason.NotNewerVersion, Assert.Single(normal.Rejected).Reason);
+        Assert.Equal(new DriverVersion(6, 0, 9805, 1), restore.Best!.Candidate.Version);
+        Assert.Equal(RealtekId, restore.Best.MatchedId);
+    }
+
+    [Theory]
+    [InlineData("oem5.inf", "Microsoft", "HDAUDIO\\FUNC_01")] // Not a driver that ships with Windows.
+    [InlineData("hdaudio.inf", "Realtek", "HDAUDIO\\FUNC_01")] // Not Microsoft's.
+    [InlineData("hdaudio.inf", "Microsoft", "HDAUDIO\\FUNC_01&VEN_10EC&DEV_0897")] // Made for this chip: maker's numbering.
+    [InlineData("hdaudio.inf", "Microsoft", RealtekId)]
+    public void ReplaceGeneric_InstalledDriverIsNotGeneric_StillNeverDowngrades(string inf, string provider, string matched)
+    {
+        var result = DriverRanker.Check(RealtekOnGeneric(inf, provider, matched), _win11, [Realtek()], replaceGeneric: true);
+
+        Assert.Null(result.Best);
+        Assert.Equal(RejectReason.NotNewerVersion, Assert.Single(result.Rejected).Reason);
+    }
+
+    [Theory]
+    [InlineData("Microsoft", RealtekId)]
+    [InlineData("Microsoft Corporation", RealtekId)]
+    [InlineData(null, RealtekId)]
+    [InlineData("Realtek", "HDAUDIO\\FUNC_01")]
+    public void ReplaceGeneric_CandidateIsNotTheMakersOwn_IsComparedByVersion(string? provider, string id)
+    {
+        var result = DriverRanker.Check(RealtekOnGeneric(), _win11, [Realtek(provider, [id])], replaceGeneric: true);
+
+        Assert.Null(result.Best);
+    }
+
+    [Fact]
+    public void ReplaceGeneric_SameMaker_StillNeverDowngrades()
+    {
+        var result = DriverRanker.Check(Ax210(), _win11, [Candidate("23.170.0.1", "2027-01-01") with { Provider = "Intel" }], replaceGeneric: true);
+
+        Assert.Null(result.Best);
+    }
 }
