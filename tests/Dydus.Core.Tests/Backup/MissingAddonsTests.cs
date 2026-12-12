@@ -129,21 +129,28 @@ public class MissingAddonsTests
     }
 
     [Fact]
-    public void StorageControllersChangedBy_OnlyOtherStorageDevicesThatLackIt()
+    public void StorageControllersChangedBy_OtherStorageDevicesWithTheMatchedId()
     {
-        var extension = Extension(_realtek, "1.0.0.0", 2020).Candidate;
+        const string OtherId = "PCI\\OTHER";
+        var candidate = Extension(_realtek, "1.0.0.0", 2020).Candidate with { HardwareIds = [Id, OtherId] };
+        var extension = new DriverOffer(candidate, Id, 0);
         var storage = Device() with { InstanceId = "S1", ClassGuid = new Guid("4d36e97b-e325-11ce-bfc1-08002be10318") };
         Device[] present =
         [
             Device(),
             storage,
-            storage with { InstanceId = "has it", ExtensionConfigurations = [$"oem5.inf:{Id},Install,01/01/2020,1.0.0.0"] },
+            storage with { InstanceId = "same ID and version", ExtensionConfigurations = [$"oem5.inf:{Id},Install,01/01/2020,1.0.0.0"] },
             storage with { InstanceId = "no driver", Driver = null },
-            storage with { InstanceId = "another ID", HardwareIds = ["PCI\\X"] },
+            storage with { InstanceId = "another ID", HardwareIds = [OtherId] },
             Device() with { InstanceId = "audio twin" },
         ];
 
-        Assert.Equal(["S1"], MissingAddons.StorageControllersChangedBy(extension, Device(), present).Select(d => d.InstanceId));
+        Assert.Equal(["S1", "same ID and version"], MissingAddons.StorageControllersChangedBy(extension, Device(), present).Select(d => d.InstanceId));
+
+        // With a disabled device Windows is asked by all IDs of the INF.
+        Assert.Equal(
+            ["S1", "same ID and version", "another ID"],
+            MissingAddons.StorageControllersChangedBy(extension, Device(), [.. present, Device() with { InstanceId = "off", ProblemCode = ProblemCodes.Disabled }]).Select(d => d.InstanceId));
         Assert.Empty(MissingAddons.StorageControllersChangedBy(extension, storage, [storage]));
     }
 }

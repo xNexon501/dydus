@@ -289,10 +289,12 @@ public static unsafe class DriverInstaller
             return attempt;
         }
 
+        // WHY these when the devices can't be read: the calls can have enabled only them, and disabling a disabled device
+        // changes nothing.
         bool scanned = Scan(out var now) is null;
         foreach (var device in disabled.Where(d => scanned
             ? now.Any(n => n.ProblemCode != ProblemCodes.Disabled && string.Equals(n.InstanceId, d.InstanceId, StringComparison.OrdinalIgnoreCase))
-            : ReferenceEquals(d, before)))
+            : ReferenceEquals(d, before) || before.AppliedExtensions.Any(e => Matching([d], e.MatchedId).Count > 0)))
         {
             var again = DeviceActions.Disable(device.InstanceId);
             attempt = attempt with { RebootRequired = attempt.RebootRequired || again.RebootRequired };
@@ -321,9 +323,20 @@ public static unsafe class DriverInstaller
             return WithError(attempt, $"the driver's add-ons could not be checked: {failure.Error}");
         }
 
-        var has = now.FirstOrDefault(d => string.Equals(d.InstanceId, before.InstanceId, StringComparison.OrdinalIgnoreCase))?.ExtensionInfs ?? [];
-        foreach (var (inf, matchedId) in before.AppliedExtensions.Where(e => !has.Contains(e.Inf, StringComparer.OrdinalIgnoreCase)))
+        foreach (var (inf, matchedId) in before.AppliedExtensions)
         {
+            // WHY looked at for each one: Windows may apply the others from the driver store together with the first.
+            if (now.Any(d => Is(d, before) && Has(d, inf)))
+            {
+                continue;
+            }
+
+            if (StorageControllersWithout(inf, matchedId, before, now) is [var storage, ..])
+            {
+                attempt = WithError(attempt, $"the driver's add-on {inf} was not put back: it would also change the storage controller {storage.DisplayName}");
+                continue;
+            }
+
             InstallAttempt extension;
             try
             {
@@ -335,14 +348,44 @@ public static unsafe class DriverInstaller
             }
 
             attempt = attempt with { RebootRequired = attempt.RebootRequired || extension.RebootRequired };
-            if (extension.Outcome != InstallOutcome.Installed)
+            if (Scan(out var after) is { } unread)
+            {
+                return WithError(attempt, $"the driver's add-ons could not be checked: {unread.Error}");
+            }
+
+            // WHY the device decides, not the answer: success only means that some device got it. After a restart request
+            // the record may come later.
+            if (!after.Any(d => Is(d, before) && Has(d, inf)) && !(extension.Outcome == InstallOutcome.Installed && attempt.RebootRequired))
             {
                 attempt = WithError(attempt, $"the driver's add-on {inf} was not put back: {extension.Error ?? "Windows refused it"}");
             }
+
+            var others = after.Where(d => !Is(d, before) && Has(d, inf) && !now.Any(n => Is(n, d) && Has(n, inf))).Select(d => d.DisplayName).ToList();
+            if (others.Count > 0)
+            {
+                attempt = WithError(attempt, $"Windows also added the driver's add-on {inf} to {string.Join(", ", others)}");
+            }
+
+            now = after;
         }
 
         return attempt;
     }
+
+    /// <summary>
+    /// Storage controllers other than <paramref name="device"/> that would get the extension INF with it. WHY: they are
+    /// only changed when the user picks them by hand. One that already has this very INF stays as it is.
+    /// </summary>
+    internal static IReadOnlyList<Device> StorageControllersWithout(string inf, string matchedId, Device device, IEnumerable<Device> present) =>
+        [.. Matching(present, matchedId).Where(d =>
+            !Is(d, device)
+            && d.Driver is not null
+            && d.ClassGuid is { } cls && DriverRanker.BootCriticalClasses.Contains(cls)
+            && !Has(d, inf))];
+
+    private static bool Is(Device device, Device other) => string.Equals(device.InstanceId, other.InstanceId, StringComparison.OrdinalIgnoreCase);
+
+    private static bool Has(Device device, string inf) => device.ExtensionInfs.Contains(inf, StringComparer.OrdinalIgnoreCase);
 
     private static InstallAttempt WithError(InstallAttempt attempt, string error) =>
         attempt with { Error = attempt.Error is null ? error : $"{attempt.Error}; {error}" };

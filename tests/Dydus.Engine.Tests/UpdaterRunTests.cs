@@ -74,6 +74,9 @@ public sealed class UpdaterRunTests : IDisposable
         /// <summary>Windows' answer instead of installing the driver.</summary>
         public InstallAttempt? UpdateAnswer { get; init; }
 
+        /// <summary>Whether this Windows always records add-ons.</summary>
+        public bool RecordsAddons { get; init; }
+
         /// <summary>What Windows records on the first device after an extension install.</summary>
         public string? ExtensionRecord { get; init; }
 
@@ -128,7 +131,8 @@ public sealed class UpdaterRunTests : IDisposable
                 }
 
                 return attempt;
-            });
+            },
+            devices => RecordsAddons || devices.Any(d => d.ExtensionConfigurations.Count > 0));
     }
 
     private sealed class Events : IProgress<UpdateEvent>
@@ -349,6 +353,45 @@ public sealed class UpdaterRunTests : IDisposable
         var entry = Assert.Single(outcome.Entries);
         Assert.Equal(InstallResult.Installed, entry.Result);
         Assert.Contains("could not be checked", entry.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>Right after a reinstall no device has a record yet, and a new Windows would have made one.</summary>
+    [Fact]
+    public async Task AddonOnly_NoRecordOnAWindowsThatKeepsThem_IsAFailure()
+    {
+        var item = AddonItem(Device(1), "ext.inf");
+        var windows = new FakeWindows(item.Device) { PrepareAnswer = _ => (AddonsOnly(item), null), RecordsAddons = true };
+
+        var outcome = await Run([item], Downloads(Task.FromResult(Fetched(item))), windows);
+
+        Assert.Equal(InstallResult.Failed, Assert.Single(outcome.Entries).Result);
+    }
+
+    [Fact]
+    public async Task AddonOnly_DeviceGone_SaysSo()
+    {
+        var item = AddonItem(Device(1), "ext.inf");
+        var windows = new FakeWindows(item.Device) { PrepareAnswer = _ => (AddonsOnly(item), null), ExtensionAnswer = new InstallAttempt(InstallOutcome.NoDevice, false, null) };
+
+        var outcome = await Run([item], Downloads(Task.FromResult(Fetched(item))), windows);
+
+        Assert.Equal("ext.inf: the device is no longer present", Assert.Single(outcome.Entries).Message);
+    }
+
+    [Fact]
+    public async Task AddonOnly_OnlyATwinGotIt_TheDeviceHadItAlready()
+    {
+        // The fake records the add-on on its first device, the twin.
+        var device = Device(1) with { ExtensionConfigurations = [RecordOf(Device(1))] };
+        var item = AddonItem(device, "ext.inf");
+        var twin = Device(2) with { HardwareIds = device.HardwareIds };
+        var windows = new FakeWindows(twin, device) { PrepareAnswer = _ => (AddonsOnly(item), null), ExtensionRecord = RecordOf(device) };
+
+        var outcome = await Run([item], Downloads(Task.FromResult(Fetched(item))), windows);
+
+        var entry = Assert.Single(outcome.Entries);
+        Assert.Equal(InstallResult.KeptCurrent, entry.Result);
+        Assert.EndsWith($"Windows also added it to {twin.DisplayName}", entry.Message, StringComparison.Ordinal);
     }
 
     [Theory]

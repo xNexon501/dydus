@@ -155,13 +155,15 @@ public static class Updater
     /// </param>
     /// <param name="Stage">Adds an add-on's INF to the driver store; returns why that failed, or null.</param>
     /// <param name="InstallExtension">Installs an extension INF on top of the driver of the devices with the offer's matched ID.</param>
+    /// <param name="RecordsAddons">See <see cref="MissingAddons.AreRecorded"/>.</param>
     internal sealed record InstallCalls(
         Func<IReadOnlyList<Device>> Scan,
         Func<Fetched, Device, CancellationToken, (VerifiedPackage? Package, string? NotAnUpdate)> Prepare,
         Func<Device, string, string?> Backup,
         Func<string, string?> Stage,
         Func<string, string, InstallAttempt> Update,
-        Func<DriverOffer, string, InstallAttempt> InstallExtension)
+        Func<DriverOffer, string, InstallAttempt> InstallExtension,
+        Func<IReadOnlyList<Device>, bool> RecordsAddons)
     {
         public static InstallCalls Windows(TargetPlatform platform, AcerPackCheck? pack, FolderPackages? folder = null) => new(
             DeviceScanner.Scan,
@@ -169,7 +171,8 @@ public static class Updater
             DriverBackup.Backup,
             DriverInstaller.Stage,
             DriverInstaller.Update,
-            DriverInstaller.InstallExtension);
+            DriverInstaller.InstallExtension,
+            devices => MissingAddons.AreRecorded(devices, platform));
     }
 
     /// <summary>
@@ -698,7 +701,7 @@ public static class Updater
                         notStaged.Add($"its add-on {Path.GetFileName(inf)} was installed" + (addon == InstallResult.RebootRequired ? ", restart Windows to finish" : ""));
                     }
 
-                    if (why is not null && addon != InstallResult.KeptCurrent)
+                    if (why is not null && why != HasAddon)
                     {
                         notStaged.Add($"{Path.GetFileName(inf)}: {why}");
                     }
@@ -775,7 +778,7 @@ public static class Updater
             bool Planned(Device d) => plan.Any(p => string.Equals(p.Device.InstanceId, d.InstanceId, StringComparison.OrdinalIgnoreCase));
 
             // WHY refused: storage controllers are only changed when the user picks them by hand.
-            if (MissingAddons.StorageControllersChangedBy(offer.Candidate, device, before).FirstOrDefault(d => !Planned(d)) is { } storage)
+            if (MissingAddons.StorageControllersChangedBy(offer, device, before).FirstOrDefault(d => !Planned(d)) is { } storage)
             {
                 return (InstallResult.Failed, $"not installed: it would also change the storage controller {storage.DisplayName}, which was not selected");
             }
@@ -783,7 +786,7 @@ public static class Updater
             var attempt = calls.InstallExtension(offer, inf);
             addonRestart |= attempt.Outcome == InstallOutcome.Installed && attempt.RebootRequired;
             var after = attempt.Outcome == InstallOutcome.Installed ? ScanAgain() : null;
-            var (result, message) = ExtensionResult(attempt, offer, device.InstanceId, before, after);
+            var (result, message) = ExtensionResult(attempt, offer, device.InstanceId, before, after, calls.RecordsAddons);
             var others = (after ?? []).Where(d => !Planned(d) && GotNow(before, d, offer)).Select(d => d.DisplayName).ToList();
             return others.Count == 0 ? (result, message) : (result, WithNotes(message, [$"Windows also added it to {string.Join(", ", others)}"]));
         }
@@ -804,23 +807,37 @@ public static class Updater
     /// <summary>The result of installing one extension INF, from Windows' answer and the devices afterwards.</summary>
     /// <param name="before">The devices right before the install.</param>
     /// <param name="after">The devices after the install, or null when they could not be read.</param>
+    /// <param name="recorded">See <see cref="MissingAddons.AreRecorded"/>.</param>
     internal static (InstallResult Result, string? Message) ExtensionResult(
-        InstallAttempt attempt, DriverOffer offer, string instanceId, IReadOnlyList<Device> before, IReadOnlyList<Device>? after) => attempt.Outcome switch
+        InstallAttempt attempt,
+        DriverOffer offer,
+        string instanceId,
+        IReadOnlyList<Device> before,
+        IReadOnlyList<Device>? after,
+        Func<IReadOnlyList<Device>, bool> recorded) => attempt.Outcome switch
         {
             InstallOutcome.Installed when attempt.RebootRequired => (InstallResult.RebootRequired, null),
             InstallOutcome.Installed when after is null => (InstallResult.Failed, "the device could not be checked after the install"),
 
             // WHY said: without a record (Windows 10) nothing shows whether the device really uses it.
-            InstallOutcome.Installed when !after.Any(d => d.ExtensionConfigurations.Count > 0) =>
+            InstallOutcome.Installed when !recorded(after) =>
                 (InstallResult.Installed, "this Windows lists no applied add-ons, so the result could not be checked"),
 
-            // WHY checked: success only means that some device got it.
-            InstallOutcome.Installed when !after.Any(d => string.Equals(d.InstanceId, instanceId, StringComparison.OrdinalIgnoreCase) && GotNow(before, d, offer)) =>
-                (InstallResult.Failed, "Windows reported success, but the device does not have the add-on"),
-            InstallOutcome.Installed => (InstallResult.Installed, null),
-            InstallOutcome.NotBetter => (InstallResult.KeptCurrent, "Windows already has this add-on or a newer one"),
+            InstallOutcome.Installed when after.Any(d => IsDevice(d, instanceId) && GotNow(before, d, offer)) => (InstallResult.Installed, null),
+
+            // WHY: success only means that some device got it. When another one did, Windows passed this one over because
+            // it has the add-on already.
+            InstallOutcome.Installed when after.Any(d => IsDevice(d, instanceId) && d.ExtensionConfigurations.Any(r => MissingAddons.Names(r, offer.Candidate)))
+                && after.Any(d => GotNow(before, d, offer)) => (InstallResult.KeptCurrent, HasAddon),
+            InstallOutcome.Installed => (InstallResult.Failed, "Windows reported success, but the device does not have the add-on"),
+            InstallOutcome.NotBetter => (InstallResult.KeptCurrent, HasAddon),
+            InstallOutcome.NoDevice => (InstallResult.Failed, "the device is no longer present"),
             _ => (InstallResult.Failed, attempt.Error),
         };
+
+    private const string HasAddon = "Windows already has this add-on or a newer one";
+
+    private static bool IsDevice(Device device, string instanceId) => string.Equals(device.InstanceId, instanceId, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Whether the device has a record of the extension that it did not have before. WHY only a new one counts: a maker

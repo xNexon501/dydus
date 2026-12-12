@@ -31,21 +31,31 @@ public static class MissingAddons
     }
 
     /// <summary>
-    /// Present devices other than <paramref name="device"/> that installing the extension would change too although
-    /// they are storage controllers: Windows applies it to every device with a driver that it fits.
+    /// Storage controllers other than <paramref name="device"/> that installing the extension can change too: Windows
+    /// applies it to every device with a driver and the matched ID, and when one of those is disabled, the call that
+    /// leaves it disabled goes by all IDs of the INF. WHY also one whose record names this ID and version: a maker may
+    /// ship several extension INFs with the same ID and version, so the record doesn't prove that it has this one.
     /// </summary>
-    public static IReadOnlyList<Device> StorageControllersChangedBy(DriverCandidate extension, Device device, IEnumerable<Device> present)
+    public static IReadOnlyList<Device> StorageControllersChangedBy(DriverOffer extension, Device device, IReadOnlyList<Device> present)
     {
         ArgumentNullException.ThrowIfNull(extension);
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(present);
+        IReadOnlyList<string> ids = [extension.MatchedId];
+        if (present.Any(d => d.ProblemCode == ProblemCodes.Disabled && Fits(d, ids)))
+        {
+            ids = extension.Candidate.HardwareIds;
+        }
+
         return [.. present.Where(d =>
             !string.Equals(d.InstanceId, device.InstanceId, StringComparison.OrdinalIgnoreCase)
             && d.Driver is not null
             && d.ClassGuid is { } cls && DriverRanker.BootCriticalClasses.Contains(cls)
-            && d.HardwareIds.Concat(d.CompatibleIds).Any(id => extension.HardwareIds.Contains(id, StringComparer.OrdinalIgnoreCase))
-            && !d.ExtensionConfigurations.Any(record => Names(record, extension)))];
+            && Fits(d, ids))];
     }
+
+    private static bool Fits(Device device, IReadOnlyList<string> ids) =>
+        device.HardwareIds.Concat(device.CompatibleIds).Any(id => ids.Contains(id, StringComparer.OrdinalIgnoreCase));
 
     /// <summary>Whether a device's record (see <see cref="Device.ExtensionConfigurations"/>) names an ID and the version of the extension.</summary>
     public static bool Names(string record, DriverCandidate extension)

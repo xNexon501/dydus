@@ -235,6 +235,17 @@ public class RollbackTests
             Rollback.Result(new InstallAttempt(InstallOutcome.Installed, true, null), _old, Runs("2.0.0.0")));
     }
 
+    [Fact]
+    public void Result_AProblemNextToTheRestartOrTheFailure_NamesBoth()
+    {
+        Assert.Equal(
+            (InstallResult.RolledBack, "restart Windows to finish; enabled now"),
+            Rollback.Result(new InstallAttempt(InstallOutcome.Installed, true, "enabled now"), _old, Runs("2.0.0.0")));
+        Assert.Equal(
+            (InstallResult.Failed, "Windows reported success, but the device runs 2.0.0.0; enabled now"),
+            Rollback.Result(new InstallAttempt(InstallOutcome.Installed, false, "enabled now"), _old, Runs("2.0.0.0")));
+    }
+
     [Theory]
     [InlineData("2.0.0.0", "Windows reported success, but the device runs 2.0.0.0")]
     [InlineData(null, "Windows reported success, but the device runs no driver")]

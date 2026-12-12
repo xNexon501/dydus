@@ -20,6 +20,25 @@ public class DriverInstallerTests
         Assert.Equal([byHardwareId, byCompatibleId], DriverInstaller.Matching([byHardwareId, byCompatibleId, other], @"PCI\VEN_8086&DEV_43E0"));
     }
 
+    /// <summary>A rollback puts an add-on back on every device with its ID, but never onto a storage controller nobody picked.</summary>
+    [Fact]
+    public void StorageControllersWithout_OtherStorageDevicesThatLackThisInf()
+    {
+        const string Id = @"PCI\VEN_8086&DEV_43E0";
+        var device = new Device { InstanceId = "A", HardwareIds = [Id], Driver = new InstalledDriver { Version = "1.0" }, ClassGuid = new Guid("4d36e97b-e325-11ce-bfc1-08002be10318") };
+        Device[] present =
+        [
+            device,
+            device with { InstanceId = "lacks it", ExtensionConfigurations = [$"oem5.inf:{Id},Install,01/01/2020,1.0.0.0"] },
+            device with { InstanceId = "has it", ExtensionConfigurations = [$"OEM9.inf:{Id},Install,01/01/2020,1.0.0.0"] },
+            device with { InstanceId = "no driver", Driver = null },
+            device with { InstanceId = "another ID", HardwareIds = [@"PCI\X"] },
+            device with { InstanceId = "not storage", ClassGuid = null },
+        ];
+
+        Assert.Equal(["lacks it"], DriverInstaller.StorageControllersWithout("oem9.inf", Id, device, present).Select(d => d.InstanceId));
+    }
+
     [Theory]
     [InlineData(1, 5, 5, 2, 9, 9)] // a lower rank wins over date and version
     [InlineData(1, 6, 5, 1, 5, 9)] // then the newer date

@@ -205,14 +205,17 @@ public static class Rollback
     /// <summary>The history result of putting <paramref name="oldVersion"/> back, from Windows' answer and the device afterwards.</summary>
     internal static (InstallResult Result, string? Message) Result(InstallAttempt attempt, DriverVersion oldVersion, Device? after)
     {
+        // WHY the error is added to every message: it can also name what else needs attention (a device that is enabled now,
+        // an add-on that is missing).
+        string With(string message) => attempt.Error is null ? message : $"{message}; {attempt.Error}";
         bool active = DriverVersion.ParseOrNull(after?.Driver?.Version) == oldVersion;
         return attempt.Outcome switch
         {
             InstallOutcome.Installed when active && !attempt.RebootRequired => (InstallResult.RolledBack, attempt.Error),
-            InstallOutcome.Installed when attempt.RebootRequired => (InstallResult.RolledBack, attempt.Error ?? "restart Windows to finish"),
-            InstallOutcome.Installed => (InstallResult.Failed, $"Windows reported success, but the device runs {after?.Driver?.Version ?? "no driver"}"),
-            InstallOutcome.NoDevice => (InstallResult.Failed, "the device is not present"),
-            InstallOutcome.NotBetter => (InstallResult.Failed, "Windows ranked the old driver as not better and kept the current one"),
+            InstallOutcome.Installed when attempt.RebootRequired => (InstallResult.RolledBack, With("restart Windows to finish")),
+            InstallOutcome.Installed => (InstallResult.Failed, With($"Windows reported success, but the device runs {after?.Driver?.Version ?? "no driver"}")),
+            InstallOutcome.NoDevice => (InstallResult.Failed, With("the device is not present")),
+            InstallOutcome.NotBetter => (InstallResult.Failed, With("Windows ranked the old driver as not better and kept the current one")),
             _ => (InstallResult.Failed, attempt.Error ?? "Windows could not install the old driver"),
         };
     }
