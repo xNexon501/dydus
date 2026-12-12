@@ -45,7 +45,7 @@ public sealed partial class DriversPage
         try
         {
             // WHY Task.Run: Task Scheduler is asked through COM, which may take a moment.
-            status = await Task.Run(BackgroundSchedule.Read);
+            status = await Task.Run(EngineCalls.Current.ReadBackground);
         }
         catch (Exception ex) when (BackgroundCopy.IsError(ex))
         {
@@ -84,13 +84,13 @@ public sealed partial class DriversPage
                 {
                     // WHY read first: the check may have been turned on (another frequency) or set up by another
                     // account since the bar was shown; "Turn on" must not change that.
-                    if (BackgroundSchedule.Read() is not null)
+                    if (EngineCalls.Current.ReadBackground() is not null)
                     {
                         alreadyThere = true;
                         return;
                     }
 
-                    BackgroundSchedule.TurnOn(CheckFrequency.Weekly, () => AppConfig.Settings);
+                    EngineCalls.Current.TurnOnBackground(CheckFrequency.Weekly, () => AppConfig.Settings);
                 }
                 catch (Exception ex) when (BackgroundCopy.IsError(ex))
                 {

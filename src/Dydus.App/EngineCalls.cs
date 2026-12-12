@@ -1,0 +1,72 @@
+using Dydus.Core.Background;
+using Dydus.Core.Drivers;
+using Dydus.Core.Gpu;
+using Dydus.Core.Hardware;
+using Dydus.Core.History;
+using Dydus.Core.Inf;
+using Dydus.Core.Settings;
+using Dydus.Engine;
+using Dydus.Sources.MicrosoftCatalog;
+using Dydus.Sources.Oem;
+using Dydus.Windows;
+
+namespace Dydus.App;
+
+/// <summary>
+/// The engine calls behind the Drivers, Graphics card and History tabs. WHY in one place: a development build can
+/// replace them with made-up results (the preview mode), to see screens that no single PC shows. A release build
+/// always runs these defaults.
+/// </summary>
+internal sealed record EngineCalls
+{
+    internal delegate HistoryFile? HistoryOpener(out string? error);
+
+    public static EngineCalls Current { get; private set; } = new();
+
+    public Func<HardwareDump> TakeDump { get; init; } = UpdateChecker.TakeDump;
+
+    public Func<HardwareDump, TargetPlatform, InstallHistory?, IProgress<CheckEvent>, Action<string>, CancellationToken, Task<CheckRun>> Check { get; init; } =
+        (dump, platform, history, progress, log, ct) => UpdateChecker.CheckAsync(dump, platform, fromDump: false, graphicsCheckFollows: true, history, progress, log, ct);
+
+    public Func<CheckRun, TargetPlatform, IProgress<CheckEvent>, Action<string>, CancellationToken, Task<CheckRun>> ContinueCheck { get; init; } = UpdateChecker.ContinueAsync;
+
+    /// <summary>How long until the Microsoft Update Catalog's whole request budget is free again.</summary>
+    public Func<TimeSpan> CatalogWait { get; init; } = () => CatalogQuota.Default().UntilFull;
+
+    public Func<AcerPack, HardwareDump, TargetPlatform, InstallHistory?, IProgress<AcerPackEvent>, Action<string>, CancellationToken, Task<AcerPackCheck>> CheckAcerPack { get; init; } = AcerPacks.CheckAsync;
+
+    public Func<IReadOnlyList<DeviceUpdateCheck>, AcerPackCheck?, TargetPlatform, HistoryFile, UpdateOptions, IProgress<UpdateEvent>, Action<string>, CancellationToken, Task<UpdateOutcome>> Update { get; init; } =
+        (plan, pack, platform, history, options, progress, log, ct) => pack is null
+            ? Updater.RunAsync(plan, platform, history, options, progress, log, ct)
+            : Updater.RunAsync(plan, pack, platform, history, options, progress, log, ct);
+
+    /// <summary>Checks the graphics cards among the given devices, or of a new scan when null; also says whether this PC is a laptop.</summary>
+    public Func<IReadOnlyList<Device>?, GpuChannels, InstallHistory?, Action<string>, CancellationToken, Task<(IReadOnlyList<GpuCheck> Checks, bool Laptop)>> CheckGraphics { get; init; } =
+        async (devices, channels, history, log, ct) =>
+        {
+            var found = await GpuChecker.CheckAsync(devices ?? DeviceScanner.Scan(), channels, history, log, ct).ConfigureAwait(false);
+            return (found, found.Count > 0 && PowerInfo.IsLaptop());
+        };
+
+    public Func<GpuCheck, HistoryFile, UpdateOptions, IProgress<UpdateEvent>, CancellationToken, Task<UpdateOutcome>> UpdateGraphics { get; init; } = GpuUpdater.RunAsync;
+
+    public Func<InstallHistory, string, (RollbackPlan? Plan, RollbackProblem? Problem)> PrepareRollback { get; init; } =
+        (history, id) => (Rollback.Prepare(history, id, out var problem), problem);
+
+    public Func<RollbackPlan, HistoryFile, RollbackOutcome> RollBack { get; init; } = Rollback.Run;
+
+    public HistoryOpener OpenHistory { get; init; } = HistoryFile.TryOpen;
+
+    public Func<FileStream?> TakeRunLock { get; init; } = RunLock.TryTake;
+
+    public Func<BackgroundStatus?> ReadBackground { get; init; } = BackgroundSchedule.Read;
+
+    public Action<CheckFrequency, Func<AppSettings>> TurnOnBackground { get; init; } = BackgroundSchedule.TurnOn;
+
+    /// <summary>Restarts Windows; an error text when Windows refused.</summary>
+    public Func<string?> Restart { get; init; } = SystemRestart.Restart;
+
+#if DEBUG
+    public static void Replace(EngineCalls calls) => Current = calls;
+#endif
+}

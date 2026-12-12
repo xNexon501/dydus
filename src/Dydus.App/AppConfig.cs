@@ -25,6 +25,18 @@ internal static class AppConfig
         StartupLanguage = Settings.Language;
     }
 
+#if DEBUG
+    private static bool _inMemory;
+
+    /// <summary>For the preview mode: these settings, and changes are kept only until the app closes.</summary>
+    public static void UseInMemory(AppSettings settings)
+    {
+        _inMemory = true;
+        Settings = settings;
+        StartupLanguage = settings.Language;
+    }
+#endif
+
     /// <summary>The language tag the UI resources are loaded in.</summary>
     public static string LanguageTag(UiLanguage language) => language switch
     {
@@ -41,6 +53,16 @@ internal static class AppConfig
     public static bool TrySave(AppSettings next, out string? error)
     {
         ArgumentNullException.ThrowIfNull(next);
+#if DEBUG
+        if (_inMemory)
+        {
+            error = null;
+            Settings = next;
+            Changed?.Invoke(null, EventArgs.Empty);
+            return true;
+        }
+
+#endif
         try
         {
             if (LoadError is not null)

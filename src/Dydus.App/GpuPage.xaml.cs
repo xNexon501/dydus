@@ -86,13 +86,10 @@ public sealed partial class GpuPage : Page
             var (checks, laptop) = await Task.Run(
                 async () =>
                 {
-                    var scanned = devices ?? DeviceScanner.Scan();
-
                     // WHY the history: a release an earlier attempt showed is no update for a card isn't offered
                     // again. Without it (unreadable) the check still works, it just can't know that.
-                    var history = HistoryFile.TryOpen(out _)?.Current;
-                    var found = await GpuChecker.CheckAsync(scanned, channels, history, runLog.Line, cancel.Token).ConfigureAwait(false);
-                    return (found, found.Count > 0 && PowerInfo.IsLaptop());
+                    var history = EngineCalls.Current.OpenHistory(out _)?.Current;
+                    return await EngineCalls.Current.CheckGraphics(devices, channels, history, runLog.Line, cancel.Token).ConfigureAwait(false);
                 },
                 cancel.Token);
             SaveCheckLog(runLog, checks);
@@ -216,7 +213,7 @@ public sealed partial class GpuPage : Page
         FileStream? runLock;
         try
         {
-            runLock = RunLock.TryTake();
+            runLock = EngineCalls.Current.TakeRunLock();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -232,7 +229,7 @@ public sealed partial class GpuPage : Page
             return;
         }
 
-        if (HistoryFile.TryOpen(out string? historyError) is not { } history)
+        if (EngineCalls.Current.OpenHistory(out string? historyError) is not { } history)
         {
             ShowError(Strings.Format("Error_History", historyError ?? ""));
             return;
@@ -259,7 +256,7 @@ public sealed partial class GpuPage : Page
 
                 OnUpdateEvent(e);
             });
-            outcome = await Task.Run(() => GpuUpdater.RunAsync(check, history, options, progress, cancel.Token), CancellationToken.None);
+            outcome = await Task.Run(() => EngineCalls.Current.UpdateGraphics(check, history, options, progress, cancel.Token), CancellationToken.None);
         }
         catch (Exception ex)
         {

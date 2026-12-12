@@ -40,6 +40,19 @@ public static class Program
         ComSecurityReady = RestorePoint.InitializeComSecurity();
 
         WinRT.ComWrappersSupport.InitializeComWrappers();
+#if DEBUG
+        if (!Preview.TryStart(Environment.GetCommandLineArgs()[1..]))
+        {
+            return 2;
+        }
+
+        if (Preview.On)
+        {
+            Run();
+            return 0;
+        }
+
+#endif
         StartTab = BackgroundCommands.ParseAppArguments(Environment.GetCommandLineArgs()[1..]);
         if (RedirectToOpenWindow())
         {
@@ -49,9 +62,15 @@ public static class Program
         // The app runs elevated: its files in the user's profile are read and written as the logged-on user.
         UserProfile.UseRunner(ShellUser.Run);
 
+        AppConfig.Load();
+        Run();
+        return 0;
+    }
+
+    private static void Run()
+    {
         // WHY here: the override must be set before any resource loads, and an unpackaged app has to set it on every
         // launch (Windows keeps it only for packaged apps). It also switches WinUI's own control strings.
-        AppConfig.Load();
         Microsoft.Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride = AppConfig.LanguageTag(AppConfig.Settings.Language);
 
         Application.Start(callback =>
@@ -60,7 +79,6 @@ public static class Program
             SynchronizationContext.SetSynchronizationContext(context);
             _ = new App();
         });
-        return 0;
     }
 
     /// <summary>The tab of a start with <c>--install-found</c> (a click on "Install now" in a notification), else null.</summary>

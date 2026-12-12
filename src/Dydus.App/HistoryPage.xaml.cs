@@ -39,7 +39,7 @@ public sealed partial class HistoryPage : Page
             return;
         }
 
-        if (HistoryFile.TryOpen(out string? error) is not { } file)
+        if (EngineCalls.Current.OpenHistory(out string? error) is not { } file)
         {
             ShowList(InstallHistory.Empty);
             ShowResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Format("History_LoadError", error ?? ""));
@@ -90,7 +90,7 @@ public sealed partial class HistoryPage : Page
             return;
         }
 
-        if (HistoryFile.TryOpen(out string? historyError) is not { } history)
+        if (EngineCalls.Current.OpenHistory(out string? historyError) is not { } history)
         {
             ShowResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Format("History_LoadError", historyError ?? ""));
             return;
@@ -104,7 +104,7 @@ public sealed partial class HistoryPage : Page
         try
         {
             // The ID, not the row's entry: the file was read again under the lock and is what Prepare checks.
-            var (plan, problem) = await Task.Run(() => (Rollback.Prepare(history.Current, entry.Id, out var p), p));
+            var (plan, problem) = await Task.Run(() => EngineCalls.Current.PrepareRollback(history.Current, entry.Id));
             if (plan is null)
             {
                 AppLogs.SaveFailure(runLog, problem?.Message ?? "the entry can't be rolled back");
@@ -123,7 +123,7 @@ public sealed partial class HistoryPage : Page
             {
                 ShowClosingNote();
             }
-            var outcome = await Task.Run(() => Rollback.Run(plan, history));
+            var outcome = await Task.Run(() => EngineCalls.Current.RollBack(plan, history));
             runLog.Line(LogLines.Entry(outcome.Entry) + (outcome.RebootRequired ? ", restart needed" : ""));
             AppLogs.Save(runLog, outcome.Succeeded ? LogResult.Succeeded : LogResult.Failed, LogLines.Entry(outcome.Entry));
             ShowOutcome(outcome, plan.RevocationChecked);
@@ -177,7 +177,7 @@ public sealed partial class HistoryPage : Page
 
     private void OnRestartClick(object sender, RoutedEventArgs e)
     {
-        if (SystemRestart.Restart() is { } error)
+        if (EngineCalls.Current.Restart() is { } error)
         {
             ShowResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Format("Error_Restart", error));
         }
@@ -189,7 +189,7 @@ public sealed partial class HistoryPage : Page
         try
         {
             error = false;
-            return RunLock.TryTake();
+            return EngineCalls.Current.TakeRunLock();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

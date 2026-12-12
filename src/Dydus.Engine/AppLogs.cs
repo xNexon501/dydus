@@ -14,7 +14,14 @@ public static class AppLogs
     /// The admin-only logs folder. WHY there: the elevated app writes these files, and an elevated write into a folder
     /// a standard user can change could be redirected by a planted link.
     /// </summary>
+#if DEBUG
+    public static string Folder => PreviewFolder ?? SecureDirectory.Ensure("logs").FullName;
+
+    /// <summary>Where the app's preview mode (development builds only, made-up results) keeps its logs.</summary>
+    internal static string? PreviewFolder { get; set; }
+#else
     public static string Folder => SecureDirectory.Ensure("logs").FullName;
+#endif
 
     /// <summary>Saves <paramref name="log"/> (again, when it was saved before). Never throws; null when it could not be saved.</summary>
     public static string? Save(RunLog log, LogResult result, string summary) =>

@@ -1,0 +1,454 @@
+#if DEBUG
+using System.Globalization;
+using Dydus.Core;
+using Dydus.Core.DriverPackages;
+using Dydus.Core.Drivers;
+using Dydus.Core.Gpu;
+using Dydus.Core.Hardware;
+using Dydus.Core.History;
+using Dydus.Core.Inf;
+using Dydus.Core.Settings;
+using Dydus.Engine;
+using Dydus.Sources.Download;
+using Dydus.Sources.Oem;
+using Dydus.Windows;
+
+namespace Dydus.App;
+
+/// <summary>
+/// Shows the app with made-up results, for screens that no single PC has (missing drivers, every notice at once, failed
+/// installs). Development builds only: a release build compiles none of this.
+/// <c>Dydus.exe --preview new-pc|laptop|up-to-date|offline [--lang pl|en] [--theme light|dark] [--fast] [--restore-off]</c>.
+/// WHY refused with admin rights: the Tools tab has no made-up results, and without admin rights Windows itself refuses
+/// every change it could make. Start it with the environment variable <c>__COMPAT_LAYER=RunAsInvoker</c>.
+/// </summary>
+internal static partial class Preview
+{
+    private static Pc _pc = null!;
+    private static double _pace = 1;
+    private static bool _restoreOff;
+    private static string _folder = "";
+
+    /// <summary>Drivers the preview "installed" or rolled back, by device: the next scan finds these.</summary>
+    private static readonly Dictionary<string, InstalledDriver> _changed = new(StringComparer.OrdinalIgnoreCase);
+
+    public static bool On { get; private set; }
+
+    /// <summary>Null leaves the theme to Windows.</summary>
+    public static Microsoft.UI.Xaml.ElementTheme? Theme { get; private set; }
+
+    /// <summary>Turns the preview on when the arguments ask for it. False: they do, but it can't start.</summary>
+    public static bool TryStart(string[] args)
+    {
+        if (args is not ["--preview", var name, .. var rest])
+        {
+            return true;
+        }
+
+        if (Elevation.IsElevated() || Pcs(name) is not { } pc)
+        {
+            return false;
+        }
+
+        string? Value(string option) => Array.IndexOf(rest, option) is >= 0 and var i && i + 1 < rest.Length ? rest[i + 1] : null;
+        _pc = pc;
+        _pace = rest.Contains("--fast") ? 0.1 : 1;
+        _restoreOff = rest.Contains("--restore-off");
+        Theme = Value("--theme") switch
+        {
+            "light" => Microsoft.UI.Xaml.ElementTheme.Light,
+            "dark" => Microsoft.UI.Xaml.ElementTheme.Dark,
+            _ => null,
+        };
+        _folder = Directory.CreateTempSubdirectory("dydus-preview-").FullName;
+        AppLogs.PreviewFolder = Directory.CreateDirectory(Path.Combine(_folder, "logs")).FullName;
+        new InstallHistory(InstallHistory.CurrentSchemaVersion, pc.History).Save(HistoryPath);
+        AppConfig.UseInMemory(AppSettings.Default with
+        {
+            Language = Value("--lang") switch { "pl" => UiLanguage.Polish, "en" => UiLanguage.English, _ => UiLanguage.Windows },
+            Ignored = pc.Ignored,
+        });
+        EngineCalls.Replace(new EngineCalls
+        {
+            TakeDump = TakeDump,
+            Check = CheckAsync,
+            ContinueCheck = ContinueAsync,
+            CatalogWait = CatalogWait,
+            CheckAcerPack = CheckAcerPackAsync,
+            Update = UpdateAsync,
+            CheckGraphics = CheckGraphicsAsync,
+            UpdateGraphics = UpdateGraphicsAsync,
+            PrepareRollback = PrepareRollback,
+            RollBack = RollBack,
+            OpenHistory = OpenHistory,
+            TakeRunLock = TakeRunLock,
+            ReadBackground = () => null,
+            TurnOnBackground = (_, _) => Pause(1),
+            Restart = () => "this is a preview, Windows is not restarted",
+        });
+        On = true;
+        return true;
+    }
+
+    private static string HistoryPath => Path.Combine(_folder, "history.json");
+
+    private static Task Wait(double seconds, CancellationToken ct) => Task.Delay(TimeSpan.FromSeconds(seconds * _pace), ct);
+
+    private static void Pause(double seconds) => Thread.Sleep(TimeSpan.FromSeconds(seconds * _pace));
+
+    private static HistoryFile? OpenHistory(out string? error)
+    {
+        error = null;
+        return HistoryFile.OpenUnchecked(HistoryPath);
+    }
+
+    private static FileStream? TakeRunLock()
+    {
+        try
+        {
+            return new FileStream(Path.Combine(_folder, "update.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
+    private static Device Now(Device device) =>
+        _changed.TryGetValue(device.InstanceId, out var driver) ? device with { Driver = driver, ProblemCode = null } : device;
+
+    private static HardwareDump TakeDump()
+    {
+        Pause(2);
+        return new HardwareDump
+        {
+            CreatedUtc = DateTimeOffset.UtcNow,
+            ToolVersion = ProductInfo.Version,
+            System = _pc.System,
+            Devices = [.. _pc.Rows.Select(r => Now(r.Device)), .. _pc.Cards.Select(c => Now(c.Device)), .. _pc.CardParts],
+        };
+    }
+
+    private static DeviceResult ResultOf(Row row, bool catalogDone)
+    {
+        var device = Now(row.Device);
+        bool pending = row.Pending && !catalogDone;
+        if (row.Error is { } error)
+        {
+            return new DeviceResult(device, null, error, false);
+        }
+
+        bool offered = row.Newer is { } newer && !pending && device.Driver?.Version != newer.Version.ToString();
+        var status = offered ? UpdateStatus.UpdateAvailable : row.Current || (row.Newer is not null && !pending) ? UpdateStatus.UpToDate : UpdateStatus.NotFound;
+        var best = offered ? new DriverOffer(row.Newer!, row.SharedId ?? device.HardwareIds[0], 0) : null;
+        return new DeviceResult(device, new DeviceUpdateCheck(device, status, best, row.Storage, []), null, pending);
+    }
+
+    private static async Task<CheckRun> CheckAsync(
+        HardwareDump dump, TargetPlatform platform, InstallHistory? history, IProgress<CheckEvent> progress, Action<string> log, CancellationToken ct)
+    {
+        var notes = new List<string>();
+        progress.Report(new WindowsUpdateStarted(_pc.Rows.Count));
+        await Wait(_pc.Offline ? 3 : 12, ct).ConfigureAwait(false);
+        if (_pc.WindowsUpdateError is { } error)
+        {
+            notes.Add($"Windows Update failed: {error}");
+            progress.Report(new WindowsUpdateFailed(error));
+        }
+
+        if (_pc.Maker is { } maker)
+        {
+            progress.Report(new OemCatalogStarted(maker));
+            await Wait(3, ct).ConfigureAwait(false);
+            progress.Report(new OemCatalogFinished(maker, _pc.AcerPack?.Model ?? _pc.System.SystemProductName));
+        }
+
+        var queue = _pc.Rows.Where(r => r.Newer?.Source != DriverCandidate.WindowsUpdateSourceName).ToList();
+        progress.Report(new CatalogStarted(queue.Count, 18));
+        for (int i = 0; i < queue.Count && !queue[i].Pending; i++)
+        {
+            progress.Report(new CatalogDeviceStarted(i + 1, queue.Count, queue[i].Device.DisplayName));
+            log($"GET https://www.catalog.update.microsoft.com/Search.aspx?q={queue[i].Device.HardwareIds[0]}");
+            await Wait(_pc.Offline ? 0.2 : 1.2, ct).ConfigureAwait(false);
+            progress.Report(new CatalogProgressed(i + 1, queue.Count));
+        }
+
+        progress.Report(new CatalogFinished());
+        return new CheckRun([.. _pc.Rows.Select(r => ResultOf(r, catalogDone: false))], notes, _pc.WindowsUpdateError is not null, GpuDevices.Find(dump.Devices), _pc.CardParts)
+        {
+            AcerPack = _pc.AcerPack,
+            RealtekLanNotes = _pc.Realtek is { } release
+                ? [.. dump.Devices.Where(RealtekLan.IsRealtekLan).Select(d => new RealtekLanNote(d, d.Driver!.Version!, release))]
+                : [],
+        };
+    }
+
+    private static long _catalogFreeAt;
+
+    /// <summary>Counts down one minute after the first question (a real wait is up to 5), then the catalog is free.</summary>
+    private static TimeSpan CatalogWait()
+    {
+        if (_catalogFreeAt == 0)
+        {
+            _catalogFreeAt = Environment.TickCount64 + (long)(60_000 * _pace);
+        }
+
+        return TimeSpan.FromMilliseconds(Math.Max(0, _catalogFreeAt - Environment.TickCount64));
+    }
+
+    private static async Task<CheckRun> ContinueAsync(CheckRun previous, TargetPlatform platform, IProgress<CheckEvent> progress, Action<string> log, CancellationToken ct)
+    {
+        int pending = previous.Results.Count(r => r.CatalogPending);
+        for (int i = 0; i < pending; i++)
+        {
+            await Wait(1.2, ct).ConfigureAwait(false);
+            progress.Report(new CatalogProgressed(i + 1, pending));
+        }
+
+        return previous with { Results = [.. _pc.Rows.Select(r => ResultOf(r, catalogDone: true))] };
+    }
+
+    private static async Task<AcerPackCheck> CheckAcerPackAsync(
+        AcerPack pack, HardwareDump dump, TargetPlatform platform, InstallHistory? history, IProgress<AcerPackEvent> progress, Action<string> log, CancellationToken ct)
+    {
+        await DownloadAsync(1900, 12, p => progress.Report(new AcerPackDownloadProgressed(p)), ct).ConfigureAwait(false);
+        progress.Report(new AcerPackReading());
+        await Wait(4, ct).ConfigureAwait(false);
+        progress.Report(new AcerPackUnpacking());
+        await Wait(3, ct).ConfigureAwait(false);
+        var run = new CheckRun([.. _pc.Rows.Select(r => ResultOf(r with { Pending = false, Error = null }, catalogDone: true))], [], false, GpuDevices.Find(dump.Devices), _pc.CardParts) { AcerPack = pack };
+        var work = Directory.CreateDirectory(Path.Combine(_folder, "acer"));
+        return new AcerPackCheck(pack, run, work, work.FullName, [], [], new Dictionary<string, string>());
+    }
+
+    private static async Task DownloadAsync(long megabytes, double seconds, Action<DownloadProgress> report, CancellationToken ct)
+    {
+        const int Steps = 40;
+        long total = megabytes << 20;
+        for (int i = 1; i <= Steps; i++)
+        {
+            await Wait(seconds / Steps, ct).ConfigureAwait(false);
+            report(new DownloadProgress(total * i / Steps, total));
+        }
+    }
+
+    /// <summary>The restore point part of a run. False when the user cancelled in the question.</summary>
+    private static async Task<bool> MakeRestorePointAsync(UpdateOptions options, IProgress<UpdateEvent> progress, CancellationToken ct)
+    {
+        progress.Report(new RestorePointStarted());
+        if (_restoreOff)
+        {
+            await Wait(2, ct).ConfigureAwait(false);
+            progress.Report(new RestorePointOff(false));
+            switch (await options.AskWhenRestoreOff!(false, ct).ConfigureAwait(false))
+            {
+                case RestorePointChoice.Cancel:
+                    return false;
+                case RestorePointChoice.ContinueWithout:
+                    progress.Report(new RestorePointSkipped());
+                    return true;
+                default:
+                    _restoreOff = false;
+                    progress.Report(new RestorePointTurningOn());
+                    break;
+            }
+        }
+
+        await Wait(8, ct).ConfigureAwait(false);
+        progress.Report(new RestorePointReady(new RestorePointHandle(42, true)));
+        return true;
+    }
+
+    private static async Task<UpdateOutcome> UpdateAsync(
+        IReadOnlyList<DeviceUpdateCheck> plan, AcerPackCheck? pack, TargetPlatform platform, HistoryFile history, UpdateOptions options,
+        IProgress<UpdateEvent> progress, Action<string> log, CancellationToken ct)
+    {
+        var entries = new List<HistoryEntry>();
+
+        void Record(int index, InstallResult result, string? message)
+        {
+            var item = plan[index];
+            var entry = EntryFor(history, item.Device, item.Best!.Candidate, item.Best.MatchedId, result, message);
+            history.Add(entry);
+            entries.Add(entry);
+            progress.Report(new EntryRecorded(index, entry));
+        }
+
+        UpdateOutcome Cancelled(int from)
+        {
+            for (int i = from; i < plan.Count; i++)
+            {
+                Record(i, InstallResult.Failed, Updater.CancelledReason);
+            }
+
+            return new UpdateOutcome(entries, UpdateStop.Cancelled);
+        }
+
+        // WHY like the engine: three downloads at a time next to the restore point, installs one by one in plan order.
+        using var slots = new SemaphoreSlim(options.MaxParallelDownloads);
+        var restore = MakeRestorePointAsync(options, progress, ct);
+        var downloads = plan.Select(async (item, i) =>
+        {
+            await slots.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                progress.Report(new DownloadStarted(i, plan.Count, item.Device));
+                long size = Math.Max(1, (item.Best!.Candidate.SizeBytes ?? 0) >> 20);
+                await DownloadAsync(size, 2 + (size / 20.0), p => progress.Report(new DownloadProgressed(i, p)), ct).ConfigureAwait(false);
+                progress.Report(new DownloadFinished(i, new PackageDownload(new Uri("https://catalog.s.download.windowsupdate.com/preview.cab"), "preview.cab", new byte[32], null), size << 20));
+            }
+            finally
+            {
+                slots.Release();
+            }
+        }).ToList();
+        int at = 0;
+        try
+        {
+            for (; at < plan.Count; at++)
+            {
+                await downloads[at].ConfigureAwait(false);
+                progress.Report(new VerifyStarted(at));
+                await Wait(1.5, ct).ConfigureAwait(false);
+                var row = _pc.Rows.First(r => r.Device.InstanceId == plan[at].Device.InstanceId);
+                if (row.Ending is { Result: InstallResult.Failed } refused)
+                {
+                    Record(at, refused.Result, refused.Message);
+                    continue;
+                }
+
+                progress.Report(new PackageVerified(at, "preview.inf", "Microsoft Windows Hardware Compatibility Publisher"));
+                if (!await restore.ConfigureAwait(false))
+                {
+                    return Cancelled(at);
+                }
+
+                if (InstallPlan.WaitsForAllDownloads(plan[at].Device.ClassName))
+                {
+                    progress.Report(new WaitingForDownloads(at));
+                    await Task.WhenAll(downloads).ConfigureAwait(false);
+                }
+
+                ct.ThrowIfCancellationRequested();
+                progress.Report(new InstallStarted(at, plan.Count, plan[at].Device, plan[at].Best!.Candidate.Version));
+                await Wait(4, CancellationToken.None).ConfigureAwait(false);
+                Record(at, row.Ending?.Result ?? InstallResult.Installed, row.Ending?.Message);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return Cancelled(at);
+        }
+
+        return new UpdateOutcome(entries, UpdateStop.Completed);
+    }
+
+    private static HistoryEntry EntryFor(HistoryFile history, Device device, DriverCandidate offer, string matchedId, InstallResult result, string? message)
+    {
+        var old = device.Driver;
+        bool changed = result is InstallResult.Installed or InstallResult.RebootRequired;
+        if (changed)
+        {
+            _changed[device.InstanceId] = new InstalledDriver { Version = offer.Version.ToString(), Date = offer.Date, Provider = offer.Provider, InfPath = "oem99.inf", MatchingDeviceId = matchedId };
+        }
+
+        string id = history.Current.NewId(DateTimeOffset.Now);
+        return new HistoryEntry(
+            id, DateTimeOffset.Now, device.InstanceId, device.DisplayName, matchedId,
+            new HistoryDriver(old?.Version, old?.Date, old?.Provider, old?.InfPath),
+            new HistoryDriver(offer.Version.ToString(), offer.Date, offer.Provider, "oem99.inf"),
+            changed && old is not null ? id : null, $"{offer.Source} {offer.Id}", result, message, changed ? 42 : null);
+    }
+
+    private static async Task<(IReadOnlyList<GpuCheck> Checks, bool Laptop)> CheckGraphicsAsync(
+        IReadOnlyList<Device>? devices, GpuChannels channels, InstallHistory? history, Action<string> log, CancellationToken ct)
+    {
+        await Wait(4, ct).ConfigureAwait(false);
+        var checks = new List<GpuCheck>();
+        foreach (var card in _pc.Cards)
+        {
+            var device = Now(card.Device);
+            var gpu = GpuDevices.From(device)!;
+            var channel = channels.For(gpu.Vendor);
+            bool installed = card.Offer is not null && device.Driver?.Version == card.NewVersion;
+            checks.Add(new GpuCheck(gpu, channel, card.Offer is { } offer ? offer with { Channel = channel } : null, installed ? GpuUpdateState.UpToDate : card.State, null, card.Error));
+        }
+
+        return (checks, _pc.Laptop);
+    }
+
+    private static async Task<UpdateOutcome> UpdateGraphicsAsync(GpuCheck check, HistoryFile history, UpdateOptions options, IProgress<UpdateEvent> progress, CancellationToken ct)
+    {
+        var card = _pc.Cards.First(c => c.Device.InstanceId == check.Gpu.Device.InstanceId);
+        var offer = check.Offer!;
+
+        UpdateOutcome Finish(InstallResult result, string? message, UpdateStop stop)
+        {
+            var candidate = new DriverCandidate
+            {
+                Source = offer.Name,
+                Id = "",
+                Title = offer.Name,
+                Version = DriverVersion.ParseOrNull(card.NewVersion)!.Value,
+                Date = offer.Date,
+                Provider = offer.Vendor.ToString(),
+            };
+            var entry = EntryFor(history, check.Gpu.Device, candidate, check.Gpu.Device.HardwareIds[0], result, message);
+            history.Add(entry);
+            progress.Report(new EntryRecorded(0, entry));
+            return new UpdateOutcome([entry], stop);
+        }
+
+        try
+        {
+            var restore = MakeRestorePointAsync(options, progress, ct);
+            progress.Report(new DownloadStarted(0, 1, check.Gpu.Device));
+            await DownloadAsync((offer.SizeBytes ?? 0) >> 20, 15, p => progress.Report(new DownloadProgressed(0, p)), ct).ConfigureAwait(false);
+            progress.Report(new VerifyStarted(0));
+            await Wait(4, ct).ConfigureAwait(false);
+            if (!await restore.ConfigureAwait(false))
+            {
+                return Finish(InstallResult.Failed, Updater.CancelledReason, UpdateStop.Cancelled);
+            }
+
+            progress.Report(new GpuInstallStarted(check.Gpu.Device, offer.Version));
+            await Wait(20, CancellationToken.None).ConfigureAwait(false);
+            return Finish(card.Ending?.Result ?? InstallResult.Installed, card.Ending?.Message, UpdateStop.Completed);
+        }
+        catch (OperationCanceledException)
+        {
+            return Finish(InstallResult.Failed, Updater.CancelledReason, UpdateStop.Cancelled);
+        }
+    }
+
+    private static (RollbackPlan? Plan, RollbackProblem? Problem) PrepareRollback(InstallHistory history, string id)
+    {
+        Pause(2);
+        var entry = history.Entries.First(e => e.Id == id);
+        return (new RollbackPlan(entry, @"C:\preview\old.inf", DriverVersion.ParseOrNull(entry.Old.Version)!.Value), null);
+    }
+
+    private static RollbackOutcome RollBack(RollbackPlan plan, HistoryFile history)
+    {
+        Pause(4);
+        var entry = plan.Entry;
+        _changed[entry.DeviceInstanceId] = new InstalledDriver { Version = entry.Old.Version, Date = entry.Old.Date, Provider = entry.Old.Provider, InfPath = entry.Old.InfName };
+        var rollback = entry with
+        {
+            Id = history.Current.NewId(DateTimeOffset.Now),
+            Time = DateTimeOffset.Now,
+            Old = entry.New,
+            New = entry.Old,
+            BackupFolder = null,
+            Source = Rollback.SourcePrefix + entry.Id,
+            Result = InstallResult.RolledBack,
+            Message = null,
+            RestorePoint = null,
+        };
+        history.Add(rollback);
+        return new RollbackOutcome(rollback, RebootRequired: false);
+    }
+
+    private static DateOnly Day(string text) => DateOnly.ParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+}
+#endif

@@ -50,7 +50,7 @@ public sealed partial class DriversPage
         FileStream? runLock;
         try
         {
-            runLock = RunLock.TryTake();
+            runLock = EngineCalls.Current.TakeRunLock();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -66,7 +66,7 @@ public sealed partial class DriversPage
             return;
         }
 
-        if (HistoryFile.TryOpen(out string? historyError) is not { } history)
+        if (EngineCalls.Current.OpenHistory(out string? historyError) is not { } history)
         {
             ShowRunError(Strings.Format("Error_History", historyError ?? ""));
             return;
@@ -110,9 +110,7 @@ public sealed partial class DriversPage
             outcome = await Task.Run(
                 () => folder is not null
                     ? folder.Install(plan.Items, results.Platform, history, options, progress, runLog.Line, cancel.Token)
-                    : pack is null
-                    ? Updater.RunAsync(plan.Items, results.Platform, history, options, progress, runLog.Line, cancel.Token)
-                    : Updater.RunAsync(plan.Items, pack, results.Platform, history, options, progress, runLog.Line, cancel.Token),
+                    : EngineCalls.Current.Update(plan.Items, pack, results.Platform, history, options, progress, runLog.Line, cancel.Token),
                 CancellationToken.None);
         }
         catch (Exception ex)

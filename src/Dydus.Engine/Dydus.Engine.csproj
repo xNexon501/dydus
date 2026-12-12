@@ -12,6 +12,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Dydus.Engine.Tests" />
+    <!-- The app's preview mode, which a release build does not have. -->
+    <InternalsVisibleTo Include="Dydus" Condition="'$(Configuration)' == 'Debug'" />
   </ItemGroup>
 
 </Project>

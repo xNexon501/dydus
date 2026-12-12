@@ -105,7 +105,7 @@ public sealed partial class DriversPage : Page
             steps.View.Log("Scanning the hardware");
 
             // WHY Task.Run: the SetupAPI scan and the Windows Update search block; the window must stay responsive.
-            var dump = await Task.Run(UpdateChecker.TakeDump, cancel.Token);
+            var dump = await Task.Run(EngineCalls.Current.TakeDump, cancel.Token);
             CheckSteps.Done(steps.Scan, Strings.Format("Step_ScanDone", dump.Devices.Count));
             steps.View.Log($"{dump.Devices.Count} devices found");
             if (TargetPlatform.FromSystemInfo(dump.System) is not { } platform)
@@ -119,7 +119,7 @@ public sealed partial class DriversPage : Page
             var progress = new Progress<CheckEvent>(e => OnCheckEvent(steps, e));
             var log = LogTo(steps.View);
             var run = await Task.Run(
-                () => UpdateChecker.CheckAsync(dump, platform, fromDump: false, graphicsCheckFollows: true, HistoryFile.TryOpen(out _)?.Current, progress, log, cancel.Token),
+                () => EngineCalls.Current.Check(dump, platform, EngineCalls.Current.OpenHistory(out _)?.Current, progress, log, cancel.Token),
                 cancel.Token);
             steps.View.Finish();
             LogOutcome(steps.View, run);
@@ -186,8 +186,8 @@ public sealed partial class DriversPage : Page
         {
             var progress = new Progress<AcerPackEvent>(e => OnAcerPackEvent(steps, e));
             var log = LogTo(steps.View);
-            var history = HistoryFile.TryOpen(out _)?.Current;
-            var pack = await Task.Run(() => AcerPacks.CheckAsync(found, results.Dump, results.Platform, history, progress, log, cancel.Token), cancel.Token);
+            var history = EngineCalls.Current.OpenHistory(out _)?.Current;
+            var pack = await Task.Run(() => EngineCalls.Current.CheckAcerPack(found, results.Dump, results.Platform, history, progress, log, cancel.Token), cancel.Token);
             steps.View.Finish();
             LogOutcome(steps.View, pack.Run);
             DiscardAcerPack();

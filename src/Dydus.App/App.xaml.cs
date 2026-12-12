@@ -20,6 +20,18 @@ public partial class App : Application
         var window = new MainWindow();
         _window = window;
         window.Activate();
+#if DEBUG
+        if (Preview.On)
+        {
+            if (Preview.Theme is { } theme && window.Content is FrameworkElement root)
+            {
+                root.RequestedTheme = theme;
+            }
+
+            return;
+        }
+
+#endif
         Program.OnStartedAgain(tab => window.DispatcherQueue.TryEnqueue(() => window.OnStartedAgain(tab)));
         if (Program.StartTab is { } tab)
         {

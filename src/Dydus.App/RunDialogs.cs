@@ -141,7 +141,7 @@ internal static class RunDialogs
             return;
         }
 
-        if (SystemRestart.Restart() is { } error)
+        if (EngineCalls.Current.Restart() is { } error)
         {
             showError(Strings.Format("Error_Restart", error));
         }
@@ -152,7 +152,7 @@ internal static class RunDialogs
     {
         try
         {
-            using var runLock = RunLock.TryTake();
+            using var runLock = EngineCalls.Current.TakeRunLock();
             return runLock is not null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
