@@ -77,9 +77,9 @@ public sealed partial class SettingsPage
         bool unregistered = true;
         await RunBackgroundAsync(() =>
         {
-            if (BackgroundSchedule.Read() is { Kind: BackgroundTaskKind.Leftover })
+            if (EngineCalls.Current.ReadBackground() is { Kind: BackgroundTaskKind.Leftover })
             {
-                unregistered = BackgroundSchedule.TurnOff();
+                unregistered = EngineCalls.Current.TurnOffBackground();
             }
         });
         WarnIfNotUnregistered(unregistered);
@@ -99,7 +99,7 @@ public sealed partial class SettingsPage
         else
         {
             bool unregistered = true;
-            await RunBackgroundAsync(() => unregistered = BackgroundSchedule.TurnOff());
+            await RunBackgroundAsync(() => unregistered = EngineCalls.Current.TurnOffBackground());
             WarnIfNotUnregistered(unregistered);
         }
 
@@ -128,7 +128,7 @@ public sealed partial class SettingsPage
         await BackgroundCopy.Gate.WaitAsync();
         try
         {
-            await RunBackgroundAsync(() => BackgroundSchedule.TurnOn(frequency, () => AppConfig.Settings));
+            await RunBackgroundAsync(() => EngineCalls.Current.TurnOnBackground(frequency, () => AppConfig.Settings));
         }
         finally
         {
@@ -139,7 +139,7 @@ public sealed partial class SettingsPage
     private async void OnCheckNowClick(object sender, RoutedEventArgs e)
     {
         bool started = false;
-        await RunBackgroundAsync(() => started = BackgroundSchedule.CheckNow());
+        await RunBackgroundAsync(() => started = EngineCalls.Current.StartBackgroundCheck());
         if (started)
         {
             ShowBackgroundBar(InfoBarSeverity.Informational, Strings.Get("Settings_CheckStarted"));
@@ -154,7 +154,7 @@ public sealed partial class SettingsPage
     {
         if ((sender as FrameworkElement)?.DataContext is NotificationRuleRow row)
         {
-            await RunBackgroundAsync(() => NotificationFile.Update(row.Undo, resetUnreadable: false));
+            await RunBackgroundAsync(() => EngineCalls.Current.ChangeNotifications(row.Undo));
         }
     }
 
@@ -194,10 +194,10 @@ public sealed partial class SettingsPage
 
                 try
                 {
-                    status = BackgroundSchedule.Read();
+                    status = EngineCalls.Current.ReadBackground();
                     if (status is { IsOn: true })
                     {
-                        rules = NotificationFile.Read();
+                        rules = EngineCalls.Current.ReadNotifications();
                     }
                 }
                 catch (Exception ex) when (BackgroundCopy.IsError(ex))
@@ -309,7 +309,7 @@ public sealed partial class SettingsPage
             {
                 try
                 {
-                    BackgroundSchedule.SyncSettings(() => AppConfig.Settings);
+                    EngineCalls.Current.SyncBackground(() => AppConfig.Settings);
                 }
                 catch (ScheduledTaskException) when (knownOff)
                 {

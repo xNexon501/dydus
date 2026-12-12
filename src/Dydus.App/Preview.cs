@@ -1,6 +1,7 @@
 #if DEBUG
 using System.Globalization;
 using Dydus.Core;
+using Dydus.Core.Background;
 using Dydus.Core.DriverPackages;
 using Dydus.Core.Drivers;
 using Dydus.Core.Gpu;
@@ -20,7 +21,8 @@ namespace Dydus.App;
 /// installs). Development builds only: a release build compiles none of this.
 /// <c>Dydus.exe --preview new-pc|laptop|up-to-date|offline [--lang pl|en] [--theme light|dark] [--fast] [--restore-off]</c>.
 /// WHY refused with admin rights: the Tools tab has no made-up results, and without admin rights Windows itself refuses
-/// every change it could make. Start it with the environment variable <c>__COMPAT_LAYER=RunAsInvoker</c>.
+/// to change a device or a driver. What needs no admin rights (the background check's task and its files in the user's
+/// profile) is made up too, or the preview would change the real ones. Start it with the environment variable <c>__COMPAT_LAYER=RunAsInvoker</c>.
 /// </summary>
 internal static partial class Preview
 {
@@ -83,8 +85,17 @@ internal static partial class Preview
             RollBack = RollBack,
             OpenHistory = OpenHistory,
             TakeRunLock = TakeRunLock,
-            ReadBackground = () => null,
-            TurnOnBackground = (_, _) => Pause(1),
+            ReadBackground = () => _background,
+            TurnOnBackground = TurnOnBackground,
+            TurnOffBackground = () =>
+            {
+                _background = null;
+                return true;
+            },
+            StartBackgroundCheck = () => true,
+            SyncBackground = _ => _background is not null,
+            ReadNotifications = () => _notifications,
+            ChangeNotifications = change => _notifications = change(_notifications),
             Restart = () => "this is a preview, Windows is not restarted",
         });
         On = true;
@@ -101,6 +112,16 @@ internal static partial class Preview
     {
         error = null;
         return HistoryFile.OpenUnchecked(HistoryPath);
+    }
+
+    private static BackgroundStatus? _background;
+    private static NotificationState _notifications = NotificationState.Default;
+
+    private static void TurnOnBackground(CheckFrequency frequency, Func<AppSettings> settings)
+    {
+        Pause(1);
+        _background = new BackgroundStatus(
+            BackgroundTaskKind.Check, frequency, DateTime.Now.AddDays(1), null, LastCheckResult.NeverRun, 0, Running: false, Enabled: true, BackgroundSchedule.NotifierPath, null);
     }
 
     private static FileStream? TakeRunLock()

@@ -65,6 +65,19 @@ internal sealed record EngineCalls
 
     public Action<CheckFrequency, Func<AppSettings>> TurnOnBackground { get; init; } = BackgroundSchedule.TurnOn;
 
+    /// <summary>False when the notifier's registration may still be there.</summary>
+    public Func<bool> TurnOffBackground { get; init; } = () => BackgroundSchedule.TurnOff();
+
+    public Func<bool> StartBackgroundCheck { get; init; } = BackgroundSchedule.CheckNow;
+
+    /// <summary>Writes the settings copy the notifier reads, when the background check is on.</summary>
+    public Func<Func<AppSettings>, bool> SyncBackground { get; init; } = BackgroundSchedule.SyncSettings;
+
+    public Func<NotificationState> ReadNotifications { get; init; } = NotificationFile.Read;
+
+    public Action<Func<NotificationState, NotificationState>> ChangeNotifications { get; init; } =
+        change => NotificationFile.Update(change, resetUnreadable: false);
+
     /// <summary>Restarts Windows; an error text when Windows refused.</summary>
     public Func<string?> Restart { get; init; } = SystemRestart.Restart;
 

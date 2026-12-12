@@ -272,7 +272,7 @@ public sealed partial class DriversPage : Page
         NotificationState state;
         try
         {
-            state = NotificationFile.Read();
+            state = EngineCalls.Current.ReadNotifications();
         }
         catch (Exception ex) when (ex is InvalidDataException or JsonException or IOException or UnauthorizedAccessException)
         {
