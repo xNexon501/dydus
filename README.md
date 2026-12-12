@@ -50,14 +50,14 @@ Before the first release I ran DYDUŚ, IObit Driver Booster and Snappy Driver In
 
 I wanted something that does the useful part of that and none of the rest. DYDUŚ is that: official sources, the signature of every download checked, nothing installed you didn't tick, and a way back.
 
-I'm one person and this is the first public release. It has been running on my PC, that friend's PC and a test VM. If you hit something weird, please [open an issue](https://github.com/xNexon501/dydus/issues).
+I'm one person, and DYDUŚ is still young. It has been running on my PC, that friend's PC and a test VM. If you hit something weird, please [open an issue](https://github.com/xNexon501/dydus/issues).
 
 ## Can I trust it?
 
 Fair question, driver updaters don't have a great track record. Here's what's behind DYDUŚ:
 
 - Drivers come only from the official sources listed below. Every download has to pass a signature check against the publisher it should come from before it gets anywhere near your system.
-- Around 1,500 automated tests and CodeQL code scanning run on every commit.
+- Over 1,700 automated tests and CodeQL code scanning run on every commit.
 - Driver installs are tried in a Hyper-V virtual machine first, then on real PCs.
 - Every release is built by GitHub Actions straight from this repository, with SHA-256 sums, a build attestation and an SBOM, so you can [check](#checking-a-download) that what you downloaded matches the code.
 - Every release is scanned on VirusTotal, and the link is in the release notes.
@@ -75,6 +75,9 @@ After that, every few months, or whenever a device acts up or a new game wants a
 - Finds the newest NVIDIA, AMD or Intel graphics driver for your card and installs it silently. For NVIDIA you can choose Game Ready or Studio.
 - Keeps a history of every install. Rollback puts back the driver an update replaced.
 - Fixes devices that report a problem (restart, reinstall, enable) and removes old driver packages no device uses any more.
+- Saves the drivers you have before you reinstall Windows and puts them back afterwards, without internet too.
+- Gets drivers onto a PC that has no internet yet, with a USB stick and a second PC.
+- Saves a report of the last check as a text or CSV file, for example for a forum post.
 - Can check in the background once in a while and show a notification. It's off until you turn it on, and it never installs anything by itself.
 - Shows a log of every check and install, so you can see exactly what it did.
 - Has a command line version, `dydus.exe`.
@@ -128,10 +131,10 @@ To make sure a file is the one GitHub built from this repository:
 
 ```powershell
 # Compare with the file's line in SHA256SUMS from the same release
-Get-FileHash .\Dydus-0.2.0-setup.exe -Algorithm SHA256
+Get-FileHash .\Dydus-0.4.0-setup.exe -Algorithm SHA256
 
 # Or check GitHub's build attestation (needs the GitHub CLI)
-gh attestation verify .\Dydus-0.2.0-setup.exe -R xNexon501/dydus
+gh attestation verify .\Dydus-0.4.0-setup.exe -R xNexon501/dydus
 ```
 
 Every release also includes an SBOM (`.spdx.json`) that lists the components inside.
@@ -174,6 +177,10 @@ dydus gpu [update]          the graphics card's newest driver
 dydus history / rollback    past installs and putting back a replaced driver
 dydus fix                   devices that report a problem, and fixes for them
 dydus cleanup [--remove]    old driver packages no device uses
+dydus backup save|restore   the PC's drivers in a folder, for a Windows reinstall
+dydus offline save|download|install
+                            drivers for a PC without internet
+dydus report                check and save a report as a text or CSV file
 dydus background on|off     the optional background check
 ```
 
