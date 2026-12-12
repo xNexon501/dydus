@@ -242,7 +242,7 @@ public static class LogLines
                 GpuUpdateState.CardSpecificDriver => "not offered: the current driver is made for this exact card (often by the laptop maker), and this one is generic",
                 _ => "not offered: the installed version can't be compared",
             };
-            lines.Add($"{(check.Channel == GpuChannel.Whql ? "WHQL" : check.Channel)}: {offer.Title} ({Date(offer.Date)}), {state}");
+            lines.Add($"{(check.Channel == GpuChannel.Whql ? "WHQL" : check.Channel)}: {offer.Name} ({Date(offer.Date)}), {state}");
         }
 
         if (GpuChecker.PointsToIntel(check))

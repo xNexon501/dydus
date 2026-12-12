@@ -149,6 +149,14 @@ public class GpuCheckerTests
     }
 
     [Fact]
+    public void Lines_NameTheReleaseWhenNvidiasTitleHasNoVersion()
+    {
+        var check = new GpuCheck(Gpu(NvidiaHwId), GpuChannel.GameReady, Nvidia("566.36"), GpuUpdateState.UpdateAvailable, null, null);
+
+        Assert.Contains("GameReady: GeForce Game Ready Driver 566.36 (2026-11-01), UPDATE AVAILABLE", LogLines.Gpu(check));
+    }
+
+    [Fact]
     public void PointsToIntel_OnlyIntel()
     {
         Assert.False(GpuChecker.PointsToIntel(Check(Gpu(NvidiaHwId), null, null)));

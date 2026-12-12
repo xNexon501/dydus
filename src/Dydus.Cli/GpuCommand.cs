@@ -166,7 +166,7 @@ internal static class GpuCommand
 
         var chosen = withUpdate[0];
         var offer = chosen.Offer!;
-        Console.WriteLine($"Will install {offer.Title} ({offer.Date:yyyy-MM-dd}) on {chosen.Gpu.Device.DisplayName}.");
+        Console.WriteLine($"Will install {offer.Name} ({offer.Date:yyyy-MM-dd}) on {chosen.Gpu.Device.DisplayName}.");
         Console.WriteLine($"     current driver {chosen.Gpu.Device.Driver?.Version ?? "none"}, download {Size(offer.SizeBytes)} from {offer.DownloadFrom}");
         if (offer.Vendor == GpuVendor.Intel)
         {
