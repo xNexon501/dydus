@@ -236,7 +236,7 @@ public static class GpuUpdater
             {
                 message ??= Updater.RestartReason;
             }
-            else if (result == InstallResult.Installed && ProblemAfterInstall(after) is { } problem)
+            else if (result == InstallResult.Installed && ProblemAfterInstall(device, after) is { } problem)
             {
                 message = message is null ? problem : $"{message}; {problem}";
             }
@@ -317,9 +317,11 @@ public static class GpuUpdater
     /// offering the way back. WHY not for a disabled card (the user's choice), a needed restart (reported as such) or
     /// the class configuration (passes by itself): none of them says anything about the new driver.
     /// </summary>
-    internal static string? ProblemAfterInstall(Device? after) =>
+    /// <param name="before">The card before the install; without a driver then, there is nothing to roll back to.</param>
+    internal static string? ProblemAfterInstall(Device before, Device? after) =>
         after?.ProblemCode is { } code and not (ProblemCodes.Disabled or ProblemCodes.RestartRequired or ProblemCodes.NeedClassConfig)
-            ? $"Windows reports a problem with the device now ({ProblemCodes.Describe(code)}). Restart Windows; if the problem stays, roll back this update"
+            ? $"Windows reports a problem with the device now ({ProblemCodes.Describe(code)}). Restart Windows"
+                + (before.Driver?.InfPath is null ? " first" : "; if the problem stays, roll back this update")
             : null;
 
     private sealed record VerifyProblem(string Message, Device Device);

@@ -694,7 +694,7 @@ public static class Updater
             var (result, message) = InfResult(attempt, package.Offer.Candidate.Version, after);
             if (intelGraphics && result == InstallResult.Installed)
             {
-                message = GpuUpdater.ProblemAfterInstall(after);
+                message = GpuUpdater.ProblemAfterInstall(device, after);
             }
 
             if (attempt.Outcome == InstallOutcome.NotBetter)
