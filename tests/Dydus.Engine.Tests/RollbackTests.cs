@@ -209,6 +209,10 @@ public class RollbackTests
     }
 
     [Fact]
+    public void Result_NamesADeviceThatCouldNotBeDisabledAgain() =>
+        Assert.Equal((InstallResult.RolledBack, "enabled now"), Rollback.Result(new InstallAttempt(InstallOutcome.Installed, false, "enabled now"), _old, Runs("1.0")));
+
+    [Fact]
     public void Result_RestartNeeded_RolledBackWithANote()
     {
         // The device still runs the new driver until the restart; that is expected, not a failure.

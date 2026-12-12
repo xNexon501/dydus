@@ -1,4 +1,5 @@
 using Dydus.Core.Drivers;
+using Dydus.Core.Hardware;
 
 namespace Dydus.Windows.Tests;
 
@@ -8,4 +9,21 @@ public class DriverInstallerTests
     public void Pack_PutsTheMajorPartInTheHighWord() =>
         // 1.46.2024.221 as Windows stores it in SP_DRVINFO_DATA.DriverVersion.
         Assert.Equal(0x0001_002E_07E8_00DDUL, DriverInstaller.Pack(new DriverVersion(1, 46, 2024, 221)));
+
+    [Fact]
+    public void Matching_TakesHardwareAndCompatibleIds_InAnyCase()
+    {
+        var byHardwareId = new Device { InstanceId = "A", HardwareIds = [@"PCI\VEN_8086&DEV_43E0"] };
+        var byCompatibleId = new Device { InstanceId = "B", CompatibleIds = [@"pci\ven_8086&dev_43e0"] };
+        var other = new Device { InstanceId = "C", HardwareIds = [@"PCI\VEN_8086&DEV_43E0&REV_11"] };
+
+        Assert.Equal([byHardwareId, byCompatibleId], DriverInstaller.Matching([byHardwareId, byCompatibleId, other], @"PCI\VEN_8086&DEV_43E0"));
+    }
+
+    [Theory]
+    [InlineData(1, 5, 5, 2, 9, 9)] // a lower rank wins over date and version
+    [InlineData(1, 6, 5, 1, 5, 9)] // then the newer date
+    [InlineData(1, 5, 6, 1, 5, 5)] // then the higher version
+    public void RankOrder_PutsTheDriverWindowsPrefersFirst(uint rank, ulong date, ulong version, uint rank2, ulong date2, ulong version2) =>
+        Assert.True(DriverInstaller.RankOrder(rank, date, version).CompareTo(DriverInstaller.RankOrder(rank2, date2, version2)) < 0);
 }

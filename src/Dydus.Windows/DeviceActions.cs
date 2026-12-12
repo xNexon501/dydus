@@ -59,6 +59,10 @@ public static unsafe class DeviceActions
             ?? Finish(hdi, &device);
     }
 
+    /// <summary>Disables the device in every hardware profile, as Device Manager does.</summary>
+    internal static DeviceActionResult Disable(string instanceId) =>
+        ChangeState(instanceId, SETUP_DI_STATE_CHANGE.DICS_DISABLE, SETUP_DI_PROPERTY_CHANGE_SCOPE.DICS_FLAG_GLOBAL);
+
     /// <summary>
     /// Uninstalls the device (<c>DiUninstallDevice</c>, flags 0: the driver package stays in the driver store) and
     /// asks its parent bus to enumerate its children again (<c>CM_Reenumerate_DevNode</c>), so Windows finds the

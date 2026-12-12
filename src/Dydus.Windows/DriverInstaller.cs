@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Dydus.Core.Drivers;
+using Dydus.Core.Hardware;
 using Windows.Win32;
 using Windows.Win32.Devices.DeviceAndDriverInstallation;
 using Windows.Win32.Foundation;
@@ -35,7 +36,9 @@ public static unsafe class DriverInstaller
     /// <summary>
     /// Installs <paramref name="infPath"/> (a verified package INF) on the present devices with
     /// <paramref name="hardwareId"/>. WHY that API: it is the documented way to update the driver of existing
-    /// devices from a vendor folder, and it applies Windows' own driver ranking.
+    /// devices from a vendor folder, and it applies Windows' own driver ranking. WHY not when one of the devices is
+    /// disabled: it enables and starts that device (seen on Windows 11, the docs don't say it), and whoever disabled
+    /// it did so on purpose. See <see cref="UpdateDisabled"/>.
     /// </summary>
     public static InstallAttempt Update(string hardwareId, string infPath)
     {
@@ -43,6 +46,85 @@ public static unsafe class DriverInstaller
         ArgumentException.ThrowIfNullOrEmpty(infPath);
         RequireX64();
 
+        if (Scan(out var devices) is { } failure)
+        {
+            return failure;
+        }
+
+        var matching = Matching(devices, hardwareId);
+        return matching.Any(d => d.ProblemCode == ProblemCodes.Disabled)
+            ? UpdateDisabled(infPath, [.. devices.Except(matching)])
+            : UpdateAll(hardwareId, infPath);
+    }
+
+    /// <summary>The present devices. Returns why they could not be read, or null: callers expect a result, not an exception.</summary>
+    private static InstallAttempt? Scan(out IReadOnlyList<Device> devices)
+    {
+        try
+        {
+            devices = DeviceScanner.Scan();
+            return null;
+        }
+        catch (Win32Exception ex)
+        {
+            devices = [];
+            return new InstallAttempt(InstallOutcome.Failed, false, $"not installed: the devices could not be read: {ex.Message}");
+        }
+    }
+
+    /// <summary>The devices <c>UpdateDriverForPlugAndPlayDevicesW</c> would pick for this ID.</summary>
+    internal static IReadOnlyList<Device> Matching(IEnumerable<Device> devices, string hardwareId) =>
+        [.. devices.Where(d => d.HardwareIds.Concat(d.CompatibleIds).Contains(hardwareId, StringComparer.OrdinalIgnoreCase))];
+
+    /// <summary>
+    /// The update when a matching device is disabled, with <c>DiInstallDriverW</c>: the one call that installs the
+    /// driver and leaves the device disabled (seen on Windows 11; <c>DiInstallDevice</c> starts it too). It takes no
+    /// hardware ID and updates every device the INF fits better, so it is refused when that would change one of
+    /// <paramref name="others"/>, which nobody picked.
+    /// </summary>
+    private static InstallAttempt UpdateDisabled(string infPath, IReadOnlyList<Device> others)
+    {
+        foreach (var other in others)
+        {
+            if (IsBetter(other.InstanceId, infPath, out bool better) is { } failure)
+            {
+                return failure;
+            }
+
+            if (better)
+            {
+                return new InstallAttempt(
+                    InstallOutcome.Failed,
+                    false,
+                    $"not installed: the device is disabled, and the same package would also update {other.DisplayName}. Enable the device first.");
+            }
+        }
+
+        // WHY: same as INSTALLFLAG_NONINTERACTIVE, which DiInstallDriverW doesn't have.
+        var before = PInvoke.SetupSetNonInteractiveMode(true);
+        try
+        {
+            BOOL reboot = false;
+            fixed (char* pInf = Path.GetFullPath(infPath))
+            {
+                if (PInvoke.DiInstallDriver(HWND.Null, pInf, 0, &reboot))
+                {
+                    return new InstallAttempt(InstallOutcome.Installed, reboot, null);
+                }
+            }
+
+            return (WIN32_ERROR)Marshal.GetLastPInvokeError() == WIN32_ERROR.ERROR_NO_MORE_ITEMS
+                ? new InstallAttempt(InstallOutcome.NotBetter, false, null)
+                : Fail("DiInstallDriver");
+        }
+        finally
+        {
+            PInvoke.SetupSetNonInteractiveMode(before);
+        }
+    }
+
+    private static InstallAttempt UpdateAll(string hardwareId, string infPath)
+    {
         BOOL reboot = false;
         bool ok;
         fixed (char* pId = hardwareId)
@@ -108,8 +190,102 @@ public static unsafe class DriverInstaller
     /// <c>DiInstallDevice</c>. WHY this API: it is the documented one for "a specific driver on a specific device",
     /// and the only place where DYDUŚ installs an older driver on purpose. Windows still checks that the INF
     /// matches the device (the list holds compatible drivers only), so nothing is forced onto a device it doesn't fit.
+    /// WHY a disabled device is disabled again afterwards: the call enables it, and the one that doesn't
+    /// (<c>DiInstallDriverW</c>) can't put an older driver on a single device. The driver that starts for a moment is
+    /// one this PC already ran. When disabling fails, the attempt is still installed, with that in its error.
     /// </summary>
     public static InstallAttempt InstallOnDevice(string instanceId, string infPath, DriverVersion version)
+    {
+        if (Scan(out var devices) is { } failure)
+        {
+            return failure;
+        }
+
+        bool disabled = devices.Any(d =>
+            d.ProblemCode == ProblemCodes.Disabled && string.Equals(d.InstanceId, instanceId, StringComparison.OrdinalIgnoreCase));
+        ulong wanted = Pack(version);
+        var attempt = OnDevice(instanceId, infPath, (set, device) =>
+        {
+            if (ListDrivers(set, device, infPath, out var drivers) is { } failure)
+            {
+                return failure;
+            }
+
+            foreach (var listed in drivers)
+            {
+                if (listed.Info.DriverVersion == wanted)
+                {
+                    return Install(set, device, listed.Info);
+                }
+            }
+
+            return new InstallAttempt(InstallOutcome.Failed, false, $"{Path.GetFileName(infPath)} has no driver {version} for this device");
+        });
+        if (!disabled || attempt.Outcome != InstallOutcome.Installed)
+        {
+            return attempt;
+        }
+
+        var again = DeviceActions.Disable(instanceId);
+        return attempt with
+        {
+            RebootRequired = attempt.RebootRequired || again.RebootRequired,
+            Error = again.Succeeded ? null : $"the device was disabled before and is enabled now: {again.Error}",
+        };
+    }
+
+    /// <summary>
+    /// Whether the INF has a driver for the device that Windows ranks better than the installed one. Returns why that
+    /// could not be read, or null.
+    /// </summary>
+    private static InstallAttempt? IsBetter(string instanceId, string infPath, out bool better)
+    {
+        bool found = false;
+        var attempt = OnDevice(instanceId, infPath, (set, device) =>
+        {
+            var none = new InstallAttempt(InstallOutcome.NotBetter, false, null);
+            if (ListDrivers(set, device, infPath, out var offered) is { } noOffered)
+            {
+                return noOffered;
+            }
+
+            if (offered.Count == 0)
+            {
+                return none;
+            }
+
+            if (ListDrivers(set, device, null, out var installed) is { } noInstalled)
+            {
+                return noInstalled;
+            }
+
+            found = installed.Count == 0 || offered.Min(d => d.Order).CompareTo(installed.Min(d => d.Order)) < 0;
+            return none;
+        });
+        better = found;
+
+        // A device that went away meanwhile can't be updated either.
+        return attempt.Outcome == InstallOutcome.Failed ? attempt : null;
+    }
+
+    /// <summary>A driver from a driver list Windows built for a device, with the rank Windows gave it.</summary>
+    private readonly record struct ListedDriver(SP_DRVINFO_DATA_V2_W Info, uint Rank)
+    {
+        /// <summary>
+        /// Smallest = the one Windows prefers: lowest rank, then newest date, then highest version ("Overview of the
+        /// Driver Package Selection Process" on Microsoft Learn).
+        /// </summary>
+        public (uint Rank, ulong Date, ulong Version) Order =>
+            RankOrder(Rank, ((ulong)(uint)Info.DriverDate.dwHighDateTime << 32) | (uint)Info.DriverDate.dwLowDateTime, Info.DriverVersion);
+    }
+
+    internal static (uint Rank, ulong Date, ulong Version) RankOrder(uint rank, ulong date, ulong version) =>
+        (rank, ulong.MaxValue - date, ulong.MaxValue - version);
+
+    private delegate InstallAttempt DeviceStep(HDEVINFO set, SP_DEVINFO_DATA* device);
+
+    /// <summary>Opens the device for <paramref name="step"/>, with Windows' own dialogs off.</summary>
+    private static InstallAttempt OnDevice(string instanceId, string infPath, DeviceStep step)
     {
         ArgumentException.ThrowIfNullOrEmpty(instanceId);
         ArgumentException.ThrowIfNullOrEmpty(infPath);
@@ -121,7 +297,6 @@ public static unsafe class DriverInstaller
             return Fail("SetupDiCreateDeviceInfoList");
         }
 
-        var hdi = (HDEVINFO)set.DangerousGetHandle();
         var device = new SP_DEVINFO_DATA { cbSize = (uint)sizeof(SP_DEVINFO_DATA) };
         if (!PInvoke.SetupDiOpenDeviceInfo(set, instanceId, HWND.Null, 0, ref device))
         {
@@ -130,13 +305,35 @@ public static unsafe class DriverInstaller
                 : Fail("SetupDiOpenDeviceInfo");
         }
 
+        // WHY: same as INSTALLFLAG_NONINTERACTIVE, which DiInstallDevice doesn't have.
+        var before = PInvoke.SetupSetNonInteractiveMode(true);
+        try
+        {
+            return step((HDEVINFO)set.DangerousGetHandle(), &device);
+        }
+        finally
+        {
+            PInvoke.SetupSetNonInteractiveMode(before);
+        }
+    }
+
+    /// <summary>
+    /// The drivers for the device from <paramref name="infPath"/> only (DI_ENUMSINGLEINF), or, when it is null, the
+    /// installed driver (DI_FLAGSEX_INSTALLEDDRIVER; empty when the device has none). Returns why it failed, or null.
+    /// The list stays with the device, as DiInstallDevice needs it, until the next call or the end of the step.
+    /// </summary>
+    private static InstallAttempt? ListDrivers(HDEVINFO set, SP_DEVINFO_DATA* device, string? infPath, out List<ListedDriver> drivers)
+    {
+        drivers = [];
+        PInvoke.SetupDiDestroyDriverInfoList(set, device, SETUP_DI_DRIVER_TYPE.SPDIT_COMPATDRIVER);
+
         var parameters = new SP_DEVINSTALL_PARAMS_W { cbSize = (uint)Marshal.SizeOf<SP_DEVINSTALL_PARAMS_W>() };
-        if (!PInvoke.SetupDiGetDeviceInstallParams(hdi, &device, ref parameters))
+        if (!PInvoke.SetupDiGetDeviceInstallParams(set, device, ref parameters))
         {
             return Fail("SetupDiGetDeviceInstallParams");
         }
 
-        string fullInf = Path.GetFullPath(infPath);
+        string fullInf = infPath is null ? "" : Path.GetFullPath(infPath);
         if (fullInf.Length >= parameters.DriverPath.Length)
         {
             return new InstallAttempt(InstallOutcome.Failed, false, $"INF path too long: {fullInf}");
@@ -145,51 +342,54 @@ public static unsafe class DriverInstaller
         var path = parameters.DriverPath.AsSpan();
         path.Clear();
         fullInf.AsSpan().CopyTo(path);
-        parameters.Flags |= SETUP_DI_DEVICE_INSTALL_FLAGS.DI_ENUMSINGLEINF;
 
         // WHY: drivers for PnP devices are usually "exclude from select"; the docs say this flag is needed to list them.
         parameters.FlagsEx |= SETUP_DI_DEVICE_INSTALL_FLAGS_EX.DI_FLAGSEX_ALLOWEXCLUDEDDRVS;
-        if (!PInvoke.SetupDiSetDeviceInstallParams(hdi, &device, parameters))
+        if (infPath is null)
+        {
+            parameters.Flags &= ~SETUP_DI_DEVICE_INSTALL_FLAGS.DI_ENUMSINGLEINF;
+            parameters.FlagsEx |= SETUP_DI_DEVICE_INSTALL_FLAGS_EX.DI_FLAGSEX_INSTALLEDDRIVER;
+        }
+        else
+        {
+            parameters.Flags |= SETUP_DI_DEVICE_INSTALL_FLAGS.DI_ENUMSINGLEINF;
+            parameters.FlagsEx &= ~SETUP_DI_DEVICE_INSTALL_FLAGS_EX.DI_FLAGSEX_INSTALLEDDRIVER;
+        }
+
+        if (!PInvoke.SetupDiSetDeviceInstallParams(set, device, parameters))
         {
             return Fail("SetupDiSetDeviceInstallParams");
         }
 
-        if (!PInvoke.SetupDiBuildDriverInfoList(hdi, &device, SETUP_DI_DRIVER_TYPE.SPDIT_COMPATDRIVER))
+        if (!PInvoke.SetupDiBuildDriverInfoList(set, device, SETUP_DI_DRIVER_TYPE.SPDIT_COMPATDRIVER))
         {
             return Fail("SetupDiBuildDriverInfoList");
         }
 
-        try
+        for (uint i = 0; ; i++)
         {
-            ulong wanted = Pack(version);
-            for (uint i = 0; ; i++)
+            var driver = new SP_DRVINFO_DATA_V2_W { cbSize = (uint)sizeof(SP_DRVINFO_DATA_V2_W) };
+            if (!PInvoke.SetupDiEnumDriverInfo(set, device, SETUP_DI_DRIVER_TYPE.SPDIT_COMPATDRIVER, i, &driver))
             {
-                var driver = new SP_DRVINFO_DATA_V2_W { cbSize = (uint)sizeof(SP_DRVINFO_DATA_V2_W) };
-                if (!PInvoke.SetupDiEnumDriverInfo(hdi, &device, SETUP_DI_DRIVER_TYPE.SPDIT_COMPATDRIVER, i, &driver))
-                {
-                    return (WIN32_ERROR)Marshal.GetLastPInvokeError() == WIN32_ERROR.ERROR_NO_MORE_ITEMS
-                        ? new InstallAttempt(InstallOutcome.Failed, false, $"{Path.GetFileName(fullInf)} has no driver {version} for this device")
-                        : Fail("SetupDiEnumDriverInfo");
-                }
-
-                if (driver.DriverVersion != wanted)
-                {
-                    continue;
-                }
-
-                BOOL reboot = false;
-                if (!PInvoke.DiInstallDevice(HWND.Null, hdi, &device, &driver, 0, &reboot))
-                {
-                    return Fail("DiInstallDevice");
-                }
-
-                return new InstallAttempt(InstallOutcome.Installed, reboot, null);
+                return (WIN32_ERROR)Marshal.GetLastPInvokeError() == WIN32_ERROR.ERROR_NO_MORE_ITEMS ? null : Fail("SetupDiEnumDriverInfo");
             }
+
+            var install = new SP_DRVINSTALL_PARAMS { cbSize = (uint)sizeof(SP_DRVINSTALL_PARAMS) };
+            if (!PInvoke.SetupDiGetDriverInstallParams(set, device, &driver, &install))
+            {
+                return Fail("SetupDiGetDriverInstallParams");
+            }
+
+            drivers.Add(new ListedDriver(driver, install.Rank));
         }
-        finally
-        {
-            PInvoke.SetupDiDestroyDriverInfoList(hdi, &device, SETUP_DI_DRIVER_TYPE.SPDIT_COMPATDRIVER);
-        }
+    }
+
+    private static InstallAttempt Install(HDEVINFO set, SP_DEVINFO_DATA* device, SP_DRVINFO_DATA_V2_W driver)
+    {
+        BOOL reboot = false;
+        return PInvoke.DiInstallDevice(HWND.Null, set, device, &driver, 0, &reboot)
+            ? new InstallAttempt(InstallOutcome.Installed, reboot, null)
+            : Fail("DiInstallDevice");
     }
 
     /// <summary>Windows packs a driver version as four 16-bit parts in one 64-bit value (major in the high word).</summary>

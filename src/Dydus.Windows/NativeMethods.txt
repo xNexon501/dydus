@@ -68,6 +68,7 @@ RPC_E_CHANGED_MODE
 SetupGetInfDriverStoreLocation
 UpdateDriverForPlugAndPlayDevices
 DiInstallDevice
+DiInstallDriver
 SetupDiCreateDeviceInfoList
 SetupDiOpenDeviceInfo
 SetupDiGetDeviceInstallParams
@@ -77,6 +78,8 @@ SetupDiEnumDriverInfo
 SetupDiDestroyDriverInfoList
 SP_DEVINSTALL_PARAMS_W
 SP_DRVINFO_DATA_V2_W
+SetupDiGetDriverInstallParams
+SP_DRVINSTALL_PARAMS
 InitiateShutdown
 OpenProcessToken
 LookupPrivilegeValue
