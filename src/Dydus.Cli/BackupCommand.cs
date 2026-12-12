@@ -191,6 +191,11 @@ internal static class BackupCommand
                     Console.Error.WriteLine($"Warning: can't be used: {bad.Package.DeviceName} ({bad.Package.Folder}): {bad.Reason}");
                 }
 
+                foreach (var bad in backup.UnusableAddons)
+                {
+                    Console.Error.WriteLine($"Warning: the add-on {bad.Addon.Inf} ({bad.Addon.Folder}) can't be used: {bad.Reason}");
+                }
+
                 return (backup.Run, (plan, updateOptions, events) => Updater.RunAsync(plan, backup, platform, history, updateOptions, events, options.Log, ct));
             },
             ct).ConfigureAwait(false);

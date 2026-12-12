@@ -42,6 +42,17 @@ public sealed record BackupSaveOutcome(string? Folder, IReadOnlyList<BackupSaveE
 /// <summary>A package of a backup that can't be used, and why (its INF is missing or damaged).</summary>
 public sealed record UnusableBackupPackage(BackupPackage Package, string Reason);
 
+/// <summary>An add-on of a backup that can't be used, and why.</summary>
+public sealed record UnusableBackupAddon(BackupAddon Addon, string Reason);
+
+/// <summary>What to install on a device that only lacks add-ons of its driver.</summary>
+/// <param name="Extensions">The missing extension INFs, in the order of <see cref="DeviceUpdateCheck.MissingAddons"/>.</param>
+/// <param name="Components">
+/// Drivers of software components saved with the same drivers. WHY with them: an extension INF can create the
+/// components, and Windows then looks for their drivers in the driver store.
+/// </param>
+public sealed record AddonRestore(IReadOnlyList<(DriverOffer Offer, BackupAddon Addon)> Extensions, IReadOnlyList<BackupAddon> Components);
+
 /// <summary>
 /// A backup's drivers ranked against this PC's devices, ready for <see cref="UpdatePlanner.Plan"/> and
 /// <see cref="Updater.RunAsync(IReadOnlyList{DeviceUpdateCheck}, BackupCheck, TargetPlatform, HistoryFile, UpdateOptions, IProgress{UpdateEvent}?, Action{string}?, CancellationToken)"/>.
@@ -52,7 +63,14 @@ public sealed record BackupCheck(
     BackupManifest Manifest,
     CheckRun Run,
     IReadOnlyDictionary<DriverCandidate, BackupPackage> Packages,
-    IReadOnlyList<UnusableBackupPackage> Unusable);
+    IReadOnlyList<UnusableBackupPackage> Unusable)
+{
+    /// <summary>The add-ons to install, by the <see cref="DeviceUpdateCheck.Best"/> candidate of the devices that only lack those (by reference).</summary>
+    public IReadOnlyDictionary<DriverCandidate, AddonRestore> AddonRestores { get; init; } =
+        new Dictionary<DriverCandidate, AddonRestore>(ReferenceEqualityComparer.Instance);
+
+    public IReadOnlyList<UnusableBackupAddon> UnusableAddons { get; init; } = [];
+}
 
 /// <summary>
 /// A backup of the PC's own drivers for a Windows reinstall: <see cref="Find"/> and <see cref="SaveAsync"/> before it,
@@ -420,10 +438,12 @@ public static class ReinstallBackup
 
     /// <summary>
     /// The backup's drivers ranked against <paramref name="present"/> (this PC's devices now). Devices no driver names
-    /// come back as <see cref="UpdateStatus.NotFound"/>.
+    /// come back as <see cref="UpdateStatus.NotFound"/>. A device whose driver is already as new, but which lacks an
+    /// extension INF saved with it, is an update with <see cref="DeviceUpdateCheck.MissingAddons"/>.
     /// </summary>
+    /// <param name="store">The packages in the driver store; a test seam, read from Windows when null.</param>
     /// <exception cref="InvalidDataException">The folder is not a driver backup this version can use.</exception>
-    public static BackupCheck Check(string folder, IReadOnlyList<Device> present, TargetPlatform platform)
+    public static BackupCheck Check(string folder, IReadOnlyList<Device> present, TargetPlatform platform, Func<IReadOnlyList<StorePackage>>? store = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(folder);
         ArgumentNullException.ThrowIfNull(present);
@@ -461,10 +481,100 @@ public static class ReinstallBackup
 
         var (devices, gpus, components) = UpdateChecker.Checkable(present);
         var candidates = packages.Keys.ToList();
+        var addons = new AddonFinder(folder, packages, present, platform, store ?? (() => DriverStore.ReadPackages(out _)));
         var results = devices
-            .Select(d => new DeviceResult(d, DriverRanker.Check(d, platform, candidates, replaceGeneric: true), null, false))
+            .Select(d => new DeviceResult(d, addons.Complete(DriverRanker.Check(d, platform, candidates, replaceGeneric: true)), null, false))
             .ToArray();
-        return new BackupCheck(folder, manifest, new CheckRun(results, [], false, gpus, components), packages, unusable);
+        return new BackupCheck(folder, manifest, new CheckRun(results, [], false, gpus, components), packages, unusable)
+        {
+            AddonRestores = addons.Restores,
+            UnusableAddons = addons.Unusable,
+        };
+    }
+
+    /// <summary>Finds the add-ons that devices with an up-to-date driver lack (<see cref="MissingAddons"/>).</summary>
+    private sealed class AddonFinder(
+        string folder,
+        IReadOnlyDictionary<DriverCandidate, BackupPackage> packages,
+        IReadOnlyList<Device> present,
+        TargetPlatform platform,
+        Func<IReadOnlyList<StorePackage>> readStore)
+    {
+        private readonly Dictionary<BackupAddon, AddonExtension?> _read = new(ReferenceEqualityComparer.Instance);
+        private readonly bool _recorded = MissingAddons.AreRecorded(present);
+        private IReadOnlyList<StorePackage>? _store;
+
+        public Dictionary<DriverCandidate, AddonRestore> Restores { get; } = new(ReferenceEqualityComparer.Instance);
+
+        public List<UnusableBackupAddon> Unusable { get; } = [];
+
+        /// <summary>The check itself, or an update with the missing add-ons when the driver needs none.</summary>
+        public DeviceUpdateCheck Complete(DeviceUpdateCheck check)
+        {
+            if (check.Status != UpdateStatus.UpToDate)
+            {
+                return check;
+            }
+
+            // Only the add-ons saved with a driver that fits this device and Windows.
+            var drivers = check.Rejected
+                .Where(r => r.Reason is RejectReason.NotNewerVersion or RejectReason.OlderDate or RejectReason.LessSpecificMatch)
+                .Select(r => packages[r.Candidate])
+                .ToList();
+            var addons = drivers.SelectMany(p => p.Addons).ToList();
+            var extensions = addons.Select(a => (Addon: a, Extension: Read(a))).Where(a => a.Extension is not null).ToList();
+            if (extensions.Count == 0)
+            {
+                return check;
+            }
+
+            _store ??= readStore();
+            var missing = MissingAddons.Find(check.Device, extensions.Select(e => e.Extension!), _store, _recorded, platform);
+            if (missing.Count == 0)
+            {
+                return check;
+            }
+
+            // WHY copies of the candidates: each device's plan item must find its own add-ons, and two devices of one
+            // kind get the same candidates.
+            var found = missing.Select(offer => (
+                Offer: offer with { Candidate = offer.Candidate with { } },
+                extensions.First(e => ReferenceEquals(e.Extension!.Candidate, offer.Candidate)).Addon)).ToList();
+            Restores[found[0].Offer.Candidate] = new AddonRestore(found, [.. addons.Where(a => Read(a) is null && !Unusable.Any(u => ReferenceEquals(u.Addon, a)))]);
+            return check with { Status = UpdateStatus.UpdateAvailable, Best = found[0].Offer, MissingAddons = [.. found.Select(f => f.Offer)] };
+        }
+
+        /// <summary>The add-on when it is an extension INF for this Windows; null for a component's driver or an unusable one.</summary>
+        private AddonExtension? Read(BackupAddon addon)
+        {
+            if (_read.TryGetValue(addon, out var known))
+            {
+                return known;
+            }
+
+            AddonExtension? extension = null;
+            try
+            {
+                // Its signature is checked before the install, as for the drivers.
+                var inf = PackageInf.Read(addon.Inf, DriverInf.Load(PackageFolder.PathIn(PackageFolder.PathIn(folder, addon.Folder), addon.Inf)), platform);
+                RequireAddon(inf);
+                var template = new DriverCandidate { Source = SourceName, Id = inf.RelativePath, Title = inf.RelativePath, Version = default, Date = default, SizeBytes = addon.Files.Sum(f => f.Bytes) };
+                if (inf.Inf.ExtensionId is { } id && inf.AsCandidate(template, platform) is { } candidate)
+                {
+                    extension = new AddonExtension(id, candidate);
+                }
+                else if (inf.Inf.ClassGuid == StoreCleanup.ExtensionClass)
+                {
+                    throw new InfFormatException($"{inf.RelativePath} names no ExtensionId, date or version");
+                }
+            }
+            catch (Exception ex) when (IsPackageProblem(ex))
+            {
+                Unusable.Add(new UnusableBackupAddon(addon, ex.Message));
+            }
+
+            return _read[addon] = extension;
+        }
     }
 
     /// <summary>
@@ -475,15 +585,26 @@ public static class ReinstallBackup
     internal static Task<Updater.Fetched> CopyToWorkAsync(BackupCheck backup, Updater.FolderItem item, CancellationToken ct) => Task.Run(
         () =>
         {
-            var package = backup.Packages[item.Offer.Candidate];
             item.Progress?.Report(new CopyStarted(item.Index, item.Count, item.Item.Device));
             string dir = Directory.CreateDirectory(Path.Combine(item.RunDir, (item.Index + 1).ToString(CultureInfo.InvariantCulture))).FullName;
             string copy = Path.Combine(dir, "copy");
-            long total = PackageFolder.Read(backup.Folder, package.Folder, package.Files, copy, Mismatch, ct);
-            var errors = new Dictionary<int, string>();
-            for (int i = 0; i < package.Addons.Count; i++)
+            long total = 0;
+            IReadOnlyList<BackupAddon> addons;
+            if (backup.AddonRestores.TryGetValue(item.Offer.Candidate, out var restore))
             {
-                var addon = package.Addons[i];
+                addons = AddonsOf(restore);
+            }
+            else
+            {
+                var package = backup.Packages[item.Offer.Candidate];
+                total = PackageFolder.Read(backup.Folder, package.Folder, package.Files, copy, Mismatch, ct);
+                addons = package.Addons;
+            }
+
+            var errors = new Dictionary<int, string>();
+            for (int i = 0; i < addons.Count; i++)
+            {
+                var addon = addons[i];
                 try
                 {
                     total += PackageFolder.Read(backup.Folder, addon.Folder, addon.Files, AddonFolder(dir, i), Mismatch, ct);
@@ -507,6 +628,11 @@ public static class ReinstallBackup
     internal static VerifiedPackage? Prepare(BackupCheck backup, Updater.Fetched fetched, Device device, TargetPlatform platform, CancellationToken ct, out string? notAnUpdate)
     {
         notAnUpdate = null;
+        if (backup.AddonRestores.TryGetValue(fetched.Offer.Candidate, out var restore))
+        {
+            return PrepareAddonsOnly(restore, fetched, device, platform, ct);
+        }
+
         var package = backup.Packages[fetched.Offer.Candidate];
         string copy = fetched.Cab;
         var names = package.Files.Select(f => f.Path).ToList();
@@ -518,20 +644,70 @@ public static class ReinstallBackup
         }
 
         Verify(copy, choice.Inf, infs, names, unreadable, ct);
-        var (addons, unusable) = PrepareAddons(package, fetched, platform, ct);
-        return new VerifiedPackage(Path.Combine(copy, choice.Inf.RelativePath), choice.Offer, copy) { AddonInfs = addons, UnusableAddons = unusable };
+        var (addons, unusable) = PrepareAddons(package.Addons, fetched, platform, ct);
+        return new VerifiedPackage(Path.Combine(copy, choice.Inf.RelativePath), choice.Offer, copy) { AddonInfs = [.. addons.Select(a => a.InfPath)], UnusableAddons = unusable };
     }
 
+    /// <summary>The extensions first, then the components: the order <see cref="Updater.Fetched.AddonErrors"/> counts them in.</summary>
+    private static IReadOnlyList<BackupAddon> AddonsOf(AddonRestore restore) => [.. restore.Extensions.Select(e => e.Addon), .. restore.Components];
+
+    /// <summary>
+    /// The verified add-ons for a device that keeps its driver. Whether the device got one of them meanwhile is left to
+    /// Windows, which refuses an extension that is not newer.
+    /// </summary>
+    /// <exception cref="PackageVerificationException">None of the extensions can be used.</exception>
+    private static VerifiedPackage PrepareAddonsOnly(AddonRestore restore, Updater.Fetched fetched, Device device, TargetPlatform platform, CancellationToken ct)
+    {
+        var (verified, unusable) = PrepareAddons(AddonsOf(restore), fetched, platform, ct);
+
+        // WHY the signed copy's own IDs again: the offer was made from the INF in the backup folder, before its
+        // signature was checked, and for the device as it was then.
+        List<string> ids = [.. device.HardwareIds, .. device.CompatibleIds];
+        var extensions = new List<(string InfPath, DriverOffer Offer)>();
+        foreach (var (offer, addon) in restore.Extensions)
+        {
+            if (verified.FirstOrDefault(v => ReferenceEquals(v.Addon, addon)) is not { } found)
+            {
+                continue;
+            }
+
+            if (found.Inf.HardwareIds.Contains(offer.MatchedId, StringComparer.OrdinalIgnoreCase) && ids.Contains(offer.MatchedId, StringComparer.OrdinalIgnoreCase))
+            {
+                extensions.Add((found.InfPath, offer));
+            }
+            else
+            {
+                unusable.Add((addon.Inf, "it does not fit the device"));
+            }
+        }
+
+        if (extensions.Count == 0)
+        {
+            throw new PackageVerificationException(string.Join("; ", unusable.Select(u => $"{u.Inf}: {u.Reason}")));
+        }
+
+        return new VerifiedPackage(extensions[0].InfPath, extensions[0].Offer, Path.GetDirectoryName(fetched.Cab)!)
+        {
+            Extensions = extensions,
+            AddonInfs = [.. verified.Where(v => restore.Components.Any(c => ReferenceEquals(c, v.Addon))).Select(v => v.InfPath)],
+            UnusableAddons = unusable,
+        };
+    }
+
+    /// <param name="InfPath">Its INF in the admin-only work folder.</param>
+    internal sealed record VerifiedAddon(BackupAddon Addon, PackageInf Inf, string InfPath);
+
     /// <summary>The add-ons that passed every check, and the others with the reason (see <see cref="CopyToWorkAsync"/>).</summary>
-    internal static (List<string> Infs, List<(string Inf, string Reason)> Unusable) PrepareAddons(BackupPackage package, Updater.Fetched fetched, TargetPlatform platform, CancellationToken ct)
+    internal static (List<VerifiedAddon> Verified, List<(string Inf, string Reason)> Unusable) PrepareAddons(
+        IReadOnlyList<BackupAddon> addons, Updater.Fetched fetched, TargetPlatform platform, CancellationToken ct)
     {
         string dir = Path.GetDirectoryName(fetched.Cab)!;
-        var infs = new List<string>(package.Addons.Count);
+        var verified = new List<VerifiedAddon>(addons.Count);
         var unusable = new List<(string Inf, string Reason)>();
-        for (int i = 0; i < package.Addons.Count; i++)
+        for (int i = 0; i < addons.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
-            var addon = package.Addons[i];
+            var addon = addons[i];
             if (fetched.AddonErrors.TryGetValue(i, out string? error))
             {
                 unusable.Add((addon.Inf, error));
@@ -545,7 +721,7 @@ public static class ReinstallBackup
                 var inf = ReadInf(folder, addon.Inf, names, platform, out var all, out var unreadable);
                 RequireAddon(inf);
                 Verify(folder, inf, all, names, unreadable, ct);
-                infs.Add(Path.Combine(folder, inf.RelativePath));
+                verified.Add(new VerifiedAddon(addon, inf, Path.Combine(folder, inf.RelativePath)));
             }
             catch (Exception ex) when (IsPackageProblem(ex))
             {
@@ -553,7 +729,7 @@ public static class ReinstallBackup
             }
         }
 
-        return (infs, unusable);
+        return (verified, unusable);
     }
 
     private static string AddonFolder(string itemDir, int index) =>

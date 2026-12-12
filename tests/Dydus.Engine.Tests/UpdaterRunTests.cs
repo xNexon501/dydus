@@ -69,6 +69,11 @@ public sealed class UpdaterRunTests : IDisposable
 
         public Action? OnInstall { get; init; }
 
+        public InstallAttempt? ExtensionAnswer { get; init; }
+
+        /// <summary>What Windows records on the first device after an extension install.</summary>
+        public string? ExtensionRecord { get; init; }
+
         private bool _installed;
 
         public Updater.InstallCalls InstallCalls => new(
@@ -104,6 +109,17 @@ public sealed class UpdaterRunTests : IDisposable
                 _installed = true;
                 OnInstall?.Invoke();
                 return new InstallAttempt(InstallOutcome.Installed, RebootRequired: false, Error: null);
+            },
+            inf =>
+            {
+                Log.Add($"extension {Path.GetFileName(inf)}");
+                var attempt = ExtensionAnswer ?? new InstallAttempt(InstallOutcome.Installed, RebootRequired: false, Error: null);
+                if (attempt.Outcome == InstallOutcome.Installed && ExtensionRecord is { } record)
+                {
+                    Devices[0] = Devices[0] with { ExtensionConfigurations = [record] };
+                }
+
+                return attempt;
             });
     }
 
@@ -214,6 +230,99 @@ public sealed class UpdaterRunTests : IDisposable
         await Run([item], Downloads(Task.FromResult(Fetched(item))), windows);
 
         Assert.Equal(["prepare Device 1", "backup Device 1"], windows.Log);
+    }
+
+    private static DeviceUpdateCheck AddonItem(Device device, params string[] infs)
+    {
+        var offers = infs.Select(inf => new DriverOffer(
+            new DriverCandidate { Source = "Driver backup", Id = inf, Title = inf, Version = new DriverVersion(3, 0, 0, 0), Date = new DateOnly(2026, 1, 1) },
+            device.HardwareIds[0],
+            0)).ToList();
+        return Item(device) with { Best = offers[0], MissingAddons = offers };
+    }
+
+    private static VerifiedPackage AddonsOnly(DeviceUpdateCheck item) =>
+        new(@"C:\work\ext.inf", item.Best!, @"C:\work")
+        {
+            Extensions = [.. item.MissingAddons.Select(a => (Path.Combine("addon1", a.Candidate.Title), a))],
+            AddonInfs = [Path.Combine("addon2", "swc.inf")],
+        };
+
+    [Fact]
+    public async Task AddonOnly_ComponentsThenExtension_DriverAndItsBackupUntouched()
+    {
+        var item = AddonItem(Device(1), "ext.inf");
+        var windows = new FakeWindows(item.Device)
+        {
+            PrepareAnswer = _ => (AddonsOnly(item), null),
+            ExtensionRecord = $"oem9.inf:{item.Device.HardwareIds[0]},Install,01/01/2026,3.0.0.0",
+        };
+
+        var outcome = await Run([item], Downloads(Task.FromResult(Fetched(item))), windows);
+
+        Assert.Equal(["prepare Device 1", "stage swc.inf", "extension ext.inf"], windows.Log);
+        var entry = Assert.Single(outcome.Entries);
+        Assert.Equal(InstallResult.Installed, entry.Result);
+        Assert.Equal("ext 3.0.0.0", entry.Addon);
+        Assert.Equal(entry.Old, entry.New);
+        Assert.Null(entry.BackupFolder);
+        Assert.Null(entry.Message);
+    }
+
+    /// <summary>The other device of the same kind already got it, or Windows Update was faster.</summary>
+    [Fact]
+    public async Task AddonOnly_WindowsHasItAlready_IsKept()
+    {
+        var item = AddonItem(Device(1), "ext.inf");
+        var windows = new FakeWindows(item.Device) { PrepareAnswer = _ => (AddonsOnly(item), null), ExtensionAnswer = new InstallAttempt(InstallOutcome.NotBetter, false, null) };
+
+        var outcome = await Run([item], Downloads(Task.FromResult(Fetched(item))), windows);
+
+        Assert.Equal(InstallResult.KeptCurrent, Assert.Single(outcome.Entries).Result);
+    }
+
+    [Fact]
+    public async Task AddonOnly_SuccessWithoutARecordOnTheDevice_IsAFailure()
+    {
+        var item = AddonItem(Device(1), "ext.inf");
+        var windows = new FakeWindows(item.Device)
+        {
+            PrepareAnswer = _ => (AddonsOnly(item), null),
+            ExtensionRecord = $"oem9.inf:{item.Device.HardwareIds[0]},Install,01/01/2025,2.0.0.0",
+        };
+
+        var outcome = await Run([item], Downloads(Task.FromResult(Fetched(item))), windows);
+
+        var entry = Assert.Single(outcome.Entries);
+        Assert.Equal(InstallResult.Failed, entry.Result);
+        Assert.Equal("ext.inf: Windows reported success, but the device does not have the add-on", entry.Message);
+    }
+
+    [Fact]
+    public async Task AddonOnly_OneOfTwoUnusable_TheOtherGoesInAndTheEntryFails()
+    {
+        var item = AddonItem(Device(1), "ext.inf", "other.inf");
+        var package = AddonsOnly(item);
+        package = package with { Extensions = [package.Extensions[0]], UnusableAddons = [("other.inf", "damaged")] };
+        var windows = new FakeWindows(item.Device) { PrepareAnswer = _ => (package, null) };
+
+        var outcome = await Run([item], Downloads(Task.FromResult(Fetched(item))), windows);
+
+        Assert.Contains("extension ext.inf", windows.Log);
+        var entry = Assert.Single(outcome.Entries);
+        Assert.Equal(InstallResult.Failed, entry.Result);
+        Assert.Equal("the add-on other.inf was not restored: damaged", entry.Message);
+    }
+
+    [Fact]
+    public async Task AddonOnly_CancelledBefore_EntryStillNamesTheAddon()
+    {
+        var item = AddonItem(Device(1), "ext.inf");
+        var cancelled = Task.FromResult(new RestorePointStep(null, UpdateStop.Cancelled));
+
+        var outcome = await Run([item], Downloads(Task.FromResult(Fetched(item))), new FakeWindows(item.Device), cancelled);
+
+        Assert.Equal("ext 3.0.0.0", Assert.Single(outcome.Entries).Addon);
     }
 
     private static VerifiedPackage WithAddons(DeviceUpdateCheck item) =>

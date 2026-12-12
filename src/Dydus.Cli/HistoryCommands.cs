@@ -61,7 +61,7 @@ internal static class HistoryCommands
         foreach (var e in history.Entries)
         {
             string when = e.Time.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
-            Console.WriteLine($"{e.Id}  {when}  {e.Result}  {e.DeviceName}: {e.Old.Version ?? "no driver"} -> {e.New.Version ?? "(after restart)"}");
+            Console.WriteLine($"{e.Id}  {when}  {e.Result}  {e.DeviceName}: {LogLines.Versions(e)}");
             if (e.Message is not null)
             {
                 Console.WriteLine($"     {e.Message}");

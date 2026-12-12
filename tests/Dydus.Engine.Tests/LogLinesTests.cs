@@ -45,6 +45,15 @@ public class RunTextTests
         Assert.Equal("Audio: 1.0.0.0 -> 2.0.0.0  FAILED (signature check failed)", LogLines.Entry(Entry(InstallResult.Failed, "signature check failed")));
 
     [Fact]
+    public void Entry_AddonNamesIt_AndNotTheUnchangedDriver()
+    {
+        var driver = new HistoryDriver("6.0.9700.1", null, "Realtek", "oem1.inf");
+        var entry = new HistoryEntry("1", DateTimeOffset.UnixEpoch, "X", "Realtek Audio", "X", driver, driver, null, "Driver backup", InstallResult.KeptCurrent, null, null, "ext 1.0.0.0");
+
+        Assert.Equal("Realtek Audio: add-on ext 1.0.0.0  not installed, the add-on is already there", LogLines.Entry(entry));
+    }
+
+    [Fact]
     public void Entry_RestartNeededAddsNoMessage() =>
         Assert.Equal("Audio: 1.0.0.0 -> (after restart)  installed, restart needed", LogLines.Entry(Entry(InstallResult.RebootRequired, "pending", newVersion: null)));
 

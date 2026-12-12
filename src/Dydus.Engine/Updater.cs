@@ -1,5 +1,6 @@
 using System.Globalization;
 using Dydus.Core;
+using Dydus.Core.Backup;
 using Dydus.Core.DriverPackages;
 using Dydus.Core.Drivers;
 using Dydus.Core.Gpu;
@@ -65,7 +66,8 @@ public sealed record RestorePointReady(RestorePointHandle Point) : UpdateEvent;
 
 public sealed record RestorePointNotClosed : UpdateEvent;
 
-public sealed record InstallStarted(int Index, int Count, Device Device, DriverVersion Version) : UpdateEvent;
+/// <param name="Addons">Set when only these add-ons are installed and the driver stays.</param>
+public sealed record InstallStarted(int Index, int Count, Device Device, DriverVersion Version, string? Addons = null) : UpdateEvent;
 
 /// <summary>An add-on of the driver was added to the driver store before the install, or was not: <paramref name="Error"/> says why.</summary>
 public sealed record AddonStaged(int Index, string Inf, string? Error) : UpdateEvent;
@@ -149,19 +151,22 @@ public static class Updater
     /// an update. Throws when the package can't be used.
     /// </param>
     /// <param name="Stage">Adds an add-on's INF to the driver store; returns why that failed, or null.</param>
+    /// <param name="InstallExtension">Installs an extension INF on top of the driver of the devices it fits.</param>
     internal sealed record InstallCalls(
         Func<IReadOnlyList<Device>> Scan,
         Func<Fetched, Device, CancellationToken, (VerifiedPackage? Package, string? NotAnUpdate)> Prepare,
         Func<Device, string, string?> Backup,
         Func<string, string?> Stage,
-        Func<string, string, InstallAttempt> Update)
+        Func<string, string, InstallAttempt> Update,
+        Func<string, InstallAttempt> InstallExtension)
     {
         public static InstallCalls Windows(TargetPlatform platform, AcerPackCheck? pack, FolderPackages? folder = null) => new(
             DeviceScanner.Scan,
             (fetched, device, ct) => folder?.Prepare(fetched, device, ct) ?? PreparePackage(fetched, device, platform, pack, ct),
             DriverBackup.Backup,
             DriverInstaller.Stage,
-            DriverInstaller.Update);
+            DriverInstaller.Update,
+            DriverInstaller.InstallExtension);
     }
 
     /// <summary>
@@ -268,7 +273,7 @@ public static class Updater
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(backup);
-        if (plan?.Any(p => p.Best?.Candidate is not { } c || !backup.Packages.ContainsKey(c)) == true)
+        if (plan?.Any(p => p.Best?.Candidate is not { } c || !(backup.Packages.ContainsKey(c) || backup.AddonRestores.ContainsKey(c))) == true)
         {
             throw new ArgumentException("Every planned offer must come from this backup's check.", nameof(plan));
         }
@@ -458,7 +463,7 @@ public static class Updater
                 // WHY the download's own error first: a package that already failed (bad hash, not in the catalog)
                 // must say so, not "cancelled".
                 string message = downloads.Items[i] is { IsFaulted: true } failed ? FailureMessage(failed.Exception!.InnerException!) : reason;
-                Record(i, Entry(history, item.Device, item.Best!, item.Best!.Candidate.Source, null, InstallResult.Failed, message, point));
+                Record(i, Entry(history, item.Device, item.Best!, item.Best!.Candidate.Source, null, InstallResult.Failed, message, point, addon: item.AddonNames));
             }
 
             return new UpdateOutcome(thisRun, stop, step?.Result, step?.Error);
@@ -504,7 +509,7 @@ public static class Updater
             {
                 // WHY every exception: drivers may already be installed by now, so one item's failure must not end
                 // the run halfway; it gets its own history entry and the rest go on.
-                Record(i, Entry(history, item.Device, item.Best!, item.Best!.Candidate.Source, null, InstallResult.Failed, FailureMessage(ex), point));
+                Record(i, Entry(history, item.Device, item.Best!, item.Best!.Candidate.Source, null, InstallResult.Failed, FailureMessage(ex), point, addon: item.AddonNames));
                 continue;
             }
 
@@ -576,7 +581,7 @@ public static class Updater
         // A verified package for the device as it is now, or null after recording why not.
         (DeviceUpdateCheck Check, VerifiedPackage Package, string Source)? Verify(int index, DeviceUpdateCheck item, Fetched fetched)
         {
-            void Fail(string message) => Record(index, Entry(history, item.Device, fetched.Offer, fetched.Source, null, InstallResult.Failed, message, point));
+            void Fail(string message) => Record(index, Entry(history, item.Device, fetched.Offer, fetched.Source, null, InstallResult.Failed, message, point, addon: item.AddonNames));
 
             try
             {
@@ -614,7 +619,8 @@ public static class Updater
                     return null;
                 }
 
-                if (UpdatePlanner.SharedIdError(device, package.Offer.MatchedId, now.Values) is { } shared)
+                // WHY not for add-ons: see UpdatePlanner.Plan.
+                if (package.Extensions.Count == 0 && UpdatePlanner.SharedIdError(device, package.Offer.MatchedId, now.Values) is { } shared)
                 {
                     Fail(shared);
                     return null;
@@ -639,7 +645,13 @@ public static class Updater
         void InstallOne(int index, DeviceUpdateCheck check, VerifiedPackage package, string source)
         {
             var device = check.Device;
-            progress?.Report(new InstallStarted(index, plan.Count, device, package.Offer.Candidate.Version));
+            progress?.Report(new InstallStarted(index, plan.Count, device, package.Offer.Candidate.Version, check.AddonNames));
+            if (package.Extensions.Count > 0)
+            {
+                InstallExtensions(index, check, package, source);
+                return;
+            }
+
             string entryId = history.Current.NewId(DateTimeOffset.Now);
             string? backup;
             try
@@ -655,23 +667,7 @@ public static class Updater
 
             // WHY before the driver: Windows applies the extension INFs and components it finds in the driver store while
             // it installs the device. WHY a failure here doesn't stop the install: the driver works without its add-ons.
-            var notStaged = new List<string>();
-            foreach (var (inf, reason) in package.UnusableAddons)
-            {
-                progress?.Report(new AddonStaged(index, inf, reason));
-                notStaged.Add($"the add-on {inf} was not restored: {reason}");
-            }
-
-            foreach (string addon in package.AddonInfs)
-            {
-                string? error = calls.Stage(addon);
-                progress?.Report(new AddonStaged(index, Path.GetFileName(addon), error));
-                if (error is not null)
-                {
-                    notStaged.Add($"Windows did not accept the add-on {Path.GetFileName(addon)}: {error}");
-                }
-            }
-
+            var notStaged = StageAddons(index, package);
             var attempt = calls.Update(package.Offer.MatchedId, package.InfPath);
             Device? after;
             try
@@ -686,14 +682,94 @@ public static class Updater
             }
 
             var (result, message) = InfResult(attempt, package.Offer.Candidate.Version, after);
-            if (notStaged.Count > 0)
+            Record(index, Entry(history, device, package.Offer, source, backup, result, WithNotes(message, notStaged), point, entryId));
+        }
+
+        static string? WithNotes(string? message, List<string> notes) =>
+            notes.Count == 0 ? message : string.Join("; ", notes.Prepend(message).OfType<string>());
+
+        // Puts the add-ons into the driver store; returns what went wrong.
+        List<string> StageAddons(int index, VerifiedPackage package)
+        {
+            var problems = new List<string>();
+            foreach (var (inf, reason) in package.UnusableAddons)
             {
-                message = string.Join("; ", notStaged.Prepend(message).OfType<string>());
+                progress?.Report(new AddonStaged(index, inf, reason));
+                problems.Add($"the add-on {inf} was not restored: {reason}");
             }
 
-            Record(index, Entry(history, device, package.Offer, source, backup, result, message, point, entryId));
+            foreach (string addon in package.AddonInfs)
+            {
+                string? error = calls.Stage(addon);
+                progress?.Report(new AddonStaged(index, Path.GetFileName(addon), error));
+                if (error is not null)
+                {
+                    problems.Add($"Windows did not accept the add-on {Path.GetFileName(addon)}: {error}");
+                }
+            }
+
+            return problems;
+        }
+
+        // Extension INFs on top of a driver that stays. WHY no driver backup: the driver does not change, and the restore
+        // point undoes the rest.
+        void InstallExtensions(int index, DeviceUpdateCheck check, VerifiedPackage package, string source)
+        {
+            // WHY the components first: an extension INF can create them, and Windows then looks for their drivers.
+            var problems = StageAddons(index, package);
+            var results = new List<InstallResult>();
+            foreach (var (inf, offer) in package.Extensions)
+            {
+                var attempt = calls.InstallExtension(inf);
+                var (result, message) = ExtensionResult(attempt, offer, check.Device.InstanceId, attempt.Outcome == InstallOutcome.Installed ? ScanAgain() : null);
+                results.Add(result);
+                if (message is not null)
+                {
+                    problems.Add($"{Path.GetFileName(inf)}: {message}");
+                }
+            }
+
+            // WHY the worst one: an entry that says "installed" must not hide an add-on that is still missing.
+            var worst = package.Extensions.Count < check.MissingAddons.Count || results.Contains(InstallResult.Failed) ? InstallResult.Failed
+                : results.Contains(InstallResult.RebootRequired) ? InstallResult.RebootRequired
+                : results.Contains(InstallResult.Installed) ? InstallResult.Installed
+                : InstallResult.KeptCurrent;
+            Record(index, Entry(history, check.Device, package.Offer, source, null, worst, WithNotes(null, problems), point, addon: check.AddonNames));
+        }
+
+        IReadOnlyList<Device>? ScanAgain()
+        {
+            try
+            {
+                return calls.Scan();
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                return null;
+            }
         }
     }
+
+    /// <summary>The result of installing one extension INF, from Windows' answer and the devices afterwards.</summary>
+    /// <param name="after">The devices after the install, or null when they could not be read.</param>
+    internal static (InstallResult Result, string? Message) ExtensionResult(InstallAttempt attempt, DriverOffer offer, string instanceId, IReadOnlyList<Device>? after) => attempt.Outcome switch
+    {
+        InstallOutcome.Installed when attempt.RebootRequired => (InstallResult.RebootRequired, null),
+
+        // WHY checked: success only means that some device got it. Not where Windows keeps no record of it.
+        InstallOutcome.Installed when after is not null && MissingAddons.AreRecorded(after) && !Applied(after, instanceId, offer) =>
+            (InstallResult.Failed, "Windows reported success, but the device does not have the add-on"),
+        InstallOutcome.Installed => (InstallResult.Installed, null),
+        InstallOutcome.NotBetter => (InstallResult.KeptCurrent, "Windows already has this add-on or a newer one"),
+        _ => (InstallResult.Failed, attempt.Error),
+    };
+
+    /// <summary>Whether the device's record names an extension with the offer's matched ID, date and version.</summary>
+    private static bool Applied(IReadOnlyList<Device> devices, string instanceId, DriverOffer offer) =>
+        devices.FirstOrDefault(d => string.Equals(d.InstanceId, instanceId, StringComparison.OrdinalIgnoreCase)) is { } device
+        && device.ExtensionConfigurations.Any(e =>
+            e.Contains(":" + offer.MatchedId + ",", StringComparison.OrdinalIgnoreCase)
+            && e.EndsWith("," + offer.Candidate.Version, StringComparison.Ordinal));
 
     /// <summary>The history result of a PnP install of <paramref name="version"/>, from Windows' answer and the device afterwards.</summary>
     internal static (InstallResult Result, string? Message) InfResult(InstallAttempt attempt, DriverVersion version, Device? after)
@@ -772,19 +848,24 @@ public static class Updater
         InstallResult result,
         string? message,
         RestorePointHandle? restorePoint,
-        string? id = null) => new(
+        string? id = null,
+        string? addon = null) => new(
         id ?? history.Current.NewId(DateTimeOffset.Now),
         DateTimeOffset.Now,
         device.InstanceId,
         device.DisplayName,
         offer.MatchedId,
-        new HistoryDriver(device.Driver?.Version, device.Driver?.Date, device.Driver?.Provider, device.Driver?.InfPath),
-        new HistoryDriver(offer.Candidate.Version.ToString(), offer.Candidate.Date, offer.Candidate.Provider, null),
+        DriverOf(device),
+        addon is null ? new HistoryDriver(offer.Candidate.Version.ToString(), offer.Candidate.Date, offer.Candidate.Provider, null) : DriverOf(device),
         backup,
         source,
         result,
         message,
-        restorePoint?.SequenceNumber);
+        restorePoint?.SequenceNumber,
+        addon);
+
+    private static HistoryDriver DriverOf(Device device) =>
+        new(device.Driver?.Version, device.Driver?.Date, device.Driver?.Provider, device.Driver?.InfPath);
 
     /// <summary>
     /// Passes reports straight on. WHY not <see cref="Progress{T}"/>: that one posts to the thread pool, so byte

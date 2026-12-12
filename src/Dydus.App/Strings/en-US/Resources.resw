@@ -1690,4 +1690,25 @@ Every driver is checked again (signature, and that it fits the device) before it
 already has in a newer version is left as it is.
 </value>
   </data>
+  <data name="Section_MissingAddon" xml:space="preserve">
+    <value>Missing driver add-ons</value>
+  </data>
+  <data name="Row_MissingAddon" xml:space="preserve">
+    <value>The driver is up to date. The maker's add-on from the backup is missing: {0}.</value>
+  </data>
+  <data name="Results_MissingAddons" xml:space="preserve">
+    <value>Missing driver add-ons: {0}</value>
+  </data>
+  <data name="Results_UpdatesAndAddons" xml:space="preserve">
+    <value>Driver updates found: {0}, missing add-ons: {1}</value>
+  </data>
+  <data name="Confirm_Addon" xml:space="preserve">
+    <value>Add-on only: {0} ({1}). The driver stays as it is.</value>
+  </data>
+  <data name="Versions_Addon" xml:space="preserve">
+    <value>Add-on: {0}</value>
+  </data>
+  <data name="Result_AddonKept" xml:space="preserve">
+    <value>Not installed, the add-on is already there</value>
+  </data>
 </root>

@@ -67,7 +67,9 @@ public sealed partial class UpdateItem : INotifyPropertyChanged
     internal static UpdateItem From(DeviceUpdateCheck check) => new()
     {
         Name = check.Device.DisplayName,
-        Versions = $"{check.Device.Driver?.Version ?? Strings.Get("Row_NoDriver")}  ->  {check.Best!.Candidate.Version}",
+        Versions = check.AddonNames is { } addons
+            ? Strings.Format("Versions_Addon", addons)
+            : $"{check.Device.Driver?.Version ?? Strings.Get("Row_NoDriver")}  ->  {check.Best!.Candidate.Version}",
         Status = Strings.Get("Item_Queued"),
     };
 
@@ -122,6 +124,7 @@ public sealed partial class UpdateItem : INotifyPropertyChanged
         {
             InstallResult.Installed => Strings.Get("Result_Installed"),
             InstallResult.RebootRequired => Strings.Get("Result_RebootRequired"),
+            InstallResult.KeptCurrent when entry.Addon is not null => Strings.Get("Result_AddonKept"),
             InstallResult.KeptCurrent => Strings.Get("Result_KeptCurrent"),
             _ => Strings.Get("Result_Failed"),
         };

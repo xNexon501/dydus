@@ -34,6 +34,16 @@ public class ResultSectionsTests
     }
 
     [Fact]
+    public void Classify_MissingAddon_HasItsOwnSection_ExceptForStorage()
+    {
+        static DeviceResult Addon(DeviceResult r) => r with { Check = r.Check! with { MissingAddons = [r.Check!.Best!] } };
+
+        Assert.Equal(ResultSection.MissingAddon, ResultSections.Classify(Addon(Result(UpdateStatus.UpdateAvailable))));
+        Assert.Equal(ResultSection.Optional, ResultSections.Classify(Addon(Result(UpdateStatus.UpdateAvailable, manualOnly: true))));
+        Assert.True(ResultSections.SelectedByDefault(ResultSection.MissingAddon));
+    }
+
+    [Fact]
     public void Classify_NoUpdate()
     {
         Assert.Equal(ResultSection.UpToDate, ResultSections.Classify(Result(UpdateStatus.UpToDate)));

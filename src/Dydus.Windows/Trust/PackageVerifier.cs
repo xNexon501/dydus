@@ -16,6 +16,12 @@ public sealed record VerifiedPackage(string InfPath, DriverOffer Offer, string P
     /// </summary>
     public IReadOnlyList<string> AddonInfs { get; init; } = [];
 
+    /// <summary>
+    /// Not empty when only these add-ons (verified extension INFs) are installed and the device's driver stays;
+    /// <see cref="InfPath"/> and <see cref="Offer"/> are then the first one's.
+    /// </summary>
+    public IReadOnlyList<(string InfPath, DriverOffer Offer)> Extensions { get; init; } = [];
+
     /// <summary>Add-ons that failed a check, with the reason. They are never used; the driver works without them.</summary>
     public IReadOnlyList<(string Inf, string Reason)> UnusableAddons { get; init; } = [];
 }

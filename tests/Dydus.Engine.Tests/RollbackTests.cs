@@ -29,6 +29,20 @@ public class RollbackTests
 
     private static InstallHistory History(params HistoryEntry[] entries) => new(InstallHistory.CurrentSchemaVersion, entries);
 
+    /// <summary>An add-on leaves the driver alone: nothing to roll back, and no reason to keep an earlier update from it.</summary>
+    [Fact]
+    public void AddonEntry_CannotBeRolledBack_AndDoesNotBlockTheUpdateBeforeIt()
+    {
+        var update = Entry("1", InstallResult.Installed);
+        var addon = Entry("2", InstallResult.Installed, "2.0.0.0") with { Addon = "ext 3.0.0.0" };
+        var history = History(update, addon);
+
+        Assert.True(Rollback.CanRollBack(history, update));
+        Assert.False(Rollback.CanRollBack(history, addon));
+        Assert.Null(Rollback.Prepare(history, "2", out var problem));
+        Assert.Contains("only an add-on", problem!.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void CanRollBack_OnlyInstalledEntriesWithAnOldDriver()
     {

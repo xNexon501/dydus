@@ -28,6 +28,10 @@ public sealed record HistoryDriver(string? Version, DateOnly? Date, string? Prov
 /// <summary>One install (or rollback) on one device.</summary>
 /// <param name="Id">Short unique ID, also the backup folder name.</param>
 /// <param name="BackupFolder">Folder under the backup root with a copy of the old package; null for inbox drivers (they stay in Windows).</param>
+/// <param name="Addon">
+/// Set when only add-ons (extension INFs) were installed on top of the device's driver: their names and versions.
+/// <paramref name="New"/> is then the same driver as <paramref name="Old"/>. Missing in files written before it existed.
+/// </param>
 /// <param name="Source">Source and update ID of the new package, e.g. "Microsoft Update Catalog d3843c72-...".</param>
 public sealed record HistoryEntry(
     string Id,
@@ -41,7 +45,8 @@ public sealed record HistoryEntry(
     string Source,
     InstallResult Result,
     string? Message,
-    long? RestorePoint);
+    long? RestorePoint,
+    string? Addon = null);
 
 /// <summary>The install history file: every entry ever written, oldest first.</summary>
 public sealed record InstallHistory(int SchemaVersion, IReadOnlyList<HistoryEntry> Entries)

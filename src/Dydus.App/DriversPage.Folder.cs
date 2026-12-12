@@ -63,6 +63,11 @@ public sealed partial class DriversPage
             log($"Can't be used: {bad.Package.DeviceName} ({bad.Package.Folder}): {bad.Reason}");
         }
 
+        foreach (var bad in backup.UnusableAddons)
+        {
+            log($"Can't be used: the add-on {bad.Addon.Inf} ({bad.Addon.Folder}): {bad.Reason}");
+        }
+
         string message = Strings.Format("Results_FromBackup", backup.Folder, LocalTime(manifest.CreatedUtc), manifest.PcModel ?? Strings.Get("Backup_UnknownPc"));
         if (backup.Unusable.Count > 0)
         {

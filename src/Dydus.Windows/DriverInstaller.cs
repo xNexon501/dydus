@@ -100,6 +100,25 @@ public static unsafe class DriverInstaller
             }
         }
 
+        return InstallPackage(infPath);
+    }
+
+    /// <summary>
+    /// Installs a verified extension INF on the present devices it fits; their drivers stay. WHY <c>DiInstallDriverW</c>:
+    /// seen on Windows 11, it applies the INF (an INF only added to the driver store never is), leaves a disabled device
+    /// disabled and refuses an extension older than the applied one or the same (<see cref="InstallOutcome.NotBetter"/>).
+    /// WHY every device it fits is fine here: Windows applies whatever extension fits a device on its own at the
+    /// device's next driver install.
+    /// </summary>
+    public static InstallAttempt InstallExtension(string infPath)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(infPath);
+        RequireX64();
+        return InstallPackage(infPath);
+    }
+
+    private static InstallAttempt InstallPackage(string infPath)
+    {
         // WHY: same as INSTALLFLAG_NONINTERACTIVE, which DiInstallDriverW doesn't have.
         var before = PInvoke.SetupSetNonInteractiveMode(true);
         try

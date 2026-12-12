@@ -37,7 +37,7 @@
                     <TextBlock Text="{x:Bind Details}" IsTextSelectionEnabled="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12" />
                     <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind IgnoreVisibility}">
                         <Button x:Uid="Row_IgnoreDevice" Click="OnIgnoreDeviceClick" AutomationProperties.HelpText="{x:Bind Name}" />
-                        <Button Content="{x:Bind IgnoreVersionText}" Click="OnIgnoreVersionClick" AutomationProperties.HelpText="{x:Bind Name}" />
+                        <Button Content="{x:Bind IgnoreVersionText}" Visibility="{x:Bind IgnoreVersionVisibility}" Click="OnIgnoreVersionClick" AutomationProperties.HelpText="{x:Bind Name}" />
                     </StackPanel>
                 </StackPanel>
             </Expander>

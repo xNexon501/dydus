@@ -60,6 +60,7 @@ public sealed class ReinstallBackupTests : IDisposable
         ClassGuid = {{classGuid}}
         Provider = "Realtek"
         CatalogFile = {{name}}.cat
+        {{(classGuid == ExtensionClass ? "ExtensionId = {c3a63edd-2d27-4b66-b155-5e94b43d926a}" : "")}}
         DriverVer = 12/24/2025,{{version}}
 
         [Manufacturer]
@@ -103,7 +104,7 @@ public sealed class ReinstallBackupTests : IDisposable
 
     private async Task<(BackupCheck Check, Updater.Fetched Fetched)> Copied(string folder, Device device)
     {
-        var check = ReinstallBackup.Check(folder, [device], _win11);
+        var check = ReinstallBackup.Check(folder, [device], _win11, () => []);
         var item = Assert.Single(check.Run.Results).Check!;
         string work = Directory.CreateDirectory(Path.Combine(_root, "work")).FullName;
         var fetched = await ReinstallBackup.CopyToWorkAsync(check, new Updater.FolderItem(item, 0, 1, item.Best!, "test", work, null), TestContext.Current.CancellationToken);
@@ -288,7 +289,7 @@ public sealed class ReinstallBackupTests : IDisposable
         }
 
         var (check, fetched) = await Copied(folder, Lan());
-        var (infs, unusable) = ReinstallBackup.PrepareAddons(check.Manifest.Packages[0], fetched, _win11, TestContext.Current.CancellationToken);
+        var (infs, unusable) = ReinstallBackup.PrepareAddons(check.Manifest.Packages[0].Addons, fetched, _win11, TestContext.Current.CancellationToken);
 
         Assert.True(File.Exists(Path.Combine(fetched.Cab, "rtlan.sys")));
         Assert.Empty(infs);
@@ -303,7 +304,7 @@ public sealed class ReinstallBackupTests : IDisposable
         string folder = Save([LanItem(Extension())]).Folder!;
         var (check, fetched) = await Copied(folder, Lan());
 
-        var (infs, unusable) = ReinstallBackup.PrepareAddons(check.Manifest.Packages[0], fetched, _win11, TestContext.Current.CancellationToken);
+        var (infs, unusable) = ReinstallBackup.PrepareAddons(check.Manifest.Packages[0].Addons, fetched, _win11, TestContext.Current.CancellationToken);
 
         Assert.Empty(fetched.AddonErrors);
         Assert.Empty(infs);
@@ -358,6 +359,87 @@ public sealed class ReinstallBackupTests : IDisposable
 
         Assert.Null(package);
         Assert.Contains("NotNewerVersion", notAnUpdate, StringComparison.Ordinal);
+    }
+
+    private StorePackage Component() => Store("oem4.inf", "swc", "{5c4c3332-344d-483c-8739-259e934c9cc8}", @"SWC\VEN_10EC&AID_0001", "1.0.0.5");
+
+    [Fact]
+    public void Check_DriverUpToDate_AddonMissing_IsAnUpdateOfTheAddonOnly()
+    {
+        string folder = Save([LanItem(Extension(), Component())]).Folder!;
+
+        var check = ReinstallBackup.Check(folder, [Lan("1168.30.0.0")], _win11, () => []);
+
+        var lan = Assert.Single(check.Run.Results).Check!;
+        Assert.Equal(UpdateStatus.UpdateAvailable, lan.Status);
+        Assert.Equal("ext 1.0.0.1", lan.AddonNames);
+        var restore = check.AddonRestores[lan.Best!.Candidate];
+        Assert.Equal("ext.inf", Assert.Single(restore.Extensions).Addon.Inf);
+        Assert.Equal("swc.inf", Assert.Single(restore.Components).Inf);
+        Assert.Empty(check.UnusableAddons);
+    }
+
+    [Fact]
+    public void Check_AddonAlreadyApplied_IsUpToDate()
+    {
+        var extension = Extension();
+        string folder = Save([LanItem(extension)]).Folder!;
+        var lan = Lan("1168.30.0.0") with { ExtensionConfigurations = [$"oem3.inf:{LanId},Install,12/24/2025,1.0.0.1"] };
+
+        var check = ReinstallBackup.Check(folder, [lan], _win11, () => [extension]);
+
+        Assert.Equal(UpdateStatus.UpToDate, Assert.Single(check.Run.Results).Check!.Status);
+        Assert.Empty(check.AddonRestores);
+    }
+
+    /// <summary>The add-ons go along with the driver then, so they are no item of their own.</summary>
+    [Fact]
+    public void Check_DriverOffered_AddonIsNotListedOnItsOwn()
+    {
+        string folder = Save([LanItem(Extension())]).Folder!;
+
+        var check = ReinstallBackup.Check(folder, [Lan()], _win11, () => throw new InvalidOperationException("the store is not needed"));
+
+        Assert.Null(Assert.Single(check.Run.Results).Check!.AddonNames);
+    }
+
+    [Fact]
+    public void Check_TwoDevicesOfOneKind_EachGetsItsOwnItem()
+    {
+        string folder = Save([LanItem(Extension())]).Folder!;
+        var first = Lan("1168.30.0.0");
+
+        var check = ReinstallBackup.Check(folder, [first, first with { InstanceId = LanId + @"\2" }], _win11, () => []);
+
+        Assert.Equal(2, check.AddonRestores.Count);
+        Assert.Equal(2, UpdatePlanner.Plan(check.Run, check.Run.Results.Select(r => r.Device), null).Items.Count);
+    }
+
+    [Fact]
+    public void Check_DamagedAddon_IsNotOfferedAndReported()
+    {
+        string folder = Save([LanItem(Extension())]).Folder!;
+        File.Delete(Path.Combine(folder, "packages", "2", "ext.inf"));
+
+        var check = ReinstallBackup.Check(folder, [Lan("1168.30.0.0")], _win11, () => []);
+
+        Assert.Equal(UpdateStatus.UpToDate, Assert.Single(check.Run.Results).Check!.Status);
+        Assert.Equal("ext.inf", Assert.Single(check.UnusableAddons).Addon.Inf);
+    }
+
+    [Fact]
+    public async Task AddonOnly_CopiesOnlyTheAddons_AndRefusesThemWithoutMicrosoftsSignature()
+    {
+        string folder = Save([LanItem(Extension(), Component())]).Folder!;
+
+        var (check, fetched) = await Copied(folder, Lan("1168.30.0.0"));
+
+        Assert.False(Directory.Exists(Path.Combine(_root, "work", "1", "copy")));
+        Assert.True(File.Exists(Path.Combine(_root, "work", "1", "addon1", "ext.inf")));
+        Assert.True(File.Exists(Path.Combine(_root, "work", "1", "addon2", "swc.inf")));
+        var ex = Assert.Throws<PackageVerificationException>(
+            () => ReinstallBackup.Prepare(check, fetched, Lan("1168.30.0.0"), _win11, TestContext.Current.CancellationToken, out _));
+        Assert.Contains("ext.inf", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]

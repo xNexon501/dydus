@@ -47,7 +47,9 @@ public sealed partial class HistoryRow
         return new HistoryRow(e)
         {
             Name = e.DeviceName,
-            Versions = $"{e.Old.Version ?? Strings.Get("Row_NoDriver")} -> {e.New.Version ?? "?"}",
+            Versions = e.Addon is { } addon
+                ? Strings.Format("Versions_Addon", addon)
+                : $"{e.Old.Version ?? Strings.Get("Row_NoDriver")} -> {e.New.Version ?? "?"}",
             When = e.Time.ToLocalTime().ToString("g", CultureInfo.CurrentCulture),
             Result = ResultOf(e, rollback),
 
@@ -67,6 +69,7 @@ public sealed partial class HistoryRow
         { Result: InstallResult.Failed } when rollback => Strings.Get("Result_RollbackFailed"),
         { Result: InstallResult.Installed } => Strings.Get("Result_Installed"),
         { Result: InstallResult.RebootRequired } => Strings.Get("Result_RebootRequired"),
+        { Result: InstallResult.KeptCurrent, Addon: not null } => Strings.Get("Result_AddonKept"),
         { Result: InstallResult.KeptCurrent } => Strings.Get("Result_KeptCurrent"),
         _ => Strings.Get("Result_Failed"),
     };

@@ -51,7 +51,8 @@ public static class UpdatePlanner
         var skipped = new List<SkippedUpdate>();
         foreach (var item in selected)
         {
-            if (SharedIdError(item.Device, item.Best!.MatchedId, presentList) is { } shared)
+            // WHY not for an add-on: it leaves the driver alone, and Windows gives it to every device it fits anyway.
+            if (item.MissingAddons.Count == 0 && SharedIdError(item.Device, item.Best!.MatchedId, presentList) is { } shared)
             {
                 skipped.Add(new SkippedUpdate(item, shared));
             }

@@ -36,6 +36,7 @@ public static class Rollback
     /// Which entries can be rolled back: ones that installed a driver over an older one, and only the newest driver
     /// change on that device. WHY newest only: rolling back an older entry would skip every later update on the
     /// device (v1 -> v2 -> v3, rolling back the first puts v1 back). An entry already rolled back has a newer change.
+    /// Entries about an add-on don't count: they left the driver alone.
     /// </summary>
     public static bool CanRollBack(InstallHistory history, HistoryEntry entry)
     {
@@ -53,6 +54,7 @@ public static class Rollback
         foreach (var e in history.Entries)
         {
             if (after
+                && e.Addon is null
                 && string.Equals(e.DeviceInstanceId, entry.DeviceInstanceId, StringComparison.OrdinalIgnoreCase)
                 && e.Result is InstallResult.Installed or InstallResult.RebootRequired or InstallResult.RolledBack)
             {
@@ -105,7 +107,7 @@ public static class Rollback
     }
 
     private static bool ReplacedOlderDriver(HistoryEntry entry) =>
-        entry is { Result: InstallResult.Installed or InstallResult.RebootRequired, Old.InfName: not null }
+        entry is { Result: InstallResult.Installed or InstallResult.RebootRequired, Old.InfName: not null, Addon: null }
         && DriverVersion.ParseOrNull(entry.Old.Version) is not null;
 
     public static RollbackPlan? Prepare(InstallHistory history, string id, out RollbackProblem? problem)
@@ -116,6 +118,12 @@ public static class Rollback
         if (entry is not { Result: InstallResult.Installed or InstallResult.RebootRequired })
         {
             problem = new RollbackProblem(entry is null ? $"no history entry '{id}'." : $"entry '{id}' did not install anything ({entry.Result}).", true);
+            return null;
+        }
+
+        if (entry.Addon is not null)
+        {
+            problem = new RollbackProblem("only an add-on of the driver was installed, the driver itself did not change. The restore point can undo it.", true);
             return null;
         }
 

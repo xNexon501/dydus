@@ -12,6 +12,11 @@ public enum ResultSection
     /// <summary>A regular update. Selected by default.</summary>
     Recommended,
 
+    /// <summary>
+    /// The driver is up to date, but an add-on from the opened driver backup is missing. Selected by default.
+    /// </summary>
+    MissingAddon,
+
     /// <summary>Manual-only updates (storage controllers). Never selected by default.</summary>
     Optional,
 
@@ -40,6 +45,7 @@ public static class ResultSections
         {
             DeviceStatus.UpdateAvailable when ignored => ResultSection.Ignored,
             DeviceStatus.UpdateAvailable when result.Check!.ManualOnly => ResultSection.Optional,
+            DeviceStatus.UpdateAvailable when result.Check!.MissingAddons.Count > 0 => ResultSection.MissingAddon,
             DeviceStatus.UpdateAvailable when driverProblem => ResultSection.MissingDriver,
             DeviceStatus.UpdateAvailable => ResultSection.Recommended,
             _ when driverProblem => ResultSection.NoDriverFound,
@@ -50,6 +56,6 @@ public static class ResultSections
 
     /// <summary>Whether updates in this section start out selected (and get ticked by "Select all").</summary>
     public static bool SelectedByDefault(ResultSection section, AppSettings? settings = null) =>
-        section is ResultSection.MissingDriver or ResultSection.Recommended
+        section is ResultSection.MissingDriver or ResultSection.Recommended or ResultSection.MissingAddon
         || (section is ResultSection.Optional && (settings ?? AppSettings.Default).SelectStorageDrivers);
 }

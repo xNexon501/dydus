@@ -1691,4 +1691,25 @@ Przed instalacją każdy sterownik jest sprawdzany ponownie (podpis i dopasowani
 ma już nowszą wersję sterownika, zostaje ona bez zmian.
 </value>
   </data>
+  <data name="Section_MissingAddon" xml:space="preserve">
+    <value>Brakujące dodatki do sterowników</value>
+  </data>
+  <data name="Row_MissingAddon" xml:space="preserve">
+    <value>Sterownik jest aktualny. Brakuje dodatku producenta z kopii: {0}.</value>
+  </data>
+  <data name="Results_MissingAddons" xml:space="preserve">
+    <value>Brakujące dodatki do sterowników: {0}</value>
+  </data>
+  <data name="Results_UpdatesAndAddons" xml:space="preserve">
+    <value>Znalezione aktualizacje sterowników: {0}, brakujące dodatki: {1}</value>
+  </data>
+  <data name="Confirm_Addon" xml:space="preserve">
+    <value>Tylko dodatek: {0} ({1}). Sterownik zostaje bez zmian.</value>
+  </data>
+  <data name="Versions_Addon" xml:space="preserve">
+    <value>Dodatek: {0}</value>
+  </data>
+  <data name="Result_AddonKept" xml:space="preserve">
+    <value>Nie zainstalowano, dodatek już jest</value>
+  </data>
 </root>

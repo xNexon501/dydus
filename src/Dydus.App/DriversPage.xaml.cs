@@ -378,7 +378,8 @@ public sealed partial class DriversPage : Page
         SectionsList.ItemsSource = _groups;
 
         int ignored = run.Results.Count(r => ResultSections.Classify(r, settings) == ResultSection.Ignored);
-        int updates = run.Results.Count(r => r.Status == DeviceStatus.UpdateAvailable) - ignored;
+        int addons = run.Results.Count(r => r.Check is { MissingAddons.Count: > 0 } && ResultSections.Classify(r, settings) != ResultSection.Ignored);
+        int updates = run.Results.Count(r => r.Status == DeviceStatus.UpdateAvailable) - ignored - addons;
         int upToDate = run.Results.Count(r => r.Status == DeviceStatus.UpToDate);
         int nothing = run.Results.Count(r => r.Status == DeviceStatus.NotFound);
         int failed = run.Results.Count(r => r.Status == DeviceStatus.Error);
@@ -387,6 +388,8 @@ public sealed partial class DriversPage : Page
         bool fromFolder = _folder is not null && ReferenceEquals(_folder.Run, run);
         ResultsSummary.Text = updates switch
         {
+            0 when addons > 0 => Strings.Format("Results_MissingAddons", addons),
+            _ when addons > 0 => Strings.Format("Results_UpdatesAndAddons", updates, addons),
             0 => Strings.Get(fromFolder ? "Results_FolderNoUpdates" : "Results_NoUpdates"),
             1 => Strings.Get("Results_OneUpdate"),
             _ => Strings.Format("Results_Updates", updates),

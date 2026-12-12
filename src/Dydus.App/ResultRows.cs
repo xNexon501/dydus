@@ -45,6 +45,9 @@ public sealed partial class DeviceRow : INotifyPropertyChanged
     /// <summary>"Ignore this device" / "Ignore this version" in the details: for every offered update that isn't ignored.</summary>
     public Visibility IgnoreVisibility => Check is not null && IgnoreRule is null ? Visibility.Visible : Visibility.Collapsed;
 
+    /// <summary>WHY not for an add-on: a version rule is about the device's driver, and the add-on has versions of its own.</summary>
+    public Visibility IgnoreVersionVisibility => Check is { MissingAddons.Count: > 0 } ? Visibility.Collapsed : Visibility.Visible;
+
     public Visibility StopIgnoringVisibility => IgnoreRule is not null ? Visibility.Visible : Visibility.Collapsed;
 
     public string IgnoreVersionText => Check?.Best is { } offer ? Strings.Format("Row_IgnoreVersion", offer.Candidate.Version) : "";
@@ -106,7 +109,7 @@ public sealed partial class DeviceRow : INotifyPropertyChanged
             note = ignoreRule.Version is null ? Strings.Get("Row_IgnoredDevice") : Strings.Format("Row_IgnoredVersion", ignoreRule.Version);
             selectable = false;
         }
-        else if (offer is not null && InstallPlan.SharingId(device, offer.MatchedId, present).Count is > 0 and var shared)
+        else if (offer is not null && result.Check!.MissingAddons.Count == 0 && InstallPlan.SharingId(device, offer.MatchedId, present).Count is > 0 and var shared)
         {
             // WHY not selectable: Windows would put the new driver on the other devices too, without a backup.
             note = Strings.Format("Row_SharedId", shared);
@@ -129,10 +132,16 @@ public sealed partial class DeviceRow : INotifyPropertyChanged
             }
         }
 
+        string? addons = result.Check?.AddonNames;
+        if (addons is not null)
+        {
+            note = Strings.Format("Row_MissingAddon", addons) + (note.Length > 0 ? " " + note : "");
+        }
+
         var row = new DeviceRow
         {
             Name = device.DisplayName,
-            Versions = offer is null ? installed : $"{installed}  ->  {offer.Candidate.Version} ({Date(offer.Candidate.Date)})",
+            Versions = offer is null || addons is not null ? installed : $"{installed}  ->  {offer.Candidate.Version} ({Date(offer.Candidate.Date)})",
             Source = offer is null ? "" : string.Join("  |  ", new[] { offer.Candidate.Source, Size(offer.Candidate.SizeBytes) }.Where(s => s.Length > 0)),
             Note = note,
             Details = DetailsOf(device, offer),

@@ -162,7 +162,9 @@ public sealed partial class DriversPage
                     new TextBlock { Text = item.Device.DisplayName, TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] },
                     new TextBlock
                     {
-                        Text = Strings.Format("Confirm_Item", installed, offer.Version, offer.Source),
+                        Text = item.AddonNames is { } addons
+                            ? Strings.Format("Confirm_Addon", addons, offer.Source)
+                            : Strings.Format("Confirm_Item", installed, offer.Version, offer.Source),
                         TextWrapping = TextWrapping.Wrap,
                         Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
                         Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],

@@ -133,6 +133,11 @@ public static class DriverReport
             notes.Add("Storage controller: installed only when picked by hand");
         }
 
+        if (result.Check?.AddonNames is { } addons)
+        {
+            notes.Add($"The driver is up to date; missing add-on from the driver backup: {addons}");
+        }
+
         if (group == ReportGroup.NotChecked)
         {
             notes.Add("The Microsoft Update Catalog limits requests; run the check again later");

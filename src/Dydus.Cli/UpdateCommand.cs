@@ -392,7 +392,7 @@ internal static class UpdateCommand
         Console.WriteLine();
         foreach (var e in entries)
         {
-            Console.WriteLine($" {e.DeviceName}: {e.Old.Version ?? "no driver"} -> {e.New.Version ?? "(after restart)"}  {LogLines.Result(e.Result)}");
+            Console.WriteLine($" {e.DeviceName}: {LogLines.Versions(e)}  {LogLines.Result(e)}");
             if (LogLines.Message(e) is { } message)
             {
                 Console.WriteLine($"     {message}");
@@ -415,8 +415,7 @@ internal static class UpdateCommand
         Console.WriteLine("Will install, in this order:");
         foreach (var c in plan)
         {
-            var offer = c.Best!;
-            Console.WriteLine($" {c.Device.DisplayName}: {c.Device.Driver?.Version ?? "no driver"} -> {offer.Candidate.Version} ({offer.Candidate.Source})");
+            Console.WriteLine($" {LogLines.Planned(c)}");
             Console.WriteLine($"     device {c.Device.InstanceId}");
         }
 

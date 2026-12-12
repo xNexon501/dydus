@@ -30,6 +30,7 @@ public static class LogLines
         RestorePointReused r => $"Windows creates at most one restore point per 24 hours, so it kept the existing one{When(r.Point)} (#{r.Point.SequenceNumber}). It also covers this run.",
         RestorePointReady r => $"Restore point #{r.Point.SequenceNumber} created",
         RestorePointNotClosed => "Warning: could not close the restore point.",
+        InstallStarted { Addons: { } addons } s => $"[{s.Index + 1}/{s.Count}] Installing the add-on {addons} on {s.Device.DisplayName}...",
         InstallStarted s => $"[{s.Index + 1}/{s.Count}] Installing {s.Device.DisplayName} {s.Version}...",
         EntryRecorded r => $"[{r.Index + 1}] {Entry(r.Entry)}",
         WorkFolderNotDeleted w => $"Warning: could not delete {w.Path}: {w.Error}",
@@ -87,7 +88,9 @@ public static class LogLines
     {
         ArgumentNullException.ThrowIfNull(item);
         var offer = item.Best ?? throw new ArgumentException("The item has no offer.", nameof(item));
-        return $"{item.Device.DisplayName}: {item.Device.Driver?.Version ?? "no driver"} -> {offer.Candidate.Version} ({offer.Candidate.Source})";
+        return item.AddonNames is { } addons
+            ? $"{item.Device.DisplayName}: add-on {addons} ({offer.Candidate.Source}), the driver {item.Device.Driver?.Version} stays"
+            : $"{item.Device.DisplayName}: {item.Device.Driver?.Version ?? "no driver"} -> {offer.Candidate.Version} ({offer.Candidate.Source})";
     }
 
     /// <summary>How an update run ended, for a log's header: its result and a one-line summary.</summary>
@@ -120,11 +123,27 @@ public static class LogLines
         _ => "FAILED",
     };
 
+    /// <summary>What happened to the device of a history entry.</summary>
+    public static string Result(HistoryEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return entry is { Addon: not null, Result: InstallResult.KeptCurrent } ? "not installed, the add-on is already there" : Result(entry.Result);
+    }
+
+    /// <summary>What a history entry changed: the driver's versions, or the add-ons installed on top of it.</summary>
+    public static string Versions(HistoryEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return entry.Addon is { } addon
+            ? $"add-on {addon}"
+            : $"{entry.Old.Version ?? "no driver"} -> {entry.New.Version ?? "(after restart)"}";
+    }
+
     /// <summary>One history entry on one line: device, versions, result and, for a failure, why.</summary>
     public static string Entry(HistoryEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        string line = $"{entry.DeviceName}: {entry.Old.Version ?? "no driver"} -> {entry.New.Version ?? "(after restart)"}  {Result(entry.Result)}";
+        string line = $"{entry.DeviceName}: {Versions(entry)}  {Result(entry)}";
         return Message(entry) is { } message ? $"{line} ({message})" : line;
     }
 

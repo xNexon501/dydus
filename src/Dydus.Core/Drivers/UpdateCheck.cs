@@ -48,4 +48,16 @@ public sealed record DeviceUpdateCheck(
     UpdateStatus Status,
     DriverOffer? Best,
     bool ManualOnly,
-    IReadOnlyList<RejectedCandidate> Rejected);
+    IReadOnlyList<RejectedCandidate> Rejected)
+{
+    /// <summary>
+    /// Not empty only for a restore from a driver backup: the device's driver stays, these extension INFs are missing.
+    /// <see cref="Best"/> is then the first of them.
+    /// </summary>
+    public IReadOnlyList<DriverOffer> MissingAddons { get; init; } = [];
+
+    /// <summary>The missing add-ons by name and version, e.g. <c>hdx_gigabyteext_rtk 6.0.9075.1</c>; null for a driver.</summary>
+    public string? AddonNames => MissingAddons.Count == 0
+        ? null
+        : string.Join(", ", MissingAddons.Select(a => $"{WindowsPath.FileName(a.Candidate.Title).Replace(".inf", "", StringComparison.OrdinalIgnoreCase)} {a.Candidate.Version}"));
+}
