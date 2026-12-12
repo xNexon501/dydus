@@ -159,13 +159,19 @@ public sealed partial class HistoryPage : Page
             body += " " + Strings.Get("Restore_RevocationNotChecked");
         }
 
+        // WHY the engine's message as is: same as for a failure.
+        if (outcome.Warning is { } warning)
+        {
+            body += " " + warning;
+        }
+
         if (outcome.RebootRequired)
         {
             ShowResult(InfoBarSeverity.Warning, Strings.Get("Restore_Restart"), body, showRestart: true);
         }
         else
         {
-            ShowResult(InfoBarSeverity.Success, Strings.Get("Restore_Done"), body);
+            ShowResult(outcome.Warning is null ? InfoBarSeverity.Success : InfoBarSeverity.Warning, Strings.Get("Restore_Done"), body);
         }
     }
 

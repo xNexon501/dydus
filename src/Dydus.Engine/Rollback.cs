@@ -21,6 +21,9 @@ public sealed record RollbackProblem(string Message, bool InvalidRequest);
 public sealed record RollbackOutcome(HistoryEntry Entry, bool RebootRequired)
 {
     public bool Succeeded => Entry.Result == InstallResult.RolledBack;
+
+    /// <summary>The old driver is back, but something else went wrong (a disabled device is enabled now).</summary>
+    public string? Warning { get; init; }
 }
 
 /// <summary>
@@ -196,7 +199,7 @@ public static class Rollback
         var (result, message) = Result(attempt, plan.OldVersion, after);
         var rollback = Entry(entry, history.Current.NewId(DateTimeOffset.Now), DateTimeOffset.Now, result, message);
         history.Add(rollback);
-        return new RollbackOutcome(rollback, attempt.RebootRequired);
+        return new RollbackOutcome(rollback, attempt.RebootRequired) { Warning = result == InstallResult.RolledBack ? attempt.Error : null };
     }
 
     /// <summary>The history result of putting <paramref name="oldVersion"/> back, from Windows' answer and the device afterwards.</summary>

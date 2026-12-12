@@ -118,9 +118,32 @@ public class MissingAddonsTests
     }
 
     [Fact]
-    public void AreRecorded_WhenAnyDeviceNamesOne()
+    public void AreRecorded_OnANewWindows_OrWhenAnyDeviceNamesOne()
     {
-        Assert.False(MissingAddons.AreRecorded([Device()]));
-        Assert.True(MissingAddons.AreRecorded([Device(), Device("oem5.inf")]));
+        var win10 = new TargetPlatform("amd64", 10, 0, 19045);
+        Assert.False(MissingAddons.AreRecorded([Device()], win10));
+        Assert.True(MissingAddons.AreRecorded([Device(), Device("oem5.inf")], win10));
+
+        // Right after a reinstall no device may have an extension yet.
+        Assert.True(MissingAddons.AreRecorded([Device()], _win11));
+    }
+
+    [Fact]
+    public void StorageControllersChangedBy_OnlyOtherStorageDevicesThatLackIt()
+    {
+        var extension = Extension(_realtek, "1.0.0.0", 2020).Candidate;
+        var storage = Device() with { InstanceId = "S1", ClassGuid = new Guid("4d36e97b-e325-11ce-bfc1-08002be10318") };
+        Device[] present =
+        [
+            Device(),
+            storage,
+            storage with { InstanceId = "has it", ExtensionConfigurations = [$"oem5.inf:{Id},Install,01/01/2020,1.0.0.0"] },
+            storage with { InstanceId = "no driver", Driver = null },
+            storage with { InstanceId = "another ID", HardwareIds = ["PCI\\X"] },
+            Device() with { InstanceId = "audio twin" },
+        ];
+
+        Assert.Equal(["S1"], MissingAddons.StorageControllersChangedBy(extension, Device(), present).Select(d => d.InstanceId));
+        Assert.Empty(MissingAddons.StorageControllersChangedBy(extension, storage, [storage]));
     }
 }

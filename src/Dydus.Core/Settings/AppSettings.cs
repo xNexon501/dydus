@@ -25,6 +25,13 @@ public sealed record IgnoredUpdate(string DeviceInstanceId, string DeviceName, s
     public bool Matches(DeviceUpdateCheck check)
     {
         ArgumentNullException.ThrowIfNull(check);
+
+        // WHY only a rule for the whole device: a version rule is about the driver, and an add-on has versions of its own.
+        if (check.MissingAddons.Count > 0)
+        {
+            return Version is null && SameDevice(check.Device.InstanceId);
+        }
+
         return check.Best is { } best
             ? Matches(check.Device.InstanceId, best.Candidate.Version.ToString())
             : Version is null && SameDevice(check.Device.InstanceId);

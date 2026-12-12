@@ -15,14 +15,45 @@ public sealed record AddonExtension(Guid ExtensionId, DriverCandidate Candidate)
 /// </summary>
 public static class MissingAddons
 {
+    /// <summary>The oldest build (Windows 11 24H2) known to record the applied extension INFs.</summary>
+    private const int RecordingBuild = 26100;
+
     /// <summary>
-    /// Whether this Windows records which extension INFs it applied. WHY read from the devices and not from a build
-    /// number: the record is undocumented. Windows 10 was seen without it.
+    /// Whether this Windows records which extension INFs it applied. WHY the build too: right after a reinstall no
+    /// device may have one yet. WHY the devices too: the record is undocumented, so older builds may keep it; Windows 10
+    /// was seen without it.
     /// </summary>
-    public static bool AreRecorded(IEnumerable<Device> present)
+    public static bool AreRecorded(IEnumerable<Device> present, TargetPlatform platform)
     {
         ArgumentNullException.ThrowIfNull(present);
-        return present.Any(d => d.ExtensionConfigurations.Count > 0);
+        ArgumentNullException.ThrowIfNull(platform);
+        return platform.Build >= RecordingBuild || present.Any(d => d.ExtensionConfigurations.Count > 0);
+    }
+
+    /// <summary>
+    /// Present devices other than <paramref name="device"/> that installing the extension would change too although
+    /// they are storage controllers: Windows applies it to every device with a driver that it fits.
+    /// </summary>
+    public static IReadOnlyList<Device> StorageControllersChangedBy(DriverCandidate extension, Device device, IEnumerable<Device> present)
+    {
+        ArgumentNullException.ThrowIfNull(extension);
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(present);
+        return [.. present.Where(d =>
+            !string.Equals(d.InstanceId, device.InstanceId, StringComparison.OrdinalIgnoreCase)
+            && d.Driver is not null
+            && d.ClassGuid is { } cls && DriverRanker.BootCriticalClasses.Contains(cls)
+            && d.HardwareIds.Concat(d.CompatibleIds).Any(id => extension.HardwareIds.Contains(id, StringComparer.OrdinalIgnoreCase))
+            && !d.ExtensionConfigurations.Any(record => Names(record, extension)))];
+    }
+
+    /// <summary>Whether a device's record (see <see cref="Device.ExtensionConfigurations"/>) names an ID and the version of the extension.</summary>
+    public static bool Names(string record, DriverCandidate extension)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        ArgumentNullException.ThrowIfNull(extension);
+        return record.EndsWith("," + extension.Version, StringComparison.Ordinal)
+            && extension.HardwareIds.Any(id => record.Contains(":" + id + ",", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>

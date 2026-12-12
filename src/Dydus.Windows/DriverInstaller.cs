@@ -240,16 +240,25 @@ public static unsafe class DriverInstaller
 
             return new InstallAttempt(InstallOutcome.Failed, false, $"{Path.GetFileName(infPath)} has no driver {version} for this device");
         });
-        if (!disabled || attempt.Outcome != InstallOutcome.Installed)
+        if (!disabled || attempt.Outcome == InstallOutcome.NoDevice)
+        {
+            return attempt;
+        }
+
+        // WHY looked at after a failure too: the call may fail after it already enabled the device.
+        if (attempt.Outcome != InstallOutcome.Installed
+            && Scan(out var now) is null
+            && now.All(d => d.ProblemCode == ProblemCodes.Disabled || !string.Equals(d.InstanceId, instanceId, StringComparison.OrdinalIgnoreCase)))
         {
             return attempt;
         }
 
         var again = DeviceActions.Disable(instanceId);
+        string? enabled = again.Succeeded ? null : $"the device was disabled before and is enabled now: {again.Error}";
         return attempt with
         {
             RebootRequired = attempt.RebootRequired || again.RebootRequired,
-            Error = again.Succeeded ? null : $"the device was disabled before and is enabled now: {again.Error}",
+            Error = attempt.Error is null || enabled is null ? attempt.Error ?? enabled : $"{attempt.Error}; {enabled}",
         };
     }
 

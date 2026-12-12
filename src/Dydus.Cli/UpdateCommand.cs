@@ -325,11 +325,11 @@ internal static class UpdateCommand
                     : $"Error: could not create a restore point ({outcome.RestorePointError}). Nothing was installed. Run again with --skip-restore-point to install without one.");
                 return Finish(outcome.Entries, options.Json, 3);
             case UpdateStop.Cancelled:
-                Finish(outcome.Entries, options.Json, 130);
+                Finish(outcome.Entries, options.Json, 130, outcome.RebootRequired);
                 Console.Error.WriteLine("Cancelled. Nothing more will be installed.");
                 return 130;
             default:
-                return Finish(outcome.Entries, options.Json, outcome.AllSucceeded ? 0 : 3);
+                return Finish(outcome.Entries, options.Json, outcome.AllSucceeded ? 0 : 3, outcome.RebootRequired);
         }
     }
 
@@ -381,7 +381,7 @@ internal static class UpdateCommand
         return check.WuaFailed || failed > 0 || notChecked > 0;
     }
 
-    internal static int Finish(IReadOnlyList<HistoryEntry> entries, bool json, int exitCode)
+    internal static int Finish(IReadOnlyList<HistoryEntry> entries, bool json, int exitCode, bool restart = false)
     {
         if (json)
         {
@@ -399,7 +399,7 @@ internal static class UpdateCommand
             }
         }
 
-        if (entries.Any(e => e.Result == InstallResult.RebootRequired))
+        if (restart || entries.Any(e => e.Result == InstallResult.RebootRequired))
         {
             Console.WriteLine();
             Console.WriteLine("Restart Windows to finish the update. DYDUŚ never restarts on its own.");

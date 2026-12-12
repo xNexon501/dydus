@@ -117,7 +117,10 @@ public sealed record UpdateOutcome(
 {
     public bool AllSucceeded => Entries.All(e => e.Result is InstallResult.Installed or InstallResult.RebootRequired or InstallResult.KeptCurrent);
 
-    public bool RebootRequired => Entries.Any(e => e.Result == InstallResult.RebootRequired);
+    /// <summary>An add-on needs a restart although its entry has another result (a second add-on failed, or the driver was kept).</summary>
+    public bool AddonNeedsRestart { get; init; }
+
+    public bool RebootRequired => AddonNeedsRestart || Entries.Any(e => e.Result == InstallResult.RebootRequired);
 }
 
 /// <summary>
@@ -446,6 +449,7 @@ public static class Updater
         CancellationToken ct)
     {
         var thisRun = new List<HistoryEntry>();
+        bool addonRestart = false;
 
         void Record(int index, HistoryEntry entry)
         {
@@ -466,7 +470,7 @@ public static class Updater
                 Record(i, Entry(history, item.Device, item.Best!, item.Best!.Candidate.Source, null, InstallResult.Failed, message, point, addon: item.AddonNames));
             }
 
-            return new UpdateOutcome(thisRun, stop, step?.Result, step?.Error);
+            return new UpdateOutcome(thisRun, stop, step?.Result, step?.Error) { AddonNeedsRestart = addonRestart };
         }
 
         UpdateOutcome RestoreStop(int from, RestorePointStep step) => step.Stop == UpdateStop.Cancelled
@@ -573,7 +577,7 @@ public static class Updater
             InstallOne(i, ready.Check, ready.Package, ready.Source);
         }
 
-        return new UpdateOutcome(thisRun, UpdateStop.Completed);
+        return new UpdateOutcome(thisRun, UpdateStop.Completed) { AddonNeedsRestart = addonRestart };
 
         // An OperationCanceledException here is a timeout inside the lookup or download, not the user.
         static string FailureMessage(Exception ex) => ex is OperationCanceledException ? "the download timed out" : ex.Message;
@@ -682,6 +686,25 @@ public static class Updater
             }
 
             var (result, message) = InfResult(attempt, package.Offer.Candidate.Version, after);
+            if (attempt.Outcome == InstallOutcome.NotBetter)
+            {
+                // WHY: the device keeps its driver, so nothing else would apply the add-ons that are in the store now, and
+                // the next restore would offer the same driver again, not them.
+                foreach (var (inf, offer) in package.DriverExtensions)
+                {
+                    var (addon, why) = InstallExtension(device, inf, offer);
+                    if (addon is InstallResult.Installed or InstallResult.RebootRequired)
+                    {
+                        notStaged.Add($"its add-on {Path.GetFileName(inf)} was installed" + (addon == InstallResult.RebootRequired ? ", restart Windows to finish" : ""));
+                    }
+
+                    if (why is not null && addon != InstallResult.KeptCurrent)
+                    {
+                        notStaged.Add($"{Path.GetFileName(inf)}: {why}");
+                    }
+                }
+            }
+
             Record(index, Entry(history, device, package.Offer, source, backup, result, WithNotes(message, notStaged), point, entryId));
         }
 
@@ -720,8 +743,7 @@ public static class Updater
             var results = new List<InstallResult>();
             foreach (var (inf, offer) in package.Extensions)
             {
-                var attempt = calls.InstallExtension(inf);
-                var (result, message) = ExtensionResult(attempt, offer, check.Device.InstanceId, attempt.Outcome == InstallOutcome.Installed ? ScanAgain() : null);
+                var (result, message) = InstallExtension(check.Device, inf, offer);
                 results.Add(result);
                 if (message is not null)
                 {
@@ -734,7 +756,36 @@ public static class Updater
                 : results.Contains(InstallResult.RebootRequired) ? InstallResult.RebootRequired
                 : results.Contains(InstallResult.Installed) ? InstallResult.Installed
                 : InstallResult.KeptCurrent;
+            if (worst == InstallResult.Failed && results.Contains(InstallResult.RebootRequired))
+            {
+                problems.Add("restart Windows to finish the add-on that was installed");
+            }
+
             Record(index, Entry(history, check.Device, package.Offer, source, null, worst, WithNotes(null, problems), point, addon: check.AddonNames));
+        }
+
+        // One extension INF, also onto other devices it fits: Windows offers no call for a single device.
+        (InstallResult Result, string? Message) InstallExtension(Device device, string inf, DriverOffer offer)
+        {
+            if (ScanAgain() is not { } before)
+            {
+                return (InstallResult.Failed, "not installed: the devices could not be read");
+            }
+
+            bool Planned(Device d) => plan.Any(p => string.Equals(p.Device.InstanceId, d.InstanceId, StringComparison.OrdinalIgnoreCase));
+
+            // WHY refused: storage controllers are only changed when the user picks them by hand.
+            if (MissingAddons.StorageControllersChangedBy(offer.Candidate, device, before).FirstOrDefault(d => !Planned(d)) is { } storage)
+            {
+                return (InstallResult.Failed, $"not installed: it would also change the storage controller {storage.DisplayName}, which was not selected");
+            }
+
+            var attempt = calls.InstallExtension(inf);
+            addonRestart |= attempt.Outcome == InstallOutcome.Installed && attempt.RebootRequired;
+            var after = attempt.Outcome == InstallOutcome.Installed ? ScanAgain() : null;
+            var (result, message) = ExtensionResult(attempt, offer, device.InstanceId, before, after);
+            var others = (after ?? []).Where(d => !Planned(d) && GotNow(before, d, offer)).Select(d => d.DisplayName).ToList();
+            return others.Count == 0 ? (result, message) : (result, WithNotes(message, [$"Windows also added it to {string.Join(", ", others)}"]));
         }
 
         IReadOnlyList<Device>? ScanAgain()
@@ -751,25 +802,37 @@ public static class Updater
     }
 
     /// <summary>The result of installing one extension INF, from Windows' answer and the devices afterwards.</summary>
+    /// <param name="before">The devices right before the install.</param>
     /// <param name="after">The devices after the install, or null when they could not be read.</param>
-    internal static (InstallResult Result, string? Message) ExtensionResult(InstallAttempt attempt, DriverOffer offer, string instanceId, IReadOnlyList<Device>? after) => attempt.Outcome switch
+    internal static (InstallResult Result, string? Message) ExtensionResult(
+        InstallAttempt attempt, DriverOffer offer, string instanceId, IReadOnlyList<Device> before, IReadOnlyList<Device>? after) => attempt.Outcome switch
+        {
+            InstallOutcome.Installed when attempt.RebootRequired => (InstallResult.RebootRequired, null),
+            InstallOutcome.Installed when after is null => (InstallResult.Failed, "the device could not be checked after the install"),
+
+            // WHY said: without a record (Windows 10) nothing shows whether the device really uses it.
+            InstallOutcome.Installed when !after.Any(d => d.ExtensionConfigurations.Count > 0) =>
+                (InstallResult.Installed, "this Windows lists no applied add-ons, so the result could not be checked"),
+
+            // WHY checked: success only means that some device got it.
+            InstallOutcome.Installed when !after.Any(d => string.Equals(d.InstanceId, instanceId, StringComparison.OrdinalIgnoreCase) && GotNow(before, d, offer)) =>
+                (InstallResult.Failed, "Windows reported success, but the device does not have the add-on"),
+            InstallOutcome.Installed => (InstallResult.Installed, null),
+            InstallOutcome.NotBetter => (InstallResult.KeptCurrent, "Windows already has this add-on or a newer one"),
+            _ => (InstallResult.Failed, attempt.Error),
+        };
+
+    /// <summary>
+    /// Whether the device has a record of the extension that it did not have before. WHY only a new one counts: a maker
+    /// may ship several extension INFs with the same ID and version, and the record does not say which one it is.
+    /// </summary>
+    private static bool GotNow(IReadOnlyList<Device> before, Device device, DriverOffer offer)
     {
-        InstallOutcome.Installed when attempt.RebootRequired => (InstallResult.RebootRequired, null),
-
-        // WHY checked: success only means that some device got it. Not where Windows keeps no record of it.
-        InstallOutcome.Installed when after is not null && MissingAddons.AreRecorded(after) && !Applied(after, instanceId, offer) =>
-            (InstallResult.Failed, "Windows reported success, but the device does not have the add-on"),
-        InstallOutcome.Installed => (InstallResult.Installed, null),
-        InstallOutcome.NotBetter => (InstallResult.KeptCurrent, "Windows already has this add-on or a newer one"),
-        _ => (InstallResult.Failed, attempt.Error),
-    };
-
-    /// <summary>Whether the device's record names an extension with the offer's matched ID, date and version.</summary>
-    private static bool Applied(IReadOnlyList<Device> devices, string instanceId, DriverOffer offer) =>
-        devices.FirstOrDefault(d => string.Equals(d.InstanceId, instanceId, StringComparison.OrdinalIgnoreCase)) is { } device
-        && device.ExtensionConfigurations.Any(e =>
-            e.Contains(":" + offer.MatchedId + ",", StringComparison.OrdinalIgnoreCase)
-            && e.EndsWith("," + offer.Candidate.Version, StringComparison.Ordinal));
+        var old = before.FirstOrDefault(d => string.Equals(d.InstanceId, device.InstanceId, StringComparison.OrdinalIgnoreCase));
+        return device.ExtensionConfigurations
+            .Except(old?.ExtensionConfigurations ?? [], StringComparer.OrdinalIgnoreCase)
+            .Any(record => MissingAddons.Names(record, offer.Candidate));
+    }
 
     /// <summary>The history result of a PnP install of <paramref name="version"/>, from Windows' answer and the device afterwards.</summary>
     internal static (InstallResult Result, string? Message) InfResult(InstallAttempt attempt, DriverVersion version, Device? after)

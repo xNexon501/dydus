@@ -139,6 +139,11 @@ internal static class HistoryCommands
         Console.WriteLine(outcome.Succeeded
             ? $"Rolled back to {entry.Old.Version}." + (outcome.RebootRequired ? " Restart Windows to finish." : "")
             : $"Rollback FAILED: {outcome.Entry.Message}");
+        if (outcome.Warning is { } warning)
+        {
+            Console.Error.WriteLine($"Warning: {warning}");
+        }
+
         return outcome.Succeeded ? 0 : 3;
     }
 

@@ -501,7 +501,7 @@ public static class ReinstallBackup
         Func<IReadOnlyList<StorePackage>> readStore)
     {
         private readonly Dictionary<BackupAddon, AddonExtension?> _read = new(ReferenceEqualityComparer.Instance);
-        private readonly bool _recorded = MissingAddons.AreRecorded(present);
+        private readonly bool _recorded = MissingAddons.AreRecorded(present, platform);
         private IReadOnlyList<StorePackage>? _store;
 
         public Dictionary<DriverCandidate, AddonRestore> Restores { get; } = new(ReferenceEqualityComparer.Instance);
@@ -639,13 +639,18 @@ public static class ReinstallBackup
         var inf = ReadInf(copy, package.Inf, names, platform, out var infs, out var unreadable);
         if (PackageCheck.ChooseUpdate([inf], names, device, fetched.Offer.Candidate, platform, out string? reason, out bool noUpdate, replaceGeneric: true) is not { } choice)
         {
-            notAnUpdate = noUpdate ? reason : throw new PackageVerificationException(reason!);
+            notAnUpdate = noUpdate ? (package.Addons.Count == 0 ? reason : $"{reason}; its add-ons were not restored, open the backup again for them") : throw new PackageVerificationException(reason!);
             return null;
         }
 
         Verify(copy, choice.Inf, infs, names, unreadable, ct);
         var (addons, unusable) = PrepareAddons(package.Addons, fetched, platform, ct);
-        return new VerifiedPackage(Path.Combine(copy, choice.Inf.RelativePath), choice.Offer, copy) { AddonInfs = [.. addons.Select(a => a.InfPath)], UnusableAddons = unusable };
+        return new VerifiedPackage(Path.Combine(copy, choice.Inf.RelativePath), choice.Offer, copy)
+        {
+            AddonInfs = [.. addons.Select(a => a.InfPath)],
+            DriverExtensions = [.. addons.Select(a => (a.InfPath, Offer: ExtensionOffer(a, device, platform))).Where(a => a.Offer is not null).Select(a => (a.InfPath, a.Offer!))],
+            UnusableAddons = unusable,
+        };
     }
 
     /// <summary>The extensions first, then the components: the order <see cref="Updater.Fetched.AddonErrors"/> counts them in.</summary>
@@ -660,18 +665,15 @@ public static class ReinstallBackup
     {
         var (verified, unusable) = PrepareAddons(AddonsOf(restore), fetched, platform, ct);
 
-        // WHY the signed copy's own IDs again: the offer was made from the INF in the backup folder, before its
-        // signature was checked, and for the device as it was then.
-        List<string> ids = [.. device.HardwareIds, .. device.CompatibleIds];
         var extensions = new List<(string InfPath, DriverOffer Offer)>();
-        foreach (var (offer, addon) in restore.Extensions)
+        foreach (var (_, addon) in restore.Extensions)
         {
             if (verified.FirstOrDefault(v => ReferenceEquals(v.Addon, addon)) is not { } found)
             {
                 continue;
             }
 
-            if (found.Inf.HardwareIds.Contains(offer.MatchedId, StringComparer.OrdinalIgnoreCase) && ids.Contains(offer.MatchedId, StringComparer.OrdinalIgnoreCase))
+            if (ExtensionOffer(found, device, platform) is { } offer)
             {
                 extensions.Add((found.InfPath, offer));
             }
@@ -692,6 +694,23 @@ public static class ReinstallBackup
             AddonInfs = [.. verified.Where(v => restore.Components.Any(c => ReferenceEquals(c, v.Addon))).Select(v => v.InfPath)],
             UnusableAddons = unusable,
         };
+    }
+
+    /// <summary>
+    /// The verified extension INF as an offer for the device, or null when it is none or does not fit. WHY not the
+    /// check's own offer: that one came from the INF before its signature was checked, and for the device as it was then.
+    /// </summary>
+    private static DriverOffer? ExtensionOffer(VerifiedAddon addon, Device device, TargetPlatform platform)
+    {
+        var template = new DriverCandidate { Source = SourceName, Id = addon.Inf.RelativePath, Title = addon.Inf.RelativePath, Version = default, Date = default };
+        if (addon.Inf.Inf.ExtensionId is null || addon.Inf.AsCandidate(template, platform) is not { } candidate)
+        {
+            return null;
+        }
+
+        List<string> ids = [.. device.HardwareIds, .. device.CompatibleIds];
+        int index = ids.FindIndex(id => candidate.HardwareIds.Contains(id, StringComparer.OrdinalIgnoreCase));
+        return index < 0 ? null : new DriverOffer(candidate, ids[index], index);
     }
 
     /// <param name="InfPath">Its INF in the admin-only work folder.</param>

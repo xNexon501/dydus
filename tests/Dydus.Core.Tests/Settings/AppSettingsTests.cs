@@ -25,6 +25,17 @@ public class AppSettingsTests
         Assert.Null(settings.IgnoreRuleFor(Check("PCI\\X\\2")));
     }
 
+    /// <summary>An ignored driver version must not hide an add-on that happens to have the same version.</summary>
+    [Fact]
+    public void IgnoreRuleFor_MissingAddon_OnlyARuleForTheWholeDevice()
+    {
+        var check = Check("PCI\\A\\1");
+        check = check with { MissingAddons = [check.Best!] };
+
+        Assert.Null(AppSettings.Default.Ignore(new IgnoredUpdate("PCI\\A\\1", "A", "2.0.0.0")).IgnoreRuleFor(check));
+        Assert.NotNull(AppSettings.Default.Ignore(new IgnoredUpdate("PCI\\A\\1", "A", null)).IgnoreRuleFor(check));
+    }
+
     [Fact]
     public void IgnoreRuleFor_Version_OnlyThatVersion()
     {

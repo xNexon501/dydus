@@ -136,6 +136,10 @@ public sealed partial class DeviceRow : INotifyPropertyChanged
         if (addons is not null)
         {
             note = Strings.Format("Row_MissingAddon", addons) + (note.Length > 0 ? " " + note : "");
+            if (ProblemCodes.IsDriverProblem(device.ProblemCode))
+            {
+                note = device.StatusText + ". " + note;
+            }
         }
 
         var row = new DeviceRow
