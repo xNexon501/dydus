@@ -173,7 +173,7 @@ public static class Rollback
         bool revocationChecked = true;
         try
         {
-            unsigned = Unsigned(inf, platform, out revocationChecked);
+            unsigned = Unsigned(inf, platform, inbox: entry.BackupFolder is null, out revocationChecked);
         }
         catch (Exception ex) when (ex is IOException or InfFormatException or UnauthorizedAccessException)
         {
@@ -257,17 +257,26 @@ public static class Rollback
     /// then the revocation servers can't be reached. The backup is local and admin-only; a certificate known to be
     /// revoked still fails.
     /// </summary>
-    private static string? Unsigned(string infPath, TargetPlatform platform, out bool revocationChecked)
+    /// <param name="inbox">The INF is Windows' own copy of an old driver that was not backed up, because it ships with Windows.</param>
+    internal static string? Unsigned(string infPath, TargetPlatform platform, bool inbox, out bool revocationChecked)
     {
         revocationChecked = true;
         var inf = PackageInf.Read(Path.GetFileName(infPath), DriverInf.Load(infPath), platform);
-        if (inf.CatalogFile is null)
+        SignatureCheck check;
+        if (inf.CatalogFile is not null)
+        {
+            string catalog = Path.Combine(Path.GetDirectoryName(infPath)!, inf.CatalogFile);
+            check = SignatureVerifier.VerifyCatalogMember(catalog, infPath, acceptRevocationOffline: true);
+        }
+        else if (inbox)
+        {
+            check = SignatureVerifier.VerifySystemInf(infPath, acceptRevocationOffline: true);
+        }
+        else
         {
             return "the INF names no catalog file";
         }
 
-        string catalog = Path.Combine(Path.GetDirectoryName(infPath)!, inf.CatalogFile);
-        var check = SignatureVerifier.VerifyCatalogMember(catalog, infPath, acceptRevocationOffline: true);
         revocationChecked = check.RevocationChecked;
         return check.IsTrusted ? null : check.Describe();
     }

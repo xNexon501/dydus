@@ -53,6 +53,32 @@ public sealed class TrustSmokeTests : IDisposable
     }
 
     [Fact]
+    public void VerifySystemInf_DriversThatShipWithWindows_AreTrusted_AndATamperedCopyIsNot()
+    {
+        // The basic display driver is on every Windows, and is what a graphics card goes back to; the others are what
+        // this PC's devices run. None of them names a catalog file.
+        string[] infs =
+        [
+            "display.inf",
+            .. DeviceScanner.Scan()
+                .Select(d => d.Driver?.InfPath)
+                .OfType<string>()
+                .Where(i => !i.StartsWith("oem", StringComparison.OrdinalIgnoreCase)),
+        ];
+        foreach (string inf in infs.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            string store = DriverBackup.DriverStoreInf(inf);
+            var check = SignatureVerifier.VerifySystemInf(store);
+
+            Assert.True(check.IsTrusted, $"{store}: {check.Describe()}");
+        }
+
+        string tampered = Path.Combine(_dir, "display.inf");
+        File.WriteAllBytes(tampered, [.. File.ReadAllBytes(DriverBackup.DriverStoreInf("display.inf")), (byte)'\n']);
+        Assert.False(SignatureVerifier.VerifySystemInf(tampered).IsTrusted);
+    }
+
+    [Fact]
     public void Extract_CabBuiltWithMakecab_ExtractsEveryFile()
     {
         string source = Directory.CreateDirectory(Path.Combine(_dir, "src")).FullName;

@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.Win32.SafeHandles;
 using Windows.Win32;
+using Windows.Win32.Devices.DeviceAndDriverInstallation;
 using Windows.Win32.Foundation;
 using Windows.Win32.Security.Cryptography;
 using Windows.Win32.Security.Cryptography.Catalog;
@@ -165,6 +166,31 @@ public static unsafe class SignatureVerifier
         }
 
         return new SignatureCheck(status, []);
+    }
+
+    /// <summary>
+    /// Verifies an INF that ships with Windows against the system catalog that lists it. WHY not its own catalog: "System-supplied
+    /// INF files never have CatalogFile= entries because the operating system validates the signature for such an INF
+    /// against all system-supplied xxx.cat files" (Microsoft Learn, INF Version section). Windows only names the
+    /// catalog here; the signature and the INF's hash are then checked as for every other catalog.
+    /// </summary>
+    /// <returns>Not trusted (TRUST_E_NOSIGNATURE) when no catalog on this PC lists the INF, e.g. because it was changed.</returns>
+    public static SignatureCheck VerifySystemInf(string infPath, bool acceptRevocationOffline = false)
+    {
+        string path = Path.GetFullPath(infPath);
+        var info = new SP_INF_SIGNER_INFO_V2_W { cbSize = (uint)sizeof(SP_INF_SIGNER_INFO_V2_W) };
+        fixed (char* pPath = path)
+        {
+            if (!PInvoke.SetupVerifyInfFile(pPath, null, &info))
+            {
+                return new SignatureCheck(unchecked((int)0x800B0100), []); // TRUST_E_NOSIGNATURE
+            }
+        }
+
+        string catalog = info.CatalogFile.ToString();
+        return File.Exists(catalog)
+            ? VerifyCatalogMember(catalog, path, acceptRevocationOffline)
+            : new SignatureCheck(unchecked((int)0x800B0100), []);
     }
 
     private static WINTRUST_DATA NewData(WINTRUST_DATA_UNION_CHOICE choice, bool checkRevocation = true) => new()

@@ -1,6 +1,7 @@
 using Dydus.Core.Drivers;
 using Dydus.Core.Hardware;
 using Dydus.Core.History;
+using Dydus.Core.Inf;
 using Dydus.Windows;
 
 namespace Dydus.Engine.Tests;
@@ -28,6 +29,20 @@ public class RollbackTests
         null);
 
     private static InstallHistory History(params HistoryEntry[] entries) => new(InstallHistory.CurrentSchemaVersion, entries);
+
+    /// <summary>
+    /// A driver that ships with Windows names no catalog file and was never backed up: it must not be refused for that.
+    /// The same INF in a backup is refused, a backed-up package always has its own catalog.
+    /// </summary>
+    [Fact]
+    public void Unsigned_InfWithoutACatalog_PassesOnlyAsWindowsOwnDriver()
+    {
+        var platform = TargetPlatform.FromSystemInfo(SystemInfoReader.Read())!;
+        string inf = DriverBackup.DriverStoreInf("display.inf");
+
+        Assert.Null(Rollback.Unsigned(inf, platform, inbox: true, out _));
+        Assert.Equal("the INF names no catalog file", Rollback.Unsigned(inf, platform, inbox: false, out _));
+    }
 
     /// <summary>An add-on leaves the driver alone: nothing to roll back, and no reason to keep an earlier update from it.</summary>
     [Fact]
