@@ -98,14 +98,18 @@ internal static class RunDialogs
     }
 
     /// <summary>
-    /// Never restarts without a visible countdown the user can cancel. A question that is open (on another tab) is
-    /// answered first; when that answer started something else, there is no countdown, and the summary's "Restart now"
-    /// stays.
+    /// Never restarts without a visible countdown the user can cancel. The countdown waits until a question that is open
+    /// (on another tab) is answered and whatever else runs has ended (a driver backup, another install): the user
+    /// ticked the restart and may have walked away, so it must not be dropped.
     /// </summary>
     public static async Task CountdownRestartAsync(FrameworkElement page, Action<string> showError)
     {
-        await Dialogs.WaitUntilNoneOpenAsync();
-        if (Activity.CloseWhenDone || !Activity.CanExit)
+        while (Dialogs.AnyOpen || !Activity.CanExit)
+        {
+            await Task.Delay(200);
+        }
+
+        if (Activity.CloseWhenDone)
         {
             return;
         }

@@ -136,6 +136,8 @@ public sealed partial class DriversPage
         ShowSummary(outcome);
         if (autoRestart && outcome.RebootRequired && !Activity.CloseWhenDone)
         {
+            // WHY released here: the restart is refused while a run holds the lock, and this run has ended.
+            runLock.Dispose();
             await RunDialogs.CountdownRestartAsync(this, ShowRunError);
         }
     }
