@@ -97,9 +97,19 @@ internal static class RunDialogs
         return answer.Task;
     }
 
-    /// <summary>Never restarts without a visible countdown the user can cancel.</summary>
+    /// <summary>
+    /// Never restarts without a visible countdown the user can cancel. A question that is open (on another tab) is
+    /// answered first; when that answer started something else, there is no countdown, and the summary's "Restart now"
+    /// stays.
+    /// </summary>
     public static async Task CountdownRestartAsync(FrameworkElement page, Action<string> showError)
     {
+        await Dialogs.WaitUntilNoneOpenAsync();
+        if (Activity.CloseWhenDone || !Activity.CanExit)
+        {
+            return;
+        }
+
         int left = RestartCountdownSeconds;
         var text = Dialogs.Text(Strings.Format("Restart_Countdown", left));
         var dialog = Dialogs.Create(page.XamlRoot, Strings.Get("Restart_Title"), text, primary: Strings.Get("Restart_Now"), secondary: null, close: Strings.Get("Dialog_Cancel"));

@@ -14,10 +14,21 @@ internal static class Dialogs
     /// </summary>
     public static bool AnyOpen => _open > 0;
 
-    /// <summary>Shows <paramref name="dialog"/>, counted in <see cref="AnyOpen"/> from before it opens until it closed.</summary>
+    /// <summary>
+    /// Shows <paramref name="dialog"/>, counted in <see cref="AnyOpen"/> from before it opens until it closed. While
+    /// another one is open it is not shown and counts as cancelled (<see cref="ContentDialogResult.None"/>). WHY: the
+    /// click handlers are async void, so the exception of a second dialog would end the app; an assistive tool can
+    /// press a button behind an open dialog. A question that must not get lost waits with
+    /// <see cref="WaitUntilNoneOpenAsync"/> first.
+    /// </summary>
     public static async Task<ContentDialogResult> ShowAsync(ContentDialog dialog)
     {
         ArgumentNullException.ThrowIfNull(dialog);
+        if (AnyOpen)
+        {
+            return ContentDialogResult.None;
+        }
+
         _open++;
         try
         {
