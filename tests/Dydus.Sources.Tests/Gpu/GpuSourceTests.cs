@@ -102,14 +102,51 @@ public class GpuSourceTests
     [Fact]
     public async Task Nvidia_Offer()
     {
-        var handler = new FakeHandler(_ => Json(GpuSourceFixtures.Nvidia("lookup-2786-desktop-gameready.json")));
+        var handler = NvidiaServer(() => FileHeaders(1_035_605_192));
         using var source = new NvidiaSource(26100, laptop: false, handler);
 
         var offer = await source.FindOfferAsync(_rtx4070, GpuChannel.GameReady, TestContext.Current.CancellationToken);
 
         Assert.Equal("621.40", offer?.Version);
-        var request = Assert.Single(handler.Requests);
-        Assert.Equal(NvidiaLookup.LookupHost, request.Host);
+        Assert.Equal(1_035_605_192, offer?.SizeBytes);
+        Assert.Equal([NvidiaLookup.LookupHost, NvidiaLookup.DownloadHost], handler.Requests.Select(r => r.Host));
+
+        // The installer itself is never fetched by a check.
+        Assert.Equal([HttpMethod.Get, HttpMethod.Head], handler.Sent.Select(r => r.Method));
+    }
+
+    [Fact]
+    public async Task Nvidia_NoAnswerAboutTheSize_StillOffersTheDriver()
+    {
+        Func<HttpResponseMessage>[] answers =
+        [
+            () => throw new HttpRequestException("reset"),
+            () => new HttpResponseMessage(HttpStatusCode.Forbidden),
+            () => Redirect("https://evil.example/x.exe"),
+            () => FileHeaders(0),
+        ];
+        foreach (var answer in answers)
+        {
+            var handler = NvidiaServer(answer);
+            using var source = new NvidiaSource(26100, laptop: false, handler);
+
+            var offer = await source.FindOfferAsync(_rtx4070, GpuChannel.GameReady, TestContext.Current.CancellationToken);
+
+            Assert.Equal("621.40", offer?.Version);
+            Assert.Null(offer?.SizeBytes);
+            Assert.Equal(2, handler.Requests.Count);
+        }
+    }
+
+    /// <summary>The recorded lookup answer, and <paramref name="file"/> for the installer's URL.</summary>
+    private static FakeHandler NvidiaServer(Func<HttpResponseMessage> file) => new(uri =>
+        uri.Host == NvidiaLookup.DownloadHost ? file() : Json(GpuSourceFixtures.Nvidia("lookup-2786-desktop-gameready.json")));
+
+    private static HttpResponseMessage FileHeaders(long size)
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([]) };
+        response.Content.Headers.ContentLength = size;
+        return response;
     }
 
     [Fact]

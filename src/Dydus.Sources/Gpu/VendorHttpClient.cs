@@ -17,6 +17,9 @@ internal sealed class VendorHttpClient : IDisposable
 
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(30);
 
+    /// <summary>WHY shorter than the lookups: the size is only shown, a slow answer must not hold up the check.</summary>
+    private static readonly TimeSpan _sizeTimeout = TimeSpan.FromSeconds(10);
+
     private readonly HttpClient _http;
     private readonly string _vendor;
     private readonly IReadOnlySet<string> _hosts;
@@ -98,6 +101,31 @@ internal sealed class VendorHttpClient : IDisposable
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// The size of a file in bytes from the response headers, without downloading it. Null when the server doesn't say
+    /// or doesn't answer: the size is only shown to the user, so nothing may fail over it.
+    /// </summary>
+    /// <exception cref="SourceException">A URL off the allowlist.</exception>
+    public async Task<long?> TryGetSizeAsync(Uri uri, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(uri);
+        CheckAllowed(uri);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(_sizeTimeout);
+        try
+        {
+            _log?.Invoke($"HEAD {uri}");
+            using var request = new HttpRequestMessage(HttpMethod.Head, uri);
+            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
+            return response.StatusCode == HttpStatusCode.OK && response.Content.Headers.ContentLength is > 0 and var size ? size : null;
+        }
+        catch (Exception ex) when (IsTransient(ex, cancellationToken))
+        {
+            _log?.Invoke($"{_vendor} did not say the file size: {ex.Message}");
+            return null;
+        }
     }
 
     private bool TryGetCached(string key, out HttpStatusCode status, out byte[] body)

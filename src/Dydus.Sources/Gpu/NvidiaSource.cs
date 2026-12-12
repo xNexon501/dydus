@@ -9,6 +9,9 @@ public sealed class NvidiaSource : IGpuDriverSource, IDisposable
         new HashSet<string>([NvidiaLookup.LookupHost], StringComparer.OrdinalIgnoreCase);
 
     private readonly VendorHttpClient _client;
+
+    // WHY a second client: the lookup must never be redirected to the download host, or the other way round.
+    private readonly VendorHttpClient _downloads;
     private readonly int _osBuild;
     private readonly bool _laptop;
 
@@ -23,20 +26,31 @@ public sealed class NvidiaSource : IGpuDriverSource, IDisposable
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(osBuild);
         _client = new VendorHttpClient("NVIDIA", _hosts, NvidiaLookup.MaxResponseBytes, handler, log: log);
+        _downloads = new VendorHttpClient("NVIDIA", GpuInstallerDownload.Hosts(GpuVendor.Nvidia), NvidiaLookup.MaxResponseBytes, handler, log: log);
         _osBuild = osBuild;
         _laptop = laptop;
     }
 
     public GpuVendor Vendor => GpuVendor.Nvidia;
 
-    public Task<GpuDriverOffer?> FindOfferAsync(PciDeviceId gpu, GpuChannel channel, CancellationToken cancellationToken)
+    public async Task<GpuDriverOffer?> FindOfferAsync(PciDeviceId gpu, GpuChannel channel, CancellationToken cancellationToken)
     {
         var uri = NvidiaLookup.RequestUri(gpu, _osBuild, _laptop, channel);
 
         // WHY parseNotFound: NVIDIA answers a device ID it doesn't know with HTTP 404 and a JSON body whose
         // criteria.overallState is "false" (checked live 2026-11-30); the parser turns that into "no driver".
-        return _client.GetAsync(uri, json => NvidiaLookup.Parse(json, channel), cancellationToken, parseNotFound: true);
+        var offer = await _client.GetAsync(uri, json => NvidiaLookup.Parse(json, channel), cancellationToken, parseNotFound: true).ConfigureAwait(false);
+
+        // WHY ask the download server: the lookup's answer has no file size, and the user should know before the click
+        // that this is about 1 GB.
+        return offer?.DownloadUrl is { } url
+            ? offer with { SizeBytes = await _downloads.TryGetSizeAsync(url, cancellationToken).ConfigureAwait(false) }
+            : offer;
     }
 
-    public void Dispose() => _client.Dispose();
+    public void Dispose()
+    {
+        _client.Dispose();
+        _downloads.Dispose();
+    }
 }
