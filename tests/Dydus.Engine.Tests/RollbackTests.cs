@@ -48,28 +48,28 @@ public class RollbackTests
 
     /// <summary>The rolled-back driver is still the newest one; without a rule the next check offers and ticks it again.</summary>
     [Fact]
-    public void RuleAgainst_HidesTheRolledBackUpdate_AndNothingNewer()
+    public void RulesAgainst_HideTheRolledBackUpdate_AndNothingNewer()
     {
         var device = new Device { InstanceId = "PCI\\A\\1", HardwareIds = ["PCI\\VEN_1"] };
-        var rule = Rollback.RuleAgainst(Entry("1", InstallResult.Installed), [device]);
+        var rule = Assert.Single(Rollback.RulesAgainst(Entry("1", InstallResult.Installed), [device]));
 
         Assert.Equal(new IgnoredUpdate("PCI\\A\\1", "Device", "2.0.0.0"), rule);
-        Assert.True(rule!.Matches("pci\\a\\1", "2.0.0.0"));
+        Assert.True(rule.Matches("pci\\a\\1", "2.0.0.0"));
         Assert.False(rule.Matches("PCI\\A\\1", "2.0.0.1"));
     }
 
     [Fact]
-    public void RuleAgainst_UsesTheVersionTheSourceListed() =>
-        Assert.Equal("2.5.0.0", Rollback.RuleAgainst(Entry("1", InstallResult.Installed) with { OfferedVersion = "2.5.0.0" }, [])!.Version);
+    public void RulesAgainst_AlsoCoverTheVersionTheSourceListed() =>
+        Assert.Equal(["2.0.0.0", "2.5.0.0"], Rollback.RulesAgainst(Entry("1", InstallResult.Installed) with { OfferedVersion = "2.5.0.0" }, []).Select(r => r.Version));
 
     [Fact]
-    public void RuleAgainst_IsNullForAGraphicsCard_AndWithoutAVersion()
+    public void RulesAgainst_AreNoneForAGraphicsCard_AndWithoutAVersion()
     {
         var card = new Device { InstanceId = "PCI\\A\\1", ClassName = "Display", HardwareIds = ["PCI\\VEN_10DE&DEV_2786&SUBSYS_40E51458&REV_A1"] };
         var entry = Entry("1", InstallResult.Installed);
 
-        Assert.Null(Rollback.RuleAgainst(entry, [card]));
-        Assert.Null(Rollback.RuleAgainst(entry with { New = new HistoryDriver(null, null, null, null) }, []));
+        Assert.Empty(Rollback.RulesAgainst(entry, [card]));
+        Assert.Empty(Rollback.RulesAgainst(entry with { New = new HistoryDriver(null, null, null, null) }, []));
     }
 
     /// <summary>An add-on leaves the driver alone: nothing to roll back, and no reason to keep an earlier update from it.</summary>

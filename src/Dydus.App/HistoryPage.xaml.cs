@@ -14,6 +14,9 @@ public sealed partial class HistoryPage : Page
 {
     private bool _busy;
 
+    /// <summary>From a click on "Restore previous driver" until its question is answered.</summary>
+    private bool _asking;
+
     public HistoryPage()
     {
         InitializeComponent();
@@ -60,33 +63,24 @@ public sealed partial class HistoryPage : Page
 
     private async void OnRestoreClick(object sender, RoutedEventArgs e)
     {
-        if (_busy || (sender as FrameworkElement)?.DataContext is not HistoryRow row)
+        if (_busy || _asking || (sender as FrameworkElement)?.DataContext is not HistoryRow row)
         {
             return;
         }
 
         var entry = row.Entry;
-        var rule = await RuleAgainstAsync(entry);
-        var content = new StackPanel { Spacing = 12, MaxWidth = 520 };
-        content.Children.Add(Dialogs.Text(Strings.Format("Restore_Body", entry.DeviceName, entry.New.Version ?? "?", entry.Old.Version ?? "?")));
-
-        // WHY ticked: whoever goes back has a reason, and the next check would offer and tick the same driver again.
-        var dontOffer = new CheckBox { IsChecked = rule is not null };
-        if (rule is not null)
+        IReadOnlyList<IgnoredUpdate>? rules;
+        _asking = true;
+        try
         {
-            dontOffer.Content = Strings.Format("Restore_DontOffer", rule.Version!);
-            content.Children.Add(dontOffer);
+            rules = await ConfirmAsync(entry);
+        }
+        finally
+        {
+            _asking = false;
         }
 
-        var dialog = Dialogs.Create(
-            XamlRoot,
-            Strings.Get("Restore_Title"),
-            content,
-            primary: Strings.Get("Restore_Confirm"),
-            secondary: null,
-            close: Strings.Get("Dialog_Cancel"));
-        dialog.DefaultButton = ContentDialogButton.Primary;
-        if (await Dialogs.ShowAsync(dialog) != ContentDialogResult.Primary)
+        if (rules is null)
         {
             return;
         }
@@ -139,7 +133,7 @@ public sealed partial class HistoryPage : Page
             var outcome = await Task.Run(() => EngineCalls.Current.RollBack(plan, history));
             runLog.Line(LogLines.Entry(outcome.Entry) + (outcome.RebootRequired ? ", restart needed" : ""));
             AppLogs.Save(runLog, outcome.Succeeded ? LogResult.Succeeded : LogResult.Failed, LogLines.Entry(outcome.Entry));
-            string? ignoring = outcome.Succeeded && rule is not null && dontOffer.IsChecked == true ? StopOffering(rule) : null;
+            string? ignoring = outcome.Succeeded && rules.Count > 0 ? StopOffering(rules) : null;
             ShowOutcome(outcome, plan.RevocationChecked, ignoring);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
@@ -157,24 +151,58 @@ public sealed partial class HistoryPage : Page
         }
     }
 
-    /// <summary>The rule "don't offer this version again" for the dialog, or null when it makes no sense for the entry.</summary>
-    private static async Task<IgnoredUpdate?> RuleAgainstAsync(HistoryEntry entry)
+    /// <summary>
+    /// The restore question. Null when the user cancelled, otherwise the rules to save once the old driver is back
+    /// (none when the user unticked the box, or the entry is a graphics card's).
+    /// </summary>
+    private async Task<IReadOnlyList<IgnoredUpdate>?> ConfirmAsync(HistoryEntry entry)
     {
+        IReadOnlyList<IgnoredUpdate> rules;
+
+        // WHY disabled: the scan may take a second, and the greyed list shows that the click was taken.
+        HistoryList.IsEnabled = false;
         try
         {
-            return await Task.Run(() => Rollback.RuleAgainst(entry, EngineCalls.Current.Scan()));
+            rules = await Task.Run(() => Rollback.RulesAgainst(entry, EngineCalls.Current.Scan()));
         }
         catch (System.ComponentModel.Win32Exception)
         {
             // The devices can't be read; the restore itself will say so.
-            return null;
+            rules = [];
         }
+        finally
+        {
+            HistoryList.IsEnabled = true;
+        }
+
+        var content = new StackPanel { Spacing = 12, MaxWidth = 520 };
+        content.Children.Add(Dialogs.Text(Strings.Format("Restore_Body", entry.DeviceName, entry.New.Version ?? "?", entry.Old.Version ?? "?")));
+
+        // WHY ticked: whoever goes back has a reason, and the next check would offer and tick the same driver again.
+        var dontOffer = new CheckBox { IsChecked = rules.Count > 0 };
+        if (rules.Count > 0)
+        {
+            dontOffer.Content = Strings.Format("Restore_DontOffer", rules[0].Version!);
+            content.Children.Add(dontOffer);
+        }
+
+        var dialog = Dialogs.Create(
+            XamlRoot,
+            Strings.Get("Restore_Title"),
+            content,
+            primary: Strings.Get("Restore_Confirm"),
+            secondary: null,
+            close: Strings.Get("Dialog_Cancel"));
+        dialog.DefaultButton = ContentDialogButton.Primary;
+        return await Dialogs.ShowAsync(dialog) != ContentDialogResult.Primary ? null
+            : dontOffer.IsChecked == true ? rules
+            : [];
     }
 
-    /// <summary>Saves the rule; returns what to tell the user.</summary>
-    private static string StopOffering(IgnoredUpdate rule) =>
-        AppConfig.TrySave(AppConfig.Settings.Ignore(rule), out string? error)
-            ? Strings.Format("Restore_NotOfferedAgain", rule.Version!)
+    /// <summary>Saves the rules; returns what to tell the user.</summary>
+    private static string StopOffering(IReadOnlyList<IgnoredUpdate> rules) =>
+        AppConfig.TrySave(rules.Aggregate(AppConfig.Settings, (settings, rule) => settings.Ignore(rule)), out string? error)
+            ? Strings.Format("Restore_NotOfferedAgain", rules[0].Version!)
             : Strings.Format("Error_SaveSettings", error ?? "");
 
     /// <param name="revocationChecked">False adds a note that the old driver's certificate revocation could not be checked.</param>

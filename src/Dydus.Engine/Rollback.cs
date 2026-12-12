@@ -116,22 +116,24 @@ public static class Rollback
     }
 
     /// <summary>
-    /// The settings rule that keeps the update of <paramref name="entry"/> from being offered again after its rollback.
-    /// WHY needed: the rolled-back driver is still the newest one, so the next check would offer it and tick it again.
-    /// Null for a graphics card and the devices of its package: their tab never ticks anything, and these rules are
-    /// not about the vendor's releases.
+    /// The settings rules that keep the update of <paramref name="entry"/> from being offered again after its rollback:
+    /// the version that was installed, then the one the source listed when that is another one (the PC maker's catalog
+    /// offers it under that version, Microsoft's catalog under the first). WHY needed: the rolled-back driver is still
+    /// the newest one, so the next check would offer it and tick it again. None for a graphics card and the devices of
+    /// its package: their tab never ticks anything, and these rules are not about the vendor's releases.
     /// </summary>
     /// <param name="present">The devices of a scan.</param>
-    public static IgnoredUpdate? RuleAgainst(HistoryEntry entry, IReadOnlyCollection<Device> present)
+    public static IReadOnlyList<IgnoredUpdate> RulesAgainst(HistoryEntry entry, IReadOnlyCollection<Device> present)
     {
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentNullException.ThrowIfNull(present);
         bool IsEntrys(Device d) => string.Equals(d.InstanceId, entry.DeviceInstanceId, StringComparison.OrdinalIgnoreCase);
-        return (entry.OfferedVersion ?? entry.New.Version) is { } version
-            && !GpuDevices.Find(present).Any(g => IsEntrys(g.Device))
-            && !GpuPackageComponents.Find(present).Any(IsEntrys)
-            ? new IgnoredUpdate(entry.DeviceInstanceId, entry.DeviceName, version)
-            : null;
+        return GpuDevices.Find(present).Any(g => IsEntrys(g.Device)) || GpuPackageComponents.Find(present).Any(IsEntrys)
+            ? []
+            : [.. new[] { entry.New.Version, entry.OfferedVersion }
+                .OfType<string>()
+                .Distinct()
+                .Select(version => new IgnoredUpdate(entry.DeviceInstanceId, entry.DeviceName, version))];
     }
 
     private static bool ReplacedOlderDriver(HistoryEntry entry) =>

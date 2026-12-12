@@ -205,7 +205,6 @@ public sealed class UpdaterRunTests : IDisposable
 
         Assert.Equal("2.0.0.0", entry.New.Version);
         Assert.Equal("2.5.0.0", entry.OfferedVersion);
-        Assert.Equal("2.5.0.0", Rollback.RuleAgainst(entry, windows.Devices)!.Version);
     }
 
     [Fact]
