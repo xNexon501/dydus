@@ -2,6 +2,7 @@ using Dydus.Core.Drivers;
 using Dydus.Core.Hardware;
 using Dydus.Core.History;
 using Dydus.Core.Inf;
+using Dydus.Core.Settings;
 using Dydus.Windows;
 
 namespace Dydus.Engine.Tests;
@@ -43,6 +44,32 @@ public class RollbackTests
 
         Assert.Null(Rollback.Unsigned(inf, platform, inbox: true, out _));
         Assert.Equal("the INF names no catalog file", Rollback.Unsigned(inf, platform, inbox: false, out _));
+    }
+
+    /// <summary>The rolled-back driver is still the newest one; without a rule the next check offers and ticks it again.</summary>
+    [Fact]
+    public void RuleAgainst_HidesTheRolledBackUpdate_AndNothingNewer()
+    {
+        var device = new Device { InstanceId = "PCI\\A\\1", HardwareIds = ["PCI\\VEN_1"] };
+        var rule = Rollback.RuleAgainst(Entry("1", InstallResult.Installed), [device]);
+
+        Assert.Equal(new IgnoredUpdate("PCI\\A\\1", "Device", "2.0.0.0"), rule);
+        Assert.True(rule!.Matches("pci\\a\\1", "2.0.0.0"));
+        Assert.False(rule.Matches("PCI\\A\\1", "2.0.0.1"));
+    }
+
+    [Fact]
+    public void RuleAgainst_UsesTheVersionTheSourceListed() =>
+        Assert.Equal("2.5.0.0", Rollback.RuleAgainst(Entry("1", InstallResult.Installed) with { OfferedVersion = "2.5.0.0" }, [])!.Version);
+
+    [Fact]
+    public void RuleAgainst_IsNullForAGraphicsCard_AndWithoutAVersion()
+    {
+        var card = new Device { InstanceId = "PCI\\A\\1", ClassName = "Display", HardwareIds = ["PCI\\VEN_10DE&DEV_2786&SUBSYS_40E51458&REV_A1"] };
+        var entry = Entry("1", InstallResult.Installed);
+
+        Assert.Null(Rollback.RuleAgainst(entry, [card]));
+        Assert.Null(Rollback.RuleAgainst(entry with { New = new HistoryDriver(null, null, null, null) }, []));
     }
 
     /// <summary>An add-on leaves the driver alone: nothing to roll back, and no reason to keep an earlier update from it.</summary>

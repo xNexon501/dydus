@@ -1,8 +1,10 @@
 using Dydus.Core.DriverPackages;
 using Dydus.Core.Drivers;
+using Dydus.Core.Gpu;
 using Dydus.Core.Hardware;
 using Dydus.Core.History;
 using Dydus.Core.Inf;
+using Dydus.Core.Settings;
 using Dydus.Windows;
 using Dydus.Windows.Trust;
 
@@ -111,6 +113,25 @@ public static class Rollback
         }
 
         return new RollbackProblem($"the device now runs driver {currentVersion ?? "(none)"}, not {entry.New.Version ?? "a newer driver"} from this update. It was changed outside DYDUŚ.", true);
+    }
+
+    /// <summary>
+    /// The settings rule that keeps the update of <paramref name="entry"/> from being offered again after its rollback.
+    /// WHY needed: the rolled-back driver is still the newest one, so the next check would offer it and tick it again.
+    /// Null for a graphics card and the devices of its package: their tab never ticks anything, and these rules are
+    /// not about the vendor's releases.
+    /// </summary>
+    /// <param name="present">The devices of a scan.</param>
+    public static IgnoredUpdate? RuleAgainst(HistoryEntry entry, IReadOnlyCollection<Device> present)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(present);
+        bool IsEntrys(Device d) => string.Equals(d.InstanceId, entry.DeviceInstanceId, StringComparison.OrdinalIgnoreCase);
+        return (entry.OfferedVersion ?? entry.New.Version) is { } version
+            && !GpuDevices.Find(present).Any(g => IsEntrys(g.Device))
+            && !GpuPackageComponents.Find(present).Any(IsEntrys)
+            ? new IgnoredUpdate(entry.DeviceInstanceId, entry.DeviceName, version)
+            : null;
     }
 
     private static bool ReplacedOlderDriver(HistoryEntry entry) =>

@@ -345,6 +345,12 @@
   <data name="Restore_Body" xml:space="preserve">
     <value>{0} wróci ze sterownika {1} do {2}, czyli sterownika sprzed aktualizacji. Urządzenie może na chwilę przestać działać, gdy Windows go instaluje.</value>
   </data>
+  <data name="Restore_DontOffer" xml:space="preserve">
+    <value>Nie proponuj ponownie wersji {0}</value>
+  </data>
+  <data name="Restore_NotOfferedAgain" xml:space="preserve">
+    <value>Wersja {0} nie będzie już proponowana. Możesz to zmienić w Ustawieniach.</value>
+  </data>
   <data name="Restore_Confirm" xml:space="preserve">
     <value>Przywróć</value>
   </data>

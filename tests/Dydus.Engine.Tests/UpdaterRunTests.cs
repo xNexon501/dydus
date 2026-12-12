@@ -193,6 +193,32 @@ public sealed class UpdaterRunTests : IDisposable
         Assert.Single(HistoryFile.OpenUnchecked(_history.Path).Current.Entries);
     }
 
+    /// <summary>A PC maker's catalog can list another version than the package's INF; the rule after a rollback needs both.</summary>
+    [Fact]
+    public async Task Install_TheSourceListedAnotherVersionThanTheInf_EntryKeepsBoth()
+    {
+        var item = Item(Device(1));
+        var listed = item with { Best = item.Best! with { Candidate = item.Best.Candidate with { Version = new DriverVersion(2, 5, 0, 0) } } };
+        var windows = new FakeWindows(item.Device) { PrepareAnswer = _ => (new VerifiedPackage("C:\\work\\a.inf", item.Best!, "C:\\work"), null) };
+
+        var entry = Assert.Single((await Run([listed], Downloads(Task.FromResult(Fetched(listed))), windows)).Entries);
+
+        Assert.Equal("2.0.0.0", entry.New.Version);
+        Assert.Equal("2.5.0.0", entry.OfferedVersion);
+        Assert.Equal("2.5.0.0", Rollback.RuleAgainst(entry, windows.Devices)!.Version);
+    }
+
+    [Fact]
+    public async Task Install_SameVersionInTheSourceAndTheInf_IsKeptOnce()
+    {
+        var item = Item(Device(1));
+
+        var entry = Assert.Single((await Run([item], Downloads(Task.FromResult(Fetched(item))), new FakeWindows(item.Device))).Entries);
+
+        Assert.Null(entry.OfferedVersion);
+        Assert.DoesNotContain("offeredVersion", _history.Current.Serialize(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Addons_GoIntoTheDriverStoreAfterTheBackupAndBeforeTheDriver()
     {

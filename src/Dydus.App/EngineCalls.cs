@@ -50,6 +50,8 @@ internal sealed record EngineCalls
 
     public Func<GpuCheck, HistoryFile, UpdateOptions, IProgress<UpdateEvent>, CancellationToken, Task<UpdateOutcome>> UpdateGraphics { get; init; } = GpuUpdater.RunAsync;
 
+    public Func<IReadOnlyList<Device>> Scan { get; init; } = DeviceScanner.Scan;
+
     public Func<InstallHistory, string, (RollbackPlan? Plan, RollbackProblem? Problem)> PrepareRollback { get; init; } =
         (history, id) => (Rollback.Prepare(history, id, out var problem), problem);
 

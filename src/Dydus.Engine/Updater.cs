@@ -716,7 +716,11 @@ public static class Updater
                 }
             }
 
-            Record(index, Entry(history, device, package.Offer, source, backup, result, WithNotes(message, notStaged), point, entryId));
+            string offered = check.Best!.Candidate.Version.ToString();
+            Record(index, Entry(history, device, package.Offer, source, backup, result, WithNotes(message, notStaged), point, entryId) with
+            {
+                OfferedVersion = offered == package.Offer.Candidate.Version.ToString() ? null : offered,
+            });
         }
 
         static string? WithNotes(string? message, List<string> notes) =>

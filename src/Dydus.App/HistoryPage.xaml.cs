@@ -1,6 +1,7 @@
 using Dydus.Core.History;
 using Dydus.Core.Inf;
 using Dydus.Core.Logging;
+using Dydus.Core.Settings;
 using Dydus.Engine;
 using Dydus.Windows;
 using Microsoft.UI.Xaml;
@@ -65,10 +66,22 @@ public sealed partial class HistoryPage : Page
         }
 
         var entry = row.Entry;
+        var rule = await RuleAgainstAsync(entry);
+        var content = new StackPanel { Spacing = 12, MaxWidth = 520 };
+        content.Children.Add(Dialogs.Text(Strings.Format("Restore_Body", entry.DeviceName, entry.New.Version ?? "?", entry.Old.Version ?? "?")));
+
+        // WHY ticked: whoever goes back has a reason, and the next check would offer and tick the same driver again.
+        var dontOffer = new CheckBox { IsChecked = rule is not null };
+        if (rule is not null)
+        {
+            dontOffer.Content = Strings.Format("Restore_DontOffer", rule.Version!);
+            content.Children.Add(dontOffer);
+        }
+
         var dialog = Dialogs.Create(
             XamlRoot,
             Strings.Get("Restore_Title"),
-            Dialogs.Text(Strings.Format("Restore_Body", entry.DeviceName, entry.New.Version ?? "?", entry.Old.Version ?? "?")),
+            content,
             primary: Strings.Get("Restore_Confirm"),
             secondary: null,
             close: Strings.Get("Dialog_Cancel"));
@@ -126,7 +139,8 @@ public sealed partial class HistoryPage : Page
             var outcome = await Task.Run(() => EngineCalls.Current.RollBack(plan, history));
             runLog.Line(LogLines.Entry(outcome.Entry) + (outcome.RebootRequired ? ", restart needed" : ""));
             AppLogs.Save(runLog, outcome.Succeeded ? LogResult.Succeeded : LogResult.Failed, LogLines.Entry(outcome.Entry));
-            ShowOutcome(outcome, plan.RevocationChecked);
+            string? ignoring = outcome.Succeeded && rule is not null && dontOffer.IsChecked == true ? StopOffering(rule) : null;
+            ShowOutcome(outcome, plan.RevocationChecked, ignoring);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
             or InfFormatException or System.ComponentModel.Win32Exception)
@@ -143,8 +157,29 @@ public sealed partial class HistoryPage : Page
         }
     }
 
+    /// <summary>The rule "don't offer this version again" for the dialog, or null when it makes no sense for the entry.</summary>
+    private static async Task<IgnoredUpdate?> RuleAgainstAsync(HistoryEntry entry)
+    {
+        try
+        {
+            return await Task.Run(() => Rollback.RuleAgainst(entry, EngineCalls.Current.Scan()));
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            // The devices can't be read; the restore itself will say so.
+            return null;
+        }
+    }
+
+    /// <summary>Saves the rule; returns what to tell the user.</summary>
+    private static string StopOffering(IgnoredUpdate rule) =>
+        AppConfig.TrySave(AppConfig.Settings.Ignore(rule), out string? error)
+            ? Strings.Format("Restore_NotOfferedAgain", rule.Version!)
+            : Strings.Format("Error_SaveSettings", error ?? "");
+
     /// <param name="revocationChecked">False adds a note that the old driver's certificate revocation could not be checked.</param>
-    private void ShowOutcome(RollbackOutcome outcome, bool revocationChecked)
+    /// <param name="ignoring">What happens with the version the device had, or null.</param>
+    private void ShowOutcome(RollbackOutcome outcome, bool revocationChecked, string? ignoring)
     {
         var entry = outcome.Entry;
         if (!outcome.Succeeded)
@@ -157,6 +192,11 @@ public sealed partial class HistoryPage : Page
         if (!revocationChecked)
         {
             body += " " + Strings.Get("Restore_RevocationNotChecked");
+        }
+
+        if (ignoring is not null)
+        {
+            body += " " + ignoring;
         }
 
         // WHY the engine's message as is: same as for a failure.

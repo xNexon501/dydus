@@ -78,6 +78,7 @@ internal static partial class Preview
             Update = UpdateAsync,
             CheckGraphics = CheckGraphicsAsync,
             UpdateGraphics = UpdateGraphicsAsync,
+            Scan = Devices,
             PrepareRollback = PrepareRollback,
             RollBack = RollBack,
             OpenHistory = OpenHistory,
@@ -125,9 +126,12 @@ internal static partial class Preview
             CreatedUtc = DateTimeOffset.UtcNow,
             ToolVersion = ProductInfo.Version,
             System = _pc.System,
-            Devices = [.. _pc.Rows.Select(r => Now(r.Device)), .. _pc.Cards.Select(c => Now(c.Device)), .. _pc.CardParts],
+            Devices = Devices(),
         };
     }
+
+    private static IReadOnlyList<Device> Devices() =>
+        [.. _pc.Rows.Select(r => Now(r.Device)), .. _pc.Cards.Select(c => Now(c.Device)), .. _pc.CardParts];
 
     private static DeviceResult ResultOf(Row row, bool catalogDone)
     {

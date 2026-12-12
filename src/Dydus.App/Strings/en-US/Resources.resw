@@ -346,6 +346,12 @@
   <data name="Restore_Body" xml:space="preserve">
     <value>{0} goes back from driver {1} to {2}, the driver it had before the update. The device may stop working for a moment while Windows installs it.</value>
   </data>
+  <data name="Restore_DontOffer" xml:space="preserve">
+    <value>Don't offer version {0} again</value>
+  </data>
+  <data name="Restore_NotOfferedAgain" xml:space="preserve">
+    <value>Version {0} will not be offered again. You can change that in Settings.</value>
+  </data>
   <data name="Restore_Confirm" xml:space="preserve">
     <value>Restore</value>
   </data>

@@ -33,6 +33,10 @@ public sealed record HistoryDriver(string? Version, DateOnly? Date, string? Prov
 /// <paramref name="New"/> is then the same driver as <paramref name="Old"/>. Missing in files written before it existed.
 /// </param>
 /// <param name="Source">Source and update ID of the new package, e.g. "Microsoft Update Catalog d3843c72-...".</param>
+/// <param name="OfferedVersion">
+/// The version the source listed, only when the package's own INF has another one (a PC maker's catalog). WHY kept: the
+/// next check offers the package under this version again. Missing in files written before it existed.
+/// </param>
 public sealed record HistoryEntry(
     string Id,
     DateTimeOffset Time,
@@ -46,7 +50,8 @@ public sealed record HistoryEntry(
     InstallResult Result,
     string? Message,
     long? RestorePoint,
-    string? Addon = null);
+    string? Addon = null,
+    string? OfferedVersion = null);
 
 /// <summary>The install history file: every entry ever written, oldest first.</summary>
 public sealed record InstallHistory(int SchemaVersion, IReadOnlyList<HistoryEntry> Entries)
