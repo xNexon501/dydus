@@ -50,6 +50,22 @@ public class DeviceTests
     }
 
     [Fact]
+    public void AppliedExtensions_NameTheInfAndTheIdItMatched()
+    {
+        var device = new Device
+        {
+            InstanceId = "A",
+            ExtensionConfigurations =
+            [
+                @"oem8.inf:HDAUDIO\FUNC_01&VEN_10EC&DEV_0897&SUBSYS_1458A194,DeviceExtension_Install,12/01/2020,6.0.9075.1",
+                "junk",
+            ],
+        };
+
+        Assert.Equal([("oem8.inf", @"HDAUDIO\FUNC_01&VEN_10EC&DEV_0897&SUBSYS_1458A194")], device.AppliedExtensions);
+    }
+
+    [Fact]
     public void ExtensionInfs_ArePublishedNamesBeforeTheColon_JunkSkipped()
     {
         // First entry as read on a real PC (SteelSeries mouse, Windows 11).

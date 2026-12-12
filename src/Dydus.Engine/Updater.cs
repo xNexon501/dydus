@@ -154,14 +154,14 @@ public static class Updater
     /// an update. Throws when the package can't be used.
     /// </param>
     /// <param name="Stage">Adds an add-on's INF to the driver store; returns why that failed, or null.</param>
-    /// <param name="InstallExtension">Installs an extension INF on top of the driver of the devices it fits.</param>
+    /// <param name="InstallExtension">Installs an extension INF on top of the driver of the devices with the offer's matched ID.</param>
     internal sealed record InstallCalls(
         Func<IReadOnlyList<Device>> Scan,
         Func<Fetched, Device, CancellationToken, (VerifiedPackage? Package, string? NotAnUpdate)> Prepare,
         Func<Device, string, string?> Backup,
         Func<string, string?> Stage,
         Func<string, string, InstallAttempt> Update,
-        Func<string, InstallAttempt> InstallExtension)
+        Func<DriverOffer, string, InstallAttempt> InstallExtension)
     {
         public static InstallCalls Windows(TargetPlatform platform, AcerPackCheck? pack, FolderPackages? folder = null) => new(
             DeviceScanner.Scan,
@@ -780,7 +780,7 @@ public static class Updater
                 return (InstallResult.Failed, $"not installed: it would also change the storage controller {storage.DisplayName}, which was not selected");
             }
 
-            var attempt = calls.InstallExtension(inf);
+            var attempt = calls.InstallExtension(offer, inf);
             addonRestart |= attempt.Outcome == InstallOutcome.Installed && attempt.RebootRequired;
             var after = attempt.Outcome == InstallOutcome.Installed ? ScanAgain() : null;
             var (result, message) = ExtensionResult(attempt, offer, device.InstanceId, before, after);

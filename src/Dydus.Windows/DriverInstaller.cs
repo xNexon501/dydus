@@ -104,16 +104,45 @@ public static unsafe class DriverInstaller
     }
 
     /// <summary>
-    /// Installs a verified extension INF on the present devices it fits; their drivers stay. WHY <c>DiInstallDriverW</c>:
-    /// seen on Windows 11, it applies the INF (an INF only added to the driver store never is), leaves a disabled device
-    /// disabled and refuses an extension older than the applied one or the same (<see cref="InstallOutcome.NotBetter"/>).
-    /// WHY every device it fits is fine here: Windows applies whatever extension fits a device on its own at the
-    /// device's next driver install.
+    /// Installs a verified extension INF on the present devices with the offer's matched ID; their drivers stay. An
+    /// extension older than the applied one or the same is refused (<see cref="InstallOutcome.NotBetter"/>). WHY
+    /// <c>UpdateDriverForPlugAndPlayDevicesW</c>: seen on Windows 11, it applies the INF (an INF only added to the
+    /// driver store never is) over the driver the device has, while <c>DiInstallDriverW</c> also installs the best
+    /// driver of the whole driver store, which takes back a rollback. WHY not when one of the devices is disabled: see
+    /// <see cref="Update"/>; then it is <c>DiInstallDriverW</c>, and only when no driver would change.
     /// </summary>
-    public static InstallAttempt InstallExtension(string infPath)
+    public static InstallAttempt InstallExtension(DriverOffer offer, string infPath)
     {
+        ArgumentNullException.ThrowIfNull(offer);
         ArgumentException.ThrowIfNullOrEmpty(infPath);
         RequireX64();
+
+        if (Scan(out var devices) is { } failure)
+        {
+            return failure;
+        }
+
+        if (!Matching(devices, offer.MatchedId).Any(d => d.ProblemCode == ProblemCodes.Disabled))
+        {
+            return UpdateAll(offer.MatchedId, infPath);
+        }
+
+        foreach (var device in offer.Candidate.HardwareIds.SelectMany(id => Matching(devices, id)).DistinctBy(d => d.InstanceId))
+        {
+            if (IsBetter(device.InstanceId, null, out bool better) is { } unread)
+            {
+                return unread;
+            }
+
+            if (better)
+            {
+                return new InstallAttempt(
+                    InstallOutcome.Failed,
+                    false,
+                    $"not installed: the device is disabled, and Windows would also change the driver of {device.DisplayName}. Enable the device first.");
+            }
+        }
+
         return InstallPackage(infPath);
     }
 
@@ -212,6 +241,8 @@ public static unsafe class DriverInstaller
     /// WHY a disabled device is disabled again afterwards: the call enables it, and the one that doesn't
     /// (<c>DiInstallDriverW</c>) can't put an older driver on a single device. The driver that starts for a moment is
     /// one this PC already ran. When disabling fails, the attempt is still installed, with that in its error.
+    /// WHY the extension INFs are applied again: the call takes them off the device (seen on Windows 11), and Windows
+    /// doesn't put them back by itself.
     /// </summary>
     public static InstallAttempt InstallOnDevice(string instanceId, string infPath, DriverVersion version)
     {
@@ -220,12 +251,12 @@ public static unsafe class DriverInstaller
             return failure;
         }
 
-        bool disabled = devices.Any(d =>
-            d.ProblemCode == ProblemCodes.Disabled && string.Equals(d.InstanceId, instanceId, StringComparison.OrdinalIgnoreCase));
+        var before = devices.FirstOrDefault(d => string.Equals(d.InstanceId, instanceId, StringComparison.OrdinalIgnoreCase));
         ulong wanted = Pack(version);
-        var attempt = OnDevice(instanceId, infPath, (set, device) =>
+        ArgumentException.ThrowIfNullOrEmpty(infPath);
+        var attempt = OnDevice(instanceId, (set, device) =>
         {
-            if (ListDrivers(set, device, infPath, out var drivers) is { } failure)
+            if (ListDrivers(set, device, DriverList.Available, infPath, out var drivers) is { } failure)
             {
                 return failure;
             }
@@ -240,39 +271,93 @@ public static unsafe class DriverInstaller
 
             return new InstallAttempt(InstallOutcome.Failed, false, $"{Path.GetFileName(infPath)} has no driver {version} for this device");
         });
-        if (!disabled || attempt.Outcome == InstallOutcome.NoDevice)
+        if (before is null || attempt.Outcome == InstallOutcome.NoDevice)
         {
             return attempt;
         }
 
-        // WHY looked at after a failure too: the call may fail after it already enabled the device.
-        if (attempt.Outcome != InstallOutcome.Installed
-            && Scan(out var now) is null
-            && now.All(d => d.ProblemCode == ProblemCodes.Disabled || !string.Equals(d.InstanceId, instanceId, StringComparison.OrdinalIgnoreCase)))
+        var disabled = devices.Where(d => d.ProblemCode == ProblemCodes.Disabled).ToList();
+        if (attempt.Outcome == InstallOutcome.Installed)
+        {
+            attempt = ApplyLostExtensions(attempt, before);
+        }
+
+        // WHY looked at after a failure too: a call may fail after it already enabled the device. WHY all devices: an
+        // extension INF goes onto every device with its ID, not only onto this one.
+        if (disabled.Count == 0)
         {
             return attempt;
         }
 
-        var again = DeviceActions.Disable(instanceId);
-        string? enabled = again.Succeeded ? null : $"the device was disabled before and is enabled now: {again.Error}";
-        return attempt with
+        bool scanned = Scan(out var now) is null;
+        foreach (var device in disabled.Where(d => scanned
+            ? now.Any(n => n.ProblemCode != ProblemCodes.Disabled && string.Equals(n.InstanceId, d.InstanceId, StringComparison.OrdinalIgnoreCase))
+            : ReferenceEquals(d, before)))
         {
-            RebootRequired = attempt.RebootRequired || again.RebootRequired,
-            Error = attempt.Error is null || enabled is null ? attempt.Error ?? enabled : $"{attempt.Error}; {enabled}",
-        };
+            var again = DeviceActions.Disable(device.InstanceId);
+            attempt = attempt with { RebootRequired = attempt.RebootRequired || again.RebootRequired };
+            if (!again.Succeeded)
+            {
+                attempt = WithError(attempt, $"{(ReferenceEquals(device, before) ? "the device" : device.DisplayName)} was disabled before and is enabled now: {again.Error}");
+            }
+        }
+
+        return attempt;
     }
 
     /// <summary>
-    /// Whether the INF has a driver for the device that Windows ranks better than the installed one. Returns why that
-    /// could not be read, or null.
+    /// Applies the extension INFs the device had before and does not have now. One that can't be applied doesn't change
+    /// the outcome: the old driver is back, and the error says what is missing.
     /// </summary>
-    private static InstallAttempt? IsBetter(string instanceId, string infPath, out bool better)
+    private static InstallAttempt ApplyLostExtensions(InstallAttempt attempt, Device before)
+    {
+        if (before.ExtensionConfigurations.Count == 0)
+        {
+            return attempt;
+        }
+
+        if (Scan(out var now) is { } failure)
+        {
+            return WithError(attempt, $"the driver's add-ons could not be checked: {failure.Error}");
+        }
+
+        var has = now.FirstOrDefault(d => string.Equals(d.InstanceId, before.InstanceId, StringComparison.OrdinalIgnoreCase))?.ExtensionInfs ?? [];
+        foreach (var (inf, matchedId) in before.AppliedExtensions.Where(e => !has.Contains(e.Inf, StringComparer.OrdinalIgnoreCase)))
+        {
+            InstallAttempt extension;
+            try
+            {
+                extension = UpdateAll(matchedId, DriverBackup.DriverStoreInf(inf));
+            }
+            catch (Win32Exception ex)
+            {
+                extension = new InstallAttempt(InstallOutcome.Failed, false, ex.Message);
+            }
+
+            attempt = attempt with { RebootRequired = attempt.RebootRequired || extension.RebootRequired };
+            if (extension.Outcome != InstallOutcome.Installed)
+            {
+                attempt = WithError(attempt, $"the driver's add-on {inf} was not put back: {extension.Error ?? "Windows refused it"}");
+            }
+        }
+
+        return attempt;
+    }
+
+    private static InstallAttempt WithError(InstallAttempt attempt, string error) =>
+        attempt with { Error = attempt.Error is null ? error : $"{attempt.Error}; {error}" };
+
+    /// <summary>
+    /// Whether the INF, or with null the whole driver store, has a driver for the device that Windows ranks better than
+    /// the installed one. Returns why that could not be read, or null.
+    /// </summary>
+    private static InstallAttempt? IsBetter(string instanceId, string? infPath, out bool better)
     {
         bool found = false;
-        var attempt = OnDevice(instanceId, infPath, (set, device) =>
+        var attempt = OnDevice(instanceId, (set, device) =>
         {
             var none = new InstallAttempt(InstallOutcome.NotBetter, false, null);
-            if (ListDrivers(set, device, infPath, out var offered) is { } noOffered)
+            if (ListDrivers(set, device, DriverList.Available, infPath, out var offered) is { } noOffered)
             {
                 return noOffered;
             }
@@ -282,7 +367,7 @@ public static unsafe class DriverInstaller
                 return none;
             }
 
-            if (ListDrivers(set, device, null, out var installed) is { } noInstalled)
+            if (ListDrivers(set, device, DriverList.Installed, null, out var installed) is { } noInstalled)
             {
                 return noInstalled;
             }
@@ -313,10 +398,9 @@ public static unsafe class DriverInstaller
     private delegate InstallAttempt DeviceStep(HDEVINFO set, SP_DEVINFO_DATA* device);
 
     /// <summary>Opens the device for <paramref name="step"/>, with Windows' own dialogs off.</summary>
-    private static InstallAttempt OnDevice(string instanceId, string infPath, DeviceStep step)
+    private static InstallAttempt OnDevice(string instanceId, DeviceStep step)
     {
         ArgumentException.ThrowIfNullOrEmpty(instanceId);
-        ArgumentException.ThrowIfNullOrEmpty(infPath);
         RequireX64();
 
         using var set = PInvoke.SetupDiCreateDeviceInfoList((Guid?)null, HWND.Null);
@@ -345,12 +429,21 @@ public static unsafe class DriverInstaller
         }
     }
 
+    private enum DriverList
+    {
+        /// <summary>The drivers that fit, from one INF or from the driver store.</summary>
+        Available,
+
+        /// <summary>The installed driver; empty when the device has none.</summary>
+        Installed,
+    }
+
     /// <summary>
-    /// The drivers for the device from <paramref name="infPath"/> only (DI_ENUMSINGLEINF), or, when it is null, the
-    /// installed driver (DI_FLAGSEX_INSTALLEDDRIVER; empty when the device has none). Returns why it failed, or null.
+    /// The drivers for the device: from <paramref name="infPath"/> only (DI_ENUMSINGLEINF), from the whole driver store
+    /// when it is null, or the installed one (DI_FLAGSEX_INSTALLEDDRIVER). Returns why it failed, or null.
     /// The list stays with the device, as DiInstallDevice needs it, until the next call or the end of the step.
     /// </summary>
-    private static InstallAttempt? ListDrivers(HDEVINFO set, SP_DEVINFO_DATA* device, string? infPath, out List<ListedDriver> drivers)
+    private static InstallAttempt? ListDrivers(HDEVINFO set, SP_DEVINFO_DATA* device, DriverList list, string? infPath, out List<ListedDriver> drivers)
     {
         drivers = [];
         PInvoke.SetupDiDestroyDriverInfoList(set, device, SETUP_DI_DRIVER_TYPE.SPDIT_COMPATDRIVER);
@@ -373,16 +466,12 @@ public static unsafe class DriverInstaller
 
         // WHY: drivers for PnP devices are usually "exclude from select"; the docs say this flag is needed to list them.
         parameters.FlagsEx |= SETUP_DI_DEVICE_INSTALL_FLAGS_EX.DI_FLAGSEX_ALLOWEXCLUDEDDRVS;
-        if (infPath is null)
-        {
-            parameters.Flags &= ~SETUP_DI_DEVICE_INSTALL_FLAGS.DI_ENUMSINGLEINF;
-            parameters.FlagsEx |= SETUP_DI_DEVICE_INSTALL_FLAGS_EX.DI_FLAGSEX_INSTALLEDDRIVER;
-        }
-        else
-        {
-            parameters.Flags |= SETUP_DI_DEVICE_INSTALL_FLAGS.DI_ENUMSINGLEINF;
-            parameters.FlagsEx &= ~SETUP_DI_DEVICE_INSTALL_FLAGS_EX.DI_FLAGSEX_INSTALLEDDRIVER;
-        }
+        parameters.Flags = infPath is null
+            ? parameters.Flags & ~SETUP_DI_DEVICE_INSTALL_FLAGS.DI_ENUMSINGLEINF
+            : parameters.Flags | SETUP_DI_DEVICE_INSTALL_FLAGS.DI_ENUMSINGLEINF;
+        parameters.FlagsEx = list == DriverList.Installed
+            ? parameters.FlagsEx | SETUP_DI_DEVICE_INSTALL_FLAGS_EX.DI_FLAGSEX_INSTALLEDDRIVER
+            : parameters.FlagsEx & ~SETUP_DI_DEVICE_INSTALL_FLAGS_EX.DI_FLAGSEX_INSTALLEDDRIVER;
 
         if (!PInvoke.SetupDiSetDeviceInstallParams(set, device, parameters))
         {

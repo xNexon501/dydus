@@ -118,7 +118,7 @@ public sealed class UpdaterRunTests : IDisposable
                 OnInstall?.Invoke();
                 return new InstallAttempt(InstallOutcome.Installed, RebootRequired: false, Error: null);
             },
-            inf =>
+            (_, inf) =>
             {
                 Log.Add($"extension {Path.GetFileName(inf)}");
                 var attempt = ExtensionAnswer ?? new InstallAttempt(InstallOutcome.Installed, RebootRequired: false, Error: null);

@@ -63,11 +63,18 @@ public sealed record Device
 
     /// <summary>Published names (<c>oem&lt;N&gt;.inf</c>) of the extension INFs in <see cref="ExtensionConfigurations"/>.</summary>
     [JsonIgnore]
-    public IEnumerable<string> ExtensionInfs =>
+    public IEnumerable<string> ExtensionInfs => AppliedExtensions.Select(e => e.Inf);
+
+    /// <summary>
+    /// The published name and the matched ID of each entry in <see cref="ExtensionConfigurations"/>. A hardware ID never
+    /// has a comma (Microsoft Learn, "Device identification strings"), so the first one ends it.
+    /// </summary>
+    [JsonIgnore]
+    public IEnumerable<(string Inf, string MatchedId)> AppliedExtensions =>
         ExtensionConfigurations
-            .Select(entry => entry.IndexOf(':', StringComparison.Ordinal) is var colon and > 0 ? entry[..colon].Trim() : null)
-            .OfType<string>()
-            .Where(name => name.EndsWith(".inf", StringComparison.OrdinalIgnoreCase));
+            .Select(entry => entry.Split(':', 2))
+            .Where(parts => parts.Length == 2 && parts[0].Trim().EndsWith(".inf", StringComparison.OrdinalIgnoreCase))
+            .Select(parts => (parts[0].Trim(), parts[1].Split(',')[0].Trim()));
 
     /// <summary>
     /// Whether the published INF (<c>oem&lt;N&gt;.inf</c>) is the device's driver or one of the extension INFs
