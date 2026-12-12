@@ -231,7 +231,16 @@ public static class GpuUpdater
                 GpuInstallStatus.RebootRequired => InstallResult.RebootRequired,
                 _ => InstallResult.Failed,
             };
-            string? message = decided.Status == GpuInstallStatus.RebootRequired ? decided.Message ?? Updater.RestartReason : decided.Message;
+            string? message = decided.Message;
+            if (result == InstallResult.RebootRequired)
+            {
+                message ??= Updater.RestartReason;
+            }
+            else if (result == InstallResult.Installed && ProblemAfterInstall(after) is { } problem)
+            {
+                message = message is null ? problem : $"{message}; {problem}";
+            }
+
             return Finish(device, result, message, point, backup: backup, id: entryId, after: after);
         }
         finally
@@ -301,6 +310,17 @@ public static class GpuUpdater
             : new Updater.InlineProgress<UpdateEvent>(e => progress.Report(e is InstallStarted s ? new GpuInstallStarted(s.Device, s.Version.ToString()) : e));
         return await Updater.RunAsync([item], platform, history, options, events, log: null, intelGraphics: true, pack: null, ct).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// The warning for a card whose new driver is in, but which Windows says does not work (e.g. code 43); null when
+    /// it reports nothing. WHY a warning and not a failed install: the driver did change, so the entry must keep
+    /// offering the way back. WHY not for a disabled card (the user's choice), a needed restart (reported as such) or
+    /// the class configuration (passes by itself): none of them says anything about the new driver.
+    /// </summary>
+    internal static string? ProblemAfterInstall(Device? after) =>
+        after?.ProblemCode is { } code and not (ProblemCodes.Disabled or ProblemCodes.RestartRequired or ProblemCodes.NeedClassConfig)
+            ? $"Windows reports a problem with the device now ({ProblemCodes.Describe(code)}). Restart Windows; if the problem stays, roll back this update"
+            : null;
 
     private sealed record VerifyProblem(string Message, Device Device);
 

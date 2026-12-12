@@ -560,6 +560,20 @@ public sealed class UpdaterRunTests : IDisposable
         Assert.DoesNotContain("install Device 2", windows.Log);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ProblemAfterTheInstall_WarnsForAGraphicsCardOnly(bool intelGraphics)
+    {
+        var item = Item(intelGraphics ? Device(1, className: "Display", vendor: "8086") with { ProblemCode = 43 } : Device(1) with { ProblemCode = 43 });
+        var windows = new FakeWindows(item.Device);
+
+        var entry = Assert.Single((await Run([item], Downloads(Task.FromResult(Fetched(item))), windows, intelGraphics: intelGraphics)).Entries);
+
+        Assert.Equal(InstallResult.Installed, entry.Result);
+        Assert.Equal(intelGraphics, entry.Message?.Contains("Code 43", StringComparison.Ordinal) ?? false);
+    }
+
     [Fact]
     public async Task DeviceGoneSinceTheCheck_NotInstalled()
     {

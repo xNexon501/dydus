@@ -77,4 +77,17 @@ public sealed class GpuUpdaterTests : IDisposable
     {
         Assert.Equal("621.40", Entry(InstallResult.Failed, after: null).New.Version);
     }
+
+    [Theory]
+    [InlineData(43u, "Windows reports a problem with the device now (Code 43: device reported a problem). Restart Windows; if the problem stays, roll back this update")]
+    [InlineData(31u, "Windows reports a problem with the device now (Code 31: driver could not be loaded). Restart Windows; if the problem stays, roll back this update")]
+    [InlineData(22u, null)]
+    [InlineData(14u, null)]
+    [InlineData(56u, null)]
+    [InlineData(null, null)]
+    public void ProblemAfterInstall_NamesTheCode_UnlessItSaysNothingAboutTheDriver(uint? code, string? warning) =>
+        Assert.Equal(warning, GpuUpdater.ProblemAfterInstall(Card("32.0.16.2147") with { ProblemCode = code }));
+
+    [Fact]
+    public void ProblemAfterInstall_CardGone_Nothing() => Assert.Null(GpuUpdater.ProblemAfterInstall(null));
 }

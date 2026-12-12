@@ -692,6 +692,11 @@ public static class Updater
             }
 
             var (result, message) = InfResult(attempt, package.Offer.Candidate.Version, after);
+            if (intelGraphics && result == InstallResult.Installed)
+            {
+                message = GpuUpdater.ProblemAfterInstall(after);
+            }
+
             if (attempt.Outcome == InstallOutcome.NotBetter)
             {
                 // WHY: the device keeps its driver, so nothing else would apply the add-ons that are in the store now, and

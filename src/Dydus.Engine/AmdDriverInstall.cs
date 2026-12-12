@@ -159,6 +159,11 @@ internal static class AmdDriverInstall
         }
 
         var (result, message) = Updater.InfResult(attempt, package.Offer.Candidate.Version, after);
+        if (result == InstallResult.Installed)
+        {
+            message = GpuUpdater.ProblemAfterInstall(after);
+        }
+
         return Updater.Entry(history, device, package.Offer, source, backup, result, message, point, entryId);
     }
 
