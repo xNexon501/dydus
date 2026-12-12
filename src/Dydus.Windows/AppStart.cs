@@ -3,7 +3,7 @@ using Windows.Win32.Foundation;
 
 namespace Dydus.Windows;
 
-/// <summary>Command line and window focus helpers for the app's own start (one window per user).</summary>
+/// <summary>Command line and window helpers for the app's own start (one window per user).</summary>
 public static class AppStart
 {
     /// <summary>
@@ -45,4 +45,13 @@ public static class AppStart
     /// foreground process do that; this start (the user's click) is it, and passes the right on to the open window.
     /// </summary>
     public static void AllowForeground(uint processId) => PInvoke.AllowSetForegroundWindow(processId);
+
+    /// <summary>The display scaling of the screen <paramref name="window"/> is on, e.g. 1.5 for 150%.</summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows10.0.14393")]
+    public static double ScaleOf(nint window)
+    {
+        // 96 DPI is 100% (USER_DEFAULT_SCREEN_DPI); 0 means the handle is not a window.
+        uint dpi = PInvoke.GetDpiForWindow((HWND)window);
+        return dpi == 0 ? 1 : dpi / 96.0;
+    }
 }

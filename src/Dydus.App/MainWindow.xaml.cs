@@ -1,5 +1,7 @@
 using System.Runtime.InteropServices;
+using Dydus.Core;
 using Dydus.Core.Background;
+using Dydus.Windows;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -19,7 +21,7 @@ public sealed partial class MainWindow : Window
         // button reach the top edge of the window. The caption buttons (minimize, maximize, close) stay the system's.
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
-        AppWindow.Resize(new SizeInt32(1100, 760));
+        MoveToStart();
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "dydus.ico"));
         AppWindow.Closing += OnClosing;
         DriversView.ScanFinished += (_, devices) => GpuView.CheckFromScan(devices);
@@ -56,6 +58,17 @@ public sealed partial class MainWindow : Window
                 DispatcherQueue.TryEnqueue(Close);
             }
         };
+    }
+
+    private void MoveToStart()
+    {
+        var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        var start = StartWindow.Fit(
+            AppWindow.Position.X,
+            AppWindow.Position.Y,
+            new PixelRect(area.X, area.Y, area.Width, area.Height),
+            AppStart.ScaleOf(WinRT.Interop.WindowNative.GetWindowHandle(this)));
+        AppWindow.MoveAndResize(new RectInt32(start.X, start.Y, start.Width, start.Height));
     }
 
     /// <summary>
