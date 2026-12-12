@@ -17,7 +17,7 @@
   <a href="https://github.com/xNexon501/dydus/actions/workflows/ci.yml"><img src="https://github.com/xNexon501/dydus/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/xNexon501/dydus/releases/latest"><img src="https://img.shields.io/github/v/release/xNexon501/dydus" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later"></a>
-  <a href="https://www.virustotal.com/gui/file/d9660489360c420ae0fb82b581413fbb6b3a45b489530381299358b538d12389/detection"><img src="https://img.shields.io/badge/VirusTotal-0.4.0%20scan%20report-blue?logo=virustotal&logoColor=white" alt="VirusTotal scan report for the 0.4.0 installer"></a>
+  <a href="https://www.virustotal.com/gui/file/13933305e1de7dc3e3c6c8f745b018700ecb79af20f141430d50f34bf25d82bc/detection"><img src="https://img.shields.io/badge/VirusTotal-0.4.1%20scan%20report-blue?logo=virustotal&logoColor=white" alt="VirusTotal scan report for the 0.4.1 installer"></a>
 </p>
 
 **DYDUŚ** (say *DIH-doosh*, [ˈdɨduɕ]) is my nickname. It also stands for Definitely Yours Driver Updater Software: a free, open-source driver updater that only uses trusted sources.
