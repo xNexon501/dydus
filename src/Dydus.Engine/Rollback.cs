@@ -212,7 +212,7 @@ public static class Rollback
         return attempt.Outcome switch
         {
             InstallOutcome.Installed when active && !attempt.RebootRequired => (InstallResult.RolledBack, attempt.Error),
-            InstallOutcome.Installed when attempt.RebootRequired => (InstallResult.RolledBack, With("restart Windows to finish")),
+            InstallOutcome.Installed when attempt.RebootRequired => (InstallResult.RolledBack, With(Updater.RestartReason)),
             InstallOutcome.Installed => (InstallResult.Failed, With($"Windows reported success, but the device runs {after?.Driver?.Version ?? "no driver"}")),
             InstallOutcome.NoDevice => (InstallResult.Failed, With("the device is not present")),
             InstallOutcome.NotBetter => (InstallResult.Failed, With("Windows ranked the old driver as not better and kept the current one")),

@@ -137,6 +137,9 @@ public static class Updater
     /// <summary>History message of an item not installed because no restore point could be created.</summary>
     public const string NoRestorePointReason = "no restore point";
 
+    /// <summary>History message (or its start, when there is more to say) of an install that a restart finishes.</summary>
+    public const string RestartReason = "restart Windows to finish";
+
     /// <summary>A downloaded package whose hash matched, not verified yet.</summary>
     internal sealed record Fetched(DriverOffer Offer, string Cab, string Source)
     {
@@ -858,7 +861,7 @@ public static class Updater
         return attempt.Outcome switch
         {
             InstallOutcome.Installed when active && !attempt.RebootRequired => (InstallResult.Installed, null),
-            InstallOutcome.Installed when attempt.RebootRequired => (InstallResult.RebootRequired, "restart Windows to finish"),
+            InstallOutcome.Installed when attempt.RebootRequired => (InstallResult.RebootRequired, RestartReason),
             InstallOutcome.Installed => (InstallResult.Failed, $"Windows reported success, but the device still runs {after?.Driver?.Version ?? "no driver"}"),
             InstallOutcome.NotBetter => (InstallResult.KeptCurrent, "Windows ranked the new driver as not better and kept the current one"),
             InstallOutcome.NoDevice => (InstallResult.Failed, "the device is no longer present"),

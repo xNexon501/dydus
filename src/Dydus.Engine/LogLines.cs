@@ -147,11 +147,21 @@ public static class LogLines
         return Message(entry) is { } message ? $"{line} ({message})" : line;
     }
 
-    /// <summary>The entry's message when it says more than its result (a restart needed says nothing more).</summary>
+    /// <summary>
+    /// The entry's message when it says more than its result. WHY not simply none for "restart needed": such an entry
+    /// can also carry a warning (the vendor's installer failed after the driver went in, an add-on is missing), and
+    /// only the part that repeats the result may be left out.
+    /// </summary>
     public static string? Message(HistoryEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        return entry.Message is not null && entry.Result != InstallResult.RebootRequired ? entry.Message : null;
+        if (entry.Result != InstallResult.RebootRequired || entry.Message is not { } message || !message.StartsWith(Updater.RestartReason, StringComparison.Ordinal))
+        {
+            return entry.Message;
+        }
+
+        string more = message[Updater.RestartReason.Length..].TrimStart(';', ' ');
+        return more.Length > 0 ? more : null;
     }
 
     /// <summary>What happened to one driver package of a cleanup.</summary>

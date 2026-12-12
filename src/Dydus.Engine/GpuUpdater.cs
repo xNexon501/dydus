@@ -231,7 +231,7 @@ public static class GpuUpdater
                 GpuInstallStatus.RebootRequired => InstallResult.RebootRequired,
                 _ => InstallResult.Failed,
             };
-            string? message = decided.Status == GpuInstallStatus.RebootRequired ? decided.Message ?? "restart Windows to finish" : decided.Message;
+            string? message = decided.Status == GpuInstallStatus.RebootRequired ? decided.Message ?? Updater.RestartReason : decided.Message;
             return Finish(device, result, message, point, backup: backup, id: entryId, after: after);
         }
         finally

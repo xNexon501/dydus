@@ -55,7 +55,15 @@ public class RunTextTests
 
     [Fact]
     public void Entry_RestartNeededAddsNoMessage() =>
-        Assert.Equal("Audio: 1.0.0.0 -> (after restart)  installed, restart needed", LogLines.Entry(Entry(InstallResult.RebootRequired, "pending", newVersion: null)));
+        Assert.Equal("Audio: 1.0.0.0 -> (after restart)  installed, restart needed", LogLines.Entry(Entry(InstallResult.RebootRequired, Updater.RestartReason, newVersion: null)));
+
+    [Theory]
+    [InlineData("the driver is installed, but the NVIDIA installer ended with code 0x800705B4", "the driver is installed, but the NVIDIA installer ended with code 0x800705B4")]
+    [InlineData("restart Windows to finish; the add-on ext.inf was not staged: damaged", "the add-on ext.inf was not staged: damaged")]
+    [InlineData("restart Windows to finish", null)]
+    [InlineData(null, null)]
+    public void Message_RestartNeeded_KeepsAWarning(string? message, string? shown) =>
+        Assert.Equal(shown, LogLines.Message(Entry(InstallResult.RebootRequired, message)));
 
     [Theory]
     [InlineData(InstallResult.Installed, "installed")]

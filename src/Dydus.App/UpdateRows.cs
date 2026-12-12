@@ -130,7 +130,7 @@ public sealed partial class UpdateItem : INotifyPropertyChanged
         };
 
         // WHY the engine's message as is: it says exactly what went wrong (hash, signature, INF, Windows' answer).
-        return entry.Message is { Length: > 0 } message && entry.Result != InstallResult.RebootRequired
+        return Engine.LogLines.Message(entry) is { Length: > 0 } message
             ? $"{result}: {message}"
             : result;
     }
