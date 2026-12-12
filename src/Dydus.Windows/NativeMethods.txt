@@ -36,8 +36,10 @@ DRIVER_ACTION_VERIFY
 CryptCATAdminAcquireContext2
 CryptCATAdminCalcHashFromFileHandle2
 CryptCATAdminReleaseContext
-SetupVerifyInfFile
-SP_INF_SIGNER_INFO_V2_W
+CryptCATAdminEnumCatalogFromHash
+CryptCATAdminReleaseCatalogContext
+CryptCATCatalogInfoFromContext
+CATALOG_INFO
 CryptCATOpen
 CryptCATClose
 CryptCATGetMemberInfo

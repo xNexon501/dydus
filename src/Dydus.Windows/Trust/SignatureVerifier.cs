@@ -2,7 +2,6 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.Win32.SafeHandles;
 using Windows.Win32;
-using Windows.Win32.Devices.DeviceAndDriverInstallation;
 using Windows.Win32.Foundation;
 using Windows.Win32.Security.Cryptography;
 using Windows.Win32.Security.Cryptography.Catalog;
@@ -169,28 +168,69 @@ public static unsafe class SignatureVerifier
     }
 
     /// <summary>
-    /// Verifies an INF that ships with Windows against the system catalog that lists it. WHY not its own catalog: "System-supplied
-    /// INF files never have CatalogFile= entries because the operating system validates the signature for such an INF
-    /// against all system-supplied xxx.cat files" (Microsoft Learn, INF Version section). Windows only names the
-    /// catalog here; the signature and the INF's hash are then checked as for every other catalog.
+    /// Verifies a file that ships with Windows (an inbox driver's INF) against the system catalog that lists its hash.
+    /// WHY not the catalog the INF names: "System-supplied INF files never have CatalogFile= entries because the
+    /// operating system validates the signature for such an INF against all system-supplied xxx.cat files" (Microsoft
+    /// Learn, INF Version section). The few that do name one (usbnet.inf, hidcfu.inf) often come without that file.
+    /// WHY the lookup by hash and not SetupVerifyInfFile: that one fails for exactly those few (Windows 11, 2026-12-12).
+    /// Windows only names the catalog here; its signature and the file's hash are then checked as for any catalog.
     /// </summary>
-    /// <returns>Not trusted (TRUST_E_NOSIGNATURE) when no catalog on this PC lists the INF, e.g. because it was changed.</returns>
-    public static SignatureCheck VerifySystemInf(string infPath, bool acceptRevocationOffline = false)
+    /// <returns>Not trusted (TRUST_E_NOSIGNATURE) when no system catalog lists the file, e.g. because it was changed.</returns>
+    public static SignatureCheck VerifySystemFile(string path, bool acceptRevocationOffline = false)
     {
-        string path = Path.GetFullPath(infPath);
-        var info = new SP_INF_SIGNER_INFO_V2_W { cbSize = (uint)sizeof(SP_INF_SIGNER_INFO_V2_W) };
-        fixed (char* pPath = path)
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10))
         {
-            if (!PInvoke.SetupVerifyInfFile(pPath, null, &info))
+            throw new PlatformNotSupportedException("Catalog checks need Windows 10 or later.");
+        }
+
+        foreach (string algorithm in (string[])["SHA256", "SHA1"])
+        {
+            if (SystemCatalogOf(path, algorithm) is { } catalog)
             {
-                return new SignatureCheck(unchecked((int)0x800B0100), []); // TRUST_E_NOSIGNATURE
+                return VerifyCatalogMember(catalog, path, acceptRevocationOffline);
             }
         }
 
-        string catalog = info.CatalogFile.ToString();
-        return File.Exists(catalog)
-            ? VerifyCatalogMember(catalog, path, acceptRevocationOffline)
-            : new SignatureCheck(unchecked((int)0x800B0100), []);
+        return new SignatureCheck(unchecked((int)0x800B0100), []); // TRUST_E_NOSIGNATURE
+    }
+
+    /// <summary>The first catalog Windows has installed that lists the file's hash, or null.</summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows10.0")]
+    private static string? SystemCatalogOf(string path, string algorithm)
+    {
+        using var file = OpenRead(path);
+        if (!TryCatalogHash(algorithm, file, out nint catAdmin, out byte[] hash))
+        {
+            return null;
+        }
+
+        try
+        {
+            nint found;
+            fixed (byte* pHash = hash)
+            {
+                found = PInvoke.CryptCATAdminEnumCatalogFromHash(catAdmin, pHash, (uint)hash.Length, 0, null);
+            }
+
+            if (found == 0)
+            {
+                return null;
+            }
+
+            try
+            {
+                var info = new CATALOG_INFO { cbStruct = (uint)sizeof(CATALOG_INFO) };
+                return PInvoke.CryptCATCatalogInfoFromContext(found, &info, 0) ? info.wszCatalogFile.ToString() : null;
+            }
+            finally
+            {
+                PInvoke.CryptCATAdminReleaseCatalogContext(catAdmin, found, 0);
+            }
+        }
+        finally
+        {
+            PInvoke.CryptCATAdminReleaseContext(catAdmin, 0);
+        }
     }
 
     private static WINTRUST_DATA NewData(WINTRUST_DATA_UNION_CHOICE choice, bool checkRevocation = true) => new()

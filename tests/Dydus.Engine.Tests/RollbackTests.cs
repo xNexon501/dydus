@@ -37,6 +37,7 @@ public class RollbackTests
     [Fact]
     public void Unsigned_InfWithoutACatalog_PassesOnlyAsWindowsOwnDriver()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Reads Windows' own driver and its system catalogs.");
         var platform = TargetPlatform.FromSystemInfo(SystemInfoReader.Read())!;
         string inf = DriverBackup.DriverStoreInf("display.inf");
 
@@ -294,7 +295,7 @@ public class RollbackTests
         var update = Entry("u1", InstallResult.Installed) with { BackupFolder = "C:\\backup\\u1", RestorePoint = 42 };
         var time = new DateTimeOffset(2026, 12, 7, 12, 0, 0, TimeSpan.Zero);
 
-        var rollback = Rollback.Entry(update, "r1", time, InstallResult.RolledBack, "restart Windows to finish");
+        var rollback = Rollback.Entry(update, "r1", time, InstallResult.RolledBack, "restart Windows to finish", _old);
 
         Assert.Equal("r1", rollback.Id);
         Assert.Equal(time, rollback.Time);
@@ -309,11 +310,24 @@ public class RollbackTests
         Assert.Equal(update.MatchedId, rollback.MatchedId);
     }
 
+    /// <summary>A Windows update replaced the built-in driver since: the history names the version that really went in.</summary>
+    [Fact]
+    public void Entry_WindowsDriverWasUpdatedSince_NamesTheVersionThatWentIn()
+    {
+        var update = Entry("u1", InstallResult.Installed, oldVersion: "10.0.26100.1", oldInf: "hdaudio.inf");
+
+        var rollback = Rollback.Entry(update, "r1", DateTimeOffset.UnixEpoch, InstallResult.RolledBack, null, new DriverVersion(10, 0, 26100, 9818));
+
+        Assert.Equal("10.0.26100.9818", rollback.New.Version);
+        Assert.Equal("hdaudio.inf", rollback.New.InfName);
+        Assert.Null(rollback.New.Date);
+    }
+
     [Fact]
     public void Entry_ARollbackIsItselfNeverOfferedForRollback()
     {
         var update = Entry("u1", InstallResult.Installed);
-        var rollback = Rollback.Entry(update, "r1", DateTimeOffset.UnixEpoch, InstallResult.RolledBack, null);
+        var rollback = Rollback.Entry(update, "r1", DateTimeOffset.UnixEpoch, InstallResult.RolledBack, null, _old);
         var history = History(update, rollback);
 
         Assert.False(Rollback.CanRollBack(history, update));

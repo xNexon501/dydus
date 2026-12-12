@@ -9,6 +9,10 @@ using Dydus.Windows.Trust;
 namespace Dydus.Engine;
 
 /// <summary>A checked rollback, ready to install after the user confirms.</summary>
+/// <param name="OldVersion">
+/// The version that goes in. For a driver that ships with Windows, the one Windows has now: Windows updates replace it
+/// with a newer one, so the version the device had may be gone.
+/// </param>
 /// <param name="RevocationChecked">
 /// False when the old driver's signature passed without a certificate revocation check, because the revocation
 /// servers could not be reached (e.g. the network is down). The caller tells the user.
@@ -167,13 +171,19 @@ public static class Rollback
             return null;
         }
 
+        bool inbox = entry.BackupFolder is null;
+
         // The backup is in an admin-only folder, but it is checked like any package: its catalog must be validly
         // signed and cover the INF (the signer is whoever signed the old driver, often the vendor).
         string? unsigned;
         bool revocationChecked = true;
         try
         {
-            unsigned = Unsigned(inf, platform, inbox: entry.BackupFolder is null, out revocationChecked);
+            unsigned = Unsigned(inf, platform, inbox, out revocationChecked);
+            if (inbox)
+            {
+                oldVersion = DriverInf.Load(inf).DriverVersion ?? oldVersion;
+            }
         }
         catch (Exception ex) when (ex is IOException or InfFormatException or UnauthorizedAccessException)
         {
@@ -197,7 +207,7 @@ public static class Rollback
         var attempt = DriverInstaller.InstallOnDevice(entry.DeviceInstanceId, plan.InfPath, plan.OldVersion);
         var after = DeviceScanner.Scan().FirstOrDefault(d => string.Equals(d.InstanceId, entry.DeviceInstanceId, StringComparison.OrdinalIgnoreCase));
         var (result, message) = Result(attempt, plan.OldVersion, after);
-        var rollback = Entry(entry, history.Current.NewId(DateTimeOffset.Now), DateTimeOffset.Now, result, message);
+        var rollback = Entry(entry, history.Current.NewId(DateTimeOffset.Now), DateTimeOffset.Now, result, message, plan.OldVersion);
         history.Add(rollback);
         return new RollbackOutcome(rollback, attempt.RebootRequired) { Warning = result == InstallResult.RolledBack ? attempt.Error : null };
     }
@@ -224,12 +234,13 @@ public static class Rollback
     /// The history entry of a rollback of <paramref name="entry"/>: the drivers swap places, and it has no backup and no
     /// restore point of its own (the entry it undoes keeps them).
     /// </summary>
-    internal static HistoryEntry Entry(HistoryEntry entry, string id, DateTimeOffset time, InstallResult result, string? message) => entry with
+    /// <param name="installed">The version that went in, see <see cref="RollbackPlan.OldVersion"/>.</param>
+    internal static HistoryEntry Entry(HistoryEntry entry, string id, DateTimeOffset time, InstallResult result, string? message, DriverVersion installed) => entry with
     {
         Id = id,
         Time = time,
         Old = entry.New,
-        New = entry.Old,
+        New = DriverVersion.ParseOrNull(entry.Old.Version) == installed ? entry.Old : entry.Old with { Version = installed.ToString(), Date = null },
         BackupFolder = null,
         Source = SourcePrefix + entry.Id,
         Result = result,
@@ -261,20 +272,21 @@ public static class Rollback
     internal static string? Unsigned(string infPath, TargetPlatform platform, bool inbox, out bool revocationChecked)
     {
         revocationChecked = true;
-        var inf = PackageInf.Read(Path.GetFileName(infPath), DriverInf.Load(infPath), platform);
         SignatureCheck check;
-        if (inf.CatalogFile is not null)
+        if (inbox)
         {
-            string catalog = Path.Combine(Path.GetDirectoryName(infPath)!, inf.CatalogFile);
-            check = SignatureVerifier.VerifyCatalogMember(catalog, infPath, acceptRevocationOffline: true);
-        }
-        else if (inbox)
-        {
-            check = SignatureVerifier.VerifySystemInf(infPath, acceptRevocationOffline: true);
+            check = SignatureVerifier.VerifySystemFile(infPath, acceptRevocationOffline: true);
         }
         else
         {
-            return "the INF names no catalog file";
+            var inf = PackageInf.Read(Path.GetFileName(infPath), DriverInf.Load(infPath), platform);
+            if (inf.CatalogFile is null)
+            {
+                return "the INF names no catalog file";
+            }
+
+            string catalog = Path.Combine(Path.GetDirectoryName(infPath)!, inf.CatalogFile);
+            check = SignatureVerifier.VerifyCatalogMember(catalog, infPath, acceptRevocationOffline: true);
         }
 
         revocationChecked = check.RevocationChecked;
