@@ -1958,6 +1958,9 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   <data name="Results_OfflineTool.Content" xml:space="preserve">
     <value>Komputer bez internetu...</value>
   </data>
+  <data name="Results_CurrentRestart.Text" xml:space="preserve">
+    <value>Uruchom ponownie Windows, żeby dokończyć ostatnią aktualizację.</value>
+  </data>
   <data name="Results_CurrentTitle.Text" xml:space="preserve">
     <value>Twoje sterowniki są aktualne</value>
   </data>

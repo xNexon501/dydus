@@ -395,6 +395,7 @@ public sealed partial class DriversPage
     /// <summary>The History tab put a previous driver back: the results and an open summary must not show the other one.</summary>
     internal async void OnRolledBack(RollbackOutcome outcome)
     {
+        Activity.RestartDue |= outcome.RebootRequired;
         _summary?.RolledBack.Add(outcome.Entry.Source[Rollback.SourcePrefix.Length..]);
         FillSummary();
         if (_updating || _results is null || !await TakeOverAsync() || _results is not { } results)
@@ -415,7 +416,6 @@ public sealed partial class DriversPage
             Run = RunAftermath.Apply(results.Run, [outcome.Entry], now),
             Dump = results.Dump with { Devices = now ?? results.Dump.Devices },
             History = results.History?.Add(outcome.Entry),
-            RestartNeeded = results.RestartNeeded || outcome.RebootRequired,
         };
         BuildList(CurrentTicks());
         if (ResultsPanel.Visibility == Visibility.Visible)
@@ -468,6 +468,7 @@ public sealed partial class DriversPage
     /// </summary>
     private async Task UpdateResultsAsync(CheckResults results, UpdateOutcome outcome, InstallHistory history)
     {
+        Activity.RestartDue |= outcome.RebootRequired;
         var entries = outcome.Entries;
         var now = await ScanNowAsync();
         var failed = entries
@@ -483,7 +484,6 @@ public sealed partial class DriversPage
             AfterRun = true,
             Failed = failed,
             NewDevices = now is null ? 0 : RunAftermath.NewDevices(results.Dump.Devices, now),
-            RestartNeeded = results.RestartNeeded || outcome.RebootRequired,
             FoundLater = 0,
         };
     }

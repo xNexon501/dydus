@@ -1,0 +1,32 @@
+using Dydus.Core.History;
+
+namespace Dydus.Engine.Tests;
+
+public class PendingRestartTests
+{
+    private static readonly DateTimeOffset _windowsStarted = new(2026, 12, 13, 8, 0, 0, TimeSpan.FromHours(1));
+
+    private static HistoryEntry Entry(InstallResult result, string? message, int minutesAfterStart) => new(
+        "1", _windowsStarted.AddMinutes(minutesAfterStart), "PCI\\1", "Device", "PCI\\X",
+        new HistoryDriver("1.0", null, null, "oem1.inf"), new HistoryDriver("2.0", null, null, null), null, "x", result, message, null);
+
+    [Theory]
+    [InlineData(InstallResult.RebootRequired, null, true)]
+    [InlineData(InstallResult.RebootRequired, Updater.RestartReason, true)]
+    [InlineData(InstallResult.RolledBack, Updater.RestartReason, true)]
+    [InlineData(InstallResult.RolledBack, Updater.RestartReason + "; the device was enabled", true)]
+    [InlineData(InstallResult.RolledBack, null, false)]
+    [InlineData(InstallResult.Installed, null, false)]
+    [InlineData(InstallResult.Failed, null, false)]
+    public void OnlyADriverThatAskedForARestart(InstallResult result, string? message, bool due) =>
+        Assert.Equal(due, PendingRestart.IsDue(Entry(result, message, 5), _windowsStarted));
+
+    [Fact]
+    public void NotAfterWindowsWasRestarted()
+    {
+        var before = Entry(InstallResult.RebootRequired, Updater.RestartReason, -5);
+
+        Assert.False(PendingRestart.IsDue(new InstallHistory(1, [before]), _windowsStarted));
+        Assert.True(PendingRestart.IsDue(new InstallHistory(1, [before, Entry(InstallResult.RebootRequired, null, 1), Entry(InstallResult.Installed, null, 2)]), _windowsStarted));
+    }
+}

@@ -120,6 +120,7 @@ public sealed partial class DriversPage
             // WHY the lines are collected: the read runs on a worker thread, and the log must have them before its end.
             var lines = new List<string>();
             var folder = await Task.Run(() => read(dump, platform, lines.Add), cancel.Token);
+            Activity.ReadRestartDue(await Task.Run(() => EngineCalls.Current.OpenHistory(out _)?.Current, cancel.Token));
             CheckSteps.Done(readStep, Strings.Format("Step_OfflineReadDone", folder.Packages));
             lines.ForEach(view.Log);
             view.Finish();

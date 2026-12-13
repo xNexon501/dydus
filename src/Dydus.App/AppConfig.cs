@@ -1,4 +1,5 @@
 using System.Globalization;
+using Dydus.Core.History;
 using Dydus.Core.Settings;
 using Dydus.Engine;
 
@@ -154,6 +155,18 @@ internal static class Activity
     /// the middle of a copy leaves half a backup in the user's folder.
     /// </summary>
     public static bool CanExit => !Busy && !_usingFolder;
+
+    /// <summary>
+    /// A driver that was installed or put back works only after a restart of Windows. Stays set until the app ends:
+    /// nothing but the restart takes it back.
+    /// </summary>
+    public static bool RestartDue { get; set; }
+
+    /// <summary>When Windows was started. A shutdown with fast startup does not count, and it does not finish a driver install either.</summary>
+    public static DateTimeOffset WindowsStarted => DateTimeOffset.Now - TimeSpan.FromMilliseconds(Environment.TickCount64);
+
+    /// <summary>Takes over a restart an earlier start of the app still waits for.</summary>
+    public static void ReadRestartDue(InstallHistory? history) => RestartDue |= history is not null && PendingRestart.IsDue(history, WindowsStarted);
 
     /// <summary>The user closed the window while busy: it closes once the run ends; no automatic restart then.</summary>
     public static bool CloseWhenDone { get; set; }

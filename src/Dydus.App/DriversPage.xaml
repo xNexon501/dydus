@@ -202,6 +202,7 @@
                         <StackPanel x:Name="CurrentPanel" Visibility="Collapsed" Spacing="8" Margin="0,40,0,48">
                             <FontIcon Glyph="&#xE930;" FontSize="48" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
                             <TextBlock x:Uid="Results_CurrentTitle" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" TextAlignment="Center" />
+                            <TextBlock x:Name="CurrentRestart" x:Uid="Results_CurrentRestart" Visibility="Collapsed" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
                             <TextBlock x:Name="CurrentTime" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
                         </StackPanel>
 

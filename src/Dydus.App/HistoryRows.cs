@@ -177,7 +177,7 @@ public sealed partial class HistoryRow : HistoryItem
 
     /// <summary>WHY only until Windows was restarted: the entry stays in the history for good, the restart doesn't stay due.</summary>
     private static string RestartText(HistoryEntry e) =>
-        e.Time > DateTimeOffset.Now - TimeSpan.FromMilliseconds(Environment.TickCount64) ? Strings.Get("Summary_RestartToFinish") : "";
+        PendingRestart.IsDue(e, Activity.WindowsStarted) ? Strings.Get("Summary_RestartToFinish") : "";
 
     /// <summary>WHY not always the device's own name: without a driver it has only its bus's, or that of Windows' basic driver.</summary>
     internal static string NameOf(HistoryEntry e) =>

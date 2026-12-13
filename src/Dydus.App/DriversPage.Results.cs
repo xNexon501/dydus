@@ -58,9 +58,6 @@ public sealed partial class DriversPage
         /// <summary>Devices without a driver that appeared during the last update run.</summary>
         public int NewDevices { get; init; }
 
-        /// <summary>A driver of an update run since the scan works only after a restart.</summary>
-        public bool RestartNeeded { get; init; }
-
         /// <summary>Offers the background catalog rounds added.</summary>
         public int FoundLater { get; init; }
 
@@ -236,6 +233,7 @@ public sealed partial class DriversPage
         OfflinePanel.Visibility = offline ? Visibility.Visible : Visibility.Collapsed;
         bool current = installable == 0 && ResultsSummary.Text == Strings.Get("Results_AllCurrent");
         CurrentPanel.Visibility = current ? Visibility.Visible : Visibility.Collapsed;
+        CurrentRestart.Visibility = Activity.RestartDue ? Visibility.Visible : Visibility.Collapsed;
         CurrentTime.Text = Strings.Format("Results_CheckedAt", results.Time.ToLocalTime().ToString("g", CultureInfo.CurrentCulture));
 
         // WHY hidden: with nothing to tick it is only a dead button.
@@ -326,7 +324,8 @@ public sealed partial class DriversPage
             parts.Add(Strings.Format("Results_Failed", failed));
         }
 
-        if (results.RestartNeeded)
+        // WHY not with the "up to date" panel: it says so itself, in the middle of the screen.
+        if (Activity.RestartDue && CurrentPanel.Visibility != Visibility.Visible)
         {
             parts.Add(Strings.Get("Results_RestartNeeded"));
         }

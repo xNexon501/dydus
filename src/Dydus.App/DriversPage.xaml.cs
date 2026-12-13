@@ -124,6 +124,7 @@ public sealed partial class DriversPage : Page
             var progress = new Progress<CheckEvent>(e => OnCheckEvent(steps, e));
             var log = LogTo(steps.View);
             var history = await Task.Run(() => EngineCalls.Current.OpenHistory(out _)?.Current, cancel.Token);
+            Activity.ReadRestartDue(history);
             var run = await Task.Run(() => EngineCalls.Current.Check(dump, platform, history, progress, log, cancel.Token), cancel.Token);
             bool cardFailed = false;
             if (run.Gpus.Count > 0 && !run.Offline && Graphics is { } graphics)

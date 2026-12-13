@@ -461,6 +461,9 @@ public sealed partial class GpuPage : Page
         }
 
         AppLogs.Save(runLog, outcome);
+
+        // Before the Drivers tab shows the card again.
+        Activity.RestartDue |= outcome.RebootRequired;
         await UpdateCheckAsync(check, outcome.Entries[0]);
         ShowSummary(check, outcome);
         if (autoRestart && outcome.RebootRequired && !Activity.CloseWhenDone)

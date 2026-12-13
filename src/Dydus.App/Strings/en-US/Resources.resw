@@ -1956,6 +1956,9 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   <data name="Results_OfflineTool.Content" xml:space="preserve">
     <value>PC without internet...</value>
   </data>
+  <data name="Results_CurrentRestart.Text" xml:space="preserve">
+    <value>Restart Windows to finish the last update.</value>
+  </data>
   <data name="Results_CurrentTitle.Text" xml:space="preserve">
     <value>Your drivers are up to date</value>
   </data>
