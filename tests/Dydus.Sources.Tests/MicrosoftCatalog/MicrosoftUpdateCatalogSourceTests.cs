@@ -467,6 +467,16 @@ public class MicrosoftUpdateCatalogSourceTests
     }
 
     [Fact]
+    public void BudgetOrder_LeavesOutDevicesWithNothingToSearchFor()
+    {
+        const string Service = @"BTHENUM\{74ec2172-0bad-4d01-8f77-997b2be0722a}";
+        var headphones = new Device { InstanceId = @"BTHENUM\1", FriendlyName = "AAP Server", HardwareIds = [Service + "_VID&0001004c_PID&2024", Service] };
+        var network = new Device { InstanceId = @"PCI\1", FriendlyName = "Network Controller", HardwareIds = [@"PCI\VEN_8086&DEV_2725"], ProblemCode = 28 };
+
+        Assert.Equal([network], MicrosoftUpdateCatalogSource.BudgetOrder([headphones, network]));
+    }
+
+    [Fact]
     public async Task FindCandidates_SameQueryTwice_FetchedOnce()
     {
         var handler = RecordedCatalog();

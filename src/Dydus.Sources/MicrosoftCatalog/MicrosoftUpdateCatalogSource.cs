@@ -173,14 +173,16 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
     /// The devices worth spending the catalog's small request budget on, most valuable first: devices
     /// without a driver or with a problem, then devices with a third-party (<c>oem*.inf</c>) driver in
     /// network, display, audio and Bluetooth classes, then other third-party drivers. WHY no inbox drivers:
-    /// Windows Update already covers them and a catalog search per device is too expensive.
+    /// Windows Update already covers them and a catalog search per device is too expensive. WHY no devices without an ID
+    /// to search for (the Bluetooth services of connected headphones): nothing would be asked about them, so they would
+    /// only stand first in the list of what is being checked.
     /// </summary>
     public static IReadOnlyList<Device> BudgetOrder(IEnumerable<Device> devices)
     {
         ArgumentNullException.ThrowIfNull(devices);
         return devices
             .Select(d => (Device: d, Tier: BudgetTier(d)))
-            .Where(x => x.Tier is not null)
+            .Where(x => x.Tier is not null && QueryIds(x.Device).Count > 0)
             .OrderBy(x => x.Tier)
             .Select(x => x.Device)
             .ToList();
