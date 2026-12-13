@@ -27,4 +27,14 @@ public static class AmdRelease
 
         return head.Split('.').Length == 4 && DriverVersion.TryParse(head, out var version) ? version : null;
     }
+
+    /// <summary>
+    /// The marketing version from the driver key's <c>RadeonSoftwareVersion</c>, e.g. <c>26.11.2</c>. Null when the text
+    /// is no such version. Only to show: it can't tell two packages apart (see above).
+    /// </summary>
+    public static string? MarketingVersion(string? radeonSoftwareVersion)
+    {
+        string text = radeonSoftwareVersion?.Trim() ?? "";
+        return text.Contains('.', StringComparison.Ordinal) && DriverVersion.TryParse(text, out _) ? text : null;
+    }
 }

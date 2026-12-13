@@ -32,6 +32,9 @@ public sealed record GpuChannels(GpuChannel Nvidia = GpuChannel.GameReady, GpuCh
 /// <param name="EarlierAttempt">With <see cref="GpuUpdateState.NotAnUpdateForThisCard"/>: the history entry of the attempt that showed it.</param>
 public sealed record GpuCheck(GpuDevice Gpu, GpuChannel? Channel, GpuDriverOffer? Offer, GpuUpdateState? State, string? AmdReleaseVersion, string? Error, HistoryEntry? EarlierAttempt = null)
 {
+    /// <summary>AMD only: the installed release as AMD names it (<c>26.11.2</c>), only to show. Null when its driver doesn't say.</summary>
+    public string? AmdVersion { get; init; }
+
     /// <summary>The offer may be installed: an update, or the vendor's package for a card without its vendor's driver.</summary>
     public bool HasUpdate => Offer is not null && Offered(State);
 
@@ -44,6 +47,9 @@ public static class GpuChecker
 {
     /// <summary>Value in the AMD GPU's driver key that holds the installed release (dev PC: <c>25.10.45.29-261112a-...</c>).</summary>
     public const string AmdReleaseValue = "ReleaseVersion";
+
+    /// <summary>Value next to it with the version AMD shows people (dev PC: <c>26.11.2</c>).</summary>
+    public const string AmdVersionValue = "RadeonSoftwareVersion";
 
     /// <param name="history">The install history, to leave out releases an earlier attempt showed are no update (see
     /// <see cref="EarlierRefusal"/>); null when it can't be read (not elevated).</param>
@@ -74,7 +80,10 @@ public static class GpuChecker
                 }
 
                 IGpuDriverSource source = gpu.Vendor == GpuVendor.Nvidia ? nvidia : amd;
-                checks.Add(await CheckOneAsync(source, gpu, channels.For(gpu.Vendor), history, ct).ConfigureAwait(false));
+                var check = await CheckOneAsync(source, gpu, channels.For(gpu.Vendor), history, ct).ConfigureAwait(false);
+                checks.Add(gpu.Vendor == GpuVendor.Amd
+                    ? check with { AmdVersion = AmdRelease.MarketingVersion(DriverKey.ReadString(gpu.Device.InstanceId, AmdVersionValue)) }
+                    : check);
             }
 
             return checks;

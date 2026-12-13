@@ -7,34 +7,65 @@
     Background="Transparent">
 
     <Page.Resources>
+        <!-- Laid out like a row of the results on the Drivers tab; under it, quieter, the choice of the driver version. -->
         <DataTemplate x:Key="GpuTemplate" x:DataType="local:GpuRow">
-            <Grid ColumnSpacing="16" Padding="16,12" Margin="0,0,0,8" CornerRadius="4"
-                  Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" AutomationProperties.Name="{x:Bind Name}">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <StackPanel Spacing="4">
-                    <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Text="{x:Bind Driver}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <TextBlock Text="{x:Bind State}" TextWrapping="Wrap" Margin="0,4,0,0" IsTextSelectionEnabled="True" />
-                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
-                        <Button x:Uid="Gpu_Install" Style="{StaticResource AccentButtonStyle}" Visibility="{x:Bind InstallVisibility}"
-                                Click="OnInstallClick" AutomationProperties.HelpText="{x:Bind Name}" />
-                        <Button x:Uid="Gpu_CopyIntelPage" Visibility="{x:Bind IntelPageVisibility}" Click="OnCopyIntelPageClick"
-                                AutomationProperties.HelpText="{x:Bind Name}" />
-                        <Button x:Uid="Gpu_CopyReleaseNotes" Visibility="{x:Bind ReleaseNotesVisibility}" Click="OnCopyReleaseNotesClick"
-                                AutomationProperties.HelpText="{x:Bind Name}" />
+            <StackPanel Margin="0,0,0,8" CornerRadius="{StaticResource ControlCornerRadius}"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <Grid ColumnSpacing="16" Padding="16,12" MinHeight="64">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="20" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Style="{x:Bind Icon, Mode=OneWay}" Visibility="{x:Bind IconVisibility, Mode=OneWay}" />
+                    <ProgressRing Width="20" Height="20" MinWidth="20" MinHeight="20" IsActive="{x:Bind IsChecking, Mode=OneWay}" Visibility="{x:Bind CheckingVisibility, Mode=OneWay}" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Text="{x:Bind Name, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{x:Bind Text, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
-                </StackPanel>
-                <StackPanel Grid.Column="1" Visibility="{x:Bind ChannelVisibility}" VerticalAlignment="Top" Width="220" Spacing="4">
-                    <ComboBox x:Uid="Gpu_Channel" ItemsSource="{x:Bind ChannelNames}" SelectedIndex="{x:Bind ChannelIndex}"
-                              SelectionChanged="OnChannelChanged" HorizontalAlignment="Stretch" AutomationProperties.HelpText="{x:Bind Name}" />
-                    <TextBlock Text="{x:Bind ChannelNote}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
+                    <!-- WHY one column: without a button the versions end at the edge, the panel leaves no gap for a hidden one. -->
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="16">
+                        <StackPanel VerticalAlignment="Center" Spacing="2">
+                            <TextBlock Text="{x:Bind Versions, Mode=OneWay}" HorizontalAlignment="Right" />
+                            <TextBlock Text="{x:Bind Source, Mode=OneWay}" Visibility="{x:Bind SourceVisibility, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" HorizontalAlignment="Right"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                        <Button x:Uid="Gpu_Install" Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Center" Visibility="{x:Bind InstallVisibility, Mode=OneWay}"
+                                Click="OnInstallClick" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" />
+                        <Button x:Uid="Gpu_OpenHistory" VerticalAlignment="Center" Visibility="{x:Bind HistoryVisibility, Mode=OneWay}"
+                                Click="OnOpenHistoryClick" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" />
+                    </StackPanel>
+                </Grid>
+                <!-- The last child (the link) goes to a row of its own when the card is narrow, see OnFooterSizeChanged. -->
+                <Grid Padding="52,4,16,4" MinHeight="40" ColumnSpacing="10" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0"
+                      Visibility="{x:Bind FooterVisibility, Mode=OneWay}" SizeChanged="OnFooterSizeChanged">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock x:Uid="Gpu_Channel" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" Visibility="{x:Bind ChannelVisibility, Mode=OneWay}"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                </StackPanel>
-            </Grid>
+                    <ComboBox Grid.Column="1" x:Uid="Gpu_ChannelList" ItemsSource="{x:Bind ChannelNames}" SelectedIndex="{x:Bind ChannelIndex, Mode=OneWay}"
+                              Visibility="{x:Bind ChannelVisibility, Mode=OneWay}" SelectionChanged="OnChannelChanged" PreviewKeyDown="OnClosedListKey" IsTextSearchEnabled="False"
+                              FontSize="12" MinHeight="28" Padding="10,2,0,4" VerticalAlignment="Center" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" />
+                    <TextBlock Grid.Column="2" Text="{x:Bind ChannelNote, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" VerticalAlignment="Center"
+                               Visibility="{x:Bind ChannelVisibility, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <!-- WHY they copy the address: see the DDU link below. -->
+                    <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                        <HyperlinkButton x:Uid="Gpu_CopyReleaseNotes" FontSize="12" Padding="8,4" Margin="0,0,-8,0" Visibility="{x:Bind ReleaseNotesVisibility, Mode=OneWay}"
+                                         Click="OnCopyReleaseNotesClick" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" />
+                        <HyperlinkButton x:Uid="Gpu_CopyIntelPage" FontSize="12" Padding="8,4" Margin="0,0,-8,0" Visibility="{x:Bind IntelPageVisibility, Mode=OneWay}"
+                                         Click="OnCopyIntelPageClick" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" />
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
         </DataTemplate>
     </Page.Resources>
 
@@ -68,48 +99,51 @@
             <Button x:Name="CancelCheckButton" x:Uid="Common_Cancel" HorizontalAlignment="Center" Click="OnCancelCheckClick" />
         </StackPanel>
 
-        <!-- Results: one card per graphics card, filled in by code. -->
-        <ScrollViewer x:Name="ResultsPanel" Grid.Row="1" Visibility="Collapsed" IsTabStop="False">
-            <Grid Padding="32,0,32,24">
-                <StackPanel Spacing="12" MaxWidth="{StaticResource PageMaxWidth}">
-                    <Grid ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Spacing="2">
-                            <TextBlock x:Uid="Gpu_Title" Style="{StaticResource TitleTextBlockStyle}" />
-                            <TextBlock x:Uid="Gpu_WhatIsInstalled" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </StackPanel>
-                        <Button x:Name="CheckAgainButton" Grid.Column="1" x:Uid="Gpu_CheckAgain" Click="OnCheckClick" VerticalAlignment="Center" />
-                    </Grid>
-
-                    <InfoBar x:Name="LaptopBar" x:Uid="Gpu_Laptop" Severity="Informational" IsOpen="False" IsClosable="False" />
-
-                    <ItemsControl x:Name="CardsList" ItemTemplate="{StaticResource GpuTemplate}" />
-
-                    <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                        <Expander.Header>
-                            <TextBlock x:Uid="Gpu_TroubleHeader" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        </Expander.Header>
-                        <StackPanel Spacing="8">
-                            <TextBlock x:Uid="Gpu_TroubleBody" TextWrapping="Wrap" />
-                            <TextBlock x:Uid="Gpu_TroubleSteps" TextWrapping="Wrap" />
-                            <!-- WHY no clickable link: DYDUŚ runs as administrator, and a browser started from it would run
-                                 as administrator too. The user copies the address instead. -->
-                            <StackPanel Orientation="Horizontal" Spacing="12">
-                                <TextBlock x:Name="DduUrl" Text="https://www.wagnardsoft.com/display-driver-uninstaller-ddu" IsTextSelectionEnabled="True"
-                                           VerticalAlignment="Center" />
-                                <Button x:Uid="Gpu_CopyLink" Click="OnCopyDduClick" />
-                            </StackPanel>
-                            <TextBlock x:Uid="Gpu_TroubleNote" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </StackPanel>
-                    </Expander>
+        <!-- Results: one card per graphics card, filled in by code. The title stays above the scroll area, like on the Drivers tab. -->
+        <Grid x:Name="ResultsPanel" Grid.Row="1" Visibility="Collapsed" RowSpacing="16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Grid ColumnSpacing="16" Margin="{StaticResource PageSideMargin}" MaxWidth="{StaticResource PageMaxWidth}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="4">
+                    <TextBlock x:Uid="Gpu_Title" Style="{StaticResource TitleTextBlockStyle}" AutomationProperties.HeadingLevel="Level1" />
+                    <TextBlock x:Uid="Gpu_WhatIsInstalled" Style="{StaticResource BodyTextBlockStyle}" TextWrapping="Wrap"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
+                <Button x:Name="CheckAgainButton" Grid.Column="1" x:Uid="Gpu_CheckAgain" Click="OnCheckClick" VerticalAlignment="Top" Margin="0,4,0,0" />
             </Grid>
-        </ScrollViewer>
+            <ScrollViewer Grid.Row="1" IsTabStop="False">
+                <Grid Padding="32,0,32,24">
+                    <StackPanel Spacing="8" MaxWidth="{StaticResource PageMaxWidth}">
+                        <ItemsControl x:Name="CardsList" ItemTemplate="{StaticResource GpuTemplate}" />
+
+                        <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                            <Expander.Header>
+                                <TextBlock x:Uid="Gpu_TroubleHeader" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            </Expander.Header>
+                            <StackPanel Spacing="8">
+                                <TextBlock x:Uid="Gpu_TroubleBody" TextWrapping="Wrap" />
+                                <TextBlock x:Uid="Gpu_TroubleSteps" TextWrapping="Wrap" />
+                                <!-- WHY no clickable link: DYDUŚ runs as administrator, and a browser started from it would run
+                                     as administrator too. The user copies the address instead. -->
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <TextBlock x:Name="DduUrl" Text="https://www.wagnardsoft.com/display-driver-uninstaller-ddu" IsTextSelectionEnabled="True"
+                                               VerticalAlignment="Center" />
+                                    <Button x:Uid="Gpu_CopyLink" Click="OnCopyDduClick" />
+                                </StackPanel>
+                                <TextBlock x:Uid="Gpu_TroubleNote" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+                </Grid>
+            </ScrollViewer>
+        </Grid>
 
         <!-- Install run: one card; turns into the summary at the end. -->
         <Grid x:Name="RunPanel" Grid.Row="1" Visibility="Collapsed" RowSpacing="12">

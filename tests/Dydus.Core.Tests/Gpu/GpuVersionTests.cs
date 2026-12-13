@@ -51,4 +51,14 @@ public class GpuVersionTests
     [InlineData(null)]
     public void Amd_BuildVersion_IsNullWithoutFourNumbers(string? text) =>
         Assert.Null(AmdRelease.BuildVersion(text));
+
+    [Theory]
+    [InlineData("26.11.2", "26.11.2")]
+    [InlineData(" 25.9.1 ", "25.9.1")]
+    [InlineData("26.11.2 Beta", null)]
+    [InlineData("26", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void Amd_MarketingVersion_IsOnlyAVersion(string? text, string? expected) =>
+        Assert.Equal(expected, AmdRelease.MarketingVersion(text));
 }

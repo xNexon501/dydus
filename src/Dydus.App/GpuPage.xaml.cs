@@ -9,6 +9,7 @@ using Dydus.Windows;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 
 namespace Dydus.App;
 
@@ -18,7 +19,13 @@ namespace Dydus.App;
 /// </summary>
 public sealed partial class GpuPage : Page
 {
+    /// <summary>
+    /// From this width on (the card's footer), the link fits next to the driver version and its explanation.
+    /// </summary>
+    private const double WideFooter = 660;
+
     private readonly ObservableCollection<UpdateItem> _runItems = [];
+    private IReadOnlyList<GpuRow> _rows = [];
     private CancellationTokenSource? _checkCancel;
     private CancellationTokenSource? _runCancel;
     private readonly DispatcherQueueTimer _installTimer;
@@ -40,6 +47,9 @@ public sealed partial class GpuPage : Page
 
     /// <summary>Raised when <see cref="Checks"/> changed, or an install started or ended.</summary>
     internal event EventHandler? Changed;
+
+    /// <summary>"Open History" on a card that doesn't work with its newest driver.</summary>
+    internal event EventHandler? OpenHistoryRequested;
 
     /// <summary>A card has a driver to install.</summary>
     internal bool HasWaiting => Checks?.Any(c => c.HasUpdate) == true;
@@ -89,7 +99,7 @@ public sealed partial class GpuPage : Page
     private void Forget()
     {
         Checks = null;
-        CardsList.ItemsSource = null;
+        ShowRows();
         if (ResultsPanel.Visibility == Visibility.Visible)
         {
             Show(StartPanel);
@@ -125,7 +135,11 @@ public sealed partial class GpuPage : Page
     }
 
     /// <param name="devices">Devices of a scan that just ran; null scans again.</param>
-    private async Task CheckAsync(IReadOnlyList<Device>? devices)
+    /// <param name="inCards">
+    /// The vendor whose channel was changed: its cards say that they are being checked, the page stays. Null shows the
+    /// check in place of the cards.
+    /// </param>
+    private async Task CheckAsync(IReadOnlyList<Device>? devices, GpuVendor? inCards = null)
     {
         if (IsRunning)
         {
@@ -138,9 +152,17 @@ public sealed partial class GpuPage : Page
         using var cancel = new CancellationTokenSource();
         _checkCancel = cancel;
         ErrorBar.IsOpen = false;
-        CancelCheckButton.IsEnabled = true;
-        Show(CheckingPanel);
-        ScreenFocus.Move(this, CancelCheckButton);
+        if (inCards is null)
+        {
+            CancelCheckButton.IsEnabled = true;
+            Show(CheckingPanel);
+            ScreenFocus.Move(this, CancelCheckButton);
+        }
+        else
+        {
+            ShowRows(inCards);
+        }
+
         var channels = new GpuChannels(AppConfig.Settings.NvidiaChannel, AppConfig.Settings.AmdChannel);
         var runLog = new RunLog(LogKind.GraphicsCheck, DateTimeOffset.UtcNow);
         CheckLog.Attach(runLog);
@@ -160,7 +182,8 @@ public sealed partial class GpuPage : Page
             SaveCheckLog(runLog, checks);
             if (_checkCancel == cancel && !IsRunning)
             {
-                ShowChecks(checks, laptop);
+                // WHY the focus stays after a changed channel: it is on the list the user picked from.
+                ShowChecks(checks, laptop, moveFocus: inCards is null);
             }
         }
         catch (OperationCanceledException)
@@ -169,7 +192,8 @@ public sealed partial class GpuPage : Page
             AppLogs.Save(runLog, LogResult.Cancelled, "cancelled");
             if (_checkCancel == cancel)
             {
-                Show(CardsList.ItemsSource is null ? StartPanel : ResultsPanel);
+                ShowRows();
+                Show(_rows.Count == 0 ? StartPanel : ResultsPanel);
             }
         }
         catch (Exception ex)
@@ -180,7 +204,8 @@ public sealed partial class GpuPage : Page
             if (_checkCancel == cancel)
             {
                 ShowError(ex.Message);
-                Show(CardsList.ItemsSource is null ? StartPanel : ResultsPanel);
+                ShowRows();
+                Show(_rows.Count == 0 ? StartPanel : ResultsPanel);
             }
         }
         finally
@@ -211,25 +236,41 @@ public sealed partial class GpuPage : Page
         AppLogs.Save(log, checks.Any(c => c.Error is not null) ? LogResult.Failed : LogResult.Succeeded, summary);
     }
 
-    private void ShowChecks(IReadOnlyList<GpuCheck> checks, bool laptop)
+    private void ShowChecks(IReadOnlyList<GpuCheck> checks, bool laptop, bool moveFocus = true)
     {
         Checks = checks;
         _laptop = laptop;
         Changed?.Invoke(this, EventArgs.Empty);
+        ShowRows();
         if (checks.Count == 0)
         {
-            CardsList.ItemsSource = null;
             ShowError(Strings.Get("Gpu_NoneFound"));
             Show(StartPanel);
             return;
         }
 
-        CardsList.ItemsSource = checks.Select(GpuRow.From).ToList();
-
-        // WHY only for NVIDIA/AMD: their packages are the ones a laptop maker's own driver can rank above.
-        LaptopBar.IsOpen = laptop && checks.Any(c => c.Gpu.Vendor is GpuVendor.Nvidia or GpuVendor.Amd);
         Show(ResultsPanel);
-        ScreenFocus.Move(this, CheckAgainButton);
+        if (moveFocus)
+        {
+            ScreenFocus.Move(this, CheckAgainButton);
+        }
+    }
+
+    /// <summary>Shows <see cref="Checks"/>: in the rows that are there when the cards are the same, else in new ones.</summary>
+    /// <param name="checking">The vendor whose cards are being checked on another channel.</param>
+    private void ShowRows(GpuVendor? checking = null)
+    {
+        var checks = Checks ?? [];
+        if (!_rows.Select(r => r.Check.Gpu.Device.InstanceId).SequenceEqual(checks.Select(c => c.Gpu.Device.InstanceId), StringComparer.OrdinalIgnoreCase))
+        {
+            _rows = [.. checks.Select(GpuRow.From)];
+            CardsList.ItemsSource = _rows;
+        }
+
+        foreach (var (row, check) in _rows.Zip(checks))
+        {
+            row.Update(check, isChecking: check.Gpu.Vendor == checking && GpuRow.HasChannelChoice(check));
+        }
     }
 
     private void OnChannelChanged(object sender, SelectionChangedEventArgs e)
@@ -258,8 +299,34 @@ public sealed partial class GpuPage : Page
             return;
         }
 
-        _ = CheckAsync(null);
+        // WHY the old results go now: they are of the other channel, so nobody may install them (the Drivers tab has the card
+        // too), also when this check is cancelled or fails.
+        Checks = Checks?.Select(c => c.Gpu.Vendor == row.Check.Gpu.Vendor && GpuRow.HasChannelChoice(c)
+            ? c with { Channel = channel, Offer = null, State = null, EarlierAttempt = null, Error = "not checked on this channel" }
+            : c).ToList();
+        _ = CheckAsync(null, row.Check.Gpu.Vendor);
+        Changed?.Invoke(this, EventArgs.Empty);
     }
+
+    /// <summary>Puts the link at the end of a card's footer under the rest when it doesn't fit next to it.</summary>
+    private void OnFooterSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (sender is Grid { Children: [.., FrameworkElement link] })
+        {
+            bool wide = e.NewSize.Width >= WideFooter;
+            Grid.SetRow(link, wide ? 0 : 1);
+            Grid.SetColumn(link, wide ? 3 : 0);
+            Grid.SetColumnSpan(link, wide ? 1 : 4);
+            link.HorizontalAlignment = wide ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+
+            // The link's own padding would indent its text under the line above.
+            link.Margin = wide ? default : new Thickness(-8, 0, 0, 0);
+        }
+    }
+
+    private void OnClosedListKey(object sender, KeyRoutedEventArgs e) => ClosedList.KeepKey(sender, e);
+
+    private void OnOpenHistoryClick(object sender, RoutedEventArgs e) => OpenHistoryRequested?.Invoke(this, EventArgs.Empty);
 
     private void OnInstallClick(object sender, RoutedEventArgs e)
     {
@@ -377,17 +444,23 @@ public sealed partial class GpuPage : Page
     private async Task<bool?> ConfirmAsync(GpuCheck check)
     {
         var offer = check.Offer!;
-        var device = check.Gpu.Device;
         var content = new StackPanel { Spacing = 12, MaxWidth = 520 };
         content.Children.Add(Dialogs.Text(Strings.Format(
             "Gpu_ConfirmWhat",
             offer.Name,
             offer.Date.ToString("d", CultureInfo.CurrentCulture),
             GpuRow.CardName(check.Gpu),
-            GpuUpdateRule.HasNoVendorDriver(device) ? Strings.Get("Row_None") : GpuRow.VersionOf(device),
+            GpuRow.VersionOf(check),
             GpuRow.Size(offer.SizeBytes),
             offer.DownloadFrom)));
         content.Children.Add(Dialogs.Text(offer.Vendor == GpuVendor.Intel ? Strings.Get("Gpu_ConfirmBodyIntel") : Strings.Format("Gpu_ConfirmBody", GpuRow.VendorName(offer.Vendor))));
+
+        // WHY only for NVIDIA/AMD: their packages are the ones a laptop maker's own driver can rank above.
+        if (_laptop && offer.Vendor is GpuVendor.Nvidia or GpuVendor.Amd)
+        {
+            content.Children.Add(Dialogs.Text(Strings.Get("Gpu_ConfirmLaptop")));
+        }
+
         var restart = new CheckBox { Content = Strings.Get("Confirm_AutoRestart"), IsChecked = false };
         content.Children.Add(restart);
 
@@ -402,10 +475,10 @@ public sealed partial class GpuPage : Page
         _runItems.Add(new UpdateItem
         {
             Name = GpuRow.CardName(check.Gpu),
-            Versions = check.Offer!.Name,
+            Versions = GpuRow.VersionsOf(check),
             Status = Strings.Get("Item_Queued"),
         });
-        RunTitle.Text = Strings.Format("Gpu_RunTitle", check.Offer.Name);
+        RunTitle.Text = Strings.Format("Gpu_RunTitle", check.Offer!.Name);
         RunStatus.Text = Strings.Get("Update_Starting");
         RestorePointText.Text = "";
         RunNotes.Text = "";
@@ -448,12 +521,16 @@ public sealed partial class GpuPage : Page
 
         var next = (check with { Gpu = check.Gpu with { Device = device } }) switch
         {
-            var c when entry.Result is InstallResult.Installed or InstallResult.RebootRequired => c with { State = GpuUpdateState.UpToDate },
+            var c when entry.Result is InstallResult.Installed or InstallResult.RebootRequired => c with
+            {
+                State = GpuUpdateState.UpToDate,
+                AmdVersion = c.Gpu.Vendor == GpuVendor.Amd ? c.Offer!.Version : null,
+            },
             var c when entry.Result == InstallResult.KeptCurrent => c with { State = GpuUpdateState.NotAnUpdateForThisCard, EarlierAttempt = entry },
             var c => c,
         };
         Checks = Checks?.Select(c => string.Equals(c.Gpu.Device.InstanceId, device.InstanceId, StringComparison.OrdinalIgnoreCase) ? next : c).ToList();
-        CardsList.ItemsSource = Checks?.Select(GpuRow.From).ToList();
+        ShowRows();
         Changed?.Invoke(this, EventArgs.Empty);
     }
 

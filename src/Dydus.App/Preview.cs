@@ -19,7 +19,7 @@ namespace Dydus.App;
 /// <summary>
 /// Shows the app with made-up results, for screens that no single PC has (missing drivers, every notice at once, failed
 /// installs). Development builds only: a release build compiles none of this.
-/// <c>Dydus.exe --preview new-pc|laptop|up-to-date|offline [--lang pl|en] [--theme light|dark] [--fast] [--restore-off]</c>.
+/// <c>Dydus.exe --preview new-pc|laptop|up-to-date|offline|cards [--lang pl|en] [--theme light|dark] [--fast] [--restore-off]</c>.
 /// WHY refused with admin rights: on the Tools tab only the list of devices is made up, and without admin rights Windows
 /// itself refuses to change a device or a driver. What needs no admin rights (the background check's task and its files in the user's
 /// profile) is made up too, or the preview would change the real ones. Start it with the environment variable <c>__COMPAT_LAYER=RunAsInvoker</c>.
@@ -421,7 +421,10 @@ internal static partial class Preview
             var gpu = GpuDevices.From(device)!;
             var channel = channels.For(gpu.Vendor);
             bool installed = card.Offer is not null && device.Driver?.Version == card.NewVersion;
-            checks.Add(new GpuCheck(gpu, channel, card.Offer is { } offer ? offer with { Channel = channel } : null, installed ? GpuUpdateState.UpToDate : card.State, null, card.Error));
+            checks.Add(new GpuCheck(gpu, channel, card.Offer is { } offer ? offer with { Channel = channel } : null, installed ? GpuUpdateState.UpToDate : card.State, null, card.Error, card.Earlier)
+            {
+                AmdVersion = installed && gpu.Vendor == GpuVendor.Amd ? card.Offer!.Version : card.AmdVersion,
+            });
         }
 
         return (checks, _pc.Laptop);
@@ -441,7 +444,7 @@ internal static partial class Preview
                 Title = offer.Name,
                 Version = DriverVersion.ParseOrNull(card.NewVersion)!.Value,
                 Date = offer.Date,
-                Provider = offer.Vendor.ToString(),
+                Provider = GpuRow.VendorName(offer.Vendor),
             };
             var entry = EntryFor(history, check.Gpu.Device, candidate, check.Gpu.Device.HardwareIds[0], result, message);
             history.Add(entry);

@@ -427,13 +427,13 @@
     <value>Karta graficzna</value>
   </data>
   <data name="Gpu_WhatIsInstalled.Text" xml:space="preserve">
-    <value>Instalowany jest tylko sterownik ekranu i sterownik audio HDMI karty, razem z komponentami pomocniczymi, które wnosi sam pakiet sterownika. Bez aplikacji producenta.</value>
+    <value>Instalowany jest tylko sterownik ekranu i dźwięku HDMI, bez aplikacji producenta.</value>
   </data>
   <data name="Gpu_CheckAgain.Content" xml:space="preserve">
     <value>Sprawdź ponownie</value>
   </data>
-  <data name="Gpu_Laptop.Message" xml:space="preserve">
-    <value>To jest laptop. Jego producent może dostarczać własny sterownik grafiki i pakiet producenta karty nie zawsze jest dla niego aktualizacją. Jeśli wydanie okaże się niepasujące, DYDUŚ to pokaże i nie zaproponuje go ponownie. Sterownik producenta laptopa jest na jego stronie wsparcia.</value>
+  <data name="Gpu_ConfirmLaptop" xml:space="preserve">
+    <value>To jest laptop, jego producent może mieć własny sterownik grafiki na swojej stronie wsparcia. Jeśli ten okaże się niepasujący, DYDUŚ to pokaże i nie zaproponuje go ponownie.</value>
   </data>
   <data name="Gpu_TroubleHeader.Text" xml:space="preserve">
     <value>Problemy ze sterownikiem karty graficznej?</value>
@@ -450,8 +450,8 @@
   <data name="Gpu_Install.Content" xml:space="preserve">
     <value>Zainstaluj</value>
   </data>
-  <data name="Gpu_Channel.Header" xml:space="preserve">
-    <value>Kanał sterownika</value>
+  <data name="Gpu_Channel.Text" xml:space="preserve">
+    <value>Wersja sterownika</value>
   </data>
   <data name="Gpu_ChannelGameReady" xml:space="preserve">
     <value>Game Ready</value>
@@ -460,19 +460,10 @@
     <value>Studio</value>
   </data>
   <data name="Gpu_ChannelRecommended" xml:space="preserve">
-    <value>Zalecany (WHQL)</value>
+    <value>Zalecana (WHQL)</value>
   </data>
   <data name="Gpu_ChannelOptional" xml:space="preserve">
-    <value>Opcjonalny (wersja testowa)</value>
-  </data>
-  <data name="Gpu_ChannelWhql" xml:space="preserve">
-    <value>WHQL (Microsoft Update Catalog)</value>
-  </data>
-  <data name="Gpu_Driver" xml:space="preserve">
-    <value>Sterownik {0} ({1}), {2}</value>
-  </data>
-  <data name="Gpu_NoDriver" xml:space="preserve">
-    <value>Brak sterownika</value>
+    <value>Opcjonalna (testowa)</value>
   </data>
   <data name="Gpu_SizeMb" xml:space="preserve">
     <value>{0} MB</value>
@@ -487,22 +478,22 @@
     <value>Nie udało się sprawdzić. Sprawdź połączenie z internetem i spróbuj ponownie; więcej jest w logu.</value>
   </data>
   <data name="Gpu_NoOffer" xml:space="preserve">
-    <value>{0} nie oferuje dla tej karty sterownika z kanału {1}.</value>
+    <value>{0} nie ma dla tej karty sterownika w wersji {1}.</value>
   </data>
   <data name="Gpu_UpdateAvailable" xml:space="preserve">
-    <value>Dostępna aktualizacja: {0}, do pobrania {1}.</value>
+    <value>Jest nowszy sterownik, z {0}</value>
   </data>
   <data name="Gpu_UpToDate" xml:space="preserve">
-    <value>Aktualny. Najnowszy sterownik z kanału {0}: {1}.</value>
+    <value>Sterownik jest aktualny</value>
   </data>
   <data name="Gpu_NoVendorDriver" xml:space="preserve">
-    <value>Nie proponowany: karta ma sterownik od {2}, przygotowany dla tego komputera, a DYDUŚ go nie zastępuje. Nowszego szukaj na stronie wsparcia {2} dla Twojego modelu. Najnowszy od {0}: {1}.</value>
+    <value>DYDUŚ zostawia sterownik od {0}, bo jest przygotowany dla tego komputera. Nowszego szukaj na stronie wsparcia {0} dla Twojego modelu.</value>
   </data>
   <data name="Gpu_NotForThisCard" xml:space="preserve">
-    <value>Nie proponowany: próba z {0} pokazała, że {1} nie jest aktualizacją obecnego sterownika tej karty. Producenci laptopów często dostarczają własny sterownik, sprawdź ich stronę wsparcia.</value>
+    <value>Próba z {0} pokazała, że {1} nie pasuje do tej karty, więc obecny sterownik zostaje. Sprawdź stronę wsparcia producenta komputera.</value>
   </data>
   <data name="Gpu_Unknown" xml:space="preserve">
-    <value>Nie proponowany: zainstalowanej wersji nie da się porównać z {0}.</value>
+    <value>Zainstalowanej wersji nie da się porównać z {0}, więc obecny sterownik zostaje.</value>
   </data>
   <data name="Gpu_NoneFound" xml:space="preserve">
     <value>Nie znaleziono karty graficznej NVIDIA, AMD ani Intel.</value>
@@ -535,13 +526,13 @@
     <value>Kopiuj link do informacji o wydaniu</value>
   </data>
   <data name="Gpu_CopyIntelPage.Content" xml:space="preserve">
-    <value>Kopiuj link do strony sterowników Intela</value>
+    <value>Kopiuj link do strony Intela</value>
   </data>
   <data name="Gpu_IntelUpToDate" xml:space="preserve">
-    <value>Microsoft Update Catalog nie ma nic nowszego dla tej karty (najnowszy tam: {0}). Na stronie Intela może być nowszy sterownik, ale DYDUŚ go stamtąd nie pobiera.</value>
+    <value>W katalogu Microsoftu nie ma nic nowszego. Intel może mieć nowszy na swojej stronie, DYDUŚ go stamtąd nie pobiera.</value>
   </data>
   <data name="Gpu_IntelNoOffer" xml:space="preserve">
-    <value>Microsoft Update Catalog nie ma sterownika Intel dla tej karty. Może być na stronie Intela, ale DYDUŚ go stamtąd nie pobiera.</value>
+    <value>W katalogu Microsoftu nie ma sterownika Intel dla tej karty. Może być na stronie Intela, DYDUŚ go stamtąd nie pobiera.</value>
   </data>
   <data name="Gpu_CopyLink.Content" xml:space="preserve">
     <value>Kopiuj link</value>
@@ -552,11 +543,8 @@
   <data name="Gpu_RunFailed" xml:space="preserve">
     <value>Instalacja przerwana z powodu błędu</value>
   </data>
-  <data name="Gpu_NotInstalled" xml:space="preserve">
-    <value>Twoja karta działa bez sterownika {0}. Gry i wideo będą wolne, dopóki go nie zainstalujesz. Dostępny: {1}, do pobrania {2}.</value>
-  </data>
   <data name="Gpu_CardSpecific" xml:space="preserve">
-    <value>Nie jest oferowany: obecny sterownik jest przygotowany dla tej konkretnej karty (często przez producenta laptopa), a {0} jest ogólny. Sprawdź stronę wsparcia producenta.</value>
+    <value>DYDUŚ zostawia obecny sterownik, bo jest przygotowany dla tej konkretnej karty, a {0} jest ogólny. Nowszego szukaj na stronie wsparcia producenta komputera.</value>
   </data>
   <data name="Gpu_ConfirmBodyIntel" xml:space="preserve">
     <value>Instalowany jest sterownik ekranu Intel z certyfikatem WHQL z Microsoft Update Catalog, razem z komponentami pomocniczymi, które wnosi sam pakiet sterownika. Instalator Intela nie jest uruchamiany. Najpierw powstaje punkt przywracania. Podczas instalacji ekran może na chwilę zgasnąć.</value>
@@ -2240,23 +2228,20 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   <data name="Update_Finishing" xml:space="preserve">
     <value>Kończenie...</value>
   </data>
-  <data name="Gpu_NamelessCard" xml:space="preserve">
-    <value>Karta graficzna {0} (bez sterownika producenta)</value>
-  </data>
   <data name="Gpu_Problem" xml:space="preserve">
     <value>Najnowszy sterownik jest zainstalowany, ale Windows zgłasza problem: {0}. Najpierw uruchom ponownie Windows. Jeśli to nie pomoże, przywróć poprzedni sterownik w zakładce Historia.</value>
   </data>
   <data name="Gpu_ChannelGameReady_What" xml:space="preserve">
-    <value>Najnowszy, z poprawkami do nowych gier</value>
+    <value>Najnowsza, z poprawkami do nowych gier</value>
   </data>
   <data name="Gpu_ChannelStudio_What" xml:space="preserve">
-    <value>Wydawany rzadziej, testowany z programami graficznymi</value>
+    <value>Wydawana rzadziej, testowana z programami graficznymi</value>
   </data>
   <data name="Gpu_ChannelRecommended_What" xml:space="preserve">
-    <value>Przetestowany i z certyfikatem Microsoftu</value>
+    <value>Przetestowana i z certyfikatem Microsoftu</value>
   </data>
   <data name="Gpu_ChannelOptional_What" xml:space="preserve">
-    <value>Nowszy, ale mniej przetestowany</value>
+    <value>Nowsza, ale mniej przetestowana</value>
   </data>
   <data name="Gpu_InstallTime" xml:space="preserve">
     <value>Instalowanie, zwykle 3-6 minut ({0})</value>
@@ -2308,5 +2293,23 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   </data>
   <data name="Group_NotWorkingNote" xml:space="preserve">
     <value>Mają najnowszy sterownik, jaki zna DYDUŚ. Najpierw uruchom ponownie Windows. Jeśli to nie pomoże, przywróć poprzedni sterownik w Historii albo uruchom urządzenie ponownie w Narzędziach.</value>
+  </data>
+  <data name="Gpu_ChannelList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Wersja sterownika</value>
+  </data>
+  <data name="Gpu_ChannelGameReady_Checking" xml:space="preserve">
+    <value>Sprawdzam sterowniki Game Ready...</value>
+  </data>
+  <data name="Gpu_ChannelStudio_Checking" xml:space="preserve">
+    <value>Sprawdzam sterowniki Studio...</value>
+  </data>
+  <data name="Gpu_ChannelRecommended_Checking" xml:space="preserve">
+    <value>Sprawdzam zalecane sterowniki...</value>
+  </data>
+  <data name="Gpu_ChannelOptional_Checking" xml:space="preserve">
+    <value>Sprawdzam opcjonalne sterowniki...</value>
+  </data>
+  <data name="Gpu_OpenHistory.Content" xml:space="preserve">
+    <value>Otwórz Historię</value>
   </data>
 </root>

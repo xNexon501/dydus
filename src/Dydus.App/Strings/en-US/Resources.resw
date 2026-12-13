@@ -428,13 +428,13 @@
     <value>Graphics card</value>
   </data>
   <data name="Gpu_WhatIsInstalled.Text" xml:space="preserve">
-    <value>Only the display driver and the card's HDMI audio driver are installed, with the helper components the driver package itself brings. No vendor apps.</value>
+    <value>Only the display driver and the HDMI audio driver are installed, without the maker's apps.</value>
   </data>
   <data name="Gpu_CheckAgain.Content" xml:space="preserve">
     <value>Check again</value>
   </data>
-  <data name="Gpu_Laptop.Message" xml:space="preserve">
-    <value>This is a laptop. Its maker may ship its own graphics driver, and a vendor's package is not always an update for it. If a release turns out not to fit, DYDUŚ says so and doesn't offer that release again. The laptop maker's support page has their driver.</value>
+  <data name="Gpu_ConfirmLaptop" xml:space="preserve">
+    <value>This is a laptop, its maker may have its own graphics driver on its support page. If this one turns out not to fit, DYDUŚ says so and doesn't offer it again.</value>
   </data>
   <data name="Gpu_TroubleHeader.Text" xml:space="preserve">
     <value>Problems with the graphics driver?</value>
@@ -451,8 +451,8 @@
   <data name="Gpu_Install.Content" xml:space="preserve">
     <value>Install</value>
   </data>
-  <data name="Gpu_Channel.Header" xml:space="preserve">
-    <value>Driver channel</value>
+  <data name="Gpu_Channel.Text" xml:space="preserve">
+    <value>Driver version</value>
   </data>
   <data name="Gpu_ChannelGameReady" xml:space="preserve">
     <value>Game Ready</value>
@@ -465,15 +465,6 @@
   </data>
   <data name="Gpu_ChannelOptional" xml:space="preserve">
     <value>Optional (preview)</value>
-  </data>
-  <data name="Gpu_ChannelWhql" xml:space="preserve">
-    <value>WHQL (Microsoft Update Catalog)</value>
-  </data>
-  <data name="Gpu_Driver" xml:space="preserve">
-    <value>Driver {0} ({1}), {2}</value>
-  </data>
-  <data name="Gpu_NoDriver" xml:space="preserve">
-    <value>No driver</value>
   </data>
   <data name="Gpu_SizeMb" xml:space="preserve">
     <value>{0} MB</value>
@@ -488,22 +479,22 @@
     <value>Could not check. Check the internet connection and try again; the log says more.</value>
   </data>
   <data name="Gpu_NoOffer" xml:space="preserve">
-    <value>{0} offers no {1} driver for this card.</value>
+    <value>{0} has no {1} driver for this card.</value>
   </data>
   <data name="Gpu_UpdateAvailable" xml:space="preserve">
-    <value>Update available: {0}, download {1}.</value>
+    <value>There is a newer driver, from {0}</value>
   </data>
   <data name="Gpu_UpToDate" xml:space="preserve">
-    <value>Up to date. Newest {0} driver: {1}.</value>
+    <value>The driver is up to date</value>
   </data>
   <data name="Gpu_NoVendorDriver" xml:space="preserve">
-    <value>Not offered: the card has a driver from {2}, made for this PC, and DYDUŚ does not replace it. Look for a newer one on {2}'s support page for your model. Newest from {0}: {1}.</value>
+    <value>DYDUŚ leaves the driver from {0} as it is, because it was made for this PC. Look for a newer one on {0}'s support page for your model.</value>
   </data>
   <data name="Gpu_NotForThisCard" xml:space="preserve">
-    <value>Not offered: an attempt on {0} showed that {1} is not an update for this card's current driver. Laptop makers often ship their own driver; see their support page.</value>
+    <value>An attempt on {0} showed that {1} does not fit this card, so the current driver stays. See the PC maker's support page.</value>
   </data>
   <data name="Gpu_Unknown" xml:space="preserve">
-    <value>Not offered: the installed version can't be compared with {0}.</value>
+    <value>The installed version can't be compared with {0}, so the current driver stays.</value>
   </data>
   <data name="Gpu_NoneFound" xml:space="preserve">
     <value>No NVIDIA, AMD or Intel graphics card found.</value>
@@ -536,13 +527,13 @@
     <value>Copy the release notes link</value>
   </data>
   <data name="Gpu_CopyIntelPage.Content" xml:space="preserve">
-    <value>Copy the link to Intel's driver page</value>
+    <value>Copy the link to Intel's page</value>
   </data>
   <data name="Gpu_IntelUpToDate" xml:space="preserve">
-    <value>Nothing newer in the Microsoft Update Catalog for this card (newest there: {0}). Intel's own site may have a newer driver; DYDUŚ doesn't download from it.</value>
+    <value>Nothing newer in Microsoft's catalog. Intel may have a newer one on its own site; DYDUŚ does not download from there.</value>
   </data>
   <data name="Gpu_IntelNoOffer" xml:space="preserve">
-    <value>The Microsoft Update Catalog has no Intel driver for this card. Intel's own site may have one; DYDUŚ doesn't download from it.</value>
+    <value>Microsoft's catalog has no Intel driver for this card. Intel may have one on its own site; DYDUŚ does not download from there.</value>
   </data>
   <data name="Gpu_CopyLink.Content" xml:space="preserve">
     <value>Copy link</value>
@@ -553,11 +544,8 @@
   <data name="Gpu_RunFailed" xml:space="preserve">
     <value>The install stopped because of an error</value>
   </data>
-  <data name="Gpu_NotInstalled" xml:space="preserve">
-    <value>Your card runs without {0}'s driver. Games and video will be slow until you install it. Available: {1}, download {2}.</value>
-  </data>
   <data name="Gpu_CardSpecific" xml:space="preserve">
-    <value>Not offered: the current driver is made for this exact card (often by the laptop maker), and {0} is a generic one. Check the maker's support page.</value>
+    <value>DYDUŚ leaves the current driver as it is, because it was made for this exact card and {0} is a generic one. Look for a newer one on the PC maker's support page.</value>
   </data>
   <data name="Gpu_ConfirmBodyIntel" xml:space="preserve">
     <value>Intel's WHQL display driver from the Microsoft Update Catalog is installed, with the helper components the driver package itself brings. No Intel installer runs. A restore point is created first. The screen may go dark for a moment during the install.</value>
@@ -2238,9 +2226,6 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   <data name="Update_Finishing" xml:space="preserve">
     <value>Finishing...</value>
   </data>
-  <data name="Gpu_NamelessCard" xml:space="preserve">
-    <value>{0} graphics card (no maker's driver)</value>
-  </data>
   <data name="Gpu_Problem" xml:space="preserve">
     <value>The newest driver is installed, but Windows reports a problem: {0}. Restart Windows first. If that does not help, restore the previous driver on the History tab.</value>
   </data>
@@ -2306,5 +2291,23 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   </data>
   <data name="Group_NotWorkingNote" xml:space="preserve">
     <value>These have the newest driver DYDUŚ knows. Restart Windows first. If that does not help, restore the previous driver in History or restart the device in Tools.</value>
+  </data>
+  <data name="Gpu_ChannelList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Driver version</value>
+  </data>
+  <data name="Gpu_ChannelGameReady_Checking" xml:space="preserve">
+    <value>Checking Game Ready drivers...</value>
+  </data>
+  <data name="Gpu_ChannelStudio_Checking" xml:space="preserve">
+    <value>Checking Studio drivers...</value>
+  </data>
+  <data name="Gpu_ChannelRecommended_Checking" xml:space="preserve">
+    <value>Checking recommended drivers...</value>
+  </data>
+  <data name="Gpu_ChannelOptional_Checking" xml:space="preserve">
+    <value>Checking optional drivers...</value>
+  </data>
+  <data name="Gpu_OpenHistory.Content" xml:space="preserve">
+    <value>Open History</value>
   </data>
 </root>

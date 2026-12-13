@@ -45,6 +45,11 @@ internal static partial class Preview
         /// <summary>Windows' version of the offered driver.</summary>
         public string? NewVersion { get; init; }
 
+        public string? AmdVersion { get; init; }
+
+        /// <summary>The attempt that showed the offer is no update for the card.</summary>
+        public HistoryEntry? Earlier { get; init; }
+
         public string? Error { get; init; }
 
         public Ending? Ending { get; init; }
@@ -79,6 +84,7 @@ internal static partial class Preview
         "laptop" => LaptopPc(),
         "up-to-date" => UpToDatePc(),
         "offline" => OfflinePc(),
+        "cards" => CardsPc(),
         _ => null,
     };
 
@@ -272,6 +278,47 @@ internal static partial class Preview
     {
         CardParts = [Dev("NVIDIA High Definition Audio", "MEDIA", @"HDAUDIO\FUNC_01&VEN_10DE&DEV_00A5", "1.4.2.6", "2026-01-10", "NVIDIA Corporation")],
     };
+
+    /// <summary>Every state a graphics card can have, for the Graphics card tab. No real PC has all of these.</summary>
+    private static Pc CardsPc()
+    {
+        static GpuDriverOffer Amd(string version, string date) => new()
+        {
+            Vendor = GpuVendor.Amd,
+            Channel = GpuChannel.Recommended,
+            Title = "AMD Software: Adrenalin Edition",
+            Version = version,
+            Date = Day(date),
+            DownloadUrl = new Uri("https://drivers.amd.com/drivers/preview.exe"),
+            SizeBytes = 872L << 20,
+            ReleaseNotesUrl = new Uri("https://www.amd.com/en/resources/support-articles/release-notes/preview.html"),
+        };
+
+        static GpuDriverOffer Intel(string version, string date) =>
+            new() { Vendor = GpuVendor.Intel, Channel = GpuChannel.Whql, Title = "Intel(R) Graphics", Version = version, Date = Day(date), SizeBytes = 611L << 20 };
+
+        var refused = Gpu("AMD Radeon RX 7600M XT", @"PCI\VEN_1002&DEV_7480", "32.0.21025.1024", "2026-09-03", "Advanced Micro Devices, Inc.");
+        return new Pc(
+            Machine("ASUSTeK COMPUTER INC.", "ROG STRIX"),
+            [.. UpToDateRows(), .. Plain(40)],
+            [
+                new(Gpu("Microsoft Basic Display Adapter", @"PCI\VEN_10DE&DEV_2786&SUBSYS_40E51458", "10.0.26100.1", "2006-06-21", "Microsoft"), Nvidia("621.47", "2026-12-09"), GpuUpdateState.NotInstalled) { NewVersion = "32.0.16.2147" },
+                new(Gpu("AMD Radeon RX 6800 XT", @"PCI\VEN_1002&DEV_73BF", "32.0.21030.2001", "2026-10-07", "Advanced Micro Devices, Inc."), Amd("26.11.2", "2026-11-17"), GpuUpdateState.UpdateAvailable) { NewVersion = "32.0.21045.29003", AmdVersion = "26.10.1" },
+                new(Gpu("NVIDIA GeForce RTX 4070", @"PCI\VEN_10DE&DEV_2786&SUBSYS_88E21043", "32.0.16.2147", "2026-12-09", "NVIDIA"), Nvidia("621.47", "2026-12-09"), GpuUpdateState.UpToDate),
+                new(Gpu("NVIDIA GeForce RTX 4060", @"PCI\VEN_10DE&DEV_2882", "32.0.16.2147", "2026-12-09", "NVIDIA", problem: 43), Nvidia("621.47", "2026-12-09"), GpuUpdateState.UpToDate),
+                new(Gpu("NVIDIA GeForce RTX 3050 Laptop GPU", @"PCI\VEN_10DE&DEV_25A2", "30.0.15.1169", "2022-03-07", "Acer Incorporated"), Nvidia("621.47", "2026-12-09"), GpuUpdateState.NoVendorDriver),
+                new(refused, Amd("26.11.1", "2026-11-05"), GpuUpdateState.NotAnUpdateForThisCard) { AmdVersion = "26.8.2", Earlier = Past("20261210-181200-1", "2026-12-10 18:12", refused, "32.0.21025.1024", "32.0.21045.1001", InstallResult.KeptCurrent) },
+                new(Gpu("Intel(R) UHD Graphics 770", @"PCI\VEN_8086&DEV_4680", "32.0.101.6913", "2026-06-04", "Intel Corporation"), Intel("32.0.101.6913", "2026-06-04"), GpuUpdateState.UpToDate),
+                new(Gpu("Intel(R) Arc(TM) A370M Graphics", @"PCI\VEN_8086&DEV_5693", "32.0.101.6325", "2026-01-11", "Intel Corporation"), Intel("32.0.101.6913", "2026-06-04"), GpuUpdateState.CardSpecificDriver),
+                new(Gpu("Intel(R) HD Graphics 4600", @"PCI\VEN_8086&DEV_0412", "20.19.15.5171", "2020-10-19", "Intel Corporation"), null, null),
+                new(Gpu("NVIDIA GeForce GTX 750", @"PCI\VEN_10DE&DEV_1381", "32.0.15.8180", "2025-11-18", "NVIDIA"), null, null),
+                new(Gpu("AMD Radeon RX 580", @"PCI\VEN_1002&DEV_67DF", "31.0.21921.1000", "2026-03-02", "Advanced Micro Devices, Inc."), Amd("26.11.2", "2026-11-17"), GpuUpdateState.Unknown),
+                new(Gpu("NVIDIA GeForce RTX 5080", @"PCI\VEN_10DE&DEV_2C02", "32.0.16.2140", "2026-11-18", "NVIDIA"), null, null) { Error = "the vendor did not answer (HTTP 503)" },
+            ])
+        {
+            Laptop = true,
+        };
+    }
 
     /// <summary>No internet: every source fails.</summary>
     private static Pc OfflinePc()
