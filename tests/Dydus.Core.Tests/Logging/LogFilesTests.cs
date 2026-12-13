@@ -112,6 +112,7 @@ public sealed class LogFilesTests : IDisposable
     [Theory]
     [InlineData(LogResult.Succeeded)]
     [InlineData(LogResult.Failed)]
+    [InlineData(LogResult.Partly)]
     [InlineData(LogResult.Cancelled)]
     public void ParseResult_ReadsWhatFormatWrote(LogResult result)
     {

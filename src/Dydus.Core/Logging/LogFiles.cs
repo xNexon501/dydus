@@ -53,6 +53,7 @@ public static class LogFiles
     {
         LogResult.Succeeded => "succeeded",
         LogResult.Failed => "failed",
+        LogResult.Partly => "partly",
         LogResult.Cancelled => "cancelled",
         _ => throw new ArgumentOutOfRangeException(nameof(result)),
     };

@@ -3,6 +3,7 @@ using Dydus.Core.Drivers;
 using Dydus.Core.Hardware;
 using Dydus.Core.History;
 using Dydus.Core.Inf;
+using Dydus.Core.Logging;
 using Dydus.Windows;
 
 namespace Dydus.Engine.Tests;
@@ -143,5 +144,19 @@ public class RunTextTests
         Assert.Equal("Done, but the device still reports a problem: code 10", LogLines.Fix(outcome));
         Assert.Equal("Windows chose a different driver: Contoso 2.0 (oem9.inf) (before: Contoso 1.0 (oem8.inf)).", LogLines.FixDriverChange(outcome));
         Assert.Null(LogLines.FixDriverChange(outcome with { Device = null }));
+    }
+
+    [Theory]
+    [InlineData(InstallResult.Installed, InstallResult.Installed, LogResult.Succeeded)]
+    [InlineData(InstallResult.Installed, InstallResult.Failed, LogResult.Partly)]
+    [InlineData(InstallResult.KeptCurrent, InstallResult.Failed, LogResult.Partly)]
+    [InlineData(InstallResult.Failed, InstallResult.Failed, LogResult.Failed)]
+    public void Outcome_ARunWithSomeFailures_IsPartly(InstallResult first, InstallResult second, LogResult expected)
+    {
+        static HistoryEntry Entry(InstallResult result) => new(
+            "1", DateTimeOffset.UnixEpoch, "X", "X", "X", new HistoryDriver(null, null, null, null), new HistoryDriver("2.0", null, null, null), null, "Test", result, null, null);
+
+        Assert.Equal(expected, LogLines.Outcome(new UpdateOutcome([Entry(first), Entry(second)], UpdateStop.Completed)).Result);
+        Assert.Equal(LogResult.Cancelled, LogLines.Outcome(new UpdateOutcome([Entry(first), Entry(second)], UpdateStop.Cancelled)).Result);
     }
 }

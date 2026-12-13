@@ -27,8 +27,11 @@ public enum LogResult
 {
     Succeeded,
 
-    /// <summary>The operation, or a part of it, failed.</summary>
+    /// <summary>The operation failed, or every part of it did.</summary>
     Failed,
+
+    /// <summary>Some parts of it worked and some did not, e.g. seven of nine drivers installed.</summary>
+    Partly,
 
     Cancelled,
 }

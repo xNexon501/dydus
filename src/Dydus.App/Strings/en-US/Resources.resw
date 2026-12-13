@@ -170,7 +170,7 @@
     <value>Turn on and continue</value>
   </data>
   <data name="RestoreOff_Without" xml:space="preserve">
-    <value>Continue without restore point</value>
+    <value>Without a restore point</value>
   </data>
   <data name="Update_Title" xml:space="preserve">
     <value>Updating {0} driver(s)</value>
@@ -443,7 +443,7 @@
     <value>Stop and close</value>
   </data>
   <data name="Close_KeepRunning" xml:space="preserve">
-    <value>Keep running</value>
+    <value>Keep installing</value>
   </data>
   <data name="Restore_ClosingNote" xml:space="preserve">
     <value>DYDUŚ closes when it is done.</value>
@@ -1871,5 +1871,8 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   </data>
   <data name="Kind_Scanner" xml:space="preserve">
     <value>scanner or camera</value>
+  </data>
+  <data name="Log_Partly" xml:space="preserve">
+    <value>Partly</value>
   </data>
 </root>

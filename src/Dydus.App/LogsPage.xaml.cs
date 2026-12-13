@@ -31,6 +31,7 @@ public sealed class LogRow(LogFile file)
     {
         LogResult.Succeeded => Strings.Get("Log_Succeeded"),
         LogResult.Failed => Strings.Get("Log_Failed"),
+        LogResult.Partly => Strings.Get("Log_Partly"),
         LogResult.Cancelled => Strings.Get("Log_Cancelled"),
         _ => "",
     };

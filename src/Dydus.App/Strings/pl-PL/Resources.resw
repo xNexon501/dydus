@@ -169,7 +169,7 @@
     <value>Włącz i kontynuuj</value>
   </data>
   <data name="RestoreOff_Without" xml:space="preserve">
-    <value>Kontynuuj bez punktu przywracania</value>
+    <value>Bez punktu przywracania</value>
   </data>
   <data name="Update_Title" xml:space="preserve">
     <value>Aktualizacja sterowników ({0})</value>
@@ -442,7 +442,7 @@
     <value>Zatrzymaj i zamknij</value>
   </data>
   <data name="Close_KeepRunning" xml:space="preserve">
-    <value>Kontynuuj</value>
+    <value>Instaluj dalej</value>
   </data>
   <data name="Restore_ClosingNote" xml:space="preserve">
     <value>DYDUŚ zamknie się po zakończeniu.</value>
@@ -1873,5 +1873,8 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   </data>
   <data name="Kind_Scanner" xml:space="preserve">
     <value>skaner lub kamera</value>
+  </data>
+  <data name="Log_Partly" xml:space="preserve">
+    <value>Częściowo</value>
   </data>
 </root>

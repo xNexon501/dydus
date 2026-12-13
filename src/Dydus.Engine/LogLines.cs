@@ -105,7 +105,7 @@ public static class LogLines
         {
             UpdateStop.NoRestorePoint => (LogResult.Failed, NoRestorePoint(outcome.RestorePointError)),
             UpdateStop.Cancelled => (LogResult.Cancelled, "cancelled: " + counts),
-            _ => (outcome.AllSucceeded ? LogResult.Succeeded : LogResult.Failed, counts),
+            _ => (outcome.AllSucceeded ? LogResult.Succeeded : installed + kept > 0 ? LogResult.Partly : LogResult.Failed, counts),
         };
     }
 
