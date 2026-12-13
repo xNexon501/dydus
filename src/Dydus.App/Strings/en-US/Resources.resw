@@ -2301,4 +2301,10 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   <data name="Reason_LessSpecific" xml:space="preserve">
     <value>The current driver is made for this very device, and this package is a general one.</value>
   </data>
+  <data name="Group_NotWorking" xml:space="preserve">
+    <value>Not working</value>
+  </data>
+  <data name="Group_NotWorkingNote" xml:space="preserve">
+    <value>These have the newest driver DYDUŚ knows. Restart Windows first. If that does not help, restore the previous driver in History or restart the device in Tools.</value>
+  </data>
 </root>

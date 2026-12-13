@@ -2303,4 +2303,10 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   <data name="Reason_LessSpecific" xml:space="preserve">
     <value>Obecny sterownik jest przygotowany dokładnie dla tego urządzenia, a ten pakiet jest ogólny.</value>
   </data>
+  <data name="Group_NotWorking" xml:space="preserve">
+    <value>Nie działają</value>
+  </data>
+  <data name="Group_NotWorkingNote" xml:space="preserve">
+    <value>Mają najnowszy sterownik, jaki zna DYDUŚ. Najpierw uruchom ponownie Windows. Jeśli to nie pomoże, przywróć poprzedni sterownik w Historii albo uruchom urządzenie ponownie w Narzędziach.</value>
+  </data>
 </root>

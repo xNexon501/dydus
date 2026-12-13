@@ -16,6 +16,9 @@ public enum ResultGroup
     /// <summary>Add-ons of a driver missing after a restore from a backup.</summary>
     MissingAddon,
 
+    /// <summary>Devices that don't work although they have the newest driver the sources know.</summary>
+    NotWorking,
+
     /// <summary>Devices without a working driver that nothing was found for.</summary>
     NoDriverFound,
 
@@ -39,7 +42,7 @@ public static class ResultGroups
         {
             ResultSection.Ignored => ResultGroup.Ignored,
             ResultSection.UpToDate => ResultGroup.UpToDate,
-            ResultSection.NoDriverFound => ResultGroup.NoDriverFound,
+            ResultSection.NoDriverFound => result is { Status: DeviceStatus.UpToDate, Device.Driver: not null } ? ResultGroup.NotWorking : ResultGroup.NoDriverFound,
             null => null,
             _ when SharedWith(result, present) > 0 => ResultGroup.NotInstallable,
             ResultSection.MissingAddon => ResultGroup.MissingAddon,

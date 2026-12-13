@@ -31,6 +31,14 @@ public class ResultGroupsTests
     }
 
     [Fact]
+    public void Of_TheNewestDriverThatDoesNotWork_IsNotAMissingOne()
+    {
+        var broken = Result(UpdateStatus.UpToDate, problem: 31);
+        Assert.Equal(ResultGroup.NotWorking, Of(broken with { Device = broken.Device with { Driver = new InstalledDriver { Version = "2.0.0.0" } } }));
+        Assert.Equal(ResultGroup.NoDriverFound, Of(broken));
+    }
+
+    [Fact]
     public void Of_ASharedId_CantBeInstalled()
     {
         var other = new Device { InstanceId = "PCI\\X\\2", HardwareIds = ["PCI\\X&REV_01", "PCI\\X"] };

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Dydus.Core.Hardware;
 
 namespace Dydus.Core.Drivers;
@@ -7,7 +8,7 @@ namespace Dydus.Core.Drivers;
 /// only has its bus's name ("Network Controller", "PCI Data Acquisition ..."), which says nothing to most people; the
 /// package that fits it does.
 /// </summary>
-public static class PackageNames
+public static partial class PackageNames
 {
     /// <summary>
     /// Setup class names (Microsoft Learn, "System-Defined Device Setup Classes Available to Vendors"), and the words the
@@ -56,16 +57,23 @@ public static class PackageNames
     {
         ArgumentNullException.ThrowIfNull(candidate);
 
-        // WHY the title first: Microsoft's titles are "<maker> - <setup class> - <version>" and name the class exactly,
-        // where the catalog's own field says "OtherHardware" for most of them (12 of 16 on the dev PC, 2026-12-13).
+        // WHY the title first: Microsoft's titles are "<maker> - <setup class> - <version>" or "<maker> <setup class>
+        // Driver Update (<version>)" and name the class exactly, where the catalog's own field says "OtherHardware" for
+        // most of them (12 of 16 on the dev PC, 2026-12-13).
         string[] parts = candidate.Title.Split(" - ");
-        if (parts.Length >= 3 && _kinds.TryGetValue(parts[^2].Trim(), out var named))
+        string? inTitle = parts.Length >= 3 ? parts[^2].Trim()
+            : DriverUpdateTitle().Match(candidate.Title) is { Success: true } match ? match.Groups[1].Value
+            : null;
+        if (inTitle is not null && _kinds.TryGetValue(inTitle, out var named))
         {
             return named;
         }
 
         return candidate.Class is { } c && _kinds.TryGetValue(c.Trim(), out var kind) ? kind : DeviceKind.Other;
     }
+
+    [GeneratedRegex(@"\s(\w+) Driver Update \([\d.]+\)\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 1000)]
+    private static partial Regex DriverUpdateTitle();
 
     /// <summary>The maker's name as people say it: "Realtek" for "Realtek Semiconductor Corp.". Null when there is none.</summary>
     public static string? ShortMaker(string? provider)

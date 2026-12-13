@@ -269,7 +269,7 @@
             </Grid.RowDefinitions>
             <StackPanel Spacing="4" Margin="{StaticResource PageSideMargin}" MaxWidth="{StaticResource PageMaxWidth}">
                 <TextBlock x:Name="UpdateTitle" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
-                <TextBlock x:Name="UpdateStatus" Style="{StaticResource BodyTextBlockStyle}" TextWrapping="Wrap" />
+                <TextBlock x:Name="UpdateStatus" Style="{StaticResource BodyTextBlockStyle}" TextWrapping="Wrap" Visibility="{x:Bind local:ScreenText.WhenAny(UpdateStatus.Text), Mode=OneWay}" />
                 <TextBlock x:Name="RestorePointText" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>

@@ -121,7 +121,7 @@
             </Grid.RowDefinitions>
             <StackPanel Spacing="4" Margin="{StaticResource PageSideMargin}" MaxWidth="{StaticResource PageMaxWidth}">
                 <TextBlock x:Name="RunTitle" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap" />
-                <TextBlock x:Name="RunStatus" Style="{StaticResource BodyTextBlockStyle}" TextWrapping="Wrap" />
+                <TextBlock x:Name="RunStatus" Style="{StaticResource BodyTextBlockStyle}" TextWrapping="Wrap" Visibility="{x:Bind local:ScreenText.WhenAny(RunStatus.Text), Mode=OneWay}" />
                 <TextBlock x:Name="RestorePointText" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <TextBlock x:Name="RunNotes" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Visibility="Collapsed" />

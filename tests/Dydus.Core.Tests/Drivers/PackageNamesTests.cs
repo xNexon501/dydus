@@ -21,6 +21,9 @@ public class PackageNamesTests
     [InlineData("Realtek Semiconductor Corp. - MEDIA - 6.0.9982.1", "Sound", DeviceKind.Audio)]
     [InlineData("Intel Corporation - HDC - 18.37.6.1010", "Storage", DeviceKind.Storage)]
     [InlineData("Intel - SoftwareComponent - 1.75.0.1", "OtherHardware", DeviceKind.Component)]
+    [InlineData("Intel System Driver Update (2603.9.4.0)", "OtherHardware", DeviceKind.System)]
+    [InlineData("Intel Corporation Bluetooth Driver Update (24.80.0.2)", "OtherHardware", DeviceKind.Bluetooth)]
+    [InlineData("Realtek Semiconductor Corp. MEDIA Driver Update (6.0.9982.1)", "Sound", DeviceKind.Audio)]
     [InlineData("Maker - with a dash - Net - 1.0.0.0", null, DeviceKind.Network)]
     public void KindOf_TheClassInTheTitleWins(string title, string? sourceClass, DeviceKind expected) =>
         Assert.Equal(expected, PackageNames.KindOf(Package(title, sourceClass)));

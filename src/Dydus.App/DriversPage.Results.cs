@@ -132,6 +132,10 @@ public sealed partial class DriversPage
         {
             ShowBackgroundOffer();
         }
+        else if (!_offerBusy)
+        {
+            OfferBar.IsOpen = false;
+        }
     }
 
     /// <summary>Back to the results of the last check, or to the start screen when there are none.</summary>
@@ -198,6 +202,7 @@ public sealed partial class DriversPage
         Add("Group_MissingDriver", rows[ResultGroup.MissingDriver]);
         Add("Group_Updates", rows[ResultGroup.Updates]);
         Add("Group_MissingAddon", rows[ResultGroup.MissingAddon]);
+        Add("Group_NotWorking", rows[ResultGroup.NotWorking], note: Strings.Get("Group_NotWorkingNote"));
         Add("Group_NoDriverFound", rows[ResultGroup.NoDriverFound], note: Strings.Get("Group_NoDriverFoundNote"));
         Add("Group_Elsewhere", elsewhere);
         Add("Group_NotInstallable", rows[ResultGroup.NotInstallable]);
@@ -220,7 +225,7 @@ public sealed partial class DriversPage
         }
 
         int installable = rows[ResultGroup.MissingDriver].Count + rows[ResultGroup.Updates].Count + rows[ResultGroup.MissingAddon].Count;
-        int unsolved = rows[ResultGroup.NoDriverFound].Count + rows[ResultGroup.NotInstallable].Count + badCards;
+        int unsolved = rows[ResultGroup.NotWorking].Count + rows[ResultGroup.NoDriverFound].Count + rows[ResultGroup.NotInstallable].Count + badCards;
         ResultsSummary.Text = Headline(results, rows[ResultGroup.MissingDriver].Count, rows[ResultGroup.Updates].Count, rows[ResultGroup.MissingAddon].Count, unsolved);
 
         // WHY hidden without internet: "Try again" in the middle of the screen does the same.

@@ -18,3 +18,10 @@ internal static class ScreenFocus
             }
         });
 }
+
+/// <summary>Small functions for x:Bind.</summary>
+internal static class ScreenText
+{
+    /// <summary>An empty line takes no room.</summary>
+    public static Visibility WhenAny(string? text) => string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+}
