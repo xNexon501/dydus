@@ -1,0 +1,94 @@
+using Dydus.Core.Hardware;
+
+namespace Dydus.Core.Drivers;
+
+/// <summary>
+/// What an offered package is for and who made it, from the source's own description. WHY: a device without a driver
+/// only has its bus's name ("Network Controller", "PCI Data Acquisition ..."), which says nothing to most people; the
+/// package that fits it does.
+/// </summary>
+public static class PackageNames
+{
+    /// <summary>
+    /// Setup class names (Microsoft Learn, "System-Defined Device Setup Classes Available to Vendors"), and the words the
+    /// Microsoft Update Catalog uses in its "Driver Class" field. Its "OtherHardware" says nothing, so it is not here.
+    /// </summary>
+    private static readonly Dictionary<string, DeviceKind> _kinds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Net"] = DeviceKind.Network,
+        ["Networking"] = DeviceKind.Network,
+        ["Bluetooth"] = DeviceKind.Bluetooth,
+        ["Display"] = DeviceKind.Graphics,
+        ["Video"] = DeviceKind.Graphics,
+        ["MEDIA"] = DeviceKind.Audio,
+        ["AudioProcessingObject"] = DeviceKind.Audio,
+        ["Sound"] = DeviceKind.Audio,
+        ["HDC"] = DeviceKind.Storage,
+        ["SCSIAdapter"] = DeviceKind.Storage,
+        ["DiskDrive"] = DeviceKind.Storage,
+        ["Storage"] = DeviceKind.Storage,
+        ["USB"] = DeviceKind.Usb,
+        ["USBDevice"] = DeviceKind.Usb,
+        ["System"] = DeviceKind.System,
+        ["Camera"] = DeviceKind.Camera,
+        ["Image"] = DeviceKind.Scanner,
+        ["Keyboard"] = DeviceKind.Input,
+        ["Mouse"] = DeviceKind.Input,
+        ["HIDClass"] = DeviceKind.Input,
+        ["Monitor"] = DeviceKind.Monitor,
+        ["Biometric"] = DeviceKind.Biometric,
+        ["Firmware"] = DeviceKind.Firmware,
+        ["Processor"] = DeviceKind.Processor,
+        ["Ports"] = DeviceKind.Ports,
+        ["SoftwareComponent"] = DeviceKind.Component,
+        ["Extension"] = DeviceKind.Extension,
+    };
+
+    /// <summary>Words that end a company's name without naming it.</summary>
+    private static readonly HashSet<string> _companyWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Corporation", "Corp", "Incorporated", "Inc", "Co", "Company", "Ltd", "Limited", "LLC", "GmbH", "AG",
+        "Semiconductor", "Semiconductors", "Technology", "Technologies", "Electronics",
+    };
+
+    /// <summary>What the package is for. <see cref="DeviceKind.Other"/> when the source doesn't say.</summary>
+    public static DeviceKind KindOf(DriverCandidate candidate)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+
+        // WHY the title first: Microsoft's titles are "<maker> - <setup class> - <version>" and name the class exactly,
+        // where the catalog's own field says "OtherHardware" for most of them (12 of 16 on the dev PC, 2026-12-13).
+        string[] parts = candidate.Title.Split(" - ");
+        if (parts.Length >= 3 && _kinds.TryGetValue(parts[^2].Trim(), out var named))
+        {
+            return named;
+        }
+
+        return candidate.Class is { } c && _kinds.TryGetValue(c.Trim(), out var kind) ? kind : DeviceKind.Other;
+    }
+
+    /// <summary>The maker's name as people say it: "Realtek" for "Realtek Semiconductor Corp.". Null when there is none.</summary>
+    public static string? ShortMaker(string? provider)
+    {
+        if (string.IsNullOrWhiteSpace(provider))
+        {
+            return null;
+        }
+
+        string name = provider.Replace("(R)", "", StringComparison.OrdinalIgnoreCase).Trim();
+        if (name.StartsWith("Advanced Micro Devices", StringComparison.OrdinalIgnoreCase))
+        {
+            return "AMD";
+        }
+
+        var words = name.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries).ToList();
+        while (words.Count > 1 && _companyWords.Contains(words[^1].TrimEnd('.')))
+        {
+            words.RemoveAt(words.Count - 1);
+        }
+
+        // WHY only this one: Intel's chipset packages write it in capitals; other names in capitals are their real names.
+        string result = string.Join(' ', words);
+        return result == "INTEL" ? "Intel" : result.Length > 0 ? result : null;
+    }
+}

@@ -1,0 +1,72 @@
+using Dydus.Core.Drivers;
+using Dydus.Core.Hardware;
+using Dydus.Core.History;
+
+namespace Dydus.Engine;
+
+/// <summary>
+/// A check's results after an update run, without asking the sources again. WHY: what was not installed (stopped, or
+/// failed) is still the same offer, and a whole new scan only to get back to it takes a minute.
+/// </summary>
+public static class RunAftermath
+{
+    /// <param name="entries">The run's history entries.</param>
+    /// <param name="now">The devices after the run.</param>
+    /// <returns>
+    /// <paramref name="run"/> with the devices as they are now: a driver that was installed, or that Windows kept, is no
+    /// longer offered; everything else stays.
+    /// </returns>
+    public static CheckRun Apply(CheckRun run, IReadOnlyList<HistoryEntry> entries, IReadOnlyList<Device> now)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(entries);
+        ArgumentNullException.ThrowIfNull(now);
+        var present = now.ToDictionary(d => d.InstanceId, StringComparer.OrdinalIgnoreCase);
+        var results = new List<DeviceResult>(run.Results.Count);
+        foreach (var result in run.Results)
+        {
+            if (entries.LastOrDefault(e => string.Equals(e.DeviceInstanceId, result.Device.InstanceId, StringComparison.OrdinalIgnoreCase)) is not { } entry)
+            {
+                results.Add(result);
+                continue;
+            }
+
+            // WHY the old one when it is gone: a device can be away for a moment after its driver was replaced.
+            var device = present.GetValueOrDefault(result.Device.InstanceId, result.Device);
+            if (entry.Result is InstallResult.Installed or InstallResult.RebootRequired or InstallResult.KeptCurrent)
+            {
+                if (entry is { Result: InstallResult.RebootRequired, Addon: null })
+                {
+                    // WHY from the entry: Windows still shows the old driver until the restart.
+                    device = device with
+                    {
+                        ProblemCode = null,
+                        Driver = new InstalledDriver { Version = entry.New.Version, Date = entry.New.Date, Provider = entry.New.Provider },
+                    };
+                }
+
+                results.Add(new DeviceResult(device, new DeviceUpdateCheck(device, UpdateStatus.UpToDate, null, result.Check?.ManualOnly ?? false, []), null, NotChecked: false));
+            }
+            else
+            {
+                results.Add(result with { Device = device, Check = result.Check is { } check ? check with { Device = device } : null });
+            }
+        }
+
+        return run with { Results = results };
+    }
+
+    /// <summary>
+    /// How many devices are there now that the check did not see. WHY: a chipset or USB driver makes Windows find what is
+    /// behind it, and those devices may need drivers of their own.
+    /// </summary>
+    public static int NewDevices(IReadOnlyList<Device> before, IReadOnlyList<Device> now)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(now);
+        var known = before.Select(d => d.InstanceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // WHY only ones with a driver problem: an update also replaces software devices, which get new IDs each time.
+        return now.Count(d => !known.Contains(d.InstanceId) && ProblemCodes.IsDriverProblem(d.ProblemCode));
+    }
+}

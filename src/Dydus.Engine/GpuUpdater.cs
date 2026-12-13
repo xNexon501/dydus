@@ -34,6 +34,9 @@ public static class GpuUpdater
     /// <summary>Start of the history message when the package turned out to be no update for the card.</summary>
     public const string NotAnUpdatePrefix = "the package is not an update for this card's current driver, so this release is not offered again: ";
 
+    /// <summary>Start of the history message when the new driver is in, but Windows reports a problem with the device.</summary>
+    internal const string ProblemAfterInstallStart = "Windows reports a problem with the device now";
+
     /// <summary>History message when the installer was still running at the timeout.</summary>
     public const string TimedOutReason = "the installer did not finish within 60 minutes and may still be running; check the GPU driver before running it again";
 
@@ -320,7 +323,7 @@ public static class GpuUpdater
     /// <param name="before">The device before the install; without a driver then, there is nothing to roll back to.</param>
     internal static string? ProblemAfterInstall(Device before, Device? after) =>
         after?.ProblemCode is { } code and not (ProblemCodes.Disabled or ProblemCodes.RestartRequired or ProblemCodes.NeedClassConfig)
-            ? $"Windows reports a problem with the device now ({ProblemCodes.Describe(code)}). Restart Windows"
+            ? $"{ProblemAfterInstallStart} ({ProblemCodes.Describe(code)}). Restart Windows"
                 + (before.Driver?.InfPath is null ? " first" : "; if the problem stays, roll back this update")
             : null;
 
