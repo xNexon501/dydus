@@ -63,6 +63,7 @@ public class InstallHistoryTests
     [Fact]
     public async Task Save_WaitsWhileTheFileIsRead()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows refuses to replace a file that is being read.");
         string dir = Directory.CreateTempSubdirectory("dydus-test-").FullName;
         try
         {
