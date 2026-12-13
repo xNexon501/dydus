@@ -243,13 +243,8 @@ public sealed partial class HistoryPage : Page
         }
     }
 
-    private void OnRestartClick(object sender, RoutedEventArgs e)
-    {
-        if (EngineCalls.Current.Restart() is { } error)
-        {
-            ShowResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Format("Error_Restart", error));
-        }
-    }
+    private void OnRestartClick(object sender, RoutedEventArgs e) =>
+        RunDialogs.Restart(error => ShowResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), error, showRestart: true));
 
     /// <summary>The run lock, or null when another run holds it or the work folder can't be trusted (shown in the bar).</summary>
     private FileStream? TakeLock(out bool error)
