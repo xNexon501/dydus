@@ -7,40 +7,87 @@
     Background="Transparent">
 
     <Page.Resources>
-        <DataTemplate x:Key="RowTemplate" x:DataType="local:DeviceRow">
+        <DataTemplate x:Key="DeviceTemplate" x:DataType="local:DeviceRow">
             <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,0,0,4" AutomationProperties.Name="{x:Bind Name}">
                 <Expander.Header>
-                    <Grid ColumnSpacing="12" Padding="0,6">
+                    <Grid Padding="0,10" MinHeight="58">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <Button Grid.Column="3" x:Uid="Row_StopIgnoring" VerticalAlignment="Center" Visibility="{x:Bind StopIgnoringVisibility}"
+                        <Button Grid.Column="3" x:Uid="Row_StopIgnoring" VerticalAlignment="Center" Margin="12,0,0,0" Visibility="{x:Bind StopIgnoringVisibility}"
                                 Click="OnStopIgnoringClick" AutomationProperties.HelpText="{x:Bind Name}" />
                         <CheckBox IsChecked="{x:Bind IsSelected, Mode=TwoWay}" Visibility="{x:Bind CheckBoxVisibility}"
-                                  MinWidth="0" VerticalAlignment="Center" AutomationProperties.Name="{x:Bind Name}" />
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                  MinWidth="0" VerticalAlignment="Center" Margin="0,0,12,0" AutomationProperties.Name="{x:Bind Name}" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0">
                             <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{x:Bind Text}" Visibility="{x:Bind TextVisibility}" Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                             <TextBlock Text="{x:Bind Note}" Visibility="{x:Bind NoteVisibility}" Style="{StaticResource CaptionTextBlockStyle}"
                                        Foreground="{ThemeResource SystemFillColorCautionBrush}" TextWrapping="Wrap" />
                         </StackPanel>
                         <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Spacing="2">
                             <TextBlock Text="{x:Bind Versions}" HorizontalAlignment="Right" />
-                            <TextBlock Text="{x:Bind Source}" Style="{StaticResource CaptionTextBlockStyle}" HorizontalAlignment="Right"
+                            <TextBlock Text="{x:Bind Source}" Visibility="{x:Bind SourceVisibility}" Style="{StaticResource CaptionTextBlockStyle}" HorizontalAlignment="Right"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
                     </Grid>
                 </Expander.Header>
                 <StackPanel Spacing="12">
                     <TextBlock Text="{x:Bind Details}" IsTextSelectionEnabled="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12" />
+                    <Button x:Uid="Row_CopyId" Visibility="{x:Bind CopyIdVisibility}" Click="OnCopyIdClick" AutomationProperties.HelpText="{x:Bind Name}" />
                     <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind IgnoreVisibility}">
                         <Button x:Uid="Row_IgnoreDevice" Click="OnIgnoreDeviceClick" AutomationProperties.HelpText="{x:Bind Name}" />
                         <Button Content="{x:Bind IgnoreVersionText}" Visibility="{x:Bind IgnoreVersionVisibility}" Click="OnIgnoreVersionClick" AutomationProperties.HelpText="{x:Bind Name}" />
                     </StackPanel>
                 </StackPanel>
             </Expander>
+        </DataTemplate>
+
+        <!-- A graphics card, Acer's driver pack, Realtek's page: nothing to tick, a button of its own. -->
+        <DataTemplate x:Key="ActionTemplate" x:DataType="local:ActionRow">
+            <Grid ColumnSpacing="12" Padding="16,10" MinHeight="60" Margin="0,0,0,4" CornerRadius="{StaticResource ControlCornerRadius}"
+                  Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+                  ToolTipService.ToolTip="{x:Bind Tip}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{x:Bind Text}" Visibility="{x:Bind TextVisibility}" Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right" Spacing="2">
+                    <TextBlock Text="{x:Bind Versions}" HorizontalAlignment="Right" />
+                    <TextBlock Text="{x:Bind Source}" Visibility="{x:Bind SourceVisibility}" Style="{StaticResource CaptionTextBlockStyle}" HorizontalAlignment="Right"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <Button Grid.Column="2" Content="{x:Bind Button}" Style="{x:Bind ButtonStyle}" VerticalAlignment="Center" Click="OnRowActionClick"
+                        AutomationProperties.HelpText="{x:Bind Name}" />
+            </Grid>
+        </DataTemplate>
+        <local:ResultRowTemplates x:Key="RowTemplates" Device="{StaticResource DeviceTemplate}" Action="{StaticResource ActionTemplate}" />
+
+        <DataTemplate x:Key="SummaryTemplate" x:DataType="local:SummaryRow">
+            <Grid ColumnSpacing="16" Padding="16,10" MinHeight="60" Margin="0,0,0,4" CornerRadius="{StaticResource ControlCornerRadius}"
+                  Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <FontIcon Style="{x:Bind Icon}" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{x:Bind Text}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+                <Button Grid.Column="2" Content="{x:Bind Button}" Style="{x:Bind ButtonStyle}" Visibility="{x:Bind ButtonVisibility}" VerticalAlignment="Center"
+                        Click="OnSummaryActionClick" AutomationProperties.HelpText="{x:Bind Name}" />
+            </Grid>
         </DataTemplate>
     </Page.Resources>
 
@@ -66,115 +113,130 @@
                        TextAlignment="Center" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </StackPanel>
 
-        <!-- Checking: the steps of the scan and the update check, with a details log underneath. -->
-        <StackPanel x:Name="CheckingPanel" Grid.Row="1" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Width="560" Spacing="16">
-            <TextBlock x:Name="CheckTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
-            <ItemsControl x:Name="StepsList">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="local:CheckStep">
-                        <Grid ColumnSpacing="12" Padding="0,6" AutomationProperties.Name="{x:Bind Title}">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="20" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Grid Width="20" Height="20" VerticalAlignment="Top">
-                                <FontIcon Glyph="&#xEA3A;" FontSize="16" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Visibility="{x:Bind WaitingVisibility, Mode=OneWay}" />
-                                <ProgressRing Width="16" Height="16" IsActive="{x:Bind IsRunning, Mode=OneWay}" Visibility="{x:Bind RunningVisibility, Mode=OneWay}" />
-                                <FontIcon Glyph="&#xE73E;" FontSize="16" Foreground="{ThemeResource SystemFillColorSuccessBrush}" Visibility="{x:Bind DoneVisibility, Mode=OneWay}" />
-                                <FontIcon Glyph="&#xE711;" FontSize="16" Foreground="{ThemeResource SystemFillColorCriticalBrush}" Visibility="{x:Bind FailedVisibility, Mode=OneWay}" />
-                                <FontIcon Glyph="&#xE738;" FontSize="16" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Visibility="{x:Bind SkippedVisibility, Mode=OneWay}" />
+        <!-- Checking: the steps of the scan and the update check, with a details log underneath. WHY in a scroll area: the
+             open log and an added step don't fit a small window, and "Cancel" must stay reachable. -->
+        <ScrollViewer x:Name="CheckingPanel" Grid.Row="1" Visibility="Collapsed" IsTabStop="False">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Width="520" Spacing="12" Padding="0,0,0,16">
+                <TextBlock x:Name="CheckTitle" Style="{StaticResource TitleTextBlockStyle}" />
+                <ItemsControl x:Name="StepsList" IsTabStop="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="local:CheckStep">
+                            <!-- WHY a fixed height: a step whose line or bar comes and goes moved all the others. -->
+                            <Grid ColumnSpacing="12" Height="58" AutomationProperties.Name="{x:Bind Title}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="20" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid Width="20" Height="20" VerticalAlignment="Top">
+                                    <FontIcon Glyph="&#xEA3A;" FontSize="16" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Visibility="{x:Bind WaitingVisibility, Mode=OneWay}" />
+                                    <ProgressRing Width="16" Height="16" IsActive="{x:Bind IsRunning, Mode=OneWay}" Visibility="{x:Bind RunningVisibility, Mode=OneWay}" />
+                                    <FontIcon Glyph="&#xE73E;" FontSize="16" Foreground="{ThemeResource SystemFillColorSuccessBrush}" Visibility="{x:Bind DoneVisibility, Mode=OneWay}" />
+                                    <FontIcon Glyph="&#xE711;" FontSize="16" Foreground="{ThemeResource SystemFillColorCriticalBrush}" Visibility="{x:Bind FailedVisibility, Mode=OneWay}" />
+                                    <FontIcon Glyph="&#xE738;" FontSize="16" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Visibility="{x:Bind SkippedVisibility, Mode=OneWay}" />
+                                </Grid>
+                                <StackPanel Grid.Column="1" Spacing="2" Opacity="{x:Bind TitleOpacity, Mode=OneWay}">
+                                    <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock Text="{x:Bind Detail, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                    <ProgressBar Value="{x:Bind Value, Mode=OneWay}" Maximum="{x:Bind Maximum, Mode=OneWay}" Opacity="{x:Bind BarOpacity, Mode=OneWay}" Margin="0,4,0,0" />
+                                </StackPanel>
                             </Grid>
-                            <StackPanel Grid.Column="1" Spacing="2">
-                                <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" Opacity="{x:Bind TitleOpacity, Mode=OneWay}" />
-                                <TextBlock Text="{x:Bind Detail, Mode=OneWay}" Visibility="{x:Bind DetailVisibility, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
-                                <ProgressBar Value="{x:Bind Value, Mode=OneWay}" Maximum="{x:Bind Maximum, Mode=OneWay}" Visibility="{x:Bind BarVisibility, Mode=OneWay}" Margin="0,4,0,0" />
-                            </StackPanel>
-                        </Grid>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <local:LiveLog x:Name="CheckLog" />
-            <TextBlock x:Name="CheckStatus" Style="{StaticResource BodyStrongTextBlockStyle}" HorizontalAlignment="Center" Visibility="Collapsed" />
-            <Button x:Name="CancelCheckButton" x:Uid="Common_Cancel" HorizontalAlignment="Center" Click="OnCancelCheckClick" />
-        </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <local:LiveLog x:Name="CheckLog" />
+                <TextBlock x:Name="CheckStatus" Style="{StaticResource BodyStrongTextBlockStyle}" HorizontalAlignment="Center" Visibility="Collapsed" />
+                <Button x:Name="CancelCheckButton" x:Uid="Common_Cancel" HorizontalAlignment="Center" Click="OnCancelCheckClick" />
+            </StackPanel>
+        </ScrollViewer>
 
-        <!-- Results: sections filled in by code. -->
+        <!-- Results: groups filled in by code. -->
         <Grid x:Name="ResultsPanel" Grid.Row="1" Visibility="Collapsed" RowSpacing="12">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <Grid ColumnSpacing="12" Margin="{StaticResource PageSideMargin}" MaxWidth="{StaticResource PageMaxWidth}">
+            <Grid ColumnSpacing="16" Margin="{StaticResource PageSideMargin}" MaxWidth="{StaticResource PageMaxWidth}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <StackPanel Spacing="2">
-                    <TextBlock x:Name="ResultsSummary" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap" />
-                    <TextBlock x:Name="ResultsDetail" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
-                    <!-- Status lines, not bars: they say what is going on without taking the list's room on a small screen. -->
-                    <!-- Devices the catalog's budget didn't reach: checked automatically once it is free again. -->
-                    <StackPanel x:Name="NotCheckedPanel" Visibility="Collapsed" Spacing="4" Margin="0,6,0,0">
-                        <TextBlock x:Name="NotCheckedText" TextWrapping="Wrap" />
-                        <ProgressBar x:Name="ContinueProgress" Visibility="Collapsed" MaxWidth="360" HorizontalAlignment="Stretch" />
-                    </StackPanel>
-                    <!-- GPUs are left out of this list: they get their vendor's package on the graphics card tab. -->
-                    <TextBlock x:Name="GpuLine" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,6,0,0">
-                        <Run x:Name="GpuText" /><Hyperlink Click="OnGpuLinkClick"><Run x:Name="GpuLinkText" /></Hyperlink><Run Text="." />
-                    </TextBlock>
-                </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <Button x:Uid="Results_CheckDetails" Click="OnCheckDetailsClick" />
-                    <Button x:Name="SaveReportButton" x:Uid="Results_SaveReport" Click="OnSaveReportClick" />
-                    <Button x:Uid="Results_ScanAgain" Click="OnScanClick" />
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock x:Name="ResultsSummary" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
+                <TextBlock x:Name="ResultsDetail" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,4,0,0" Style="{StaticResource BodyTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top" Margin="0,4,0,0">
+                    <Button x:Name="ScanAgainButton" x:Uid="Results_ScanAgain" Click="OnScanClick" />
+                    <Button x:Name="MoreButton" x:Uid="Results_More">
+                        <FontIcon Glyph="&#xE712;" FontSize="16" />
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuFlyoutItem x:Uid="Results_MenuDetails" Click="OnCheckDetailsClick" />
+                                <MenuFlyoutItem x:Name="SaveReportItem" x:Uid="Results_MenuReport" Click="OnSaveReportClick" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
                 </StackPanel>
             </Grid>
 
-            <!-- WHY the bars scroll with the list: fixed above it, a few of them covered half of a small window. -->
-            <ScrollViewer Grid.Row="1">
+            <ScrollViewer x:Name="ResultsScroll" Grid.Row="1" IsTabStop="False">
                 <Grid Padding="{StaticResource PageSideMargin}">
                     <StackPanel MaxWidth="{StaticResource PageMaxWidth}">
-                        <StackPanel>
-                            <!-- Acer: its catalog names one whole-model driver pack, which is checked only on request (about 2 GB). -->
-                            <InfoBar x:Name="AcerBar" Visibility="{x:Bind AcerBar.IsOpen, Mode=OneWay}" Margin="0,0,0,8" Severity="Informational" IsOpen="False" IsClosable="False">
-                                <InfoBar.ActionButton>
-                                    <Button x:Name="CheckAcerPackButton" x:Uid="Results_CheckAcerPack" Click="OnCheckAcerPackClick" />
-                                </InfoBar.ActionButton>
-                            </InfoBar>
-                            <!-- Drivers from a folder (an offline folder or a driver backup): only its packages were compared. -->
-                            <InfoBar x:Name="FolderBar" Visibility="{x:Bind FolderBar.IsOpen, Mode=OneWay}" Margin="0,0,0,8" Severity="Informational" IsOpen="False" IsClosable="False" />
-                            <!-- Realtek: a newer LAN driver on realtek.com, which DYDUŚ can't fetch (captcha). The address is copied, not
-                                 opened: a browser started from this elevated app would run elevated too. -->
-                            <InfoBar x:Name="RealtekBar" Visibility="{x:Bind RealtekBar.IsOpen, Mode=OneWay}" Margin="0,0,0,8" Severity="Informational" IsOpen="False" IsClosable="True">
-                                <InfoBar.ActionButton>
-                                    <Button x:Uid="Results_RealtekCopy" Click="OnCopyRealtekClick" />
-                                </InfoBar.ActionButton>
-                            </InfoBar>
+                        <!-- Results of a folder or of Acer's driver pack: only their packages were compared. -->
+                        <InfoBar x:Name="SourceBar" Visibility="{x:Bind SourceBar.IsOpen, Mode=OneWay}" Margin="0,0,0,12" Severity="Informational" IsOpen="False" IsClosable="False" />
+
+                        <StackPanel x:Name="OfflinePanel" Visibility="Collapsed" Spacing="12" MaxWidth="520" Margin="0,48,0,24">
+                            <FontIcon Glyph="&#xEB5E;" FontSize="48" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock x:Uid="Results_OfflineTitle" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" TextAlignment="Center" />
+                            <TextBlock x:Uid="Results_OfflineBody" Style="{StaticResource BodyTextBlockStyle}" TextAlignment="Center" TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8" Margin="0,8,0,0">
+                                <Button x:Name="TryAgainButton" x:Uid="Results_TryAgain" Style="{StaticResource AccentButtonStyle}" Click="OnScanClick" />
+                                <Button x:Uid="Results_OfflineTool" Click="OnOfflineToolClick" />
+                            </StackPanel>
                         </StackPanel>
-                        <ItemsControl x:Name="SectionsList">
+
+                        <StackPanel x:Name="CurrentPanel" Visibility="Collapsed" Spacing="8" Margin="0,40,0,48">
+                            <FontIcon Glyph="&#xE930;" FontSize="48" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                            <TextBlock x:Uid="Results_CurrentTitle" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" TextAlignment="Center" />
+                            <TextBlock x:Name="CurrentTime" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+                        </StackPanel>
+
+                        <ItemsControl x:Name="SectionsList" IsTabStop="False">
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="local:ResultGroup">
+                                <DataTemplate x:DataType="local:ResultListGroup">
                                     <StackPanel Margin="0,0,0,16">
-                                        <Expander IsExpanded="{x:Bind IsExpanded}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                        <StackPanel Visibility="{x:Bind OpenVisibility}" Spacing="2" Margin="0,0,0,8">
+                                            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" AutomationProperties.HeadingLevel="Level2">
+                                                <Run Text="{x:Bind Title}" /><Run Text="  " /><Run Text="{x:Bind Count}" FontWeight="Normal" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            </TextBlock>
+                                            <TextBlock Text="{x:Bind Note}" Visibility="{x:Bind NoteVisibility}" Style="{StaticResource CaptionTextBlockStyle}"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <ItemsControl ItemsSource="{x:Bind OpenRows}" ItemTemplateSelector="{StaticResource RowTemplates}" IsTabStop="False" />
+                                        <Expander Visibility="{x:Bind FoldedVisibility}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{x:Bind Title}">
                                             <Expander.Header>
-                                                <TextBlock Text="{x:Bind Header}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}">
+                                                    <Run Text="{x:Bind Title}" /><Run Text="  " /><Run Text="{x:Bind Count}" FontWeight="Normal" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                </TextBlock>
                                             </Expander.Header>
-                                            <ItemsControl ItemsSource="{x:Bind Rows}" ItemTemplate="{StaticResource RowTemplate}" />
+                                            <ItemsControl ItemsSource="{x:Bind FoldedRows}" ItemTemplateSelector="{StaticResource RowTemplates}" IsTabStop="False" />
                                         </Expander>
                                     </StackPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                         <!-- Asked once (until answered): turn on the background check. Closing it counts as "No thanks". WHY under the
-                             list: it is an offer, not a result; above the list it pushed the drivers off a small window. -->
+                             list: it is an offer, not a result; above the list it pushed the drivers off a small window. WHY plain
+                             buttons: the accent colour is for the drivers. -->
                         <InfoBar x:Name="OfferBar" Visibility="{x:Bind OfferBar.IsOpen, Mode=OneWay}" Margin="0,0,0,16" Severity="Informational" IsOpen="False" IsClosable="True"
                                  CloseButtonClick="OnOfferCloseClick">
                             <StackPanel x:Name="OfferButtons" Orientation="Horizontal" Spacing="8" Margin="0,0,0,12">
-                                <Button x:Name="OfferTurnOnButton" x:Uid="Results_BackgroundTurnOn" Style="{StaticResource AccentButtonStyle}" Click="OnOfferTurnOnClick" />
-                                <Button x:Name="OfferInstallButton" x:Uid="Portable_InstallButton" Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed"
-                                        Click="OnOfferInstallClick" />
+                                <Button x:Name="OfferTurnOnButton" x:Uid="Results_BackgroundTurnOn" Click="OnOfferTurnOnClick" />
+                                <Button x:Name="OfferInstallButton" x:Uid="Portable_InstallButton" Visibility="Collapsed" Click="OnOfferInstallClick" />
                                 <Button x:Uid="Results_BackgroundNoThanks" Click="OnOfferNoThanksClick" />
                             </StackPanel>
                         </InfoBar>
@@ -182,7 +244,7 @@
                 </Grid>
             </ScrollViewer>
 
-            <Border Grid.Row="2" Style="{StaticResource PageBar}">
+            <Border x:Name="ActionBar" Grid.Row="2" Style="{StaticResource PageBar}">
                 <Grid ColumnSpacing="16" MaxWidth="{StaticResource PageMaxWidth}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
@@ -190,13 +252,13 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <CheckBox x:Name="SelectAllBox" x:Uid="Results_SelectAll" VerticalAlignment="Center" Click="OnSelectAllClick" />
-                    <TextBlock x:Name="SelectionText" Grid.Column="1" VerticalAlignment="Center" />
+                    <TextBlock x:Name="SelectionText" Grid.Column="1" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                     <Button x:Name="UpdateButton" Grid.Column="2" x:Uid="Results_UpdateSelected" Style="{StaticResource AccentButtonStyle}" Padding="24,10" Click="OnUpdateClick" />
                 </Grid>
             </Border>
         </Grid>
 
-        <!-- Update run: overall progress, then one line per package; turns into the summary at the end. -->
+        <!-- Update run: overall progress, then one line per package; at the end the summary takes the list's place. -->
         <Grid x:Name="UpdatePanel" Grid.Row="1" Visibility="Collapsed" RowSpacing="12">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -206,36 +268,46 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <StackPanel Spacing="4" Margin="{StaticResource PageSideMargin}" MaxWidth="{StaticResource PageMaxWidth}">
-                <TextBlock x:Name="UpdateTitle" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap" />
+                <TextBlock x:Name="UpdateTitle" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
                 <TextBlock x:Name="UpdateStatus" Style="{StaticResource BodyTextBlockStyle}" TextWrapping="Wrap" />
                 <TextBlock x:Name="RestorePointText" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
             <ProgressBar x:Name="UpdateProgress" Grid.Row="1" Margin="{StaticResource PageSideMargin}" MaxWidth="{StaticResource PageMaxWidth}" />
 
-            <ScrollViewer Grid.Row="2">
+            <ScrollViewer x:Name="UpdateScroll" Grid.Row="2" IsTabStop="False">
                 <Grid Padding="{StaticResource PageSideMargin}">
-                    <ItemsControl x:Name="UpdateList" MaxWidth="{StaticResource PageMaxWidth}">
+                    <ItemsControl x:Name="UpdateList" MaxWidth="{StaticResource PageMaxWidth}" IsTabStop="False">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="local:UpdateItem">
-                                <Grid ColumnSpacing="12" Padding="12,8" Margin="0,0,0,4" CornerRadius="4"
-                                      Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" AutomationProperties.Name="{x:Bind Name}">
+                                <Grid ColumnSpacing="16" Padding="16,10,16,8" MinHeight="68" Margin="0,0,0,4" CornerRadius="{StaticResource ControlCornerRadius}"
+                                      Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+                                      AutomationProperties.Name="{x:Bind Name}">
                                     <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="20" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <StackPanel Spacing="2">
+                                    <FontIcon Style="{x:Bind Icon, Mode=OneWay}" />
+                                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                         <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
                                         <TextBlock Text="{x:Bind Status, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
-                                                   AutomationProperties.Name="{x:Bind Status, Mode=OneWay}" />
-                                        <ProgressBar Visibility="{x:Bind BarVisibility, Mode=OneWay}" IsIndeterminate="{x:Bind IsIndeterminate, Mode=OneWay}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.Name="{x:Bind Status, Mode=OneWay}" />
+                                        <ProgressBar Opacity="{x:Bind BarOpacity, Mode=OneWay}" IsIndeterminate="{x:Bind IsIndeterminate, Mode=OneWay}"
                                                      Value="{x:Bind Percent, Mode=OneWay}" Maximum="100" Margin="0,4,0,0" />
                                     </StackPanel>
-                                    <TextBlock Grid.Column="1" Text="{x:Bind Versions}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{x:Bind Versions}" VerticalAlignment="Center" />
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <StackPanel x:Name="SummaryList" MaxWidth="{StaticResource PageMaxWidth}" Visibility="Collapsed">
+                        <ItemsControl x:Name="SummaryTop" ItemTemplate="{StaticResource SummaryTemplate}" IsTabStop="False" />
+                        <TextBlock x:Name="SummaryInstalledTitle" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,12,0,8" AutomationProperties.HeadingLevel="Level2">
+                            <Run x:Uid="Summary_InstalledTitle" /><Run Text="  " /><Run x:Name="SummaryInstalledCount" FontWeight="Normal" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </TextBlock>
+                        <ItemsControl x:Name="SummaryInstalled" ItemTemplate="{StaticResource SummaryTemplate}" IsTabStop="False" />
+                    </StackPanel>
                 </Grid>
             </ScrollViewer>
 
@@ -246,8 +318,9 @@
                 <Grid MaxWidth="{StaticResource PageMaxWidth}">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
                         <Button x:Name="StopButton" x:Uid="Update_Stop" Click="OnStopClick" />
-                        <Button x:Name="RestartButton" x:Uid="Update_RestartNow" Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed" Click="OnRestartClick" />
-                        <Button x:Name="DoneButton" x:Uid="Update_ScanAgain" Visibility="Collapsed" Click="OnScanClick" />
+                        <Button x:Name="DoneButton" x:Uid="Update_Done" Visibility="Collapsed" Padding="24,10" Click="OnDoneClick" />
+                        <Button x:Name="RescanButton" x:Uid="Update_ScanAgain" Visibility="Collapsed" Padding="24,10" Click="OnScanClick" />
+                        <Button x:Name="RestartButton" x:Uid="Update_RestartNow" Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed" Padding="24,10" Click="OnRestartClick" />
                     </StackPanel>
                 </Grid>
             </Border>

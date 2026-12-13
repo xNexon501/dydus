@@ -1,4 +1,5 @@
 using System.Globalization;
+using Dydus.Core.Gpu;
 using Dydus.Core.History;
 using Dydus.Engine;
 using Microsoft.UI.Xaml;
@@ -46,20 +47,45 @@ public sealed partial class HistoryRow
         bool reasonInResult = e.Message is Updater.CancelledReason or Updater.NoRestorePointReason;
         return new HistoryRow(e)
         {
-            Name = e.DeviceName,
+            Name = NameOf(e),
             Versions = e.Addon is { } addon
                 ? Strings.Format("Versions_Addon", addon)
-                : $"{e.Old.Version ?? Strings.Get("Row_NoDriver")} -> {e.New.Version ?? "?"}",
+                : $"{VersionOf(e, e.Old) ?? Strings.Get("Row_None")} -> {VersionOf(e, e.New) ?? "?"}",
             When = e.Time.ToLocalTime().ToString("g", CultureInfo.CurrentCulture),
             Result = ResultOf(e, rollback),
 
-            // WHY the engine's message as is: it says exactly what went wrong (signature, INF, Windows' answer).
-            Message = reasonInResult ? "" : e.Message ?? "",
+            // WHY the engine's message as is for a rollback: there are no plain words for those; for an install it is in the details.
+            Message = reasonInResult ? "" : e.Result == InstallResult.RolledBack || rollback ? e.Message ?? "" : DeviceText.Reason(e) ?? "",
             Details = DetailsOf(e),
             CanRestore = canRestore,
             Opacity = e.Result == InstallResult.Failed ? 0.6 : 1,
         };
     }
+
+    /// <summary>
+    /// The maker of the graphics card an entry is about; null for other devices. WHY from the matched PCI ID and the
+    /// package: an entry has no device class, and NVIDIA's and AMD's drivers for their PCI devices are only installed for
+    /// the card itself. Intel makes many other PCI devices, so its cards are known only by Windows' basic display driver
+    /// (display.inf) they had before.
+    /// </summary>
+    internal static GpuVendor? CardVendor(HistoryEntry e) => PciDeviceId.FromHardwareIds([e.MatchedId])?.Vendor switch
+    {
+        GpuVendor.Nvidia => GpuVendor.Nvidia,
+        GpuVendor.Amd when !e.Source.StartsWith("Microsoft Update Catalog", StringComparison.Ordinal) && !e.Source.StartsWith("AMD chipset", StringComparison.Ordinal) => GpuVendor.Amd,
+        GpuVendor.Intel when HadBasicDriver(e) => GpuVendor.Intel,
+        _ => null,
+    };
+
+    private static bool HadBasicDriver(HistoryEntry e) => string.Equals(e.Old.InfName, "display.inf", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>WHY not always the device's own name: without its maker's driver a card is called "Microsoft Basic Display Adapter".</summary>
+    internal static string NameOf(HistoryEntry e) => CardVendor(e) is { } vendor && (e.Old.Version is null || HadBasicDriver(e))
+        ? Strings.Format("Card_Nameless", GpuRow.VendorName(vendor))
+        : e.DeviceName;
+
+    /// <summary>The version as the card's maker writes it, as on the Graphics card tab; the details have Windows' version.</summary>
+    internal static string? VersionOf(HistoryEntry e, HistoryDriver driver) =>
+        driver.Version is { } version && CardVendor(e) == GpuVendor.Nvidia ? GpuRow.VersionOf(version, driver.Provider) : driver.Version;
 
     private static string ResultOf(HistoryEntry e, bool rollback) => e switch
     {
@@ -82,7 +108,7 @@ public sealed partial class HistoryRow
         $"{Strings.Get("Details_Source")}: {e.Source}",
         $"{Strings.Get("Details_Backup")}: {e.BackupFolder ?? Strings.Get("Details_NoBackup")}",
         $"{Strings.Get("Details_RestorePoint")}: {e.RestorePoint?.ToString(CultureInfo.InvariantCulture) ?? Strings.Get("Details_None")}",
-        $"{Strings.Get("Details_Entry")}: {e.Id}");
+        $"{Strings.Get("Details_Entry")}: {e.Id}") + (e.Message is { Length: > 0 } message ? $"\n{Strings.Get("Details_Message")}: {message}" : "");
 
     private static string Driver(HistoryDriver d) => d.Version is null && d.InfName is null
         ? Strings.Get("Row_NoDriver")

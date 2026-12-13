@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using Dydus.Core.Drivers;
 using Dydus.Core.History;
+using Dydus.Engine;
 using Dydus.Sources.Download;
 using Microsoft.UI.Xaml;
 
@@ -16,6 +17,7 @@ public sealed partial class UpdateItem : INotifyPropertyChanged
     private bool _indeterminate = true;
     private double _percent;
     private bool _finished;
+    private RunMark _mark = RunMark.None;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -45,12 +47,16 @@ public sealed partial class UpdateItem : INotifyPropertyChanged
         {
             if (Set(ref _busy, value))
             {
-                OnPropertyChanged(nameof(BarVisibility));
+                OnPropertyChanged(nameof(BarOpacity));
             }
         }
     }
 
-    public Visibility BarVisibility => _busy ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>WHY by opacity: the bar keeps its room, so the rows below don't move when it comes and goes.</summary>
+    public double BarOpacity => _busy ? 1 : 0;
+
+    /// <summary>How it ended; empty until then.</summary>
+    public Style Icon => _mark.Icon();
 
     public bool IsIndeterminate
     {
@@ -66,10 +72,10 @@ public sealed partial class UpdateItem : INotifyPropertyChanged
 
     internal static UpdateItem From(DeviceUpdateCheck check) => new()
     {
-        Name = check.Device.DisplayName,
+        Name = DeviceText.NameOf(check.Device, check.Best!.Candidate).Name,
         Versions = check.AddonNames is { } addons
             ? Strings.Format("Versions_Addon", addons)
-            : $"{check.Device.Driver?.Version ?? Strings.Get("Row_NoDriver")}  ->  {check.Best!.Candidate.Version}",
+            : $"{check.Device.Driver?.Version ?? Strings.Get("Row_None")} -> {check.Best!.Candidate.Version}",
         Status = Strings.Get("Item_Queued"),
     };
 
@@ -111,13 +117,19 @@ public sealed partial class UpdateItem : INotifyPropertyChanged
         IsBusy = false;
         Status = StatusOf(entry);
         _finished = true;
+        _mark = RunMarks.Of(entry);
+        OnPropertyChanged(nameof(Icon));
     }
 
-    private static string StatusOf(HistoryEntry entry)
+    /// <summary>The result in a few words, with the reason when there is one.</summary>
+    internal static string StatusOf(HistoryEntry entry)
     {
-        if (entry.Message is Engine.Updater.CancelledReason or Engine.Updater.NoRestorePointReason)
+        var reason = InstallReasons.Of(entry);
+
+        // WHY alone: these texts already say that it was or was not installed.
+        if (reason is InstallReason.Cancelled or InstallReason.NoRestorePoint or InstallReason.DeviceProblem)
         {
-            return Strings.Get(entry.Message == Engine.Updater.CancelledReason ? "Result_Cancelled" : "Result_NoRestorePoint");
+            return DeviceText.Reason(entry)!;
         }
 
         string result = entry.Result switch
@@ -129,9 +141,9 @@ public sealed partial class UpdateItem : INotifyPropertyChanged
             _ => Strings.Get("Result_Failed"),
         };
 
-        // WHY the engine's message as is: it says exactly what went wrong (hash, signature, INF, Windows' answer).
-        return Engine.LogLines.Message(entry) is { Length: > 0 } message
-            ? $"{result}: {message}"
+        // WHY no reason after a success: what is left then is a technical remark (a certificate, an add-on) for the log.
+        return entry.Result is InstallResult.Installed or InstallResult.RebootRequired && reason == InstallReason.Other ? $"{result}. {Strings.Get("Reason_Remark")}"
+            : DeviceText.Reason(entry) is { } why ? $"{result}. {why}"
             : result;
     }
 

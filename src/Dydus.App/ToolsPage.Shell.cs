@@ -68,6 +68,9 @@ public sealed partial class ToolsPage
         }
     }
 
+    /// <summary>Opens "PC without internet", from the Drivers tab when a scan found no connection.</summary>
+    internal void OpenOffline() => Open(Tool.Offline);
+
     private void OnBackClick(object sender, RoutedEventArgs e) => ShowTiles();
 
     /// <summary>Back to the tiles, from the link above the title or a second click on "Tools" in the menu.</summary>

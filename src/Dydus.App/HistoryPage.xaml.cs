@@ -1,3 +1,4 @@
+using Dydus.Core.Gpu;
 using Dydus.Core.History;
 using Dydus.Core.Inf;
 using Dydus.Core.Logging;
@@ -61,14 +62,30 @@ public sealed partial class HistoryPage : Page
 
     private void OnRefreshClick(object sender, RoutedEventArgs e) => Reload();
 
-    private async void OnRestoreClick(object sender, RoutedEventArgs e)
+    private void OnRestoreClick(object sender, RoutedEventArgs e)
     {
-        if (_busy || _asking || (sender as FrameworkElement)?.DataContext is not HistoryRow row)
+        if ((sender as FrameworkElement)?.DataContext is HistoryRow row)
+        {
+            Restore(row.Entry);
+        }
+    }
+
+    /// <summary>"Restore previous" in the summary of an update run: the same question as on this tab.</summary>
+    internal void Restore(string entryId)
+    {
+        if ((HistoryList.ItemsSource as List<HistoryRow>)?.FirstOrDefault(r => r.Entry.Id == entryId && r.CanRestore) is { } row)
+        {
+            Restore(row.Entry);
+        }
+    }
+
+    private async void Restore(HistoryEntry entry)
+    {
+        if (_busy || _asking)
         {
             return;
         }
 
-        var entry = row.Entry;
         IReadOnlyList<IgnoredUpdate>? rules;
         _asking = true;
         try
@@ -176,7 +193,12 @@ public sealed partial class HistoryPage : Page
         }
 
         var content = new StackPanel { Spacing = 12, MaxWidth = 520 };
-        content.Children.Add(Dialogs.Text(Strings.Format("Restore_Body", entry.DeviceName, entry.New.Version ?? "?", entry.Old.Version ?? "?")));
+        content.Children.Add(Dialogs.Text(Strings.Format("Restore_Body", HistoryRow.NameOf(entry), HistoryRow.VersionOf(entry, entry.New) ?? "?", HistoryRow.VersionOf(entry, entry.Old) ?? "?")));
+        if (HistoryRow.CardVendor(entry) is { } vendor)
+        {
+            // WHY said before and not after: only here the user can still decide because of it.
+            content.Children.Add(Dialogs.Text((vendor == GpuVendor.Nvidia ? Strings.Get("Gpu_RollbackAudio") + " " : "") + Strings.Get("Gpu_RollbackNote")));
+        }
 
         // WHY ticked: whoever goes back has a reason, and the next check would offer and tick the same driver again.
         var dontOffer = new CheckBox { IsChecked = rules.Count > 0 };

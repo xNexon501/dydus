@@ -1,5 +1,7 @@
+using System.Globalization;
 using Dydus.Core.DriverPackages;
 using Dydus.Core.Drivers;
+using Dydus.Core.Hardware;
 using Dydus.Core.History;
 using Dydus.Core.Logging;
 using Dydus.Engine;
@@ -15,6 +17,9 @@ public sealed partial class DriversPage
     private List<UpdateItem> _items = [];
     private bool _restorePointSettled;
     private int _installing = -1;
+
+    /// <summary>The ticks to show after the last run, see <see cref="UpdateResultsAsync"/>.</summary>
+    private IReadOnlyDictionary<string, bool>? _ticksAfterRun;
 
     /// <summary>An update run of this tab is going (not one of the Graphics card tab).</summary>
     private bool _updating;
@@ -45,8 +50,7 @@ public sealed partial class DriversPage
             return;
         }
 
-        ErrorBar.IsOpen = false;
-        ReportBar.IsOpen = false;
+        CloseOldMessages();
         FileStream? runLock;
         try
         {
@@ -105,8 +109,8 @@ public sealed partial class DriversPage
 
                 OnUpdateEvent(e);
             });
-            var pack = _acerPack;
-            var folder = _folder is { } opened && ReferenceEquals(opened.Run, results.Run) ? opened : null;
+            var pack = results.Source == ResultSource.AcerPack ? _acerPack : null;
+            var folder = results.Source == ResultSource.Folder ? _folder : null;
             outcome = await Task.Run(
                 () => folder is not null
                     ? folder.Install(plan.Items, results.Platform, history, options, progress, runLog.Line, cancel.Token)
@@ -118,7 +122,9 @@ public sealed partial class DriversPage
             // WHY every exception: this is an async void handler, so anything escaping it ends the app mid-run.
             AppLogs.SaveFailure(runLog, ex.Message);
             ShowRunError(ex.Message);
-            ShowSummaryButtons(rebootRequired: false);
+            UpdateTitle.Text = Strings.Get("Gpu_RunFailed");
+            UpdateStatus.Text = "";
+            ShowSummaryButtons(rebootRequired: false, ended: false);
             return;
         }
         finally
@@ -126,14 +132,19 @@ public sealed partial class DriversPage
             _cancel = null;
             _updating = false;
             Activity.Updating = false;
-
-            // WHY now: what was installed is in the driver store; the run view offers only "Scan again" from here.
-            DiscardAcerPack();
-            _folder = null;
         }
 
+        // WHY saved before anything else is shown: the summary's "Show log" opens the file.
         AppLogs.Save(runLog, outcome);
-        ShowSummary(outcome);
+        UpdateStatus.Text = Strings.Get("Update_Finishing");
+        await UpdateResultsAsync(results, outcome.Entries, outcome.RebootRequired);
+        if (_results is { Source: ResultSource.AcerPack } left && !left.Run.Results.Any(r => r.Status == DeviceStatus.UpdateAvailable))
+        {
+            // Nothing in the unpacked pack can be installed any more.
+            DiscardAcerPack();
+        }
+
+        ShowSummary(outcome, runLog.Path);
         if (autoRestart && outcome.RebootRequired && !Activity.CloseWhenDone)
         {
             // WHY released here: the restart is refused while a run holds the lock, and this run has ended.
@@ -145,21 +156,20 @@ public sealed partial class DriversPage
     /// <summary>The confirm dialog. Null when the user cancelled, otherwise whether to restart automatically.</summary>
     private async Task<bool?> ConfirmAsync(IReadOnlyList<DeviceUpdateCheck> items)
     {
-        const int Listed = 8;
         var content = new StackPanel { Spacing = 12, MaxWidth = 520 };
 
         // WHY versions and source per driver: the user sees exactly what goes in and where it comes from before
         // agreeing, not only device names.
         var list = new StackPanel { Spacing = 8 };
-        foreach (var item in items.Take(Listed))
+        foreach (var item in items)
         {
             var offer = item.Best!.Candidate;
-            string installed = item.Device.Driver?.Version ?? Strings.Get("Row_NoDriver");
+            string installed = item.Device.Driver?.Version ?? Strings.Get("Row_None");
             list.Children.Add(new StackPanel
             {
                 Children =
                 {
-                    new TextBlock { Text = item.Device.DisplayName, TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] },
+                    new TextBlock { Text = DeviceText.NameOf(item.Device, offer).Name, TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] },
                     new TextBlock
                     {
                         Text = item.AddonNames is { } addons
@@ -173,12 +183,9 @@ public sealed partial class DriversPage
             });
         }
 
-        if (items.Count > Listed)
-        {
-            list.Children.Add(Text(Strings.Format("Confirm_More", items.Count - Listed)));
-        }
-
-        content.Children.Add(new ScrollViewer { Content = list, MaxHeight = 300 });
+        // WHY this height: it ends in the middle of the sixth driver, so it shows that the list goes on.
+        content.Children.Add(Text(SelectedText(items)));
+        content.Children.Add(new ScrollViewer { Content = list, MaxHeight = 246, Padding = new Thickness(0, 0, 16, 0) });
         content.Children.Add(Text(Strings.Get("Confirm_Body")));
         if (items.Any(i => i.ManualOnly))
         {
@@ -196,7 +203,7 @@ public sealed partial class DriversPage
         content.Children.Add(restart);
 
         var dialog = Dialog(
-            Strings.Format("Confirm_Title", items.Count),
+            Strings.Count("Confirm_Title", items.Count),
             content,
             primary: Strings.Get("Confirm_Install"),
             secondary: null,
@@ -214,19 +221,23 @@ public sealed partial class DriversPage
         _quotaTimer.Stop();
         _items = [.. items.Select(UpdateItem.From)];
         UpdateList.ItemsSource = _items;
-        UpdateTitle.Text = Strings.Format("Update_Title", items.Count);
+        UpdateList.Visibility = Visibility.Visible;
+        SummaryList.Visibility = Visibility.Collapsed;
+        UpdateTitle.Text = Strings.Count("Update_Title", items.Count);
         UpdateStatus.Text = Strings.Get("Update_Starting");
         RestorePointText.Text = "";
         _restorePointSettled = false;
         _installing = -1;
-        UpdateProgress.Visibility = Visibility.Visible;
+        UpdateProgress.Opacity = 1;
         UpdateProgress.Maximum = items.Count;
         UpdateProgress.Value = 0;
         StopButton.Visibility = Visibility.Visible;
         StopButton.IsEnabled = true;
         RestartButton.Visibility = Visibility.Collapsed;
         DoneButton.Visibility = Visibility.Collapsed;
+        RescanButton.Visibility = Visibility.Collapsed;
         Show(UpdatePanel);
+        FocusOn(StopButton);
     }
 
     private void OnUpdateEvent(UpdateEvent e)
@@ -261,8 +272,15 @@ public sealed partial class DriversPage
                 break;
             case InstallStarted s:
                 _items[s.Index].Busy(Strings.Get("Item_Installing"));
-                UpdateStatus.Text = Strings.Format("Update_Installing", s.Device.DisplayName);
+
+                // WHY the check of the button: after "Stop" the line says that the run is stopping.
+                if (StopButton.IsEnabled)
+                {
+                    UpdateStatus.Text = Strings.Format("Update_Installing", s.Index + 1, s.Count, _items[s.Index].Name);
+                }
+
                 _installing = s.Index;
+                (UpdateList.ContainerFromIndex(s.Index) as FrameworkElement)?.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.5 });
                 break;
             case EntryRecorded r:
                 _items[r.Index].Done(r.Entry);
@@ -288,24 +306,118 @@ public sealed partial class DriversPage
         }
     }
 
-    private void ShowSummary(UpdateOutcome outcome)
+    /// <summary>
+    /// After a run: what failed first, then what needs a look, then the graphics card that still waits, then what is in.
+    /// WHY in this order: seven green rows on top hide the one the user has to do something about.
+    /// </summary>
+    private void ShowSummary(UpdateOutcome outcome, string? logPath)
     {
-        (UpdateTitle.Text, UpdateStatus.Text) = RunText.Summary(outcome);
+        UpdateTitle.Text = RunText.Headline(outcome);
+        UpdateStatus.Text = RunText.NextStep(outcome);
         if (!_restorePointSettled)
         {
             // The run ended before a restore point was made (cancelled, or System Restore unavailable).
             RestorePointText.Text = Strings.Get("RestorePoint_None");
         }
 
-        ShowSummaryButtons(outcome.RebootRequired);
+        var history = EngineCalls.Current.OpenHistory(out _)?.Current;
+        var rows = outcome.Entries.Select((entry, i) => SummaryOf(_items[i].Name, entry, history, logPath)).ToList();
+        var installed = rows.Where(r => r.Mark == RunMark.Installed).ToList();
+        var cards = (_results?.Run.Gpus ?? []).Select(g => Graphics?.CheckOf(g.Device)).Where(c => c is { HasUpdate: true }).Select(c =>
+        {
+            var card = WaitingCard(c!, null);
+            return new SummaryRow(RunMark.Card, card.Name, Strings.Format("Summary_CardWaits", c!.Offer!.Version)) { Button = card.Button, IsMain = card.IsMain, Clicked = card.Clicked };
+        });
+        SummaryTop.ItemsSource = rows.Where(r => r.Mark == RunMark.Failed)
+            .Concat(rows.Where(r => r.Mark == RunMark.Problem))
+            .Concat(cards)
+            .Concat(rows.Where(r => r.Mark == RunMark.Unchanged))
+            .ToList();
+        SummaryInstalled.ItemsSource = installed;
+        SummaryInstalledTitle.Visibility = installed.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SummaryInstalledCount.Text = installed.Count.ToString(CultureInfo.CurrentCulture);
+        UpdateList.Visibility = Visibility.Collapsed;
+        SummaryList.Visibility = Visibility.Visible;
+        UpdateScroll.ChangeView(null, 0, null, disableAnimation: true);
+        ShowSummaryButtons(outcome.RebootRequired, ended: true);
     }
 
-    private void ShowSummaryButtons(bool rebootRequired)
+    private SummaryRow SummaryOf(string name, HistoryEntry entry, InstallHistory? history, string? logPath)
     {
-        UpdateProgress.Visibility = Visibility.Collapsed;
+        var mark = RunMarks.Of(entry);
+        if (mark == RunMark.Installed)
+        {
+            string version = entry.Addon ?? entry.New.Version ?? "?";
+            string text = entry.Result == InstallResult.RebootRequired ? Strings.Format("Summary_AfterRestart", version) : version;
+            return new SummaryRow(mark, name, InstallReasons.Of(entry) == InstallReason.None ? text : $"{text}. {Strings.Get("Reason_Remark")}");
+        }
+
+        string status = UpdateItem.StatusOf(entry);
+        if (mark == RunMark.Problem && history is not null && Rollback.CanRollBack(history, entry))
+        {
+            return new SummaryRow(mark, name, status) { Button = Strings.Get("Summary_Restore"), Clicked = () => RestoreRequested?.Invoke(this, entry.Id) };
+        }
+
+        return mark == RunMark.Failed && logPath is not null
+            ? new SummaryRow(mark, name, status) { Button = Strings.Get("Summary_ShowLog"), Clicked = () => LogsLink.Show(logPath) }
+            : new SummaryRow(mark, name, status);
+    }
+
+    private void OnSummaryActionClick(object sender, RoutedEventArgs e) => ((sender as FrameworkElement)?.DataContext as SummaryRow)?.Clicked?.Invoke();
+
+    /// <param name="ended">False when the run broke off with an error: what it changed is not known, so only a new scan helps.</param>
+    private void ShowSummaryButtons(bool rebootRequired, bool ended)
+    {
+        UpdateProgress.Opacity = 0;
         StopButton.Visibility = Visibility.Collapsed;
         RestartButton.Visibility = rebootRequired ? Visibility.Visible : Visibility.Collapsed;
-        DoneButton.Visibility = Visibility.Visible;
+        DoneButton.Visibility = ended ? Visibility.Visible : Visibility.Collapsed;
+        RescanButton.Visibility = ended ? Visibility.Collapsed : Visibility.Visible;
+
+        // WHY never the restart button: the next Enter or Space would restart Windows.
+        FocusOn(ended ? DoneButton : RescanButton);
+    }
+
+    /// <summary>"Done": the results again, without what was installed; what was not is still there to try again.</summary>
+    private void OnDoneClick(object sender, RoutedEventArgs e)
+    {
+        if (_results is { } results && !IsChecking)
+        {
+            ShowResults(results, _ticksAfterRun);
+        }
+    }
+
+    /// <summary>
+    /// The shown check as it is after the run, without asking the sources again. What the user had not ticked stays
+    /// unticked, what a stopped run did not get to stays ticked.
+    /// </summary>
+    private async Task UpdateResultsAsync(CheckResults results, IReadOnlyList<HistoryEntry> entries, bool restartNeeded)
+    {
+        IReadOnlyList<Device> now;
+        try
+        {
+            now = await Task.Run(EngineCalls.Current.Scan);
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            // The devices can't be read now; the history entries alone say what was installed.
+            now = results.Dump.Devices;
+        }
+
+        var failed = entries
+            .Where(e => RunMarks.Of(e) == RunMark.Failed)
+            .GroupBy(e => e.DeviceInstanceId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Last(), StringComparer.OrdinalIgnoreCase);
+        _ticksAfterRun = CurrentTicks().Where(t => !failed.ContainsKey(t.Key)).ToDictionary(StringComparer.OrdinalIgnoreCase);
+        _results = results with
+        {
+            Run = RunAftermath.Apply(results.Run, entries, now),
+            Dump = results.Dump with { Devices = now },
+            Failed = failed,
+            NewDevices = RunAftermath.NewDevices(results.Dump.Devices, now),
+            RestartNeeded = results.RestartNeeded || restartNeeded,
+            FoundLater = 0,
+        };
     }
 
     private void OnStopClick(object sender, RoutedEventArgs e) => StopUpdate();

@@ -155,8 +155,13 @@ internal static partial class Preview
         }
     }
 
-    private static Device Now(Device device) =>
-        _changed.TryGetValue(device.InstanceId, out var driver) ? device with { Driver = driver, ProblemCode = null } : device;
+    private static Device Now(Device device) => !_changed.TryGetValue(device.InstanceId, out var driver) ? device : device with
+    {
+        // Windows takes a graphics card's name from its driver.
+        FriendlyName = device.FriendlyName == "Microsoft Basic Display Adapter" && driver.Provider != "Microsoft" ? "NVIDIA GeForce RTX 4070" : device.FriendlyName,
+        Driver = driver,
+        ProblemCode = null,
+    };
 
     private static HardwareDump TakeDump()
     {
@@ -214,7 +219,7 @@ internal static partial class Preview
             progress.Report(new CatalogDeviceStarted(i + 1, queue.Count, queue[i].Device.DisplayName));
             log($"GET https://www.catalog.update.microsoft.com/Search.aspx?q={queue[i].Device.HardwareIds[0]}");
             await Wait(_pc.Offline ? 0.2 : 1.2, ct).ConfigureAwait(false);
-            progress.Report(new CatalogProgressed(i + 1, queue.Count, Math.Max(0, 18 - i)));
+            progress.Report(new CatalogProgressed(i + 1, queue.Count, 18 - (18 * (i + 1) / queue.Count(q => !q.Pending))));
         }
 
         progress.Report(new CatalogFinished());

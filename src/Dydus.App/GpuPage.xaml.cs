@@ -6,6 +6,7 @@ using Dydus.Core.History;
 using Dydus.Core.Logging;
 using Dydus.Engine;
 using Dydus.Windows;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -20,26 +21,59 @@ public sealed partial class GpuPage : Page
     private readonly ObservableCollection<UpdateItem> _runItems = [];
     private CancellationTokenSource? _checkCancel;
     private CancellationTokenSource? _runCancel;
+    private readonly DispatcherQueueTimer _installTimer;
+    private long _installStarted;
     private bool _restorePointSettled;
+    private bool _laptop;
 
     public GpuPage()
     {
         InitializeComponent();
         RunList.ItemsSource = _runItems;
+        _installTimer = DispatcherQueue.CreateTimer();
+        _installTimer.Interval = TimeSpan.FromSeconds(1);
+        _installTimer.Tick += (_, _) => ShowInstallTime();
     }
+
+    /// <summary>The cards of the last check, as they are now; null before the first one.</summary>
+    internal IReadOnlyList<GpuCheck>? Checks { get; private set; }
+
+    /// <summary>Raised when <see cref="Checks"/> changed, or an install started or ended.</summary>
+    internal event EventHandler? Changed;
+
+    /// <summary>A card has a driver to install.</summary>
+    internal bool HasWaiting => Checks?.Any(c => c.HasUpdate) == true;
+
+    internal GpuCheck? CheckOf(Device device) =>
+        Checks?.FirstOrDefault(c => string.Equals(c.Gpu.Device.InstanceId, device.InstanceId, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>An install from this tab is running.</summary>
     internal bool IsRunning { get; private set; }
 
     /// <summary>
-    /// After "Scan my PC" on the Drivers tab: checks the graphics cards among the scanned devices, so the result
-    /// waits here. Skipped while an install from this tab runs (its view stays until the user moves on).
+    /// The last step of "Scan my PC" on the Drivers tab: checks the graphics cards among the scanned devices. Skipped while
+    /// an install from this tab runs (its view stays until the user moves on).
     /// </summary>
-    internal void CheckFromScan(IReadOnlyList<Device> devices)
+    internal async Task CheckFromScanAsync(IReadOnlyList<Device> devices, CancellationToken ct)
     {
-        if (!IsRunning)
+        if (IsRunning)
         {
-            _ = CheckAsync(devices);
+            return;
+        }
+
+        var check = CheckAsync(devices);
+
+        // WHY this check's own source and not the field later: a newer check from this tab must not be cancelled by it.
+        var own = _checkCancel;
+        using (ct.Register(() => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (own is not null && _checkCancel == own)
+            {
+                own.Cancel();
+            }
+        })))
+        {
+            await check;
         }
     }
 
@@ -76,6 +110,7 @@ public sealed partial class GpuPage : Page
         ErrorBar.IsOpen = false;
         CancelCheckButton.IsEnabled = true;
         Show(CheckingPanel);
+        ScreenFocus.Move(this, CancelCheckButton);
         var channels = new GpuChannels(AppConfig.Settings.NvidiaChannel, AppConfig.Settings.AmdChannel);
         var runLog = new RunLog(LogKind.GraphicsCheck, DateTimeOffset.UtcNow);
         CheckLog.Attach(runLog);
@@ -148,6 +183,9 @@ public sealed partial class GpuPage : Page
 
     private void ShowChecks(IReadOnlyList<GpuCheck> checks, bool laptop)
     {
+        Checks = checks;
+        _laptop = laptop;
+        Changed?.Invoke(this, EventArgs.Empty);
         if (checks.Count == 0)
         {
             CardsList.ItemsSource = null;
@@ -161,6 +199,7 @@ public sealed partial class GpuPage : Page
         // WHY only for NVIDIA/AMD: their packages are the ones a laptop maker's own driver can rank above.
         LaptopBar.IsOpen = laptop && checks.Any(c => c.Gpu.Vendor is GpuVendor.Nvidia or GpuVendor.Amd);
         Show(ResultsPanel);
+        ScreenFocus.Move(this, CheckAgainButton);
     }
 
     private void OnChannelChanged(object sender, SelectionChangedEventArgs e)
@@ -192,9 +231,18 @@ public sealed partial class GpuPage : Page
         _ = CheckAsync(null);
     }
 
-    private async void OnInstallClick(object sender, RoutedEventArgs e)
+    private void OnInstallClick(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is not GpuRow { Check: { HasUpdate: true } check })
+        if ((sender as FrameworkElement)?.DataContext is GpuRow { Check: { HasUpdate: true } check })
+        {
+            Install(check);
+        }
+    }
+
+    /// <summary>Asks, then installs the card's driver. Also started from the card's row on the Drivers tab.</summary>
+    internal async void Install(GpuCheck check)
+    {
+        if (IsRunning || Dialogs.AnyOpen)
         {
             return;
         }
@@ -244,6 +292,7 @@ public sealed partial class GpuPage : Page
         UpdateOutcome outcome;
         IsRunning = true;
         Activity.Updating = true;
+        Changed?.Invoke(this, EventArgs.Empty);
         try
         {
             var options = new UpdateOptions(AskWhenRestoreOff: (byPolicy, ct) => RunDialogs.AskRestoreOffAsync(this, text => RestorePointText.Text = text, byPolicy, ct));
@@ -262,6 +311,8 @@ public sealed partial class GpuPage : Page
         {
             // WHY every exception: this is an async void handler, so anything escaping it ends the app mid-run.
             AppLogs.SaveFailure(runLog, ex.Message);
+            IsRunning = false;
+            Changed?.Invoke(this, EventArgs.Empty);
             ShowError(ex.Message);
             _runItems[0].IsBusy = false;
             RunTitle.Text = Strings.Get("Gpu_RunFailed");
@@ -271,18 +322,20 @@ public sealed partial class GpuPage : Page
                 RestorePointText.Text = Strings.Get("RestorePoint_None");
             }
 
-            ShowSummaryButtons(rebootRequired: false);
+            ShowSummaryButtons(rebootRequired: false, ended: false);
             return;
         }
         finally
         {
+            _installTimer.Stop();
             _runCancel = null;
             IsRunning = false;
             Activity.Updating = false;
         }
 
         AppLogs.Save(runLog, outcome);
-        ShowSummary(outcome);
+        await UpdateCheckAsync(check, outcome.Entries[0]);
+        ShowSummary(check, outcome);
         if (autoRestart && outcome.RebootRequired && !Activity.CloseWhenDone)
         {
             // WHY released here: the restart is refused while a run holds the lock, and this run has ended.
@@ -301,8 +354,8 @@ public sealed partial class GpuPage : Page
             "Gpu_ConfirmWhat",
             offer.Name,
             offer.Date.ToString("d", CultureInfo.CurrentCulture),
-            device.DisplayName,
-            device.Driver?.Version ?? Strings.Get("Row_NoDriver"),
+            GpuRow.CardName(check.Gpu),
+            GpuUpdateRule.HasNoVendorDriver(device) ? Strings.Get("Row_None") : GpuRow.VersionOf(device),
             GpuRow.Size(offer.SizeBytes),
             offer.DownloadFrom)));
         content.Children.Add(Dialogs.Text(offer.Vendor == GpuVendor.Intel ? Strings.Get("Gpu_ConfirmBodyIntel") : Strings.Format("Gpu_ConfirmBody", GpuRow.VendorName(offer.Vendor))));
@@ -319,7 +372,7 @@ public sealed partial class GpuPage : Page
         _runItems.Clear();
         _runItems.Add(new UpdateItem
         {
-            Name = check.Gpu.Device.DisplayName,
+            Name = GpuRow.CardName(check.Gpu),
             Versions = check.Offer!.Name,
             Status = Strings.Get("Item_Queued"),
         });
@@ -333,7 +386,61 @@ public sealed partial class GpuPage : Page
         StopButton.IsEnabled = true;
         RestartButton.Visibility = Visibility.Collapsed;
         DoneButton.Visibility = Visibility.Collapsed;
+        RecheckButton.Visibility = Visibility.Collapsed;
         Show(RunPanel);
+        ScreenFocus.Move(this, StopButton);
+    }
+
+    private void ShowInstallTime()
+    {
+        var time = TimeSpan.FromMilliseconds(Environment.TickCount64 - _installStarted);
+        _runItems[0].Busy(Strings.Format("Gpu_InstallTime", $"{(int)time.TotalMinutes}:{time.Seconds:00}"));
+    }
+
+    /// <summary>The card in <see cref="Checks"/> as it is after the run, without asking its maker again.</summary>
+    private async Task UpdateCheckAsync(GpuCheck check, HistoryEntry entry)
+    {
+        Device? now = null;
+        try
+        {
+            now = (await Task.Run(EngineCalls.Current.Scan)).FirstOrDefault(d => string.Equals(d.InstanceId, check.Gpu.Device.InstanceId, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            // The devices can't be read now; the entry alone says what was installed.
+        }
+
+        var device = now ?? check.Gpu.Device;
+        if (entry.Result == InstallResult.RebootRequired)
+        {
+            // WHY from the entry: Windows still shows the old driver until the restart.
+            // WHY the maker as the name too, when the card had no driver of its own: Windows names it after its basic one.
+            device = device with
+            {
+                FriendlyName = GpuUpdateRule.HasNoVendorDriver(device) ? GpuRow.VendorName(check.Gpu.Vendor) : device.FriendlyName,
+                ProblemCode = null,
+                Driver = new InstalledDriver { Version = entry.New.Version, Date = entry.New.Date, Provider = entry.New.Provider },
+            };
+        }
+
+        var next = (check with { Gpu = check.Gpu with { Device = device } }) switch
+        {
+            var c when entry.Result is InstallResult.Installed or InstallResult.RebootRequired => c with { State = GpuUpdateState.UpToDate },
+            var c when entry.Result == InstallResult.KeptCurrent => c with { State = GpuUpdateState.NotAnUpdateForThisCard, EarlierAttempt = entry },
+            var c => c,
+        };
+        Checks = Checks?.Select(c => string.Equals(c.Gpu.Device.InstanceId, device.InstanceId, StringComparison.OrdinalIgnoreCase) ? next : c).ToList();
+        CardsList.ItemsSource = Checks?.Select(GpuRow.From).ToList();
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>"Done": the cards again, with what the run changed.</summary>
+    private void OnDoneClick(object sender, RoutedEventArgs e)
+    {
+        if (Checks is { } checks)
+        {
+            ShowChecks(checks, _laptop);
+        }
     }
 
     private void OnUpdateEvent(UpdateEvent e)
@@ -367,12 +474,17 @@ public sealed partial class GpuPage : Page
             case GpuInstallStarted s:
                 // WHY no Stop from here: the vendor's setup or the PnP install can't be stopped halfway safely.
                 StopButton.IsEnabled = false;
-                card.Busy(Strings.Get("Item_Installing"));
-                RunStatus.Text = Strings.Format("Gpu_Installing", s.Device.DisplayName);
+                RunStatus.Text = Strings.Get("Gpu_Installing");
+
+                // WHY the time: the maker's setup reports no progress, and some installs take minutes.
+                _installStarted = Environment.TickCount64;
+                ShowInstallTime();
+                _installTimer.Start();
                 break;
             case EntryRecorded r:
                 if (r.Index == 0)
                 {
+                    _installTimer.Stop();
                     card.Done(r.Entry);
                 }
                 else
@@ -381,7 +493,7 @@ public sealed partial class GpuPage : Page
                     var audio = new UpdateItem
                     {
                         Name = r.Entry.DeviceName,
-                        Versions = $"{r.Entry.Old.Version ?? Strings.Get("Row_NoDriver")}  ->  {r.Entry.New.Version ?? "?"}",
+                        Versions = $"{r.Entry.Old.Version ?? Strings.Get("Row_None")} -> {r.Entry.New.Version ?? "?"}",
                     };
                     audio.Done(r.Entry);
                     _runItems.Add(audio);
@@ -405,14 +517,13 @@ public sealed partial class GpuPage : Page
         }
     }
 
-    private void ShowSummary(UpdateOutcome outcome)
+    private void ShowSummary(GpuCheck check, UpdateOutcome outcome)
     {
-        (RunTitle.Text, RunStatus.Text) = RunText.Summary(outcome);
-        if (outcome.Entries.Any(e => e.Result is InstallResult.Installed or InstallResult.RebootRequired))
-        {
-            // WHY say it: rollback puts the previous drivers back, not the helper components the package brought.
-            RunStatus.Text = (RunStatus.Text.Length > 0 ? RunStatus.Text + " " : "") + Strings.Get("Gpu_RollbackNote");
-        }
+        bool installed = outcome.Entries[0].Result is InstallResult.Installed or InstallResult.RebootRequired;
+        RunTitle.Text = Strings.Get(installed ? "Gpu_Installed" : "Summary_Nothing");
+        string next = RunText.NextStep(outcome);
+        RunStatus.Text = !installed ? next
+            : Strings.Format("Gpu_HasNow", check.Offer!.Version) + (next.Length > 0 ? " " + next : "");
 
         if (!_restorePointSettled)
         {
@@ -420,14 +531,19 @@ public sealed partial class GpuPage : Page
             RestorePointText.Text = Strings.Get("RestorePoint_None");
         }
 
-        ShowSummaryButtons(outcome.RebootRequired);
+        ShowSummaryButtons(outcome.RebootRequired, ended: true);
     }
 
-    private void ShowSummaryButtons(bool rebootRequired)
+    /// <param name="ended">False when the run broke off with an error: what it changed is not known, so only a new check helps.</param>
+    private void ShowSummaryButtons(bool rebootRequired, bool ended)
     {
         StopButton.Visibility = Visibility.Collapsed;
         RestartButton.Visibility = rebootRequired ? Visibility.Visible : Visibility.Collapsed;
-        DoneButton.Visibility = Visibility.Visible;
+        DoneButton.Visibility = ended ? Visibility.Visible : Visibility.Collapsed;
+        RecheckButton.Visibility = ended ? Visibility.Collapsed : Visibility.Visible;
+
+        // WHY never the restart button: the next Enter or Space would restart Windows.
+        ScreenFocus.Move(this, ended ? DoneButton : RecheckButton);
     }
 
     private void OnStopClick(object sender, RoutedEventArgs e) => StopUpdate();

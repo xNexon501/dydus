@@ -30,8 +30,8 @@ public sealed class ProblemRow
 
     public string Name { get; }
 
-    /// <summary>e.g. "Code 43: device reported a problem".</summary>
-    public string Status => Device.StatusText;
+    /// <summary>e.g. "The device cannot start (code 10)".</summary>
+    public string Status => DeviceText.Problem(Device) ?? Device.StatusText;
 
     public string Details { get; }
 

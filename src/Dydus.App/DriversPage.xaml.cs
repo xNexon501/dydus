@@ -1,12 +1,8 @@
 using System.ComponentModel;
-using System.Text.Json;
-using Dydus.Core.Background;
 using Dydus.Core.Hardware;
 using Dydus.Core.Inf;
 using Dydus.Core.Logging;
-using Dydus.Core.Settings;
 using Dydus.Engine;
-using Dydus.Sources.Realtek;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -17,10 +13,11 @@ namespace Dydus.App;
 public sealed partial class DriversPage : Page
 {
     private readonly DispatcherQueueTimer _quotaTimer;
+
+    /// <summary>What went wrong when the app started; stays shown until the user closes it.</summary>
+    private readonly string _startWarning;
+
     private CancellationTokenSource? _cancel;
-    private List<ResultGroup> _groups = [];
-    private CheckResults? _results;
-    private bool _updatingSelection;
 
     /// <summary>Acer's driver pack the shown results come from; null for a normal check. Holds an unpacked folder.</summary>
     private AcerPackCheck? _acerPack;
@@ -34,19 +31,27 @@ public sealed partial class DriversPage : Page
         _quotaTimer = DispatcherQueue.CreateTimer();
         _quotaTimer.Interval = TimeSpan.FromSeconds(1);
         _quotaTimer.Tick += (_, _) => OnQuotaTick();
+        _stepTimer = DispatcherQueue.CreateTimer();
+        _stepTimer.Interval = TimeSpan.FromSeconds(1);
+        _stepTimer.Tick += (_, _) => _steps?.Tick();
+
+        // WHY joined: both warnings matter, and the bar shows one message. WHY a warning for the settings: with the
+        // defaults, updates the user chose to ignore are listed and selected again.
+        var warnings = new List<string>();
         if (!Program.ComSecurityReady)
         {
-            WarningBar.Message = Strings.Get("Warning_ComSecurity");
-            WarningBar.IsOpen = true;
+            warnings.Add(Strings.Get("Warning_ComSecurity"));
         }
 
         if (AppConfig.LoadError is { } settingsError)
         {
-            // WHY a warning: with the defaults, updates the user chose to ignore are listed and selected again.
-            // WHY appended: both warnings matter, and the bar shows one message.
-            string settingsWarning = Strings.Format("Warning_Settings", settingsError);
-            WarningBar.Message = WarningBar.IsOpen ? WarningBar.Message + "\n" + settingsWarning : settingsWarning;
-            WarningBar.IsOpen = true;
+            warnings.Add(Strings.Format("Warning_Settings", settingsError));
+        }
+
+        _startWarning = string.Join('\n', warnings);
+        if (_startWarning.Length > 0)
+        {
+            ShowWarning(_startWarning);
         }
 
         AppConfig.Changed += (_, _) =>
@@ -56,15 +61,17 @@ public sealed partial class DriversPage : Page
         };
     }
 
-    /// <summary>Raised on the UI thread after a scan and check finished, with the scanned devices.</summary>
-    internal event EventHandler<IReadOnlyList<Device>>? ScanFinished;
-
     /// <summary>The user asked for the Graphics card tab.</summary>
     internal event EventHandler? OpenGpuTabRequested;
 
-    /// <summary>What the last check found; the update plan is made from it.</summary>
-    /// <param name="Log">The check's steps and details log, shown again by "Check details" on the results screen.</param>
-    private sealed record CheckResults(HardwareDump Dump, TargetPlatform Platform, CheckRun Run, CheckSteps Log);
+    /// <summary>The user asked for "PC without internet" on the Tools tab.</summary>
+    internal event EventHandler? OpenOfflineToolRequested;
+
+    /// <summary>The user asked to put back the driver a history entry (by ID) replaced.</summary>
+    internal event EventHandler<string>? RestoreRequested;
+
+    /// <summary>The Graphics card tab: a scan checks the cards there, and their result is part of this tab's list.</summary>
+    internal GpuPage? Graphics { get; set; }
 
     private void OnScanClick(object sender, RoutedEventArgs e) => Scan(tickFound: false);
 
@@ -92,10 +99,7 @@ public sealed partial class DriversPage : Page
             return;
         }
 
-        DiscardAcerPack();
-        _folder = null;
-        ErrorBar.IsOpen = false;
-        ReportBar.IsOpen = false;
+        CloseOldMessages();
         var steps = ShowScanSteps();
         using var cancel = new CancellationTokenSource();
         _cancel = cancel;
@@ -121,6 +125,16 @@ public sealed partial class DriversPage : Page
             var run = await Task.Run(
                 () => EngineCalls.Current.Check(dump, platform, EngineCalls.Current.OpenHistory(out _)?.Current, progress, log, cancel.Token),
                 cancel.Token);
+            if (run.Gpus.Count > 0 && !run.Offline && Graphics is { } graphics)
+            {
+                // WHY part of the scan and last: the results say whether the card waits for a driver, and the driver
+                // check has kept enough catalog requests for an Intel card.
+                steps.View.Run(steps.Graphics, Strings.Format("Step_GraphicsRunning", string.Join(", ", run.Gpus.Select(g => GpuRow.VendorName(g.Vendor)).Distinct())));
+                steps.View.Log("Graphics cards: checking the makers' packages (their own log is \"gpu-check\")");
+                await graphics.CheckFromScanAsync(dump.Devices, cancel.Token);
+                cancel.Token.ThrowIfCancellationRequested();
+            }
+
             steps.View.Finish();
             LogOutcome(steps.View, run);
             IReadOnlyDictionary<string, bool>? ticks = null;
@@ -131,17 +145,16 @@ public sealed partial class DriversPage : Page
                 steps.View.SaveAgain();
             }
 
-            ShowResults(dump, platform, run, steps.View, ticks);
-
-            // WHY after the driver check, with its devices: one click on "Scan my PC" also checks the graphics cards
-            // (their vendors' packages), and the result waits on the Graphics card tab.
-            ScanFinished?.Invoke(this, dump.Devices);
+            // WHY only now: until then Cancel goes back to the earlier results, which may be the pack's or a folder's.
+            DiscardAcerPack();
+            _folder = null;
+            ShowResults(new CheckResults(dump, platform, run, steps.View, ResultSource.Scan, DateTimeOffset.Now), ticks);
         }
         catch (OperationCanceledException)
         {
             steps.View.Log("Check cancelled");
             steps.View.Save(LogResult.Cancelled, "cancelled");
-            Show(StartPanel);
+            ShowLastResults();
         }
         catch (Exception ex) when (ex is Win32Exception or PlatformNotSupportedException or UnauthorizedAccessException or IOException)
         {
@@ -152,17 +165,15 @@ public sealed partial class DriversPage : Page
         finally
         {
             _cancel = null;
+            _stepTimer.Stop();
         }
     }
-
-    private void OnGpuLinkClick(Microsoft.UI.Xaml.Documents.Hyperlink sender, Microsoft.UI.Xaml.Documents.HyperlinkClickEventArgs args) =>
-        OpenGpuTabRequested?.Invoke(this, EventArgs.Empty);
 
     /// <summary>
     /// Downloads and checks Acer's driver pack for this model; its offers then replace the list. WHY only on request:
     /// the pack is about 2 GB, and Acer's catalog says nothing about the drivers in it.
     /// </summary>
-    private async void OnCheckAcerPackClick(object sender, RoutedEventArgs e)
+    private async void CheckAcerPack()
     {
         if (_results is not { Run.AcerPack: { } found } results)
         {
@@ -174,8 +185,7 @@ public sealed partial class DriversPage : Page
             return;
         }
 
-        ErrorBar.IsOpen = false;
-        ReportBar.IsOpen = false;
+        CloseOldMessages();
         var steps = ShowAcerSteps();
         steps.View.Run(steps.Download);
         using var cancel = new CancellationTokenSource();
@@ -192,18 +202,17 @@ public sealed partial class DriversPage : Page
             LogOutcome(steps.View, pack.Run);
             DiscardAcerPack();
             _acerPack = pack;
-            ShowResults(results.Dump, results.Platform, pack.Run, steps.View);
+            ShowResults(new CheckResults(results.Dump, results.Platform, pack.Run, steps.View, ResultSource.AcerPack, DateTimeOffset.Now));
         }
         catch (OperationCanceledException)
         {
-            // WHY in the shown check's log: its results stay on screen, so "Check details" shows that log. The pack
-            // check's own lines (download, verification) are saved as a log of their own.
+            // WHY in the shown check's log: its results stay on screen, so "Show how it was checked" shows that log. The
+            // pack check's own lines (download, verification) are saved as a log of their own.
             results.Log.Log("Acer driver pack check cancelled");
             results.Log.SaveAgain();
             steps.View.Log("Acer driver pack check cancelled");
             steps.View.Save(LogResult.Cancelled, "Acer driver pack check cancelled");
-            Show(ResultsPanel);
-            ScheduleContinue(CatalogPendingCount(results.Run));
+            ShowLastResults();
         }
         catch (Exception ex)
         {
@@ -213,12 +222,12 @@ public sealed partial class DriversPage : Page
             results.Log.SaveAgain();
             steps.View.Log($"Acer driver pack check failed: {ex.Message}");
             steps.View.Save(LogResult.Failed, $"Acer driver pack check failed: {ex.Message}");
-            Show(ResultsPanel);
-            ScheduleContinue(CatalogPendingCount(results.Run));
+            ShowLastResults();
         }
         finally
         {
             _cancel = null;
+            _stepTimer.Stop();
             _acerCheckDone = null;
             done.SetResult();
         }
@@ -240,7 +249,7 @@ public sealed partial class DriversPage : Page
         return done.Task;
     }
 
-    /// <summary>Deletes the unpacked Acer pack, if any (a new scan, after its update run, or when the window closes).</summary>
+    /// <summary>Deletes the unpacked Acer pack, if any (after new results, or when the window closes).</summary>
     internal void DiscardAcerPack()
     {
         if (_acerPack is not { } pack)
@@ -262,251 +271,22 @@ public sealed partial class DriversPage : Page
         _cancel?.Cancel();
     }
 
-    /// <summary>
-    /// Which offered rows to tick from the background check's found list (a file in the user's profile, read as the
-    /// user). Null keeps the normal default ticks: nothing notified for drivers, or the file can't be read. WHY it can
-    /// only tick: the file is writable by anything running as the user, and this app runs elevated.
-    /// </summary>
-    private static (IReadOnlyDictionary<string, bool>? Ticks, string LogLine) FoundTicks(CheckRun run)
+    /// <summary>Before something new starts: what an earlier check or run had to say is out of date now.</summary>
+    private void CloseOldMessages()
     {
-        NotificationState state;
-        try
+        ErrorBar.IsOpen = false;
+        ReportBar.IsOpen = false;
+        if (WarningBar.IsOpen)
         {
-            state = EngineCalls.Current.ReadNotifications();
-        }
-        catch (Exception ex) when (ex is InvalidDataException or JsonException or IOException or UnauthorizedAccessException)
-        {
-            return (null, $"The notified updates could not be read, the usual ones are selected: {ex.Message}");
-        }
-
-        var settings = AppConfig.Settings;
-        var ticks = FoundSelection.Ticks(
-            state.Found,
-            run.Results.Select(r => (r.Device.InstanceId, ResultSections.Classify(r, settings) is { } section && ResultSections.SelectedByDefault(section, settings))));
-        return (ticks, ticks is null
-            ? "No driver updates were notified, the usual ones are selected"
-            : $"Selected the updates from the notification: {ticks.Count(t => t.Value)}");
-    }
-
-    /// <param name="ticks">Instance ID to ticked for every row, or null for the default ticks.</param>
-    private void ShowResults(HardwareDump dump, TargetPlatform platform, CheckRun run, CheckSteps log, IReadOnlyDictionary<string, bool>? ticks = null)
-    {
-        _results = new CheckResults(dump, platform, run, log);
-        BuildList(keepSelection: ticks);
-
-        if (run.WuaFailed)
-        {
-            WarningBar.Message = Strings.Get("Warning_WindowsUpdateFailed");
-            WarningBar.IsOpen = true;
-        }
-
-        bool fromPack = _acerPack is not null && ReferenceEquals(_acerPack.Run, run);
-        bool fromFolder = _folder is not null && ReferenceEquals(_folder.Run, run);
-
-        // WHY no report of the Acer pack's or an offline folder's results: they compare the devices with the pack or
-        // the folder only, so a driver Windows Update offers would show as "no update found". The report is of the
-        // regular check.
-        SaveReportButton.Visibility = fromPack || fromFolder ? Visibility.Collapsed : Visibility.Visible;
-        ScheduleContinue(fromPack || fromFolder ? 0 : CatalogPendingCount(run));
-        ShowFolderBar(fromFolder);
-
-        // WHY only a count of the package's other devices in the line: their names made it six lines long on a small
-        // window. The names are in the tooltip and the check's log.
-        string gpus = string.Join(", ", run.Gpus.Select(g => g.Device.DisplayName));
-        GpuText.Text = run.GpuComponents.Count > 0
-            ? Strings.Format("Results_GpusLineWithParts", gpus, run.GpuComponents.Count)
-            : Strings.Format("Results_GpusLine", gpus);
-        GpuLinkText.Text = Strings.Get("Results_GpuLink");
-        ToolTipService.SetToolTip(GpuLine, run.GpuComponents.Count > 0
-            ? Strings.Format("Results_GpuComponents", string.Join(", ", run.GpuComponents.Select(d => d.DisplayName)))
-            : null);
-        // WHY hidden for an offline folder: the graphics tab checks the maker's site, which a PC without internet
-        // can't reach. Shown for a driver backup: graphics drivers are not in it, and the line says where they are.
-        GpuLine.Visibility = run.Gpus.Count > 0 && (!fromFolder || _folder!.ShowGraphics) ? Visibility.Visible : Visibility.Collapsed;
-
-        if (run.AcerPack is { } acer)
-        {
-            string date = acer.Date.ToString("d", System.Globalization.CultureInfo.CurrentCulture);
-            AcerBar.Message = Strings.Format(fromPack ? "Results_FromAcerPack" : "Results_AcerPack", acer.Model, date);
-            CheckAcerPackButton.Visibility = fromPack ? Visibility.Collapsed : Visibility.Visible;
-        }
-
-        AcerBar.IsOpen = run.AcerPack is not null;
-
-        RealtekBar.Message = string.Join(
-            " ",
-            run.RealtekLanNotes
-                .Select(n => Strings.Format(
-                    "Results_RealtekLan",
-                    n.Device.DisplayName,
-                    n.Release.PackageVersion,
-                    n.Release.Date.ToString("d", System.Globalization.CultureInfo.CurrentCulture),
-                    n.InstalledVersion))
-                .Append(Strings.Format("Results_RealtekHow", string.Join(", ", run.RealtekLanNotes.Select(n => RealtekLanPage.RowName(n.Release.Family)).Distinct().Select(r => $"\"{r}\"")))));
-        RealtekBar.IsOpen = run.RealtekLanNotes.Count > 0;
-
-        UpdateSelection();
-        Show(ResultsPanel);
-
-        // WHY not after a folder: a weekly online check means nothing to a PC that may have no internet; the offer
-        // comes after its first regular check.
-        if (!fromFolder)
-        {
-            ShowBackgroundOffer();
-        }
-    }
-
-    /// <summary>
-    /// Fills the sections and the summary from the last check and the current settings. With
-    /// <paramref name="keepSelection"/> (instance ID to ticked), rows that were listed before keep their tick.
-    /// </summary>
-    private void BuildList(IReadOnlyDictionary<string, bool>? keepSelection)
-    {
-        if (_results is not { } results)
-        {
-            return;
-        }
-
-        var run = results.Run;
-        var settings = AppConfig.Settings;
-        _groups = DeviceRow.Build(run, results.Dump.Devices, settings, keepSelection);
-        foreach (var row in _groups.SelectMany(g => g.Rows))
-        {
-            row.SelectionChanged += (_, _) => UpdateSelection();
-        }
-
-        SectionsList.ItemsSource = _groups;
-
-        int ignored = run.Results.Count(r => ResultSections.Classify(r, settings) == ResultSection.Ignored);
-        int addons = run.Results.Count(r => r.Check is { MissingAddons.Count: > 0 } && ResultSections.Classify(r, settings) != ResultSection.Ignored);
-        int updates = run.Results.Count(r => r.Status == DeviceStatus.UpdateAvailable) - ignored - addons;
-        int upToDate = run.Results.Count(r => r.Status == DeviceStatus.UpToDate);
-        int nothing = run.Results.Count(r => r.Status == DeviceStatus.NotFound);
-        int failed = run.Results.Count(r => r.Status == DeviceStatus.Error);
-
-        // WHY other words for a folder: only its drivers were compared, no official source was asked.
-        bool fromFolder = _folder is not null && ReferenceEquals(_folder.Run, run);
-        ResultsSummary.Text = updates switch
-        {
-            0 when addons > 0 => Strings.Format("Results_MissingAddons", addons),
-            _ when addons > 0 => Strings.Format("Results_UpdatesAndAddons", updates, addons),
-            0 => Strings.Get(fromFolder ? "Results_FolderNoUpdates" : "Results_NoUpdates"),
-            1 => Strings.Get("Results_OneUpdate"),
-            _ => Strings.Format("Results_Updates", updates),
-        };
-        ResultsDetail.Text = (fromFolder
-                ? Strings.Format("Results_FolderDetail", run.Results.Count, upToDate)
-                : Strings.Format("Results_Detail", run.Results.Count, upToDate, nothing))
-            + (ignored > 0 ? " " + Strings.Format("Results_Ignored", ignored) : "")
-            + (failed > 0 ? " " + Strings.Format("Results_Failed", failed) : "");
-        UpdateSelection();
-    }
-
-    /// <summary>
-    /// After a settings change: same check, new sections; ticks stay. Rows without a checkbox (ignored, shared ID)
-    /// are not kept, so an update that stops being ignored starts out like a new one. Not during this tab's run (its
-    /// list is fixed); a Graphics card run doesn't touch the list.
-    /// </summary>
-    private void RebuildList()
-    {
-        if (!_updating)
-        {
-            BuildList(Rows.Where(r => r.IsSelectable && r.Check is not null).ToDictionary(r => r.Check!.Device.InstanceId, r => r.IsSelected, StringComparer.OrdinalIgnoreCase));
-        }
-    }
-
-    private void OnIgnoreDeviceClick(object sender, RoutedEventArgs e) => Ignore(sender, wholeDevice: true);
-
-    private void OnIgnoreVersionClick(object sender, RoutedEventArgs e) => Ignore(sender, wholeDevice: false);
-
-    private void Ignore(object sender, bool wholeDevice)
-    {
-        if ((sender as FrameworkElement)?.DataContext is not DeviceRow { Check: { Best: { } offer } check })
-        {
-            return;
-        }
-
-        var rule = new IgnoredUpdate(check.Device.InstanceId, check.Device.DisplayName, wholeDevice ? null : offer.Candidate.Version.ToString());
-        SaveSettings(AppConfig.Settings.Ignore(rule));
-    }
-
-    private void OnStopIgnoringClick(object sender, RoutedEventArgs e)
-    {
-        if ((sender as FrameworkElement)?.DataContext is DeviceRow { IgnoreRule: { } rule })
-        {
-            SaveSettings(AppConfig.Settings.StopIgnoring(rule));
-        }
-    }
-
-    private void SaveSettings(AppSettings next)
-    {
-        if (!AppConfig.TrySave(next, out string? error))
-        {
-            ShowRunError(Strings.Format("Error_SaveSettings", error ?? ""));
-        }
-    }
-
-    private IEnumerable<DeviceRow> Rows => _groups.SelectMany(g => g.Rows);
-
-    private void UpdateSelection()
-    {
-        if (_updatingSelection)
-        {
-            return;
-        }
-
-        var selected = Rows.Count(r => r.IsSelected);
-        var defaults = Rows.Where(r => r.IsSelectable && ResultSections.SelectedByDefault(r.Section, AppConfig.Settings)).ToList();
-        SelectionText.Text = Strings.Format("Results_Selected", selected);
-        UpdateButton.IsEnabled = selected > 0;
-        SelectAllBox.IsEnabled = defaults.Count > 0;
-        SelectAllBox.IsChecked = defaults.Count > 0 && defaults.All(r => r.IsSelected);
-    }
-
-    /// <summary>
-    /// "Select all" covers missing drivers and recommended updates. WHY not optional ones: storage controller
-    /// drivers can stop Windows from booting, so they are ticked one by one unless the user chose otherwise in Settings.
-    /// </summary>
-    private void OnSelectAllClick(object sender, RoutedEventArgs e)
-    {
-        bool select = SelectAllBox.IsChecked == true;
-        _updatingSelection = true;
-        try
-        {
-            foreach (var row in Rows)
-            {
-                if (!select)
-                {
-                    row.IsSelected = false;
-                }
-                else if (ResultSections.SelectedByDefault(row.Section, AppConfig.Settings))
-                {
-                    row.IsSelected = true;
-                }
-            }
-        }
-        finally
-        {
-            _updatingSelection = false;
-        }
-
-        UpdateSelection();
-    }
-
-    private void OnCopyRealtekClick(object sender, RoutedEventArgs e)
-    {
-        if (ClipboardText.TryCopy(RealtekLanPage.PageUri.AbsoluteUri) is { } error)
-        {
-            ShowRunError(Strings.Format("Gpu_CopyFailed", error));
+            WarningBar.Message = _startWarning;
+            WarningBar.IsOpen = _startWarning.Length > 0;
         }
     }
 
     private void ShowError(string message)
     {
-        ErrorBar.Title = Strings.Get("Error_Title");
-        ErrorBar.Message = message;
-        ErrorBar.IsOpen = true;
-        Show(StartPanel);
+        ShowRunError(message);
+        ShowLastResults();
     }
 
     private void Show(FrameworkElement panel)
@@ -522,4 +302,10 @@ public sealed partial class DriversPage : Page
             p.Visibility = p == panel ? Visibility.Visible : Visibility.Collapsed;
         }
     }
+
+    /// <summary>
+    /// Puts the keyboard focus on a new screen's main button. WHY: the control that had it is hidden with the old screen,
+    /// and the focus would fall back to the window's title bar.
+    /// </summary>
+    private void FocusOn(Control control) => ScreenFocus.Move(this, control);
 }

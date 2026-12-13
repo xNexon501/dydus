@@ -28,15 +28,33 @@
         <NavigationView x:Name="Navigation" Grid.Row="1" PaneDisplayMode="Left" IsBackButtonVisible="Collapsed" IsPaneToggleButtonVisible="False"
                         IsSettingsVisible="True" OpenPaneLength="220" SelectionChanged="OnNavigationSelectionChanged" ItemInvoked="OnNavigationItemInvoked">
             <NavigationView.MenuItems>
-                <NavigationViewItem x:Name="DriversItem" x:Uid="Nav_Drivers" IsSelected="True">
+                <NavigationViewItem x:Name="DriversItem" IsSelected="True">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE7F8;" />
                     </NavigationViewItem.Icon>
+                    <!-- The ring turns while this tab installs something, also when another tab is open. -->
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="DriversText" x:Uid="Nav_DriversText" />
+                        <ProgressRing x:Name="DriversRing" Grid.Column="1" Width="16" Height="16" IsActive="False" />
+                    </Grid>
                 </NavigationViewItem>
-                <NavigationViewItem x:Name="GpuItem" x:Uid="Nav_Gpu">
+                <NavigationViewItem x:Name="GpuItem">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE7F4;" />
                     </NavigationViewItem.Icon>
+                    <!-- The ring turns while this tab installs something, also when another tab is open. -->
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="GpuText" x:Uid="Nav_GpuText" />
+                        <ProgressRing x:Name="GpuRing" Grid.Column="1" Width="16" Height="16" IsActive="False" />
+                    </Grid>
                 </NavigationViewItem>
                 <NavigationViewItem x:Name="HistoryItem" x:Uid="Nav_History">
                     <NavigationViewItem.Icon>

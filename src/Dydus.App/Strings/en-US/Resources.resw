@@ -44,49 +44,16 @@
   </data>
 
   <data name="Results_SelectAll.Content" xml:space="preserve">
-    <value>Select all</value>
+    <value>Select recommended</value>
   </data>
   <data name="Results_UpdateSelected.Content" xml:space="preserve">
     <value>Update selected</value>
   </data>
-  <data name="Results_Updates" xml:space="preserve">
-    <value>{0} driver updates found</value>
-  </data>
-  <data name="Results_OneUpdate" xml:space="preserve">
-    <value>1 driver update found</value>
-  </data>
-  <data name="Results_NoUpdates" xml:space="preserve">
-    <value>No driver updates found</value>
-  </data>
-  <data name="Results_Detail" xml:space="preserve">
-    <value>{0} devices checked: {1} up to date, {2} with no newer driver from the official sources.</value>
-  </data>
   <data name="Results_Failed" xml:space="preserve">
-    <value>The check failed for {0} devices.</value>
-  </data>
-  <data name="Results_GpuComponents" xml:space="preserve">
-    <value>Also left out, as part of a graphics card's driver package: {0}.</value>
+    <value>Not checked because of an error: {0}.</value>
   </data>
   <data name="Results_Selected" xml:space="preserve">
-    <value>{0} selected</value>
-  </data>
-  <data name="Warning_WindowsUpdateFailed" xml:space="preserve">
-    <value>Windows Update could not be asked, so its drivers are missing from this list.</value>
-  </data>
-  <data name="Section_MissingDriver" xml:space="preserve">
-    <value>Missing drivers</value>
-  </data>
-  <data name="Section_Recommended" xml:space="preserve">
-    <value>Recommended updates</value>
-  </data>
-  <data name="Section_Optional" xml:space="preserve">
-    <value>Optional</value>
-  </data>
-  <data name="Section_UpToDate" xml:space="preserve">
-    <value>Up to date</value>
-  </data>
-  <data name="Section_NoDriverFound" xml:space="preserve">
-    <value>Problem devices without a driver offer</value>
+    <value>Selected: {0}</value>
   </data>
   <data name="Row_NoDriver" xml:space="preserve">
     <value>no driver</value>
@@ -95,10 +62,10 @@
     <value>Can't be installed here: {0} other device(s) share this hardware ID and Windows would change their driver too, without a backup.</value>
   </data>
   <data name="Row_ManualOnly" xml:space="preserve">
-    <value>Storage controller: update only if you need to. A wrong storage driver can stop Windows from starting.</value>
+    <value>Only if you need it, so it is not ticked</value>
   </data>
   <data name="Row_CheckFailed" xml:space="preserve">
-    <value>The check failed: {0}</value>
+    <value>This device could not be checked.</value>
   </data>
   <data name="Row_NotChecked" xml:space="preserve">
     <value>Not checked yet</value>
@@ -125,19 +92,13 @@
     <value>Stop</value>
   </data>
   <data name="Update_RestartNow.Content" xml:space="preserve">
-    <value>Restart now</value>
+    <value>Restart Windows</value>
   </data>
   <data name="Update_ScanAgain.Content" xml:space="preserve">
     <value>Scan again</value>
   </data>
   <data name="Dialog_Cancel" xml:space="preserve">
     <value>Cancel</value>
-  </data>
-  <data name="Confirm_Title" xml:space="preserve">
-    <value>Install {0} driver update(s)?</value>
-  </data>
-  <data name="Confirm_More" xml:space="preserve">
-    <value>And {0} more</value>
   </data>
   <data name="Confirm_Body" xml:space="preserve">
     <value>DYDUŚ creates a System Restore point first and backs up every driver it replaces. While a driver is replaced, its device may stop for a moment: the screen may flicker and the network may drop briefly.</value>
@@ -146,7 +107,7 @@
     <value>A storage controller driver is selected. If it does not work with your PC, Windows may not start. The restore point can undo it.</value>
   </data>
   <data name="Confirm_AutoRestart" xml:space="preserve">
-    <value>Restart automatically when finished</value>
+    <value>Restart Windows afterwards if it is needed (with a 60 s countdown)</value>
   </data>
   <data name="Confirm_Install" xml:space="preserve">
     <value>Install</value>
@@ -172,14 +133,11 @@
   <data name="RestoreOff_Without" xml:space="preserve">
     <value>Without a restore point</value>
   </data>
-  <data name="Update_Title" xml:space="preserve">
-    <value>Updating {0} driver(s)</value>
-  </data>
   <data name="Update_Starting" xml:space="preserve">
     <value>Downloading...</value>
   </data>
   <data name="Update_Installing" xml:space="preserve">
-    <value>Installing {0}...</value>
+    <value>Installing {0} of {1}: {2}</value>
   </data>
   <data name="Update_Working" xml:space="preserve">
     <value>Downloading and checking packages...</value>
@@ -233,10 +191,10 @@
     <value>Turning System Restore on...</value>
   </data>
   <data name="RestorePoint_Created" xml:space="preserve">
-    <value>Restore point created.</value>
+    <value>Restore point: {0}.</value>
   </data>
   <data name="RestorePoint_Reused" xml:space="preserve">
-    <value>Windows creates at most one restore point per 24 hours, so it kept the one from {0}. It also covers this update.</value>
+    <value>Restore point: {0} (Windows makes at most one per 24 hours, it covers this update too).</value>
   </data>
   <data name="RestorePoint_ReusedNoTime" xml:space="preserve">
     <value>Windows creates at most one restore point per 24 hours, so it kept an earlier one. It also covers this update.</value>
@@ -250,32 +208,14 @@
   <data name="Warning_WorkFolder" xml:space="preserve">
     <value>Could not delete {0}: {1}</value>
   </data>
-  <data name="Summary_Installed" xml:space="preserve">
-    <value>{0} updated</value>
-  </data>
-  <data name="Summary_RebootRequired" xml:space="preserve">
-    <value>{0} need a restart</value>
-  </data>
-  <data name="Summary_KeptCurrent" xml:space="preserve">
-    <value>{0} kept the current driver</value>
-  </data>
-  <data name="Summary_Failed" xml:space="preserve">
-    <value>{0} not installed</value>
-  </data>
-  <data name="Summary_Done" xml:space="preserve">
-    <value>Done: {0}</value>
-  </data>
   <data name="Summary_Stopped" xml:space="preserve">
-    <value>Stopped: {0}</value>
-  </data>
-  <data name="Summary_NoRestorePoint" xml:space="preserve">
-    <value>Nothing was installed</value>
+    <value>Stopped. {0}</value>
   </data>
   <data name="Summary_NoRestorePointWhy" xml:space="preserve">
-    <value>No restore point could be created ({0}).</value>
+    <value>Windows could not create a restore point, so DYDUŚ changed nothing. The log says why.</value>
   </data>
   <data name="Summary_RestartToFinish" xml:space="preserve">
-    <value>Restart Windows to finish the update.</value>
+    <value>Restart Windows to finish.</value>
   </data>
   <data name="Restart_Title" xml:space="preserve">
     <value>Restarting Windows</value>
@@ -312,9 +252,6 @@
   </data>
   <data name="RestorePoint_None" xml:space="preserve">
     <value>No restore point was created.</value>
-  </data>
-  <data name="Nav_Drivers.Content" xml:space="preserve">
-    <value>Drivers</value>
   </data>
   <data name="Nav_History.Content" xml:space="preserve">
     <value>History</value>
@@ -406,12 +343,6 @@
   <data name="Details_Entry" xml:space="preserve">
     <value>Entry</value>
   </data>
-  <data name="Section_Ignored" xml:space="preserve">
-    <value>Ignored</value>
-  </data>
-  <data name="Results_Ignored" xml:space="preserve">
-    <value>{0} ignored.</value>
-  </data>
   <data name="Row_IgnoreDevice.Content" xml:space="preserve">
     <value>Ignore this device</value>
   </data>
@@ -480,9 +411,6 @@
   </data>
   <data name="Settings_IgnoredVersion" xml:space="preserve">
     <value>Version {0}</value>
-  </data>
-  <data name="Nav_Gpu.Content" xml:space="preserve">
-    <value>Graphics card</value>
   </data>
   <data name="Gpu_StartTitle.Text" xml:space="preserve">
     <value>Graphics card drivers</value>
@@ -557,7 +485,7 @@
     <value>DYDUŚ has no driver source for this graphics card's maker.</value>
   </data>
   <data name="Gpu_CheckFailed" xml:space="preserve">
-    <value>Could not check: {0}</value>
+    <value>Could not check. Check the internet connection and try again; the log says more.</value>
   </data>
   <data name="Gpu_NoOffer" xml:space="preserve">
     <value>{0} offers no {1} driver for this card.</value>
@@ -569,7 +497,7 @@
     <value>Up to date. Newest {0} driver: {1}.</value>
   </data>
   <data name="Gpu_NoVendorDriver" xml:space="preserve">
-    <value>Not offered: the card runs a driver from {2}, not from {0} (often a laptop maker's driver, which DYDUŚ doesn't replace). Newest from {0}: {1}.</value>
+    <value>Not offered: the card has a driver from {2}, made for this PC, and DYDUŚ does not replace it. Look for a newer one on {2}'s support page for your model. Newest from {0}: {1}.</value>
   </data>
   <data name="Gpu_NotForThisCard" xml:space="preserve">
     <value>Not offered: an attempt on {0} showed that {1} is not an update for this card's current driver. Laptop makers often ship their own driver; see their support page.</value>
@@ -584,7 +512,7 @@
     <value>Install the graphics driver?</value>
   </data>
   <data name="Gpu_ConfirmWhat" xml:space="preserve">
-    <value>{0} ({1}) on {2}.&#10;Current driver {3}. Download {4} from {5}.</value>
+    <value>{0} ({1}) on: {2}.&#10;Current driver: {3}. Download: {4} from {5}.</value>
   </data>
   <data name="Gpu_ConfirmBody" xml:space="preserve">
     <value>Only the display driver and the card's HDMI audio driver are installed, with the helper components the driver package itself brings, but no {0} apps. A restore point is created first. The screen may go dark for a moment during the install.</value>
@@ -599,10 +527,10 @@
     <value>{0} is left as it is: {1}</value>
   </data>
   <data name="Gpu_Installing" xml:space="preserve">
-    <value>Installing the driver on {0}. This can take several minutes and can't be stopped now. The screen may go dark for a moment.</value>
+    <value>This can't be stopped now. The screen may go dark for a moment.</value>
   </data>
   <data name="Gpu_RollbackNote" xml:space="preserve">
-    <value>A rollback from the History tab puts back the previous drivers, not the helper components the package brought.</value>
+    <value>The helper programs that came with the new driver stay.</value>
   </data>
   <data name="Gpu_CopyReleaseNotes.Content" xml:space="preserve">
     <value>Copy the release notes link</value>
@@ -626,7 +554,7 @@
     <value>The install stopped because of an error</value>
   </data>
   <data name="Gpu_NotInstalled" xml:space="preserve">
-    <value>No {0} driver is installed now (none, or Windows' basic display driver, for example after DDU). Available: {1}, download {2}.</value>
+    <value>Your card runs without {0}'s driver. Games and video will be slow until you install it. Available: {1}, download {2}.</value>
   </data>
   <data name="Gpu_CardSpecific" xml:space="preserve">
     <value>Not offered: the current driver is made for this exact card (often by the laptop maker), and {0} is a generic one. Check the maker's support page.</value>
@@ -634,41 +562,14 @@
   <data name="Gpu_ConfirmBodyIntel" xml:space="preserve">
     <value>Intel's WHQL display driver from the Microsoft Update Catalog is installed, with the helper components the driver package itself brings. No Intel installer runs. A restore point is created first. The screen may go dark for a moment during the install.</value>
   </data>
-  <data name="Results_AcerPack" xml:space="preserve">
-    <value>Acer has a driver pack for the {0} ({1}). Checking it downloads the whole pack, about 2 GB, and offers the drivers in it that are newer than yours.</value>
-  </data>
-  <data name="Results_RealtekLan" xml:space="preserve">
-    <value>Realtek has a newer driver for {0}: {1} from {2} (installed: {3}).</value>
-  </data>
-  <data name="Results_RealtekHow" xml:space="preserve">
-    <value>Download it yourself, Realtek's site asks for a captcha: copy the address and pick {0} under Windows.</value>
-  </data>
-  <data name="Results_RealtekCopy.Content" xml:space="preserve">
-    <value>Copy address</value>
-  </data>
   <data name="Results_FromAcerPack" xml:space="preserve">
-    <value>These results come from Acer's driver pack for the {0} ({1}). Only drivers signed by Microsoft (WHQL) are installed from it, and nothing else in the pack is run.</value>
-  </data>
-  <data name="Results_CheckAcerPack.Content" xml:space="preserve">
-    <value>Check Acer's driver pack</value>
+    <value>These results come from Acer's driver pack for the {0} ({1}). Only drivers signed by Microsoft (WHQL) are installed from it.</value>
   </data>
   <data name="Error_AcerPack" xml:space="preserve">
     <value>Acer's driver pack can't be used: {0}</value>
   </data>
-  <data name="Results_NotCheckedWaiting" xml:space="preserve">
-    <value>{0} devices are waiting for the Microsoft Update Catalog (it answers only a few requests every 5 minutes): checked automatically in {1}.</value>
-  </data>
-  <data name="Results_NotCheckedWaitingOne" xml:space="preserve">
-    <value>1 device is waiting for the Microsoft Update Catalog (it answers only a few requests every 5 minutes): checked automatically in {0}.</value>
-  </data>
-  <data name="Results_NotCheckedChecking" xml:space="preserve">
-    <value>Checking the remaining {0} devices in the Microsoft Update Catalog...</value>
-  </data>
-  <data name="Results_NotCheckedCheckingOne" xml:space="preserve">
-    <value>Checking the last device in the Microsoft Update Catalog...</value>
-  </data>
   <data name="Warning_ContinueFailed" xml:space="preserve">
-    <value>Checking the remaining devices failed: {0} Scan again to check them.</value>
+    <value>The less important devices could not be checked. Scan again to check them.</value>
   </data>
   <data name="Check_Title" xml:space="preserve">
     <value>Checking your drivers</value>
@@ -680,16 +581,13 @@
     <value>Details</value>
   </data>
   <data name="Step_Scan" xml:space="preserve">
-    <value>Scanning the hardware</value>
+    <value>Devices in this PC</value>
   </data>
   <data name="Step_ScanDone" xml:space="preserve">
     <value>Devices found: {0}</value>
   </data>
   <data name="Step_WindowsUpdate" xml:space="preserve">
     <value>Windows Update</value>
-  </data>
-  <data name="Step_WindowsUpdateDetail" xml:space="preserve">
-    <value>Devices: {0}</value>
   </data>
   <data name="Step_OemCatalog" xml:space="preserve">
     <value>{0} driver catalog</value>
@@ -713,7 +611,7 @@
     <value>Microsoft Update Catalog</value>
   </data>
   <data name="Step_CatalogDevice" xml:space="preserve">
-    <value>{0} of {1}: {2}</value>
+    <value>Now: {0}</value>
   </data>
   <data name="Step_AcerDownload" xml:space="preserve">
     <value>Downloading the driver pack</value>
@@ -727,9 +625,6 @@
   <data name="Step_AcerUnpack" xml:space="preserve">
     <value>Unpacking the newer drivers</value>
   </data>
-  <data name="Results_CheckDetails.Content" xml:space="preserve">
-    <value>Check details</value>
-  </data>
   <data name="Details_Title" xml:space="preserve">
     <value>Check details</value>
   </data>
@@ -738,9 +633,6 @@
   </data>
   <data name="Dialog_Close" xml:space="preserve">
     <value>Close</value>
-  </data>
-  <data name="Details_CopyFailed" xml:space="preserve">
-    <value>The details could not be copied: {0}</value>
   </data>
   <data name="Nav_About.Content" xml:space="preserve">
     <value>About</value>
@@ -1347,23 +1239,11 @@ Before anything is removed, a restore point is created, and right before each re
   <data name="Logs_CopyPath.Content" xml:space="preserve">
     <value>Copy path</value>
   </data>
-  <data name="Results_GpusLine" xml:space="preserve">
-    <value>Graphics cards ({0}) are updated only with their maker's package: </value>
-  </data>
-  <data name="Results_GpuLink" xml:space="preserve">
-    <value>open the Graphics card tab</value>
-  </data>
-  <data name="Results_GpusLineWithParts" xml:space="preserve">
-    <value>Graphics cards ({0}) and the other devices of their driver package ({1}) are updated only with their maker's package: </value>
-  </data>
   <data name="Log_Show.Content" xml:space="preserve">
     <value>Show log</value>
   </data>
   <data name="Confirm_Item" xml:space="preserve">
     <value>{0} -> {1}, from {2}</value>
-  </data>
-  <data name="Results_SaveReport.Content" xml:space="preserve">
-    <value>Save report</value>
   </data>
   <data name="Report_TextFile" xml:space="preserve">
     <value>Text file</value>
@@ -1783,20 +1663,11 @@ Put DYDUŚ (the portable version) on the stick too.</value>
   <data name="Backup_Step2Caption.Text" xml:space="preserve">
     <value>Put them back</value>
   </data>
-  <data name="Section_MissingAddon" xml:space="preserve">
-    <value>Missing driver add-ons</value>
-  </data>
   <data name="Row_MissingAddon" xml:space="preserve">
     <value>The driver is up to date. The maker's add-on from the backup is missing: {0}.</value>
   </data>
   <data name="Row_ComponentOf" xml:space="preserve">
     <value>{0} for {1}</value>
-  </data>
-  <data name="Results_MissingAddons" xml:space="preserve">
-    <value>Missing driver add-ons: {0}</value>
-  </data>
-  <data name="Results_UpdatesAndAddons" xml:space="preserve">
-    <value>Driver updates found: {0}, missing add-ons: {1}</value>
   </data>
   <data name="Confirm_Addon" xml:space="preserve">
     <value>Add-on only: {0} ({1}). The driver stays as it is.</value>
@@ -1874,5 +1745,557 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   </data>
   <data name="Log_Partly" xml:space="preserve">
     <value>Partly</value>
+  </data>
+  <data name="Plural_Rule" xml:space="preserve">
+    <value>en</value>
+  </data>
+  <data name="KindName_Network" xml:space="preserve">
+    <value>Network adapter</value>
+  </data>
+  <data name="KindName_Bluetooth" xml:space="preserve">
+    <value>Bluetooth</value>
+  </data>
+  <data name="KindName_Graphics" xml:space="preserve">
+    <value>Graphics</value>
+  </data>
+  <data name="KindName_Audio" xml:space="preserve">
+    <value>Sound</value>
+  </data>
+  <data name="KindName_Storage" xml:space="preserve">
+    <value>Storage controller</value>
+  </data>
+  <data name="KindName_Usb" xml:space="preserve">
+    <value>USB</value>
+  </data>
+  <data name="KindName_System" xml:space="preserve">
+    <value>Chipset</value>
+  </data>
+  <data name="KindName_Camera" xml:space="preserve">
+    <value>Camera</value>
+  </data>
+  <data name="KindName_Scanner" xml:space="preserve">
+    <value>Scanner or camera</value>
+  </data>
+  <data name="KindName_Input" xml:space="preserve">
+    <value>Keyboard, mouse or controls</value>
+  </data>
+  <data name="KindName_Monitor" xml:space="preserve">
+    <value>Monitor</value>
+  </data>
+  <data name="KindName_Biometric" xml:space="preserve">
+    <value>Fingerprint or face sign-in</value>
+  </data>
+  <data name="KindName_Firmware" xml:space="preserve">
+    <value>Firmware</value>
+  </data>
+  <data name="KindName_Processor" xml:space="preserve">
+    <value>Processor</value>
+  </data>
+  <data name="KindName_Ports" xml:space="preserve">
+    <value>COM or LPT port</value>
+  </data>
+  <data name="KindName_Component" xml:space="preserve">
+    <value>Software component</value>
+  </data>
+  <data name="KindName_Extension" xml:space="preserve">
+    <value>Driver add-on</value>
+  </data>
+  <data name="Name_WithMaker" xml:space="preserve">
+    <value>{0} ({1})</value>
+  </data>
+  <data name="Name_Unknown" xml:space="preserve">
+    <value>Unknown device</value>
+  </data>
+  <data name="Problem_WithCode" xml:space="preserve">
+    <value>{0} (code {1})</value>
+  </data>
+  <data name="Problem_1" xml:space="preserve">
+    <value>The device is not configured correctly</value>
+  </data>
+  <data name="Problem_3" xml:space="preserve">
+    <value>The driver may be damaged, or Windows is low on memory</value>
+  </data>
+  <data name="Problem_10" xml:space="preserve">
+    <value>The device cannot start</value>
+  </data>
+  <data name="Problem_12" xml:space="preserve">
+    <value>Windows has no free resources for the device</value>
+  </data>
+  <data name="Problem_14" xml:space="preserve">
+    <value>Restart Windows so that the device works</value>
+  </data>
+  <data name="Problem_18" xml:space="preserve">
+    <value>The driver has to be installed again</value>
+  </data>
+  <data name="Problem_19" xml:space="preserve">
+    <value>The device's settings in Windows are damaged</value>
+  </data>
+  <data name="Problem_21" xml:space="preserve">
+    <value>Windows is removing the device</value>
+  </data>
+  <data name="Problem_22" xml:space="preserve">
+    <value>The device is turned off</value>
+  </data>
+  <data name="Problem_24" xml:space="preserve">
+    <value>The device is missing or does not work properly</value>
+  </data>
+  <data name="Problem_28" xml:space="preserve">
+    <value>No driver is installed</value>
+  </data>
+  <data name="Problem_29" xml:space="preserve">
+    <value>The device is turned off in the PC's firmware (BIOS/UEFI)</value>
+  </data>
+  <data name="Problem_31" xml:space="preserve">
+    <value>Windows cannot load the driver</value>
+  </data>
+  <data name="Problem_32" xml:space="preserve">
+    <value>The driver is turned off in Windows</value>
+  </data>
+  <data name="Problem_37" xml:space="preserve">
+    <value>The driver reports an error</value>
+  </data>
+  <data name="Problem_38" xml:space="preserve">
+    <value>An older copy of the driver is still running, restart Windows</value>
+  </data>
+  <data name="Problem_39" xml:space="preserve">
+    <value>The driver is damaged or missing</value>
+  </data>
+  <data name="Problem_40" xml:space="preserve">
+    <value>The driver's settings in Windows are damaged</value>
+  </data>
+  <data name="Problem_43" xml:space="preserve">
+    <value>The device stopped after reporting an error</value>
+  </data>
+  <data name="Problem_45" xml:space="preserve">
+    <value>The device is not connected</value>
+  </data>
+  <data name="Problem_47" xml:space="preserve">
+    <value>The device was prepared for safe removal</value>
+  </data>
+  <data name="Problem_48" xml:space="preserve">
+    <value>Windows blocks this driver</value>
+  </data>
+  <data name="Problem_52" xml:space="preserve">
+    <value>Windows cannot check the driver's signature</value>
+  </data>
+  <data name="Problem_Other" xml:space="preserve">
+    <value>Windows reports a problem with the device</value>
+  </data>
+  <data name="Reason_Other" xml:space="preserve">
+    <value>Something went wrong, the log says what.</value>
+  </data>
+  <data name="Reason_WindowsKeptCurrent" xml:space="preserve">
+    <value>Windows rates it higher. This version is not offered again.</value>
+  </data>
+  <data name="Reason_NotNewer" xml:space="preserve">
+    <value>The package is not newer than the current driver.</value>
+  </data>
+  <data name="Reason_OnlySetup" xml:space="preserve">
+    <value>The package has only the maker's setup program, which DYDUŚ does not run. The maker's support page has it.</value>
+  </data>
+  <data name="Reason_NotForDevice" xml:space="preserve">
+    <value>The package does not fit this device. Try the driver from the PC or mainboard maker's support page.</value>
+  </data>
+  <data name="Reason_NotInCatalog" xml:space="preserve">
+    <value>Windows Update lists this driver, but Microsoft does not offer it for download. Windows Update itself can install it.</value>
+  </data>
+  <data name="Reason_DownloadFailed" xml:space="preserve">
+    <value>The download failed. Check the internet connection and try again.</value>
+  </data>
+  <data name="Reason_DownloadTimedOut" xml:space="preserve">
+    <value>The download took too long. Try again later.</value>
+  </data>
+  <data name="Reason_NoDiskSpace" xml:space="preserve">
+    <value>There is not enough free disk space.</value>
+  </data>
+  <data name="Reason_Damaged" xml:space="preserve">
+    <value>The downloaded file is damaged, so it was not used. Try again later.</value>
+  </data>
+  <data name="Reason_Signature" xml:space="preserve">
+    <value>The package's signature is not right, so it was not used.</value>
+  </data>
+  <data name="Reason_DeviceGone" xml:space="preserve">
+    <value>The device is no longer connected.</value>
+  </data>
+  <data name="Reason_DeviceDisabled" xml:space="preserve">
+    <value>The device is turned off. Turn it on in Device Manager or in Tools first.</value>
+  </data>
+  <data name="Reason_SharedId" xml:space="preserve">
+    <value>Other devices use the same hardware ID, and Windows would change their driver too.</value>
+  </data>
+  <data name="Reason_BackupFailed" xml:space="preserve">
+    <value>The current driver could not be backed up, so it was not replaced.</value>
+  </data>
+  <data name="Reason_DeviceProblem" xml:space="preserve">
+    <value>Installed, but Windows reports a problem: {0}.</value>
+  </data>
+  <data name="Reason_DeviceProblemFirst" xml:space="preserve">
+    <value>Restart Windows first.</value>
+  </data>
+  <data name="Results_Missing_One" xml:space="preserve">
+    <value>1 device without a driver</value>
+  </data>
+  <data name="Results_Missing_Many" xml:space="preserve">
+    <value>{0} devices without a driver</value>
+  </data>
+  <data name="Results_Missing_Few" xml:space="preserve">
+    <value>{0} devices without a driver</value>
+  </data>
+  <data name="Results_UpdateCount_One" xml:space="preserve">
+    <value>1 update</value>
+  </data>
+  <data name="Results_UpdateCount_Many" xml:space="preserve">
+    <value>{0} updates</value>
+  </data>
+  <data name="Results_UpdateCount_Few" xml:space="preserve">
+    <value>{0} updates</value>
+  </data>
+  <data name="Results_AddonCount_One" xml:space="preserve">
+    <value>1 missing add-on</value>
+  </data>
+  <data name="Results_AddonCount_Many" xml:space="preserve">
+    <value>{0} missing add-ons</value>
+  </data>
+  <data name="Results_AddonCount_Few" xml:space="preserve">
+    <value>{0} missing add-ons</value>
+  </data>
+  <data name="Results_AllCurrent" xml:space="preserve">
+    <value>Everything is up to date</value>
+  </data>
+  <data name="Results_NothingYet" xml:space="preserve">
+    <value>Nothing new so far</value>
+  </data>
+  <data name="Results_NothingToInstall" xml:space="preserve">
+    <value>Nothing new to install</value>
+  </data>
+  <data name="Results_Offline" xml:space="preserve">
+    <value>Could not check for drivers</value>
+  </data>
+  <data name="Results_OfflineDetail" xml:space="preserve">
+    <value>None of the sources could be reached.</value>
+  </data>
+  <data name="Results_OfflineTitle.Text" xml:space="preserve">
+    <value>No internet connection</value>
+  </data>
+  <data name="Results_OfflineBody.Text" xml:space="preserve">
+    <value>Check the connection and try again. If this PC has no driver for its network adapter yet, another PC can download the drivers for it.</value>
+  </data>
+  <data name="Results_TryAgain.Content" xml:space="preserve">
+    <value>Try again</value>
+  </data>
+  <data name="Results_OfflineTool.Content" xml:space="preserve">
+    <value>PC without internet...</value>
+  </data>
+  <data name="Results_CurrentTitle.Text" xml:space="preserve">
+    <value>Your drivers are up to date</value>
+  </data>
+  <data name="Results_CheckedAt" xml:space="preserve">
+    <value>Checked: {0}</value>
+  </data>
+  <data name="Results_Checked" xml:space="preserve">
+    <value>Devices checked: {0}.</value>
+  </data>
+  <data name="Results_AllChecked" xml:space="preserve">
+    <value>All devices checked: {0}.</value>
+  </data>
+  <data name="Results_LaterMinute_One" xml:space="preserve">
+    <value>1 less important device is checked later by itself, in about {1} min.</value>
+  </data>
+  <data name="Results_LaterMinute_Many" xml:space="preserve">
+    <value>{0} less important devices are checked later by themselves, in about {1} min.</value>
+  </data>
+  <data name="Results_LaterMinute_Few" xml:space="preserve">
+    <value>{0} less important devices are checked later by themselves, in about {1} min.</value>
+  </data>
+  <data name="Results_CheckingRest" xml:space="preserve">
+    <value>Checking the less important ones: {0} of {1}.</value>
+  </data>
+  <data name="Results_FoundMore" xml:space="preserve">
+    <value>Found later: {0}.</value>
+  </data>
+  <data name="Results_LaterWhy" xml:space="preserve">
+    <value>The Microsoft Update Catalog answers only a few requests every 5 minutes, so the most important devices come first. DYDUŚ checks the rest by itself while this window is open.</value>
+  </data>
+  <data name="Results_NoWindowsUpdate" xml:space="preserve">
+    <value>Windows Update did not answer, so its drivers are missing.</value>
+  </data>
+  <data name="Results_NewDevices" xml:space="preserve">
+    <value>New devices without a driver: {0}. Scan again to find drivers for them.</value>
+  </data>
+  <data name="Results_SelectedSize" xml:space="preserve">
+    <value>Selected: {0}, {1}</value>
+  </data>
+  <data name="Results_SelectedAtLeast" xml:space="preserve">
+    <value>Selected: {0}, at least {1}</value>
+  </data>
+  <data name="Results_More.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>More</value>
+  </data>
+  <data name="Results_MenuDetails.Text" xml:space="preserve">
+    <value>Show how it was checked</value>
+  </data>
+  <data name="Results_MenuReport.Text" xml:space="preserve">
+    <value>Save a report...</value>
+  </data>
+  <data name="Results_AcerName" xml:space="preserve">
+    <value>Acer's driver pack for the {0}</value>
+  </data>
+  <data name="Results_AcerText" xml:space="preserve">
+    <value>From {0}. Checking it downloads the whole pack, about 2 GB.</value>
+  </data>
+  <data name="Results_AcerButton" xml:space="preserve">
+    <value>Check the pack</value>
+  </data>
+  <data name="Results_RealtekText" xml:space="preserve">
+    <value>Realtek's site asks for a captcha, so download it yourself: pick {0} under Windows there.</value>
+  </data>
+  <data name="Results_RealtekLines" xml:space="preserve">
+    <value>release {0} -&gt; {1}</value>
+  </data>
+  <data name="Results_RealtekButton" xml:space="preserve">
+    <value>Copy address</value>
+  </data>
+  <data name="Group_MissingDriver" xml:space="preserve">
+    <value>No driver</value>
+  </data>
+  <data name="Group_Updates" xml:space="preserve">
+    <value>Updates</value>
+  </data>
+  <data name="Group_MissingAddon" xml:space="preserve">
+    <value>Missing driver add-ons</value>
+  </data>
+  <data name="Group_NoDriverFound" xml:space="preserve">
+    <value>No driver found</value>
+  </data>
+  <data name="Group_NotInstallable" xml:space="preserve">
+    <value>Can't be installed here</value>
+  </data>
+  <data name="Group_UpToDate" xml:space="preserve">
+    <value>Up to date</value>
+  </data>
+  <data name="Group_Ignored" xml:space="preserve">
+    <value>Ignored</value>
+  </data>
+  <data name="Group_Elsewhere" xml:space="preserve">
+    <value>Other places to look</value>
+  </data>
+  <data name="Group_NoDriverFoundNote" xml:space="preserve">
+    <value>No official source has a driver for these. Look on the support page of your PC or mainboard maker; the hardware ID helps to find the right one.</value>
+  </data>
+  <data name="Row_None" xml:space="preserve">
+    <value>none</value>
+  </data>
+  <data name="Row_ManualOnlyWhy" xml:space="preserve">
+    <value>A storage controller driver that does not work can stop Windows from starting.</value>
+  </data>
+  <data name="Row_CheckError" xml:space="preserve">
+    <value>Error</value>
+  </data>
+  <data name="Row_LastTime" xml:space="preserve">
+    <value>Not installed last time. {0}</value>
+  </data>
+  <data name="Row_CopyId.Content" xml:space="preserve">
+    <value>Copy the hardware ID</value>
+  </data>
+  <data name="Row_NoDate" xml:space="preserve">
+    <value>no date</value>
+  </data>
+  <data name="Size_Mb" xml:space="preserve">
+    <value>{0} MB</value>
+  </data>
+  <data name="Card_Name" xml:space="preserve">
+    <value>Graphics card {0}</value>
+  </data>
+  <data name="Card_Missing" xml:space="preserve">
+    <value>Runs without its maker's driver: games and video will be slow</value>
+  </data>
+  <data name="Card_Update" xml:space="preserve">
+    <value>Installed with its own button, on the Graphics card tab</value>
+  </data>
+  <data name="Card_Problem" xml:space="preserve">
+    <value>The newest driver is installed, but Windows reports a problem</value>
+  </data>
+  <data name="Card_NotChecked" xml:space="preserve">
+    <value>Updated only with its maker's package, on the Graphics card tab</value>
+  </data>
+  <data name="Card_CheckFailed" xml:space="preserve">
+    <value>The driver could not be checked</value>
+  </data>
+  <data name="Card_NotOffered" xml:space="preserve">
+    <value>DYDUŚ leaves its driver as it is, the Graphics card tab says why</value>
+  </data>
+  <data name="Card_Running" xml:space="preserve">
+    <value>Its driver is being installed now</value>
+  </data>
+  <data name="Card_WithParts" xml:space="preserve">
+    <value>The package also updates: {0}</value>
+  </data>
+  <data name="Card_Open" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="Card_Install" xml:space="preserve">
+    <value>Install</value>
+  </data>
+  <data name="Copy_Failed" xml:space="preserve">
+    <value>Could not copy: {0}</value>
+  </data>
+  <data name="Step_Failed" xml:space="preserve">
+    <value>No answer. The log below says why.</value>
+  </data>
+  <data name="Step_Scan_What" xml:space="preserve">
+    <value>Reading the list of devices and their drivers.</value>
+  </data>
+  <data name="Step_WindowsUpdate_What" xml:space="preserve">
+    <value>Drivers Microsoft recommends for this PC.</value>
+  </data>
+  <data name="Step_WindowsUpdateRunning" xml:space="preserve">
+    <value>Waiting for the answer, usually up to a minute ({0}).</value>
+  </data>
+  <data name="Step_Catalog_What" xml:space="preserve">
+    <value>Microsoft's library of signed drivers, the most important devices first.</value>
+  </data>
+  <data name="Step_CatalogDone" xml:space="preserve">
+    <value>Devices checked: {0}</value>
+  </data>
+  <data name="Step_Graphics" xml:space="preserve">
+    <value>Graphics card</value>
+  </data>
+  <data name="Step_Graphics_What" xml:space="preserve">
+    <value>The driver straight from the card's maker.</value>
+  </data>
+  <data name="Step_GraphicsRunning" xml:space="preserve">
+    <value>Asking {0}...</value>
+  </data>
+  <data name="Step_OemCatalog_What" xml:space="preserve">
+    <value>The PC maker's drivers for this model.</value>
+  </data>
+  <data name="Step_AmdChipset_What" xml:space="preserve">
+    <value>AMD's newest chipset drivers.</value>
+  </data>
+  <data name="Step_AcerDownload_What" xml:space="preserve">
+    <value>About 2 GB.</value>
+  </data>
+  <data name="Step_AcerRead_What" xml:space="preserve">
+    <value>Comparing them with this PC.</value>
+  </data>
+  <data name="Step_AcerUnpack_What" xml:space="preserve">
+    <value>Only the ones that are newer than yours.</value>
+  </data>
+  <data name="Step_OfflineRead_What" xml:space="preserve">
+    <value>Only the folder is read, not the internet.</value>
+  </data>
+  <data name="Reason_Remark" xml:space="preserve">
+    <value>There is a remark about it in the log.</value>
+  </data>
+  <data name="Update_Title_One" xml:space="preserve">
+    <value>Updating 1 driver</value>
+  </data>
+  <data name="Update_Title_Few" xml:space="preserve">
+    <value>Updating {0} drivers</value>
+  </data>
+  <data name="Update_Title_Many" xml:space="preserve">
+    <value>Updating {0} drivers</value>
+  </data>
+  <data name="Summary_All_One" xml:space="preserve">
+    <value>1 driver installed</value>
+  </data>
+  <data name="Summary_All_Few" xml:space="preserve">
+    <value>{0} drivers installed</value>
+  </data>
+  <data name="Summary_All_Many" xml:space="preserve">
+    <value>{0} drivers installed</value>
+  </data>
+  <data name="Summary_Some_One" xml:space="preserve">
+    <value>{1} of 1 driver installed</value>
+  </data>
+  <data name="Summary_Some_Few" xml:space="preserve">
+    <value>{1} of {0} drivers installed</value>
+  </data>
+  <data name="Summary_Some_Many" xml:space="preserve">
+    <value>{1} of {0} drivers installed</value>
+  </data>
+  <data name="Summary_Nothing" xml:space="preserve">
+    <value>Nothing was installed</value>
+  </data>
+  <data name="Summary_AfterRestart" xml:space="preserve">
+    <value>{0} - after the restart</value>
+  </data>
+  <data name="Summary_CardWaits" xml:space="preserve">
+    <value>Still waits for driver {0}</value>
+  </data>
+  <data name="Summary_Restore" xml:space="preserve">
+    <value>Restore previous</value>
+  </data>
+  <data name="Summary_ShowLog" xml:space="preserve">
+    <value>Show log</value>
+  </data>
+  <data name="Summary_InstalledTitle.Text" xml:space="preserve">
+    <value>Installed</value>
+  </data>
+  <data name="Update_Done.Content" xml:space="preserve">
+    <value>Done</value>
+  </data>
+  <data name="Update_Finishing" xml:space="preserve">
+    <value>Finishing...</value>
+  </data>
+  <data name="Gpu_NamelessCard" xml:space="preserve">
+    <value>{0} graphics card (no maker's driver)</value>
+  </data>
+  <data name="Gpu_Problem" xml:space="preserve">
+    <value>The newest driver is installed, but Windows reports a problem: {0}. Restart Windows first. If that does not help, restore the previous driver on the History tab.</value>
+  </data>
+  <data name="Gpu_ChannelGameReady_What" xml:space="preserve">
+    <value>Newest, with fixes for new games</value>
+  </data>
+  <data name="Gpu_ChannelStudio_What" xml:space="preserve">
+    <value>Released less often, tested with creative apps</value>
+  </data>
+  <data name="Gpu_ChannelRecommended_What" xml:space="preserve">
+    <value>Tested and certified by Microsoft</value>
+  </data>
+  <data name="Gpu_ChannelOptional_What" xml:space="preserve">
+    <value>Newer, but less tested</value>
+  </data>
+  <data name="Gpu_InstallTime" xml:space="preserve">
+    <value>Installing, usually 3-6 minutes ({0})</value>
+  </data>
+  <data name="Gpu_Installed" xml:space="preserve">
+    <value>Graphics driver installed</value>
+  </data>
+  <data name="Gpu_HasNow" xml:space="preserve">
+    <value>Your card now has driver {0}.</value>
+  </data>
+  <data name="Gpu_CheckTitle.Text" xml:space="preserve">
+    <value>Checking your graphics card</value>
+  </data>
+  <data name="Gpu_RollbackAudio" xml:space="preserve">
+    <value>The card's HDMI audio driver stays as it is.</value>
+  </data>
+  <data name="Confirm_Title_One" xml:space="preserve">
+    <value>Install 1 driver?</value>
+  </data>
+  <data name="Confirm_Title_Few" xml:space="preserve">
+    <value>Install {0} drivers?</value>
+  </data>
+  <data name="Confirm_Title_Many" xml:space="preserve">
+    <value>Install {0} drivers?</value>
+  </data>
+  <data name="Nav_DriversText.Text" xml:space="preserve">
+    <value>Drivers</value>
+  </data>
+  <data name="Nav_GpuText.Text" xml:space="preserve">
+    <value>Graphics card</value>
+  </data>
+  <data name="Step_Answered" xml:space="preserve">
+    <value>Answered in {0}</value>
+  </data>
+  <data name="Results_RestartNeeded" xml:space="preserve">
+    <value>Restart Windows to finish the last update.</value>
+  </data>
+  <data name="Card_Nameless" xml:space="preserve">
+    <value>{0} graphics card</value>
+  </data>
+  <data name="Details_Message" xml:space="preserve">
+    <value>Message</value>
   </data>
 </root>

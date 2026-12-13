@@ -26,6 +26,33 @@
                 <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
                 <Setter Property="Background" Value="{ThemeResource LayerFillColorDefaultBrush}" />
             </Style>
+
+            <!-- How a driver of an update run ended. WHY whole styles and not brushes picked in code: a brush taken in
+                 code is the one of the theme Windows had at that moment. -->
+            <Style x:Key="RunIconNone" TargetType="FontIcon">
+                <Setter Property="FontSize" Value="20" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+            <Style x:Key="RunIconInstalled" TargetType="FontIcon" BasedOn="{StaticResource RunIconNone}">
+                <Setter Property="Glyph" Value="&#xE73E;" />
+                <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+            </Style>
+            <Style x:Key="RunIconProblem" TargetType="FontIcon" BasedOn="{StaticResource RunIconNone}">
+                <Setter Property="Glyph" Value="&#xE7BA;" />
+                <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCautionBrush}" />
+            </Style>
+            <Style x:Key="RunIconFailed" TargetType="FontIcon" BasedOn="{StaticResource RunIconNone}">
+                <Setter Property="Glyph" Value="&#xEA39;" />
+                <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+            </Style>
+            <Style x:Key="RunIconUnchanged" TargetType="FontIcon" BasedOn="{StaticResource RunIconNone}">
+                <Setter Property="Glyph" Value="&#xE738;" />
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Style>
+            <Style x:Key="RunIconCard" TargetType="FontIcon" BasedOn="{StaticResource RunIconNone}">
+                <Setter Property="Glyph" Value="&#xE7F4;" />
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

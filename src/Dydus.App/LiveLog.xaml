@@ -5,7 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- A run's log while it runs ("Details"), and once it is saved a button that opens it on the Logs tab. -->
-    <Grid ColumnSpacing="8">
+    <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
@@ -16,7 +16,7 @@
                 <TextBlock x:Name="LogText" IsTextSelectionEnabled="True" FontFamily="Consolas" FontSize="12" />
             </ScrollViewer>
         </Expander>
-        <Button x:Name="ShowLogButton" Grid.Column="1" x:Uid="Log_Show" VerticalAlignment="Top" Margin="0,8,0,0"
+        <Button x:Name="ShowLogButton" Grid.Column="1" x:Uid="Log_Show" VerticalAlignment="Top" Margin="8,8,0,0"
                 Visibility="Collapsed" Click="OnShowLogClick" />
     </Grid>
 </UserControl>

@@ -102,18 +102,21 @@ internal static partial class Preview
         ClassGuid = className == "Net" ? RealtekLan.NetClass : null,
         HardwareIds = [id],
         ProblemCode = problem,
-        Driver = version is null ? null : new InstalledDriver { Version = version, Date = Day(date!), Provider = provider, InfPath = "oem12.inf", MatchingDeviceId = id },
+        Driver = version is null ? null : new InstalledDriver { Version = version, Date = Day(date!), Provider = provider, InfPath = provider == "Microsoft" ? "display.inf" : "oem12.inf", MatchingDeviceId = id },
     };
 
-    private static DriverCandidate New(string version, string date, string provider, string source, double megabytes) => new()
+    /// <param name="setupClass">The class in the title, as Microsoft writes it ("Intel - Net - 24.40.0.4").</param>
+    private static DriverCandidate New(string version, string date, string provider, string source, double megabytes, string setupClass = "System") => new()
     {
         Source = source,
         Id = "0f3c9a52-7c1d-4f0e-9a55-2d1c6b7e8f90",
-        Title = $"{provider} - {version}",
+        Title = $"{provider} - {setupClass} - {version}",
         Version = DriverVersion.ParseOrNull(version)!.Value,
         Date = Day(date),
         Provider = provider,
-        SizeBytes = (long)(megabytes * 1024 * 1024),
+
+        // WHY none for Windows Update: it doesn't say how big a driver is.
+        SizeBytes = source == WindowsUpdate ? null : (long)(megabytes * 1024 * 1024),
     };
 
     /// <summary>The devices most PCs have that no source has a driver for; they only count in the summary.</summary>
@@ -154,12 +157,16 @@ internal static partial class Preview
     private static Pc NewPc() => new(
         Machine("Gigabyte Technology Co., Ltd.", "Z790 AORUS ELITE AX"),
         [
-            new(Dev("Network Controller", "", @"PCI\VEN_8086&DEV_7A70&SUBSYS_00948086", problem: 28)) { Newer = New("23.160.0.4", "2026-09-15", "Intel", WindowsUpdate, 41.3) },
+            new(Dev("Network Controller", "", @"PCI\VEN_8086&DEV_7A70&SUBSYS_00948086", problem: 28)) { Newer = New("23.160.0.4", "2026-09-15", "Intel", WindowsUpdate, 41.3, "Net") },
             new(Dev("PCI Simple Communications Controller", "", @"PCI\VEN_8086&DEV_7A68&SUBSYS_50011458", problem: 28)) { Newer = New("2433.6.3.0", "2026-08-14", "Intel", WindowsUpdate, 1.2) },
             new(Dev("SM Bus Controller", "", @"PCI\VEN_8086&DEV_7A23&SUBSYS_50011458", problem: 28)) { Newer = New("10.1.45.9", "1968-07-18", "INTEL", Catalog, 0.1) },
             new(Dev("PCI Data Acquisition and Signal Processing Controller", "", @"PCI\VEN_8086&DEV_A74F", problem: 28)) { Newer = New("3.5.0.2148", "2026-02-11", "Intel Corporation", Catalog, 3.4) },
             new(Dev("Realtek(R) Audio", "MEDIA", @"HDAUDIO\FUNC_01&VEN_10EC&DEV_1220&SUBSYS_1458A0D0", "6.0.9381.1", "2022-07-19", "Realtek Semiconductor Corp.")) { Newer = New("6.0.9844.1", "2026-08-12", "Realtek Semiconductor Corp.", WindowsUpdate, 62.7) },
-            new(Dev("Intel(R) Ethernet Controller (3) I225-V", "Net", @"PCI\VEN_8086&DEV_15F3&SUBSYS_E0001458", "1.1.3.28", "2022-07-12", "Intel")) { Newer = New("2.1.5.7", "2026-05-06", "Intel", WindowsUpdate, 0.7) },
+            new(Dev("Intel(R) Ethernet Controller (3) I225-V", "Net", @"PCI\VEN_8086&DEV_15F3&SUBSYS_E0001458", "1.1.3.28", "2022-07-12", "Intel"))
+            {
+                Newer = New("2.1.5.7", "2026-05-06", "Intel", WindowsUpdate, 0.7),
+                Ending = new Ending(InstallResult.Installed, "Windows reports a problem with the device now (Code 10: device cannot start). Restart Windows; if the problem stays, roll back this update"),
+            },
             new(Dev("Intel(R) PCI Express Root Port #1 - 7A38", "System", @"PCI\VEN_8086&DEV_7A38", "10.0.26100.1150", "2006-06-21", "Microsoft"))
             {
                 Newer = New("10.1.45.9", "1968-07-18", "INTEL", Catalog, 0.1),
@@ -173,7 +180,7 @@ internal static partial class Preview
             new(Dev("Logitech BRIO", "Camera", @"USB\VID_046D&PID_085E&MI_00", "10.0.26100.1150", "2006-06-21", "Microsoft"))
             {
                 Newer = New("1.3.89.0", "2024-03-05", "Logitech", Catalog, 12.6),
-                Ending = new Ending(InstallResult.Failed, "the package was refused: the INF in the package does not list this device (USB\\VID_046D&PID_085E&MI_00)"),
+                Ending = new Ending(InstallResult.Failed, "no INF in the package lists USB\\VID_046D&PID_085E&MI_00 for this system"),
             },
             new(Dev("Standard SATA AHCI Controller", "HDC", @"PCI\VEN_8086&DEV_7A62", "10.0.26100.1150", "2006-06-21", "Microsoft")) { Newer = New("20.2.6.1025", "2026-06-30", "Intel Corporation", Catalog, 2.1), Storage = true },
             new(Dev("Unknown device", "", @"ACPI\MSFT0101", problem: 28)),

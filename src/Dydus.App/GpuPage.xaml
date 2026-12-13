@@ -28,9 +28,12 @@
                                 AutomationProperties.HelpText="{x:Bind Name}" />
                     </StackPanel>
                 </StackPanel>
-                <ComboBox Grid.Column="1" x:Uid="Gpu_Channel" ItemsSource="{x:Bind ChannelNames}" SelectedIndex="{x:Bind ChannelIndex}"
-                          Visibility="{x:Bind ChannelVisibility}" SelectionChanged="OnChannelChanged" VerticalAlignment="Top" MinWidth="200"
-                          AutomationProperties.HelpText="{x:Bind Name}" />
+                <StackPanel Grid.Column="1" Visibility="{x:Bind ChannelVisibility}" VerticalAlignment="Top" Width="220" Spacing="4">
+                    <ComboBox x:Uid="Gpu_Channel" ItemsSource="{x:Bind ChannelNames}" SelectedIndex="{x:Bind ChannelIndex}"
+                              SelectionChanged="OnChannelChanged" HorizontalAlignment="Stretch" AutomationProperties.HelpText="{x:Bind Name}" />
+                    <TextBlock Text="{x:Bind ChannelNote}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
             </Grid>
         </DataTemplate>
     </Page.Resources>
@@ -54,16 +57,19 @@
                     Padding="32,12" FontSize="18" Click="OnCheckClick" Margin="0,8,0,0" />
         </StackPanel>
 
-        <!-- Checking: device scan and the vendor lookups. -->
-        <StackPanel x:Name="CheckingPanel" Grid.Row="1" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Width="420" Spacing="12">
-            <ProgressRing IsActive="True" Width="48" Height="48" />
-            <TextBlock x:Uid="Gpu_Checking" Style="{StaticResource BodyStrongTextBlockStyle}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
-            <Button x:Name="CancelCheckButton" x:Uid="Common_Cancel" HorizontalAlignment="Center" Click="OnCancelCheckClick" />
+        <!-- Checking: device scan and the vendor lookups. Laid out like the scan on the Drivers tab. -->
+        <StackPanel x:Name="CheckingPanel" Grid.Row="1" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Width="520" Spacing="12">
+            <TextBlock x:Uid="Gpu_CheckTitle" Style="{StaticResource TitleTextBlockStyle}" />
+            <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,4,0,8">
+                <ProgressRing IsActive="True" Width="16" Height="16" />
+                <TextBlock x:Uid="Gpu_Checking" Style="{StaticResource BodyTextBlockStyle}" />
+            </StackPanel>
             <local:LiveLog x:Name="CheckLog" />
+            <Button x:Name="CancelCheckButton" x:Uid="Common_Cancel" HorizontalAlignment="Center" Click="OnCancelCheckClick" />
         </StackPanel>
 
         <!-- Results: one card per graphics card, filled in by code. -->
-        <ScrollViewer x:Name="ResultsPanel" Grid.Row="1" Visibility="Collapsed">
+        <ScrollViewer x:Name="ResultsPanel" Grid.Row="1" Visibility="Collapsed" IsTabStop="False">
             <Grid Padding="32,0,32,24">
                 <StackPanel Spacing="12" MaxWidth="{StaticResource PageMaxWidth}">
                     <Grid ColumnSpacing="12">
@@ -76,7 +82,7 @@
                             <TextBlock x:Uid="Gpu_WhatIsInstalled" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
-                        <Button Grid.Column="1" x:Uid="Gpu_CheckAgain" Click="OnCheckClick" VerticalAlignment="Center" />
+                        <Button x:Name="CheckAgainButton" Grid.Column="1" x:Uid="Gpu_CheckAgain" Click="OnCheckClick" VerticalAlignment="Center" />
                     </Grid>
 
                     <InfoBar x:Name="LaptopBar" x:Uid="Gpu_Laptop" Severity="Informational" IsOpen="False" IsClosable="False" />
@@ -121,25 +127,28 @@
                 <TextBlock x:Name="RunNotes" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
             </StackPanel>
 
-            <ScrollViewer Grid.Row="1">
+            <ScrollViewer Grid.Row="1" IsTabStop="False">
                 <Grid Padding="{StaticResource PageSideMargin}">
                     <ItemsControl x:Name="RunList" MaxWidth="{StaticResource PageMaxWidth}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="local:UpdateItem">
-                                <Grid ColumnSpacing="12" Padding="12,8" Margin="0,0,0,4" CornerRadius="4"
-                                      Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" AutomationProperties.Name="{x:Bind Name}">
+                                <Grid ColumnSpacing="16" Padding="16,10,16,8" MinHeight="68" Margin="0,0,0,4" CornerRadius="{StaticResource ControlCornerRadius}"
+                                      Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+                                      AutomationProperties.Name="{x:Bind Name}">
                                     <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="20" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <StackPanel Spacing="2">
+                                    <FontIcon Style="{x:Bind Icon, Mode=OneWay}" />
+                                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                         <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
                                         <TextBlock Text="{x:Bind Status, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
                                                    AutomationProperties.Name="{x:Bind Status, Mode=OneWay}" />
-                                        <ProgressBar Visibility="{x:Bind BarVisibility, Mode=OneWay}" IsIndeterminate="{x:Bind IsIndeterminate, Mode=OneWay}"
+                                        <ProgressBar Opacity="{x:Bind BarOpacity, Mode=OneWay}" IsIndeterminate="{x:Bind IsIndeterminate, Mode=OneWay}"
                                                      Value="{x:Bind Percent, Mode=OneWay}" Maximum="100" Margin="0,4,0,0" />
                                     </StackPanel>
-                                    <TextBlock Grid.Column="1" Text="{x:Bind Versions}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{x:Bind Versions}" VerticalAlignment="Center" />
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -154,8 +163,9 @@
                 <Grid MaxWidth="{StaticResource PageMaxWidth}">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
                         <Button x:Name="StopButton" x:Uid="Update_Stop" Click="OnStopClick" />
-                        <Button x:Name="RestartButton" x:Uid="Update_RestartNow" Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed" Click="OnRestartClick" />
-                        <Button x:Name="DoneButton" x:Uid="Gpu_CheckAgain" Visibility="Collapsed" Click="OnCheckClick" />
+                        <Button x:Name="DoneButton" x:Uid="Update_Done" Visibility="Collapsed" Padding="24,10" Click="OnDoneClick" />
+                        <Button x:Name="RecheckButton" x:Uid="Gpu_CheckAgain" Visibility="Collapsed" Padding="24,10" Click="OnCheckClick" />
+                        <Button x:Name="RestartButton" x:Uid="Update_RestartNow" Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed" Padding="24,10" Click="OnRestartClick" />
                     </StackPanel>
                 </Grid>
             </Border>

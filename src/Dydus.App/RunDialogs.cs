@@ -1,3 +1,4 @@
+using Dydus.Core.History;
 using Dydus.Engine;
 using Dydus.Windows;
 using Microsoft.UI.Xaml;
@@ -193,14 +194,16 @@ internal static class RunText
             // The question itself comes once the first package has passed verification.
             RestorePointOff off => Strings.Get(off.ByPolicy ? "RestorePoint_OffByPolicy" : "RestorePoint_Off"),
             RestorePointTurningOn => Strings.Get("RestorePoint_TurningOn"),
-            RestorePointReady => Strings.Get("RestorePoint_Created"),
+            RestorePointReady r => Strings.Format("RestorePoint_Created", When(r.Point.CreationTime ?? DateTimeOffset.Now)),
             RestorePointReused u => u.Point.CreationTime is { } time
-                ? Strings.Format("RestorePoint_Reused", time.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture))
+                ? Strings.Format("RestorePoint_Reused", When(time))
                 : Strings.Get("RestorePoint_ReusedNoTime"),
             RestorePointSkipped => Strings.Get("RestorePoint_Skipped"),
             _ => null,
         };
     }
+
+    private static string When(DateTimeOffset time) => time.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture);
 
     /// <summary>
     /// An item's line while it waits for the Microsoft Update Catalog request limit. WHY a clock time and not a live
@@ -210,35 +213,24 @@ internal static class RunText
     public static string CatalogWait(TimeSpan wait) =>
         Strings.Format("Item_WaitingForCatalog", DateTime.Now.Add(wait).AddSeconds(59).ToString("t", System.Globalization.CultureInfo.CurrentCulture));
 
-    /// <summary>The summary title and the line under it.</summary>
-    public static (string Title, string Status) Summary(UpdateOutcome outcome)
+    /// <summary>The summary's headline: how many of the planned drivers are in.</summary>
+    public static string Headline(UpdateOutcome outcome)
     {
         ArgumentNullException.ThrowIfNull(outcome);
-        var parts = new List<string>();
-        void Count(Core.History.InstallResult result, string key)
-        {
-            int n = outcome.Entries.Count(e => e.Result == result);
-            if (n > 0)
-            {
-                parts.Add(Strings.Format(key, n));
-            }
-        }
+        int total = outcome.Entries.Count;
+        int installed = outcome.Entries.Count(e => e.Result is InstallResult.Installed or InstallResult.RebootRequired);
+        string title = installed == 0 ? Strings.Get("Summary_Nothing")
+            : installed == total ? Strings.Count("Summary_All", total)
+            : Strings.Count("Summary_Some", total, installed);
+        return outcome.Stop == UpdateStop.Cancelled ? Strings.Format("Summary_Stopped", title) : title;
+    }
 
-        Count(Core.History.InstallResult.Installed, "Summary_Installed");
-        Count(Core.History.InstallResult.RebootRequired, "Summary_RebootRequired");
-        Count(Core.History.InstallResult.KeptCurrent, "Summary_KeptCurrent");
-        Count(Core.History.InstallResult.Failed, "Summary_Failed");
-        string counts = string.Join(", ", parts);
-
-        string title = outcome.Stop switch
-        {
-            UpdateStop.NoRestorePoint => Strings.Get("Summary_NoRestorePoint"),
-            UpdateStop.Cancelled => Strings.Format("Summary_Stopped", counts),
-            _ => Strings.Format("Summary_Done", counts),
-        };
-        string status = outcome.Stop == UpdateStop.NoRestorePoint
-            ? Strings.Format("Summary_NoRestorePointWhy", outcome.RestorePointError ?? "")
-            : outcome.RebootRequired ? Strings.Get("Summary_RestartToFinish") : "";
-        return (title, status);
+    /// <summary>The line under the headline: what is left to do. Empty for nothing.</summary>
+    public static string NextStep(UpdateOutcome outcome)
+    {
+        ArgumentNullException.ThrowIfNull(outcome);
+        return outcome.Stop == UpdateStop.NoRestorePoint ? Strings.Get("Summary_NoRestorePointWhy")
+            : outcome.RebootRequired ? Strings.Get("Summary_RestartToFinish")
+            : "";
     }
 }

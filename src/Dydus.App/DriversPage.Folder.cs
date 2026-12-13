@@ -96,10 +96,7 @@ public sealed partial class DriversPage
             return;
         }
 
-        DiscardAcerPack();
-        _folder = null;
-        ErrorBar.IsOpen = false;
-        ReportBar.IsOpen = false;
+        CloseOldMessages();
         var view = ShowSteps("Check_OfflineTitle", CheckSteps.Step("Step_Scan"), CheckSteps.Step("Step_OfflineRead"));
         var (scanStep, readStep) = (view.Items[0], view.Items[1]);
         using var cancel = new CancellationTokenSource();
@@ -127,14 +124,17 @@ public sealed partial class DriversPage
             lines.ForEach(view.Log);
             view.Finish();
             LogOutcome(view, folder.Run);
+
+            // WHY only now: until then Cancel goes back to the earlier results.
+            DiscardAcerPack();
             _folder = folder;
-            ShowResults(dump, platform, folder.Run, view);
+            ShowResults(new CheckResults(dump, platform, folder.Run, view, ResultSource.Folder, DateTimeOffset.Now));
         }
         catch (OperationCanceledException)
         {
             view.Log("Reading the folder cancelled");
             view.Save(LogResult.Cancelled, "cancelled");
-            Show(StartPanel);
+            ShowLastResults();
         }
         catch (Exception ex)
         {
@@ -146,13 +146,8 @@ public sealed partial class DriversPage
         finally
         {
             _cancel = null;
+            _stepTimer.Stop();
         }
-    }
-
-    private void ShowFolderBar(bool fromFolder)
-    {
-        FolderBar.Message = fromFolder ? _folder!.Message : "";
-        FolderBar.IsOpen = fromFolder;
     }
 
     private static string LocalTime(DateTimeOffset utc) => utc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);

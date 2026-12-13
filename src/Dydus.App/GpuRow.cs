@@ -1,5 +1,7 @@
 using System.Globalization;
+using Dydus.Core.Drivers;
 using Dydus.Core.Gpu;
+using Dydus.Core.Hardware;
 using Dydus.Engine;
 using Microsoft.UI.Xaml;
 
@@ -13,12 +15,15 @@ public sealed class GpuRow
         Check = check;
         Channels = channels;
         var device = check.Gpu.Device;
-        Name = device.DisplayName;
+        Name = GpuUpdateRule.HasNoVendorDriver(device) ? Strings.Format("Gpu_NamelessCard", VendorName(check.Gpu.Vendor))
+            : device.DisplayName == VendorName(check.Gpu.Vendor) ? CardName(check.Gpu)
+            : device.DisplayName;
         Driver = device.Driver is { } driver
-            ? Strings.Format("Gpu_Driver", driver.Version ?? "?", driver.Date?.ToString("d", CultureInfo.CurrentCulture) ?? "?", driver.Provider ?? "?")
+            ? Strings.Format("Gpu_Driver", VersionOf(device), DeviceText.Date(driver.Date), driver.Provider ?? "?")
             : Strings.Get("Gpu_NoDriver");
         State = StateText(check);
         ChannelNames = [.. channels.Select(ChannelName)];
+        ChannelNote = check.Channel is { } shown && channels.Contains(shown) ? Strings.Get($"Gpu_Channel{shown}_What") : "";
         // WHY -1 without channels (Intel): an index into an empty list is out of range for the ComboBox.
         ChannelIndex = channels.Count > 0 && check.Channel is { } channel ? Math.Max(0, channels.ToList().IndexOf(channel)) : -1;
         // WHY https only: the address comes from the vendor's answer and ends up in the user's browser.
@@ -40,6 +45,9 @@ public sealed class GpuRow
     public IReadOnlyList<string> ChannelNames { get; }
 
     public int ChannelIndex { get; }
+
+    /// <summary>One sentence on what the chosen channel is.</summary>
+    public string ChannelNote { get; }
 
     public Visibility ChannelVisibility => Channels.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
@@ -75,14 +83,37 @@ public sealed class GpuRow
         _ => "Intel",
     };
 
+    /// <summary>
+    /// What to call the card on the other tabs. WHY not its own name without its maker's driver: Windows then names it
+    /// after its basic driver ("Microsoft Basic Display Adapter").
+    /// </summary>
+    internal static string CardName(GpuDevice gpu) =>
+        GpuUpdateRule.HasNoVendorDriver(gpu.Device) || gpu.Device.DisplayName == VendorName(gpu.Vendor)
+            ? Strings.Format("Card_Nameless", VendorName(gpu.Vendor))
+            : Strings.Format("Card_Name", gpu.Device.DisplayName);
+
+    /// <summary>The installed driver's version as the card's maker writes it (NVIDIA: 621.47), Windows' version for the others.</summary>
+    internal static string VersionOf(Device device) => device.Driver is not { } driver ? Strings.Get("Row_None") : VersionOf(driver.Version, driver.Provider);
+
+    internal static string VersionOf(string? version, string? provider) =>
+        provider?.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) == true
+        && DriverVersion.TryParse(version, out var windows)
+        && NvidiaVersion.FromDriverVersion(windows) is { } release
+            ? release.ToString()
+            : version ?? "?";
+
+    /// <summary>Windows reports that the card does not work.</summary>
+    internal static bool HasProblem(Device device) => ProblemCodes.MeansNotWorking(device.ProblemCode);
+
     internal static string Size(long? bytes) =>
         bytes is { } b ? Strings.Format("Gpu_SizeMb", (b / 1048576.0).ToString("0", CultureInfo.CurrentCulture)) : Strings.Get("Gpu_SizeUnknown");
 
     private static string StateText(GpuCheck check)
     {
-        if (check.Error is { } error)
+        if (check.Error is not null)
         {
-            return check.Channel is null ? Strings.Get("Gpu_NotSupported") : Strings.Format("Gpu_CheckFailed", error);
+            // WHY without the reason: it is a technical English text; the check's log has it.
+            return Strings.Get(check.Channel is null ? "Gpu_NotSupported" : "Gpu_CheckFailed");
         }
 
         string vendor = VendorName(check.Gpu.Vendor);
@@ -97,6 +128,9 @@ public sealed class GpuRow
         return check.State switch
         {
             GpuUpdateState.UpdateAvailable => Strings.Format("Gpu_UpdateAvailable", release, Size(offer.SizeBytes)),
+
+            // WHY before "up to date": a card that doesn't work is not fine, and the newest driver may be the reason.
+            GpuUpdateState.UpToDate when HasProblem(check.Gpu.Device) => Strings.Format("Gpu_Problem", DeviceText.Problem(check.Gpu.Device)!),
 
             // WHY its own text: the catalog is often behind Intel's site, so "up to date" would claim too much.
             GpuUpdateState.UpToDate when intel => Strings.Format("Gpu_IntelUpToDate", release),

@@ -29,6 +29,7 @@ public sealed partial class CheckStep : INotifyPropertyChanged
 
     public required string Title { get; init; }
 
+    /// <summary>The line under the title: first what the step is for, then what it does now, then how it ended.</summary>
     public string Detail
     {
         get => _detail;
@@ -36,12 +37,14 @@ public sealed partial class CheckStep : INotifyPropertyChanged
         {
             if (Set(ref _detail, value))
             {
-                OnPropertyChanged(nameof(DetailVisibility));
             }
         }
     }
 
-    public Visibility DetailVisibility => _detail.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>Makes the line of a step that can't be measured, from the time it has been running. Null for other steps.</summary>
+    internal Func<string, string>? TimedDetail { get; set; }
+
+    internal long StartedAt { get; set; }
 
     public StepState State
     {
@@ -56,7 +59,7 @@ public sealed partial class CheckStep : INotifyPropertyChanged
                 OnPropertyChanged(nameof(DoneVisibility));
                 OnPropertyChanged(nameof(FailedVisibility));
                 OnPropertyChanged(nameof(SkippedVisibility));
-                OnPropertyChanged(nameof(BarVisibility));
+                OnPropertyChanged(nameof(BarOpacity));
                 OnPropertyChanged(nameof(TitleOpacity));
             }
         }
@@ -78,8 +81,11 @@ public sealed partial class CheckStep : INotifyPropertyChanged
     /// <summary>Steps that haven't run (yet) are dimmed, like in a Windows setup wizard.</summary>
     public double TitleOpacity => _state is StepState.Waiting or StepState.Skipped ? 0.6 : 1;
 
-    /// <summary>A measurable step (catalog devices, a download) shows a bar while it runs.</summary>
-    public Visibility BarVisibility => _hasBar && _state == StepState.Running ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>
+    /// A measurable step (catalog devices, a download) shows a bar while it runs. WHY by opacity: the bar keeps its room,
+    /// so the steps below don't move when it comes and goes.
+    /// </summary>
+    public double BarOpacity => _hasBar && _state == StepState.Running ? 1 : 0;
 
     public double Value
     {
@@ -100,7 +106,7 @@ public sealed partial class CheckStep : INotifyPropertyChanged
         if (!_hasBar)
         {
             _hasBar = true;
-            OnPropertyChanged(nameof(BarVisibility));
+            OnPropertyChanged(nameof(BarOpacity));
         }
     }
 
@@ -142,18 +148,47 @@ internal sealed class CheckSteps
 
     public string LogText => _log.Text;
 
-    public static CheckStep Step(string titleKey) => new() { Title = Strings.Get(titleKey) };
+    /// <summary>A step with its title and, under <c>&lt;key&gt;_What</c>, one sentence on what it is for.</summary>
+    public static CheckStep Step(string key) => new() { Title = Strings.Get(key), Detail = Strings.Get(key + "_What") };
 
     /// <summary>Starts <paramref name="step"/>; a step still running before it is done by now (the check moved on).</summary>
-    public void Run(CheckStep step, string detail = "")
+    /// <param name="detail">What it does now; null leaves the sentence on what the step is for.</param>
+    public void Run(CheckStep step, string? detail = null)
     {
         foreach (var s in Items.TakeWhile(s => s != step).Where(s => s.State == StepState.Running))
         {
+            if (s.TimedDetail is not null)
+            {
+                s.Detail = Strings.Format("Step_Answered", TimeText(s));
+            }
+
             s.State = StepState.Done;
         }
 
-        step.Detail = detail;
+        if (detail is not null)
+        {
+            step.Detail = detail;
+        }
+
+        step.StartedAt = Environment.TickCount64;
         step.State = StepState.Running;
+        Tick();
+    }
+
+    /// <summary>Once a second: the time of a step that can't be measured, so the user sees that it goes on.</summary>
+    public void Tick()
+    {
+        foreach (var s in Items.Where(s => s is { State: StepState.Running, TimedDetail: not null }))
+        {
+            s.Detail = s.TimedDetail!(TimeText(s));
+        }
+    }
+
+    /// <summary>How long a step has been running, as minutes and seconds.</summary>
+    private static string TimeText(CheckStep step)
+    {
+        var time = TimeSpan.FromMilliseconds(Environment.TickCount64 - step.StartedAt);
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{(int)time.TotalMinutes}:{time.Seconds:00}");
     }
 
     public static void Done(CheckStep step, string? detail = null)
@@ -166,9 +201,10 @@ internal sealed class CheckSteps
         step.State = StepState.Done;
     }
 
-    public static void Fail(CheckStep step, string message)
+    /// <summary>WHY no message: it is a technical English one; the log under the steps has it.</summary>
+    public static void Fail(CheckStep step)
     {
-        step.Detail = message;
+        step.Detail = Strings.Get("Step_Failed");
         step.State = StepState.Failed;
     }
 

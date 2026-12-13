@@ -1,0 +1,550 @@
+using System.Globalization;
+using System.Text.Json;
+using Dydus.Core.Background;
+using Dydus.Core.Drivers;
+using Dydus.Core.Gpu;
+using Dydus.Core.Hardware;
+using Dydus.Core.History;
+using Dydus.Core.Inf;
+using Dydus.Core.Settings;
+using Dydus.Engine;
+using Dydus.Sources.Realtek;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+namespace Dydus.App;
+
+/// <summary>The results screen: the headline, the list, what is ticked.</summary>
+public sealed partial class DriversPage
+{
+    private List<ResultListGroup> _groups = [];
+    private string _shownList = "";
+    private CheckResults? _results;
+    private bool _updatingSelection;
+
+    /// <summary>Where the shown results come from.</summary>
+    private enum ResultSource
+    {
+        Scan,
+        AcerPack,
+
+        /// <summary>A folder opened on the Tools tab (an offline folder or a driver backup).</summary>
+        Folder,
+    }
+
+    /// <summary>What the last check found; the update plan is made from it.</summary>
+    /// <param name="Log">The check's steps and details log, shown again by "Show how it was checked".</param>
+    /// <param name="Time">When the check ended.</param>
+    private sealed record CheckResults(HardwareDump Dump, TargetPlatform Platform, CheckRun Run, CheckSteps Log, ResultSource Source, DateTimeOffset Time)
+    {
+        /// <summary>Drivers the last update run could not install, by device.</summary>
+        public IReadOnlyDictionary<string, HistoryEntry> Failed { get; init; } = new Dictionary<string, HistoryEntry>();
+
+        /// <summary>Devices without a driver that appeared during the last update run.</summary>
+        public int NewDevices { get; init; }
+
+        /// <summary>A driver of an update run since the scan works only after a restart.</summary>
+        public bool RestartNeeded { get; init; }
+
+        /// <summary>Offers the background catalog rounds added.</summary>
+        public int FoundLater { get; init; }
+
+        /// <summary>The background catalog rounds ended, so nothing is left to check.</summary>
+        public bool AllChecked { get; init; }
+
+        /// <summary>A background catalog round failed, so no further one is started.</summary>
+        public bool RoundFailed { get; init; }
+
+        /// <summary>Devices the background catalog rounds still have to check.</summary>
+        public int Pending => RoundFailed ? 0 : Unchecked;
+
+        /// <summary>Devices the catalog was not asked about.</summary>
+        public int Unchecked => Source == ResultSource.Scan && !Run.Offline ? Run.Results.Count(r => r.CatalogPending) : 0;
+    }
+
+    private IEnumerable<DeviceRow> Rows => _groups.SelectMany(g => g.Rows).OfType<DeviceRow>();
+
+    /// <summary>
+    /// Which offered rows to tick from the background check's found list (a file in the user's profile, read as the
+    /// user). Null keeps the normal default ticks: nothing notified for drivers, or the file can't be read. WHY it can
+    /// only tick: the file is writable by anything running as the user, and this app runs elevated.
+    /// </summary>
+    private static (IReadOnlyDictionary<string, bool>? Ticks, string LogLine) FoundTicks(CheckRun run)
+    {
+        NotificationState state;
+        try
+        {
+            state = EngineCalls.Current.ReadNotifications();
+        }
+        catch (Exception ex) when (ex is InvalidDataException or JsonException or IOException or UnauthorizedAccessException)
+        {
+            return (null, $"The notified updates could not be read, the usual ones are selected: {ex.Message}");
+        }
+
+        var settings = AppConfig.Settings;
+        var ticks = FoundSelection.Ticks(
+            state.Found,
+            run.Results.Select(r => (r.Device.InstanceId, ResultSections.Classify(r, settings) is { } section && ResultSections.SelectedByDefault(section, settings))));
+        return (ticks, ticks is null
+            ? "No driver updates were notified, the usual ones are selected"
+            : $"Selected the updates from the notification: {ticks.Count(t => t.Value)}");
+    }
+
+    /// <param name="ticks">Instance ID to ticked for every row, or null for the default ticks.</param>
+    private void ShowResults(CheckResults results, IReadOnlyDictionary<string, bool>? ticks = null)
+    {
+        _results = results;
+
+        // WHY: new results are always shown anew, with their default ticks, also when they list the same drivers.
+        _shownList = "";
+        BuildList(keepSelection: ticks);
+
+        // WHY no report of the Acer pack's or a folder's results: they compare the devices with the pack or the folder
+        // only, so a driver Windows Update offers would show as "no update found". The report is of the regular check.
+        SaveReportItem.Visibility = results is { Source: ResultSource.Scan, Run.Offline: false } ? Visibility.Visible : Visibility.Collapsed;
+        ScheduleContinue(results.Pending);
+        SourceBar.Message = results.Source switch
+        {
+            ResultSource.Folder => _folder?.Message ?? "",
+            ResultSource.AcerPack when results.Run.AcerPack is { } acer => Strings.Format("Results_FromAcerPack", acer.Model, DeviceText.Date(acer.Date)),
+            _ => "",
+        };
+        SourceBar.IsOpen = SourceBar.Message.Length > 0;
+        ResultsScroll.ChangeView(null, 0, null, disableAnimation: true);
+        Show(ResultsPanel);
+        FocusOn(results.Run.Offline ? TryAgainButton : ActionBar.Visibility == Visibility.Visible && UpdateButton.IsEnabled ? UpdateButton : ScanAgainButton);
+
+        // WHY not after a folder: a weekly online check means nothing to a PC that may have no internet; the offer
+        // comes after its first regular check.
+        if (results is { Source: not ResultSource.Folder, Run.Offline: false })
+        {
+            ShowBackgroundOffer();
+        }
+    }
+
+    /// <summary>Back to the results of the last check, or to the start screen when there are none.</summary>
+    private void ShowLastResults()
+    {
+        if (_results is not { } results)
+        {
+            Show(StartPanel);
+            FocusOn(ScanButton);
+            return;
+        }
+
+        Show(ResultsPanel);
+        ScheduleContinue(results.Pending);
+        FocusOn(ScanAgainButton);
+    }
+
+    /// <summary>
+    /// Fills the groups and the headline from the last check, the graphics cards and the current settings. With
+    /// <paramref name="keepSelection"/> (instance ID to ticked), rows that were listed before keep their tick.
+    /// </summary>
+    private void BuildList(IReadOnlyDictionary<string, bool>? keepSelection)
+    {
+        if (_results is not { } results)
+        {
+            return;
+        }
+
+        var settings = AppConfig.Settings;
+        var present = results.Dump.Devices;
+        var rows = Enum.GetValues<ResultGroup>().ToDictionary(g => g, _ => new List<ResultRow>());
+        foreach (var result in results.Run.Results)
+        {
+            if (ResultGroups.Of(result, present, settings) is { } group)
+            {
+                rows[group].Add(DeviceRow.Create(result, group, present, settings, results.Failed.GetValueOrDefault(result.Device.InstanceId), keepSelection));
+            }
+        }
+
+        foreach (var list in rows.Values)
+        {
+            // WHY the storage controllers last: they are the ones the user least likely wants.
+            List<ResultRow> sorted = [.. list
+                .OrderBy(r => r is DeviceRow { Section: ResultSection.Optional })
+                .ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase)];
+            list.Clear();
+            list.AddRange(sorted);
+        }
+
+        var elsewhere = new List<ResultRow>();
+        AddCards(results, rows, elsewhere);
+        AddOtherSources(results, elsewhere);
+
+        bool offline = results.Run.Offline;
+        var groups = new List<ResultListGroup>();
+        void Add(string title, List<ResultRow> list, bool folded = false, string note = "")
+        {
+            if (list.Count > 0 && !offline)
+            {
+                groups.Add(new ResultListGroup(Strings.Get(title), note, list, folded));
+            }
+        }
+
+        Add("Group_MissingDriver", rows[ResultGroup.MissingDriver]);
+        Add("Group_Updates", rows[ResultGroup.Updates]);
+        Add("Group_MissingAddon", rows[ResultGroup.MissingAddon]);
+        Add("Group_NoDriverFound", rows[ResultGroup.NoDriverFound], note: Strings.Get("Group_NoDriverFoundNote"));
+        Add("Group_Elsewhere", elsewhere);
+        Add("Group_NotInstallable", rows[ResultGroup.NotInstallable]);
+        Add("Group_UpToDate", rows[ResultGroup.UpToDate], folded: true);
+        Add("Group_Ignored", rows[ResultGroup.Ignored], folded: true);
+
+        // WHY compared: a background round or the graphics card tab often changes nothing here, and a list that is
+        // filled again loses its place and closes the rows the user opened.
+        string shown = string.Join("\n\n", groups.Select(g => g.Signature));
+        if (shown != _shownList)
+        {
+            _shownList = shown;
+            _groups = groups;
+            foreach (var row in Rows)
+            {
+                row.SelectionChanged += (_, _) => UpdateSelection();
+            }
+
+            SectionsList.ItemsSource = _groups;
+        }
+
+        int installable = rows[ResultGroup.MissingDriver].Count + rows[ResultGroup.Updates].Count + rows[ResultGroup.MissingAddon].Count;
+        int unsolved = rows[ResultGroup.NoDriverFound].Count + rows[ResultGroup.NotInstallable].Count;
+        ResultsSummary.Text = Headline(results, rows[ResultGroup.MissingDriver].Count, rows[ResultGroup.Updates].Count, rows[ResultGroup.MissingAddon].Count, unsolved);
+
+        // WHY hidden without internet: "Try again" in the middle of the screen does the same.
+        ScanAgainButton.Visibility = offline ? Visibility.Collapsed : Visibility.Visible;
+        OfflinePanel.Visibility = offline ? Visibility.Visible : Visibility.Collapsed;
+        bool current = installable == 0 && ResultsSummary.Text == Strings.Get("Results_AllCurrent");
+        CurrentPanel.Visibility = current ? Visibility.Visible : Visibility.Collapsed;
+        CurrentTime.Text = Strings.Format("Results_CheckedAt", results.Time.ToLocalTime().ToString("g", CultureInfo.CurrentCulture));
+
+        // WHY hidden: with nothing to tick it is only a dead button.
+        ActionBar.Visibility = Rows.Any(r => r.IsSelectable) ? Visibility.Visible : Visibility.Collapsed;
+        UpdateStatusLine();
+        UpdateSelection();
+    }
+
+    private static string Headline(CheckResults results, int missing, int updates, int addons, int unsolved)
+    {
+        if (results.Run.Offline)
+        {
+            return Strings.Get("Results_Offline");
+        }
+
+        var parts = new List<string>();
+        if (missing > 0)
+        {
+            parts.Add(Strings.Count("Results_Missing", missing));
+        }
+
+        if (updates > 0)
+        {
+            parts.Add(Strings.Count("Results_UpdateCount", updates));
+        }
+
+        if (addons > 0)
+        {
+            parts.Add(Strings.Count("Results_AddonCount", addons));
+        }
+
+        // WHY other words for a folder: only its drivers were compared, no official source was asked. WHY not "up to
+        // date" after a failed source or device: that would claim too much.
+        return parts.Count > 0 ? string.Join(", ", parts)
+            : results.Source == ResultSource.Folder ? Strings.Get("Results_FolderNoUpdates")
+            : results.Unchecked > 0 ? Strings.Get("Results_NothingYet")
+            : unsolved > 0 || results.Source == ResultSource.AcerPack || results.Run.WuaFailed || results.Run.Results.Any(r => r.Status == DeviceStatus.Error) ? Strings.Get("Results_NothingToInstall")
+            : Strings.Get("Results_AllCurrent");
+    }
+
+    /// <summary>
+    /// The one quiet line under the headline. WHY everything about the check in one line that is always there: a line
+    /// that comes and goes moves the list under the mouse.
+    /// </summary>
+    private void UpdateStatusLine()
+    {
+        if (_results is not { } results)
+        {
+            return;
+        }
+
+        var run = results.Run;
+        if (run.Offline)
+        {
+            ResultsDetail.Text = Strings.Get("Results_OfflineDetail");
+            ToolTipService.SetToolTip(ResultsDetail, null);
+            return;
+        }
+
+        int pending = results.Pending;
+        int total = run.Results.Count;
+        int failed = run.Results.Count(r => r.Status == DeviceStatus.Error);
+        var parts = new List<string>
+        {
+            results.Source == ResultSource.Folder ? Strings.Format("Results_FolderDetail", total, run.Results.Count(r => r.Status == DeviceStatus.UpToDate))
+                : results.AllChecked && pending == 0 ? Strings.Format("Results_AllChecked", total)
+                : Strings.Format("Results_Checked", total - results.Unchecked),
+        };
+        if (pending > 0)
+        {
+            parts.Add(_round is { } round
+                ? Strings.Format("Results_CheckingRest", round.Done, round.Total)
+                : Strings.Count("Results_LaterMinute", pending, Math.Max(1, (int)Math.Ceiling(_continueWait.TotalMinutes))));
+        }
+
+        if (results.FoundLater > 0)
+        {
+            parts.Add(Strings.Format("Results_FoundMore", results.FoundLater));
+        }
+
+        if (run.WuaFailed)
+        {
+            parts.Add(Strings.Get("Results_NoWindowsUpdate"));
+        }
+
+        if (failed > 0)
+        {
+            parts.Add(Strings.Format("Results_Failed", failed));
+        }
+
+        if (results.RestartNeeded)
+        {
+            parts.Add(Strings.Get("Results_RestartNeeded"));
+        }
+
+        if (results.NewDevices > 0)
+        {
+            parts.Add(Strings.Format("Results_NewDevices", results.NewDevices));
+        }
+
+        ResultsDetail.Text = string.Join(" ", parts);
+        ToolTipService.SetToolTip(ResultsDetail, pending > 0 ? Strings.Get("Results_LaterWhy") : null);
+    }
+
+    /// <summary>The graphics cards of the check: first in their group, with a button that installs on their own tab.</summary>
+    private void AddCards(CheckResults results, Dictionary<ResultGroup, List<ResultRow>> rows, List<ResultRow> elsewhere)
+    {
+        // WHY not for an offline folder: the graphics tab checks the maker's site, which a PC without internet can't
+        // reach. Shown for a driver backup: graphics drivers are not in it, and the row says where they are.
+        if (results.Source == ResultSource.Folder && _folder is not { ShowGraphics: true })
+        {
+            return;
+        }
+
+        string? parts = results.Run.GpuComponents.Count > 0
+            ? Strings.Format("Card_WithParts", string.Join(", ", results.Run.GpuComponents.Select(d => d.DisplayName)))
+            : null;
+        var (missing, updates) = (new List<ResultRow>(), new List<ResultRow>());
+        foreach (var gpu in results.Run.Gpus)
+        {
+            var check = Graphics?.CheckOf(gpu.Device);
+            if (check is { HasUpdate: true })
+            {
+                (check.State == GpuUpdateState.NotInstalled ? missing : updates).Add(WaitingCard(check, parts));
+                continue;
+            }
+
+            var device = check?.Gpu.Device ?? gpu.Device;
+            bool fine = check is { State: GpuUpdateState.UpToDate } && !GpuRow.HasProblem(device);
+            (fine ? rows[ResultGroup.UpToDate] : elsewhere).Add(new ActionRow
+            {
+                Name = GpuRow.CardName(check?.Gpu ?? gpu),
+                Text = fine ? "" : Strings.Get(check switch
+                {
+                    null => "Card_NotChecked",
+                    { Error: not null } => "Card_CheckFailed",
+                    { State: GpuUpdateState.UpToDate } => "Card_Problem",
+                    _ => "Card_NotOffered",
+                }),
+                Versions = GpuRow.VersionOf(device),
+                Button = Strings.Get("Card_Open"),
+                Tip = parts,
+                Clicked = OpenGraphics,
+            });
+        }
+
+        rows[ResultGroup.MissingDriver].InsertRange(0, missing);
+        rows[ResultGroup.Updates].InsertRange(0, updates);
+    }
+
+    /// <summary>The row of a graphics card with a driver to install; also in the summary of an update run.</summary>
+    private ActionRow WaitingCard(GpuCheck check, string? tip)
+    {
+        var offer = check.Offer!;
+        bool nothing = check.State == GpuUpdateState.NotInstalled;
+        bool running = Graphics is { IsRunning: true };
+        return new ActionRow
+        {
+            Name = GpuRow.CardName(check.Gpu),
+            Text = Strings.Get(running ? "Card_Running" : nothing ? "Card_Missing" : "Card_Update"),
+            Versions = $"{(nothing ? Strings.Get("Row_None") : GpuRow.VersionOf(check.Gpu.Device))} -> {offer.Version}",
+            Source = string.Join(" | ", new[] { GpuRow.VendorName(offer.Vendor), DeviceText.Size(offer.SizeBytes) }.Where(s => s.Length > 0)),
+            Button = Strings.Get(running ? "Card_Open" : "Card_Install"),
+            IsMain = !running,
+            Tip = tip,
+            Clicked = () =>
+            {
+                OpenGraphics();
+
+                // WHY there: the tab has the card's whole install with its progress; here it only starts.
+                Graphics?.Install(check);
+            },
+        };
+    }
+
+    private void OpenGraphics() => OpenGpuTabRequested?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>Drivers DYDUŚ knows of but does not install from this list: Acer's whole-model pack, Realtek's own site.</summary>
+    private void AddOtherSources(CheckResults results, List<ResultRow> elsewhere)
+    {
+        if (results.Run.AcerPack is { } acer && results.Source == ResultSource.Scan)
+        {
+            // WHY only on request: the catalog names one pack for the whole model, and checking it downloads about 2 GB.
+            elsewhere.Add(new ActionRow
+            {
+                Name = Strings.Format("Results_AcerName", acer.Model),
+                Text = Strings.Format("Results_AcerText", DeviceText.Date(acer.Date)),
+                Button = Strings.Get("Results_AcerButton"),
+                Clicked = CheckAcerPack,
+            });
+        }
+
+        foreach (var note in results.Run.RealtekLanNotes)
+        {
+            // WHY releases and not versions: the page's package number (11.031.50) and the driver's version (1168.28...)
+            // are two numberings of the same thing, so next to each other they look like a downgrade.
+            int installed = RealtekLan.InstalledLine(note.InstalledVersion)?.Line ?? 0;
+            elsewhere.Add(new ActionRow
+            {
+                Name = note.Device.DisplayName,
+                Text = Strings.Format("Results_RealtekText", $"\"{RealtekLanPage.RowName(note.Release.Family)}\""),
+                Versions = Strings.Format("Results_RealtekLines", installed, note.Release.Line),
+                Source = $"realtek.com | {DeviceText.Date(note.Release.Date)}",
+                Button = Strings.Get("Results_RealtekButton"),
+
+                // WHY copied, not opened: a browser started from this elevated app would run elevated too.
+                Clicked = () => Copy(RealtekLanPage.PageUri.AbsoluteUri),
+            });
+        }
+    }
+
+    /// <summary>
+    /// After a settings change or a change on the Graphics card tab: same check, new list; ticks stay. Rows without a
+    /// checkbox (ignored, shared ID) are not kept, so an update that stops being ignored starts out like a new one. Not
+    /// during this tab's run (its list is fixed).
+    /// </summary>
+    internal void RebuildList()
+    {
+        if (!_updating)
+        {
+            BuildList(CurrentTicks());
+        }
+    }
+
+    private Dictionary<string, bool> CurrentTicks() =>
+        Rows.Where(r => r.IsSelectable && r.Check is not null).ToDictionary(r => r.Check!.Device.InstanceId, r => r.IsSelected, StringComparer.OrdinalIgnoreCase);
+
+    private void OnRowActionClick(object sender, RoutedEventArgs e) => ((sender as FrameworkElement)?.DataContext as ActionRow)?.Clicked?.Invoke();
+
+    private void OnCopyIdClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is DeviceRow { HardwareId: { } id })
+        {
+            Copy(id);
+        }
+    }
+
+    private void Copy(string text)
+    {
+        if (ClipboardText.TryCopy(text) is { } error)
+        {
+            ShowRunError(Strings.Format("Copy_Failed", error));
+        }
+    }
+
+    private void OnIgnoreDeviceClick(object sender, RoutedEventArgs e) => Ignore(sender, wholeDevice: true);
+
+    private void OnIgnoreVersionClick(object sender, RoutedEventArgs e) => Ignore(sender, wholeDevice: false);
+
+    private void Ignore(object sender, bool wholeDevice)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not DeviceRow { Check: { Best: { } offer } check })
+        {
+            return;
+        }
+
+        var rule = new IgnoredUpdate(check.Device.InstanceId, check.Device.DisplayName, wholeDevice ? null : offer.Candidate.Version.ToString());
+        SaveSettings(AppConfig.Settings.Ignore(rule));
+    }
+
+    private void OnStopIgnoringClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is DeviceRow { IgnoreRule: { } rule })
+        {
+            SaveSettings(AppConfig.Settings.StopIgnoring(rule));
+        }
+    }
+
+    private void SaveSettings(AppSettings next)
+    {
+        if (!AppConfig.TrySave(next, out string? error))
+        {
+            ShowRunError(Strings.Format("Error_SaveSettings", error ?? ""));
+        }
+    }
+
+    private void UpdateSelection()
+    {
+        if (_updatingSelection)
+        {
+            return;
+        }
+
+        var selected = Rows.Where(r => r.IsSelected).ToList();
+        var defaults = Rows.Where(r => r.IsSelectable && ResultSections.SelectedByDefault(r.Section, AppConfig.Settings)).ToList();
+        SelectionText.Text = SelectedText([.. selected.Select(r => r.Check!)]);
+        UpdateButton.IsEnabled = selected.Count > 0;
+        SelectAllBox.IsEnabled = defaults.Count > 0;
+        SelectAllBox.IsChecked = defaults.Count > 0 && defaults.All(r => r.IsSelected);
+    }
+
+    /// <summary>How many are ticked and how big the download is, as far as the sources say.</summary>
+    private static string SelectedText(IReadOnlyList<DeviceUpdateCheck> items)
+    {
+        var sizes = items.Select(i => i.Best!.Candidate.SizeBytes).ToList();
+        long known = sizes.Sum(s => s ?? 0);
+        return known == 0 ? Strings.Format("Results_Selected", items.Count)
+            : Strings.Format(sizes.Contains(null) ? "Results_SelectedAtLeast" : "Results_SelectedSize", items.Count, DeviceText.Size(known));
+    }
+
+    /// <summary>
+    /// "Select recommended" covers missing drivers and recommended updates. WHY not optional ones: storage controller
+    /// drivers can stop Windows from booting, so they are ticked one by one unless the user chose otherwise in Settings.
+    /// </summary>
+    private void OnSelectAllClick(object sender, RoutedEventArgs e)
+    {
+        bool select = SelectAllBox.IsChecked == true;
+        _updatingSelection = true;
+        try
+        {
+            foreach (var row in Rows)
+            {
+                if (!select)
+                {
+                    row.IsSelected = false;
+                }
+                else if (ResultSections.SelectedByDefault(row.Section, AppConfig.Settings))
+                {
+                    row.IsSelected = true;
+                }
+            }
+        }
+        finally
+        {
+            _updatingSelection = false;
+        }
+
+        UpdateSelection();
+    }
+
+    private void OnOfflineToolClick(object sender, RoutedEventArgs e) => OpenOfflineToolRequested?.Invoke(this, EventArgs.Empty);
+}

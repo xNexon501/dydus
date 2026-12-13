@@ -1,11 +1,9 @@
-using System.Runtime.InteropServices;
 using Dydus.Core.Logging;
 using Dydus.Engine;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using Windows.ApplicationModel.DataTransfer;
 
 namespace Dydus.App;
 
@@ -13,7 +11,7 @@ namespace Dydus.App;
 public sealed partial class DriversPage
 {
     /// <summary>The steps of the scan and update check, kept to update them from the engine's events.</summary>
-    private sealed class ScanSteps(CheckSteps view, CheckStep scan, CheckStep windowsUpdate, CheckStep catalog)
+    private sealed class ScanSteps(CheckSteps view, CheckStep scan, CheckStep windowsUpdate, CheckStep catalog, CheckStep graphics)
     {
         public CheckSteps View { get; } = view;
 
@@ -22,6 +20,13 @@ public sealed partial class DriversPage
         public CheckStep WindowsUpdate { get; } = windowsUpdate;
 
         public CheckStep Catalog { get; } = catalog;
+
+        public CheckStep Graphics { get; } = graphics;
+
+        /// <summary>The catalog requests that were free when its step started.</summary>
+        public int CatalogBudget { get; set; }
+
+        public int CatalogDone { get; set; }
 
         /// <summary>Added when the PC maker's catalog is read; not every PC has one.</summary>
         public CheckStep? Oem { get; set; }
@@ -32,12 +37,13 @@ public sealed partial class DriversPage
 
     private sealed record AcerSteps(CheckSteps View, CheckStep Download, CheckStep Read, CheckStep Unpack);
 
+    private readonly DispatcherQueueTimer _stepTimer;
     private CheckSteps? _steps;
 
     private ScanSteps ShowScanSteps()
     {
-        var view = ShowSteps("Check_Title", CheckSteps.Step("Step_Scan"), CheckSteps.Step("Step_WindowsUpdate"), CheckSteps.Step("Step_Catalog"));
-        return new ScanSteps(view, view.Items[0], view.Items[1], view.Items[2]);
+        var view = ShowSteps("Check_Title", CheckSteps.Step("Step_Scan"), CheckSteps.Step("Step_WindowsUpdate"), CheckSteps.Step("Step_Catalog"), CheckSteps.Step("Step_Graphics"));
+        return new ScanSteps(view, view.Items[0], view.Items[1], view.Items[2], view.Items[3]);
     }
 
     private AcerSteps ShowAcerSteps()
@@ -59,6 +65,8 @@ public sealed partial class DriversPage
         CheckStatus.Visibility = Visibility.Collapsed;
         CancelCheckButton.IsEnabled = true;
         Show(CheckingPanel);
+        FocusOn(CancelCheckButton);
+        _stepTimer.Start();
         return view;
     }
 
@@ -118,8 +126,8 @@ public sealed partial class DriversPage
             + (notChecked > 0 ? $", {notChecked} not checked in the Microsoft Update Catalog yet" : "");
         view.Log($"Done: {summary}");
 
-        // WHY failed for a failed source or device: the user then looks for the reason in this log.
-        view.Save(run.WuaFailed || Count(DeviceStatus.Error) > 0 ? LogResult.Failed : LogResult.Succeeded, summary);
+        // WHY not "succeeded" for a failed source or device: the user then looks for the reason in this log.
+        view.Save(run.Offline ? LogResult.Failed : run.WuaFailed || Count(DeviceStatus.Error) > 0 ? LogResult.Partly : LogResult.Succeeded, summary);
     }
 
     /// <summary>
@@ -150,25 +158,9 @@ public sealed partial class DriversPage
             Content = new TextBlock { Text = text, IsTextSelectionEnabled = true, FontFamily = new FontFamily("Consolas"), FontSize = 12 },
         };
         var dialog = Dialogs.Create(XamlRoot, Strings.Get("Details_Title"), content, primary: Strings.Get("Details_Copy"), secondary: null, close: Strings.Get("Dialog_Close"));
-        if (await Dialogs.ShowAsync(dialog) != ContentDialogResult.Primary)
+        if (await Dialogs.ShowAsync(dialog) == ContentDialogResult.Primary)
         {
-            return;
-        }
-
-        var package = new DataPackage();
-        package.SetText(text);
-        try
-        {
-            Clipboard.SetContent(package);
-
-            // WHY: without Flush the text belongs to this app and is gone once it closes, e.g. before it is pasted
-            // into a browser.
-            Clipboard.Flush();
-        }
-        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException)
-        {
-            // Another program may hold the clipboard open for a moment.
-            ShowRunError(Strings.Format("Details_CopyFailed", ex.Message));
+            Copy(text);
         }
     }
 
@@ -184,15 +176,17 @@ public sealed partial class DriversPage
         switch (e)
         {
             case WindowsUpdateStarted w:
-                s.View.Run(s.WindowsUpdate, Strings.Format("Step_WindowsUpdateDetail", w.DeviceCount));
+                // WHY the time: its search can't be measured, and it takes most of a scan.
+                s.WindowsUpdate.TimedDetail = time => Strings.Format("Step_WindowsUpdateRunning", time);
+                s.View.Run(s.WindowsUpdate);
                 s.View.Log($"Windows Update: searching for drivers for {w.DeviceCount} devices");
                 break;
             case WindowsUpdateFailed f:
-                CheckSteps.Fail(s.WindowsUpdate, f.Message);
+                CheckSteps.Fail(s.WindowsUpdate);
                 s.View.Log($"Windows Update failed: {f.Message}");
                 break;
             case OemCatalogStarted o:
-                s.Oem = new CheckStep { Title = Strings.Format("Step_OemCatalog", o.Source) };
+                s.Oem = new CheckStep { Title = Strings.Format("Step_OemCatalog", o.Source), Detail = Strings.Get("Step_OemCatalog_What") };
                 s.View.Items.Insert(s.View.Items.IndexOf(s.Catalog), s.Oem);
                 s.View.Run(s.Oem);
                 s.View.Log($"{o.Source}: reading the driver catalog for this PC model");
@@ -202,11 +196,11 @@ public sealed partial class DriversPage
                 s.View.Log(o.Model is null ? $"{o.Source}: no catalog for this PC model" : $"{o.Source}: catalog for {o.Model}");
                 break;
             case OemCatalogFailed f when s.Oem is { } oem:
-                CheckSteps.Fail(oem, f.Message);
+                CheckSteps.Fail(oem);
                 s.View.Log($"{f.Source} catalog failed: {f.Message}");
                 break;
             case AmdChipsetStarted:
-                s.Amd = new CheckStep { Title = Strings.Get("Step_AmdChipset") };
+                s.Amd = CheckSteps.Step("Step_AmdChipset");
                 s.View.Items.Insert(s.View.Items.IndexOf(s.Catalog), s.Amd);
                 s.View.Run(s.Amd);
                 s.View.Log("AMD chipset package: reading AMD's support page");
@@ -224,23 +218,28 @@ public sealed partial class DriversPage
                 s.View.Log($"AMD chipset package {f.Revision}: an update for {f.Offers} devices");
                 break;
             case AmdChipsetFailed f when s.Amd is { } amd:
-                CheckSteps.Fail(amd, f.Message);
+                CheckSteps.Fail(amd);
                 s.View.Log($"AMD chipset package failed: {f.Message}");
                 break;
             case CatalogStarted c:
                 s.View.Run(s.Catalog);
-                s.Catalog.Progress(0, c.DeviceCount);
+                s.Catalog.Progress(0, 1);
+                s.CatalogBudget = c.RequestsLeft;
                 s.View.Log($"Microsoft Update Catalog: up to {c.DeviceCount} devices, {c.RequestsLeft} requests left in its limit");
                 break;
             case CatalogDeviceStarted d:
-                s.Catalog.Detail = Strings.Format("Step_CatalogDevice", d.Number, d.Total, d.DeviceName);
+                s.Catalog.Detail = Strings.Format("Step_CatalogDevice", d.DeviceName);
                 s.View.Log($"[{d.Number}/{d.Total}] {d.DeviceName}");
                 break;
             case CatalogProgressed p:
-                s.Catalog.Progress(p.Done, p.Total);
+
+                // WHY the requests too: the step ends when they run out, usually long before the last device. Counted in
+                // devices only, the bar stopped far from its end.
+                s.Catalog.Progress(Math.Max((double)p.Done / p.Total, s.CatalogBudget > 0 ? 1 - ((double)p.RequestsLeft / s.CatalogBudget) : 0), 1);
+                s.CatalogDone = p.Done;
                 break;
             case CatalogFinished:
-                CheckSteps.Done(s.Catalog, "");
+                CheckSteps.Done(s.Catalog, Strings.Format("Step_CatalogDone", s.CatalogDone));
                 break;
         }
     }

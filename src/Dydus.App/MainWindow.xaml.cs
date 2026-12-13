@@ -4,6 +4,7 @@ using Dydus.Core.Background;
 using Dydus.Windows;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Graphics;
 
@@ -12,6 +13,10 @@ namespace Dydus.App;
 public sealed partial class MainWindow : Window
 {
     private bool _askingToClose;
+    private bool _driversRan;
+    private bool _driversDone;
+    private bool _gpuRan;
+    private bool _gpuDone;
 
     /// <summary>Another tab was opened by the click that is being handled.</summary>
     private bool _switching;
@@ -35,8 +40,31 @@ public sealed partial class MainWindow : Window
         };
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "dydus.ico"));
         AppWindow.Closing += OnClosing;
-        DriversView.ScanFinished += (_, devices) => GpuView.CheckFromScan(devices);
+        foreach (var (item, text) in new[] { (DriversItem, DriversText.Text), (GpuItem, GpuText.Text) })
+        {
+            // WHY: the menu takes an item's name and its tooltip in the narrow menu from a plain text content only.
+            AutomationProperties.SetName(item, text);
+            Navigation.PaneOpened += (_, _) => ToolTipService.SetToolTip(item, null);
+            Navigation.PaneClosed += (_, _) => ToolTipService.SetToolTip(item, text);
+        }
+
+        DriversView.Graphics = GpuView;
         DriversView.OpenGpuTabRequested += (_, _) => Navigation.SelectedItem = GpuItem;
+        DriversView.OpenOfflineToolRequested += (_, _) =>
+        {
+            Navigation.SelectedItem = ToolsItem;
+            ToolsView.OpenOffline();
+        };
+        DriversView.RestoreRequested += (_, entryId) =>
+        {
+            Navigation.SelectedItem = HistoryItem;
+            HistoryView.Restore(entryId);
+        };
+        GpuView.Changed += (_, _) =>
+        {
+            DriversView.RebuildList();
+            ShowRuns();
+        };
         ToolsView.CanOpenFolder = () => DriversView.CanOpenFolder && !Activity.Busy;
         ToolsView.OpenOfflineFolderRequested += (_, folder) =>
         {
@@ -63,12 +91,40 @@ public sealed partial class MainWindow : Window
         };
         Activity.Changed += (_, _) =>
         {
+            ShowRuns();
+
             // Deferred: the run that just ended still updates its summary in the same call.
             if (Activity.CloseWhenDone && !Activity.Busy)
             {
                 DispatcherQueue.TryEnqueue(Close);
             }
         };
+    }
+
+    /// <summary>
+    /// The menu shows an install that runs on another tab (a ring), one that ended there (a dot until the tab is opened),
+    /// and a graphics card that waits for its driver (a dot).
+    /// </summary>
+    private void ShowRuns()
+    {
+        bool gpuRuns = GpuView.IsRunning;
+        bool driversRun = Activity.Updating && !gpuRuns;
+        _driversDone = DriversView.Visibility != Visibility.Visible && (_driversDone || (_driversRan && !driversRun));
+        _gpuDone = GpuView.Visibility != Visibility.Visible && (_gpuDone || (_gpuRan && !gpuRuns));
+        _driversRan = driversRun;
+        _gpuRan = gpuRuns;
+        DriversRing.IsActive = driversRun;
+        GpuRing.IsActive = gpuRuns;
+        ShowDot(DriversItem, _driversDone && !driversRun);
+        ShowDot(GpuItem, (_gpuDone || GpuView.HasWaiting) && !gpuRuns);
+    }
+
+    private static void ShowDot(NavigationViewItem item, bool show)
+    {
+        if (show != item.InfoBadge is not null)
+        {
+            item.InfoBadge = show ? new InfoBadge() : null;
+        }
     }
 
     private void MoveToStart()
@@ -174,6 +230,7 @@ public sealed partial class MainWindow : Window
         LogsView.Visibility = logs ? Visibility.Visible : Visibility.Collapsed;
         SettingsView.Visibility = settings ? Visibility.Visible : Visibility.Collapsed;
         AboutView.Visibility = about ? Visibility.Visible : Visibility.Collapsed;
+        ShowRuns();
         if (history)
         {
             HistoryView.Reload();
