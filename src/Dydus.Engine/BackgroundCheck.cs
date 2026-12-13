@@ -10,7 +10,11 @@ namespace Dydus.Engine;
 /// <param name="Found">Driver and graphics card updates to notify, before the notification rules.</param>
 /// <param name="Latest">The latest DYDUŚ release, or null when there is none or GitHub could not be asked.</param>
 /// <param name="Notes">What failed along the way (sources, GitHub).</param>
-public sealed record BackgroundCheckResult(IReadOnlyList<FoundUpdate> Found, AppRelease? Latest, IReadOnlyList<string> Notes);
+/// <param name="Offline">
+/// Neither Windows Update nor GitHub answered. WHY these two: they are asked on every PC and have nothing in common, so
+/// when both fail it is the connection and not one of them.
+/// </param>
+public sealed record BackgroundCheckResult(IReadOnlyList<FoundUpdate> Found, AppRelease? Latest, IReadOnlyList<string> Notes, bool Offline = false);
 
 /// <summary>
 /// The check the scheduled task runs, as the user without admin rights: the same sources as "Scan my PC", read-only.
@@ -26,10 +30,12 @@ public static class BackgroundCheck
         var dump = UpdateChecker.TakeDump();
         var notes = new List<string>();
         var found = new List<FoundUpdate>();
+        bool windowsUpdateFailed = false;
         if (TargetPlatform.FromSystemInfo(dump.System) is { } platform)
         {
             var run = await UpdateChecker.CheckAsync(dump, platform, fromDump: false, graphicsCheckFollows: true, history: null, progress: null, log, ct).ConfigureAwait(false);
             notes.AddRange(run.Notes);
+            windowsUpdateFailed = run.WuaFailed;
             found.AddRange(Drivers(run, settings));
         }
         else
@@ -43,6 +49,7 @@ public static class BackgroundCheck
         found.AddRange(GraphicsCards(cards));
 
         AppRelease? latest = null;
+        bool releaseFailed = false;
         try
         {
             using var releases = new AppReleaseSource(log);
@@ -51,9 +58,10 @@ public static class BackgroundCheck
         catch (SourceException ex)
         {
             notes.Add($"Release check failed: {ex.Message}");
+            releaseFailed = true;
         }
 
-        return new BackgroundCheckResult(found, latest, notes);
+        return new BackgroundCheckResult(found, latest, notes, windowsUpdateFailed && releaseFailed);
     }
 
     /// <summary>

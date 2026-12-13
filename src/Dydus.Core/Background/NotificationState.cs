@@ -37,12 +37,15 @@ public sealed record NotificationPlan(IReadOnlyList<FoundUpdate> Drivers, IReadO
 /// <param name="SkippedRelease">"Skip this version" on the release notification: this DYDUŚ release is not notified
 /// again (a newer one is).</param>
 /// <param name="ReleaseNotificationsOff">"Never notify" on the release notification.</param>
+/// <param name="Offline">The last check reached nothing, so that it found nothing says nothing. Missing in files written
+/// before it existed.</param>
 public sealed record NotificationState(
     int SchemaVersion,
     IReadOnlyList<IgnoredUpdate> Rules,
     IReadOnlyList<FoundUpdate> Found,
     string? SkippedRelease = null,
-    bool ReleaseNotificationsOff = false)
+    bool ReleaseNotificationsOff = false,
+    bool Offline = false)
 {
     public const int CurrentSchemaVersion = 1;
 

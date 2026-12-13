@@ -138,6 +138,13 @@ public class NotificationStateTests
             """{"schemaVersion":1,"rules":[],"found":[{"kind":"bios","deviceInstanceId":"A","deviceName":"X","version":"1"}]}"""));
 
     [Fact]
+    public void Offline_IsKept_AndMissingInOlderFiles()
+    {
+        Assert.True(NotificationState.Deserialize((NotificationState.Default with { Offline = true }).Serialize()).Offline);
+        Assert.False(NotificationState.Deserialize("""{"schemaVersion":1,"rules":[],"found":[]}""").Offline);
+    }
+
+    [Fact]
     public void LoadAndSave()
     {
         string dir = Path.Combine(Path.GetTempPath(), "dydus-tests-" + Guid.NewGuid().ToString("N"));
