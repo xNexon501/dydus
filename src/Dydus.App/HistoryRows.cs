@@ -209,7 +209,7 @@ public sealed partial class HistoryRow : HistoryItem
         $"{Strings.Get("Details_OldDriver")}: {Driver(e.Old)}",
         $"{Strings.Get("Details_NewDriver")}: {Driver(e.New)}",
         $"{Strings.Get("Details_Source")}: {e.Source}",
-        $"{Strings.Get("Details_Backup")}: {e.BackupFolder ?? Strings.Get("Details_NoBackup")}",
+        $"{Strings.Get("Details_Backup")}: {e.BackupFolder ?? Strings.Get(e.Old.InfName is null ? "Details_None" : "Details_NoBackup")}",
         $"{Strings.Get("Details_RestorePoint")}: {e.RestorePoint?.ToString(CultureInfo.InvariantCulture) ?? Strings.Get("Details_None")}",
         $"{Strings.Get("Details_Entry")}: {e.Id}") + (e.Message is { Length: > 0 } message ? $"\n{Strings.Get("Details_Message")}: {message}" : "");
 
