@@ -9,7 +9,6 @@ using Dydus.Windows;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
 
 namespace Dydus.App;
 
@@ -135,11 +134,8 @@ public sealed partial class GpuPage : Page
     }
 
     /// <param name="devices">Devices of a scan that just ran; null scans again.</param>
-    /// <param name="inCards">
-    /// The vendor whose channel was changed: its cards say that they are being checked, the page stays. Null shows the
-    /// check in place of the cards.
-    /// </param>
-    private async Task CheckAsync(IReadOnlyList<Device>? devices, GpuVendor? inCards = null)
+    /// <param name="inCards">After a changed channel: its cards say that they are being checked, the page stays.</param>
+    private async Task CheckAsync(IReadOnlyList<Device>? devices, bool inCards = false)
     {
         if (IsRunning)
         {
@@ -152,15 +148,15 @@ public sealed partial class GpuPage : Page
         using var cancel = new CancellationTokenSource();
         _checkCancel = cancel;
         ErrorBar.IsOpen = false;
-        if (inCards is null)
+        if (inCards)
+        {
+            ShowRows(checking: true);
+        }
+        else
         {
             CancelCheckButton.IsEnabled = true;
             Show(CheckingPanel);
             ScreenFocus.Move(this, CancelCheckButton);
-        }
-        else
-        {
-            ShowRows(inCards);
         }
 
         var channels = new GpuChannels(AppConfig.Settings.NvidiaChannel, AppConfig.Settings.AmdChannel);
@@ -183,7 +179,7 @@ public sealed partial class GpuPage : Page
             if (_checkCancel == cancel && !IsRunning)
             {
                 // WHY the focus stays after a changed channel: it is on the list the user picked from.
-                ShowChecks(checks, laptop, moveFocus: inCards is null);
+                ShowChecks(checks, laptop, moveFocus: !inCards);
             }
         }
         catch (OperationCanceledException)
@@ -257,8 +253,8 @@ public sealed partial class GpuPage : Page
     }
 
     /// <summary>Shows <see cref="Checks"/>: in the rows that are there when the cards are the same, else in new ones.</summary>
-    /// <param name="checking">The vendor whose cards are being checked on another channel.</param>
-    private void ShowRows(GpuVendor? checking = null)
+    /// <param name="checking">A check runs for the cards that have no result for their channel yet.</param>
+    private void ShowRows(bool checking = false)
     {
         var checks = Checks ?? [];
         if (!_rows.Select(r => r.Check.Gpu.Device.InstanceId).SequenceEqual(checks.Select(c => c.Gpu.Device.InstanceId), StringComparer.OrdinalIgnoreCase))
@@ -269,7 +265,7 @@ public sealed partial class GpuPage : Page
 
         foreach (var (row, check) in _rows.Zip(checks))
         {
-            row.Update(check, isChecking: check.Gpu.Vendor == checking && GpuRow.HasChannelChoice(check));
+            row.Update(check, isChecking: checking && check.NotChecked);
         }
     }
 
@@ -302,9 +298,9 @@ public sealed partial class GpuPage : Page
         // WHY the old results go now: they are of the other channel, so nobody may install them (the Drivers tab has the card
         // too), also when this check is cancelled or fails.
         Checks = Checks?.Select(c => c.Gpu.Vendor == row.Check.Gpu.Vendor && GpuRow.HasChannelChoice(c)
-            ? c with { Channel = channel, Offer = null, State = null, EarlierAttempt = null, Error = "not checked on this channel" }
+            ? c with { Channel = channel, Offer = null, State = null, EarlierAttempt = null, Error = null, NotChecked = true }
             : c).ToList();
-        _ = CheckAsync(null, row.Check.Gpu.Vendor);
+        _ = CheckAsync(null, inCards: true);
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -323,8 +319,6 @@ public sealed partial class GpuPage : Page
             link.Margin = wide ? default : new Thickness(-8, 0, 0, 0);
         }
     }
-
-    private void OnClosedListKey(object sender, KeyRoutedEventArgs e) => ClosedList.KeepKey(sender, e);
 
     private void OnOpenHistoryClick(object sender, RoutedEventArgs e) => OpenHistoryRequested?.Invoke(this, EventArgs.Empty);
 
@@ -537,9 +531,16 @@ public sealed partial class GpuPage : Page
     /// <summary>"Done": the cards again, with what the run changed.</summary>
     private void OnDoneClick(object sender, RoutedEventArgs e)
     {
-        if (Checks is { } checks)
+        if (Checks is not { } checks)
         {
-            ShowChecks(checks, _laptop);
+            return;
+        }
+
+        ShowChecks(checks, _laptop);
+        if (checks.Any(c => c.NotChecked))
+        {
+            // The install cancelled the check of another card's changed channel.
+            _ = CheckAsync(null, inCards: true);
         }
     }
 

@@ -3,7 +3,6 @@ using System.Diagnostics;
 using Dydus.Core.Settings;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
 
 namespace Dydus.App;
 
@@ -145,8 +144,6 @@ public sealed partial class SettingsPage : Page
         SkippedNone.Visibility = rows.Count == 0 && !unread ? Visibility.Visible : Visibility.Collapsed;
         SkippedExpander.Visibility = rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
-
-    private void OnClosedListKey(object sender, KeyRoutedEventArgs e) => ClosedList.KeepKey(sender, e);
 
     private static string OnOff(bool on) => Strings.Get(on ? "Settings_On" : "Settings_Off");
 

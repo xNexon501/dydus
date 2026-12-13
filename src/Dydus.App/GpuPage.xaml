@@ -52,8 +52,8 @@
                     </Grid.RowDefinitions>
                     <TextBlock x:Uid="Gpu_Channel" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" Visibility="{x:Bind ChannelVisibility, Mode=OneWay}"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <ComboBox Grid.Column="1" x:Uid="Gpu_ChannelList" ItemsSource="{x:Bind ChannelNames}" SelectedIndex="{x:Bind ChannelIndex, Mode=OneWay}"
-                              Visibility="{x:Bind ChannelVisibility, Mode=OneWay}" SelectionChanged="OnChannelChanged" PreviewKeyDown="OnClosedListKey" IsTextSearchEnabled="False"
+                    <local:SteadyComboBox Style="{StaticResource DefaultComboBoxStyle}" Grid.Column="1" x:Uid="Gpu_ChannelList" ItemsSource="{x:Bind ChannelNames}" SelectedIndex="{x:Bind ChannelIndex, Mode=OneWay}"
+                              Visibility="{x:Bind ChannelVisibility, Mode=OneWay}" SelectionChanged="OnChannelChanged" IsTextSearchEnabled="False"
                               FontSize="12" MinHeight="28" Padding="10,2,0,4" VerticalAlignment="Center" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" />
                     <TextBlock Grid.Column="2" Text="{x:Bind ChannelNote, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" VerticalAlignment="Center"
                                Visibility="{x:Bind ChannelVisibility, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

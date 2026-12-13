@@ -364,7 +364,7 @@ public sealed partial class DriversPage
 
             var device = check?.Gpu.Device ?? gpu.Device;
             bool fine = check is { State: GpuUpdateState.UpToDate } && !GpuRow.HasProblem(device);
-            if (check is null or { Error: not null } || GpuRow.HasProblem(device))
+            if (check is null or { Error: not null } or { NotChecked: true } || GpuRow.HasProblem(device))
             {
                 bad++;
             }
@@ -374,7 +374,7 @@ public sealed partial class DriversPage
                 Name = GpuRow.CardName(check?.Gpu ?? gpu),
                 Text = fine ? "" : Strings.Get(check switch
                 {
-                    null => "Card_NotChecked",
+                    null or { NotChecked: true } => "Card_NotChecked",
                     { Error: not null } => "Card_CheckFailed",
                     { State: GpuUpdateState.UpToDate } => "Card_Problem",
                     _ => "Card_NotOffered",

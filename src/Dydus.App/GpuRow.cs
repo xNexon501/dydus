@@ -129,7 +129,10 @@ public sealed partial class GpuRow : INotifyPropertyChanged
     /// basic driver. WHY: next to the offered version, Windows' own number (32.0.x) looks like the newer one.
     /// </summary>
     internal static string VersionOf(GpuCheck check) =>
-        GpuUpdateRule.HasNoVendorDriver(check.Gpu.Device) ? Strings.Get("Row_None") : check.AmdVersion ?? VersionOf(check.Gpu.Device);
+        GpuUpdateRule.HasNoVendorDriver(check.Gpu.Device) ? Strings.Get("Row_None")
+        : check.AmdVersion is not { } amd ? VersionOf(check.Gpu.Device)
+        : IsSameAmdVersion(check) ? AmdRelease.WithBuild(amd, check.AmdReleaseVersion)
+        : amd;
 
     /// <summary>The installed driver's version as NVIDIA writes it, Windows' version for the others.</summary>
     internal static string VersionOf(Device device) => device.Driver is not { } driver ? Strings.Get("Row_None") : VersionOf(driver.Version, driver.Provider);
@@ -143,7 +146,12 @@ public sealed partial class GpuRow : INotifyPropertyChanged
 
     /// <summary>"621.40 -> 621.47", or only the installed version when there is nothing to install.</summary>
     internal static string VersionsOf(GpuCheck check) =>
-        check.HasUpdate ? $"{VersionOf(check)} -> {check.Offer!.Version}" : VersionOf(check);
+        check is { HasUpdate: true, Offer: { } offer }
+            ? $"{VersionOf(check)} -> {(IsSameAmdVersion(check) ? AmdRelease.WithBuild(offer.Version, offer.InternalBuild) : offer.Version)}"
+            : VersionOf(check);
+
+    /// <summary>A newer AMD build under the version that is installed already: without the builds it would read "26.11.2 -> 26.11.2".</summary>
+    private static bool IsSameAmdVersion(GpuCheck check) => check.HasUpdate && check.AmdVersion == check.Offer!.Version;
 
     /// <summary>Under the versions: whose driver waits and its size, or whose driver is installed and its date.</summary>
     internal static string SourceOf(GpuCheck check)
@@ -178,6 +186,11 @@ public sealed partial class GpuRow : INotifyPropertyChanged
 
     private static string StateText(GpuCheck check)
     {
+        if (check.NotChecked)
+        {
+            return Strings.Get("Gpu_NotChecked");
+        }
+
         if (check.Error is not null)
         {
             // WHY without the reason: it is a technical English text; the check's log has it.

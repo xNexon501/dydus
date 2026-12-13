@@ -2310,4 +2310,7 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   <data name="Gpu_OpenHistory.Content" xml:space="preserve">
     <value>Open History</value>
   </data>
+  <data name="Gpu_NotChecked" xml:space="preserve">
+    <value>This version is not checked yet. Click "Check again".</value>
+  </data>
 </root>

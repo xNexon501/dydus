@@ -35,6 +35,9 @@ public sealed record GpuCheck(GpuDevice Gpu, GpuChannel? Channel, GpuDriverOffer
     /// <summary>AMD only: the installed release as AMD names it (<c>26.11.2</c>), only to show. Null when its driver doesn't say.</summary>
     public string? AmdVersion { get; init; }
 
+    /// <summary>The user changed the channel and the vendor was not asked about it yet: no offer, but nothing failed either.</summary>
+    public bool NotChecked { get; init; }
+
     /// <summary>The offer may be installed: an update, or the vendor's package for a card without its vendor's driver.</summary>
     public bool HasUpdate => Offer is not null && Offered(State);
 

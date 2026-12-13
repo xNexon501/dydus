@@ -37,4 +37,11 @@ public static class AmdRelease
         string text = radeonSoftwareVersion?.Trim() ?? "";
         return text.Contains('.', StringComparison.Ordinal) && DriverVersion.TryParse(text, out _) ? text : null;
     }
+
+    /// <summary>
+    /// The marketing version with the build behind it, e.g. <c>26.11.2 (25.10.45.29)</c>, to tell two packages of one
+    /// marketing version apart. The version alone when the build isn't readable.
+    /// </summary>
+    public static string WithBuild(string version, string? internalBuild) =>
+        BuildVersion(internalBuild) is { } build ? $"{version} ({build})" : version;
 }

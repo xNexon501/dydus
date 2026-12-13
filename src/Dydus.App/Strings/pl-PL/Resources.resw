@@ -2312,4 +2312,7 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   <data name="Gpu_OpenHistory.Content" xml:space="preserve">
     <value>Otwórz Historię</value>
   </data>
+  <data name="Gpu_NotChecked" xml:space="preserve">
+    <value>Ta wersja nie jest jeszcze sprawdzona. Kliknij "Sprawdź ponownie".</value>
+  </data>
 </root>

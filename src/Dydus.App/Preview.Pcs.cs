@@ -47,6 +47,9 @@ internal static partial class Preview
 
         public string? AmdVersion { get; init; }
 
+        /// <summary>AMD's build of the installed driver.</summary>
+        public string? AmdBuild { get; init; }
+
         /// <summary>The attempt that showed the offer is no update for the card.</summary>
         public HistoryEntry? Earlier { get; init; }
 
@@ -312,6 +315,7 @@ internal static partial class Preview
                 new(Gpu("Intel(R) Arc(TM) A370M Graphics", @"PCI\VEN_8086&DEV_5693", "32.0.101.6325", "2026-01-11", "Intel Corporation"), Intel("32.0.101.6913", "2026-06-04"), GpuUpdateState.CardSpecificDriver),
                 new(Gpu("Intel(R) HD Graphics 4600", @"PCI\VEN_8086&DEV_0412", "20.19.15.5171", "2020-10-19", "Intel Corporation"), null, null),
                 new(Gpu("NVIDIA GeForce GTX 750", @"PCI\VEN_10DE&DEV_1381", "32.0.15.8180", "2025-11-18", "NVIDIA"), null, null),
+                new(Gpu("AMD Radeon RX 9070 XT", @"PCI\VEN_1002&DEV_7550", "32.0.21045.29003", "2026-11-17", "Advanced Micro Devices, Inc."), Amd("26.11.2", "2026-11-25") with { InternalBuild = "25.10.46.01-261120a" }, GpuUpdateState.UpdateAvailable) { NewVersion = "32.0.21046.1001", AmdVersion = "26.11.2", AmdBuild = "25.10.45.29-261112a" },
                 new(Gpu("AMD Radeon RX 580", @"PCI\VEN_1002&DEV_67DF", "31.0.21921.1000", "2026-03-02", "Advanced Micro Devices, Inc."), Amd("26.11.2", "2026-11-17"), GpuUpdateState.Unknown),
                 new(Gpu("NVIDIA GeForce RTX 5080", @"PCI\VEN_10DE&DEV_2C02", "32.0.16.2140", "2026-11-18", "NVIDIA"), null, null) { Error = "the vendor did not answer (HTTP 503)" },
             ])

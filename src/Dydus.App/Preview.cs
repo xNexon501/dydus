@@ -421,7 +421,7 @@ internal static partial class Preview
             var gpu = GpuDevices.From(device)!;
             var channel = channels.For(gpu.Vendor);
             bool installed = card.Offer is not null && device.Driver?.Version == card.NewVersion;
-            checks.Add(new GpuCheck(gpu, channel, card.Offer is { } offer ? offer with { Channel = channel } : null, installed ? GpuUpdateState.UpToDate : card.State, null, card.Error, card.Earlier)
+            checks.Add(new GpuCheck(gpu, channel, card.Offer is { } offer ? offer with { Channel = channel } : null, installed ? GpuUpdateState.UpToDate : card.State, card.AmdBuild, card.Error, card.Earlier)
             {
                 AmdVersion = installed && gpu.Vendor == GpuVendor.Amd ? card.Offer!.Version : card.AmdVersion,
             });

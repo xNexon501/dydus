@@ -95,11 +95,11 @@
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                             <ProgressRing x:Name="CheckRing" IsActive="False" Width="20" Height="20" />
                             <Button x:Name="CheckNowButton" x:Uid="Settings_CheckNow" Click="OnCheckNowClick" />
-                            <ComboBox x:Name="FrequencyChoice" x:Uid="Settings_FrequencyList" MinWidth="160" IsTextSearchEnabled="False" SelectionChanged="OnFrequencyChanged" PreviewKeyDown="OnClosedListKey">
+                            <local:SteadyComboBox Style="{StaticResource DefaultComboBoxStyle}" x:Name="FrequencyChoice" x:Uid="Settings_FrequencyList" MinWidth="160" IsTextSearchEnabled="False" SelectionChanged="OnFrequencyChanged">
                                 <ComboBoxItem x:Uid="Settings_FrequencyDaily" />
                                 <ComboBoxItem x:Uid="Settings_FrequencyWeekly" />
                                 <ComboBoxItem x:Uid="Settings_FrequencyMonthly" />
-                            </ComboBox>
+                            </local:SteadyComboBox>
                         </StackPanel>
                     </Grid>
                     <InfoBar x:Name="BackgroundBar" Visibility="{x:Bind BackgroundBar.IsOpen, Mode=OneWay}" IsOpen="False" IsClosable="True" />
@@ -151,11 +151,11 @@
                             <TextBlock x:Uid="Settings_LanguageBody" Style="{StaticResource SettingNote}" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                            <ComboBox x:Name="LanguageChoice" x:Uid="Settings_LanguageList" MinWidth="160" IsTextSearchEnabled="False" SelectionChanged="OnLanguageChanged" PreviewKeyDown="OnClosedListKey">
+                            <local:SteadyComboBox Style="{StaticResource DefaultComboBoxStyle}" x:Name="LanguageChoice" x:Uid="Settings_LanguageList" MinWidth="160" IsTextSearchEnabled="False" SelectionChanged="OnLanguageChanged">
                                 <ComboBoxItem x:Name="LanguageWindows" />
                                 <ComboBoxItem x:Uid="Settings_LanguageEnglish" />
                                 <ComboBoxItem x:Uid="Settings_LanguagePolish" />
-                            </ComboBox>
+                            </local:SteadyComboBox>
                         </StackPanel>
                     </Grid>
                     <InfoBar x:Name="LanguageRestartBar" x:Uid="Settings_LanguageRestart" Visibility="{x:Bind LanguageRestartBar.IsOpen, Mode=OneWay}"

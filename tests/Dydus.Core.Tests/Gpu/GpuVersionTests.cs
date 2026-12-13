@@ -61,4 +61,11 @@ public class GpuVersionTests
     [InlineData(null, null)]
     public void Amd_MarketingVersion_IsOnlyAVersion(string? text, string? expected) =>
         Assert.Equal(expected, AmdRelease.MarketingVersion(text));
+
+    [Theory]
+    [InlineData("25.10.45.29-261112a-206089C-AMD-Software-Adrenalin-Edition", "26.11.2 (25.10.45.29)")]
+    [InlineData("AMD-Software", "26.11.2")]
+    [InlineData(null, "26.11.2")]
+    public void Amd_WithBuild(string? build, string expected) =>
+        Assert.Equal(expected, AmdRelease.WithBuild("26.11.2", build));
 }
