@@ -588,7 +588,7 @@ public sealed class UpdaterRunTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task ProblemAfterTheInstall_WarnsForAGraphicsCardOnly(bool intelGraphics)
+    public async Task ProblemAfterTheInstall_StaysInstalledWithAWarning(bool intelGraphics)
     {
         var item = Item(intelGraphics ? Device(1, className: "Display", vendor: "8086") with { ProblemCode = 43 } : Device(1) with { ProblemCode = 43 });
         var windows = new FakeWindows(item.Device);
@@ -596,7 +596,7 @@ public sealed class UpdaterRunTests : IDisposable
         var entry = Assert.Single((await Run([item], Downloads(Task.FromResult(Fetched(item))), windows, intelGraphics: intelGraphics)).Entries);
 
         Assert.Equal(InstallResult.Installed, entry.Result);
-        Assert.Equal(intelGraphics, entry.Message?.Contains("Code 43", StringComparison.Ordinal) ?? false);
+        Assert.Contains("Code 43", entry.Message, StringComparison.Ordinal);
     }
 
     [Fact]
