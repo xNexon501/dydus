@@ -13,6 +13,9 @@ public sealed partial class MainWindow : Window
 {
     private bool _askingToClose;
 
+    /// <summary>The scaling the smallest window size was last set for.</summary>
+    private double _limitedScale;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -22,6 +25,11 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
         MoveToStart();
+        ((FrameworkElement)Content).Loaded += (_, _) =>
+        {
+            LimitSize();
+            Content.XamlRoot.Changed += (_, _) => LimitSize();
+        };
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "dydus.ico"));
         AppWindow.Closing += OnClosing;
         DriversView.ScanFinished += (_, devices) => GpuView.CheckFromScan(devices);
@@ -69,6 +77,25 @@ public sealed partial class MainWindow : Window
             new PixelRect(area.X, area.Y, area.Width, area.Height),
             AppStart.ScaleOf(WinRT.Interop.WindowNative.GetWindowHandle(this)));
         AppWindow.MoveAndResize(new RectInt32(start.X, start.Y, start.Width, start.Height));
+    }
+
+    /// <summary>
+    /// Keeps the window from getting smaller than its pages fit. WHY again when the XAML root changes: the limit is in
+    /// physical pixels, so it changes with the scaling of the screen the window is on.
+    /// </summary>
+    private void LimitSize()
+    {
+        double scale = Content.XamlRoot.RasterizationScale;
+        if (scale == _limitedScale || AppWindow.Presenter is not OverlappedPresenter presenter)
+        {
+            return;
+        }
+
+        var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        var (width, height) = StartWindow.Minimum(new PixelRect(area.X, area.Y, area.Width, area.Height), scale);
+        presenter.PreferredMinimumWidth = width;
+        presenter.PreferredMinimumHeight = height;
+        _limitedScale = scale;
     }
 
     /// <summary>

@@ -34,4 +34,12 @@ public class StartWindowTests
         var left = new PixelRect(-1920, 0, 1920, 1032);
         Assert.Equal(new PixelRect(-1100, 0, 1100, 760), StartWindow.Fit(-300, -50, left, 1));
     }
+
+    [Fact]
+    public void The_smallest_size_scales_too_and_fits_the_work_area()
+    {
+        Assert.Equal((800, 560), StartWindow.Minimum(_fullHd, 1));
+        Assert.Equal((1200, 840), StartWindow.Minimum(_fullHd, 1.5));
+        Assert.Equal((1366, 728), StartWindow.Minimum(new PixelRect(0, 0, 1366, 728), 2));
+    }
 }
