@@ -203,7 +203,7 @@ public static class AcerPacks
         progress?.Report(new AcerPackReading());
         string infDir = Directory.CreateDirectory(Path.Combine(work.FullName, "infs")).FullName;
         var infFiles = CabinetExtractor.ExtractSome(cab, infDir, f => f.EndsWith(".inf", StringComparison.OrdinalIgnoreCase), MaxInfBytes, ct, out var all, MaxListedFiles);
-        var infs = PackageVerifier.ReadInfs(infDir, infFiles, platform, out _, OemPackage.MaxInfs);
+        var infs = PackageVerifier.ReadInfs(infDir, infFiles, platform, out _);
         log?.Invoke($"{AcerCatalog.SourceName}: {all.Count} files, {infs.Count} readable INFs in {pack.FileName}");
 
         var (devices, gpus, components) = UpdateChecker.Checkable(dump.Devices);
@@ -225,7 +225,7 @@ public static class AcerPacks
         {
             progress?.Report(new AcerPackUnpacking());
             files = CabinetExtractor.ExtractSome(cab, packageDir, f => single.Contains(f) || folders.Any(d => InFolder(f, d)), MaxUnpackedBytes, ct, out _, MaxListedFiles);
-            packageInfs = PackageVerifier.ReadInfs(packageDir, files, platform, out unreadable, OemPackage.MaxInfs);
+            packageInfs = PackageVerifier.ReadInfs(packageDir, files, platform, out unreadable);
         }
 
         Directory.Delete(infDir, recursive: true);

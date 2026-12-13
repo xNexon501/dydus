@@ -192,7 +192,7 @@ public static class AmdChipset
         // Administrators made is read.
         var folder = SecureDirectory.Ensure($"{CacheParent}\\{name}");
         var files = UnpackedFolder.List(folder.FullName, name);
-        var infs = PackageVerifier.ReadInfs(folder.FullName, files, platform, out var unreadable, OemPackage.MaxInfs);
+        var infs = PackageVerifier.ReadInfs(folder.FullName, files, platform, out var unreadable);
         return new AmdChipsetPackage(revision, date, folder.FullName, files, infs, unreadable);
     }
 

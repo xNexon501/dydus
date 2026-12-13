@@ -500,7 +500,7 @@ public static class OfflineDrivers
         }
 
         var files = package.Files.Select(f => f.Path.Replace('/', '\\')).ToList();
-        var infs = PackageVerifier.ReadInfs(fetched.Cab, files, platform, out var unreadable, OemPackage.MaxInfs);
+        var infs = PackageVerifier.ReadInfs(fetched.Cab, files, platform, out var unreadable);
         return OemPackage.Choose(fetched.Cab, files, infs, unreadable, device, fetched.Offer, platform, ct, out notAnUpdate, acceptRevocationOffline: true);
     }
 

@@ -17,12 +17,6 @@ namespace Dydus.Engine;
 /// </summary>
 internal static class OemPackage
 {
-    /// <summary>
-    /// WHY more than for catalog packages: a maker's package for a platform family carries one small INF per chip
-    /// variant (Dell's Intel Serial IO package: 35). Each INF is parsed, so there still is a limit.
-    /// </summary>
-    public const int MaxInfs = 1024;
-
     /// <summary>WHY 10 minutes: Lenovo's largest driver package on the sample model (WWAN, 295 MB) is a few seconds' work.</summary>
     private static readonly TimeSpan _unpackTimeout = TimeSpan.FromMinutes(10);
 
@@ -65,7 +59,7 @@ internal static class OemPackage
         var files = source == LenovoCatalog.SourceName
             ? UnpackLenovo(installerPath, packageDirectory, ct)
             : SelfExtractingArchive.ExtractAll(installer, packageDirectory, ct);
-        var infs = PackageVerifier.ReadInfs(packageDirectory, files, platform, out var unreadable, MaxInfs);
+        var infs = PackageVerifier.ReadInfs(packageDirectory, files, platform, out var unreadable);
         return Choose(packageDirectory, files, infs, unreadable, device, offer, platform, ct, out notAnUpdate);
     }
 

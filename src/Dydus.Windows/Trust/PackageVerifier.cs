@@ -39,8 +39,11 @@ public sealed record VerifiedPackage(string InfPath, DriverOffer Offer, string P
 /// </summary>
 public static class PackageVerifier
 {
-    /// <summary>WHY a limit: a package with hundreds of INFs is not a driver package, and each one is parsed.</summary>
-    private const int MaxInfs = 64;
+    /// <summary>
+    /// WHY a limit: each INF is parsed. WHY this high: one package can carry an INF per chip or PC variant (Realtek's
+    /// audio package in the Microsoft Update Catalog has 212, a PC maker's driver pack several hundred).
+    /// </summary>
+    internal const int MaxInfs = 1024;
 
     /// <param name="packageDirectory">A new, empty, admin-only folder to extract into.</param>
     /// <exception cref="PackageVerificationException">Any check failed.</exception>
@@ -61,30 +64,10 @@ public static class PackageVerifier
         RequireSigner(SignatureVerifier.VerifyFile(cabinetPath, acceptRevocationOffline), signer, Path.GetFileName(cabinetPath));
         var files = CabinetExtractor.Extract(cabinetPath, packageDirectory);
 
-        var infNames = files.Where(f => f.EndsWith(".inf", StringComparison.OrdinalIgnoreCase)).ToList();
-        if (infNames.Count is 0 or > MaxInfs)
-        {
-            throw new PackageVerificationException($"The package has {infNames.Count} INF files.");
-        }
-
-        var infs = new List<PackageInf>();
-        var unreadable = new List<string>();
-        foreach (string name in infNames)
-        {
-            try
-            {
-                infs.Add(PackageInf.Read(name, DriverInf.Load(Path.Combine(packageDirectory, name)), platform));
-            }
-            catch (InfFormatException ex)
-            {
-                // Another INF in the package may be the one for this device; an unreadable one is only fatal if
-                // none fits (reported below).
-                unreadable.Add($"{name}: {ex.Message}");
-            }
-        }
-
+        // Another INF in the package may be the one for this device; an unreadable one is only fatal if none fits.
+        var infs = ReadInfs(packageDirectory, files, platform, out var unreadable);
         var choice = PackageCheck.Choose(infs, files, device, offer, platform, out string? reason)
-            ?? throw new PackageVerificationException(unreadable.Count == 0 ? reason! : $"{reason}; unreadable: {string.Join("; ", unreadable)}");
+            ?? throw new PackageVerificationException(unreadable.Count == 0 ? reason! : $"{reason}; unreadable: {string.Join("; ", unreadable.Select(u => $"{u.Key}: {u.Value}"))}");
 
         VerifyCoverage(packageDirectory, choice.Inf, signer, acceptRevocationOffline);
         return new VerifiedPackage(Path.Combine(packageDirectory, choice.Inf.RelativePath), choice.Offer, packageDirectory);
@@ -96,13 +79,12 @@ public static class PackageVerifier
     /// the install needs, which the caller decides.
     /// </summary>
     /// <exception cref="PackageVerificationException">No INF, or too many.</exception>
-    /// <param name="maxInfs">More INFs than this refuse the package; the default fits catalog and GPU vendor packages.</param>
-    public static IReadOnlyList<PackageInf> ReadInfs(string packageDirectory, IEnumerable<string> files, TargetPlatform platform, out IReadOnlyDictionary<string, string> unreadable, int maxInfs = MaxInfs)
+    public static IReadOnlyList<PackageInf> ReadInfs(string packageDirectory, IEnumerable<string> files, TargetPlatform platform, out IReadOnlyDictionary<string, string> unreadable)
     {
         ArgumentNullException.ThrowIfNull(files);
         ArgumentNullException.ThrowIfNull(platform);
         var infNames = files.Where(f => f.EndsWith(".inf", StringComparison.OrdinalIgnoreCase)).ToList();
-        if (infNames.Count == 0 || infNames.Count > maxInfs)
+        if (infNames.Count is 0 or > MaxInfs)
         {
             throw new PackageVerificationException($"The package has {infNames.Count} INF files.");
         }
