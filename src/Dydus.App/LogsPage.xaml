@@ -9,7 +9,7 @@
 
     <!-- WHY no "Open folder": Explorer always runs unelevated, can't read the admin-only folder and offers "Continue",
          which changes the folder's permissions for good. The text opens here instead. -->
-    <Grid Padding="32,24" RowSpacing="12">
+    <Grid Margin="{StaticResource PageMargin}" MaxWidth="{StaticResource PageMaxWidth}" RowSpacing="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -74,8 +74,8 @@
                     <Button x:Name="CopyButton" Grid.Column="1" x:Uid="Logs_Copy" IsEnabled="False" Click="OnCopyClick" />
                     <Button x:Name="CopyPathButton" Grid.Column="2" x:Uid="Logs_CopyPath" IsEnabled="False" Click="OnCopyPathClick" />
                 </Grid>
-                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Auto">
-                    <TextBlock x:Name="ViewText" IsTextSelectionEnabled="True" FontFamily="Consolas" FontSize="12" Margin="0,0,0,12" />
+                <ScrollViewer Grid.Row="1">
+                    <TextBlock x:Name="ViewText" IsTextSelectionEnabled="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12" Margin="0,0,12,12" />
                 </ScrollViewer>
             </Grid>
         </Grid>

@@ -35,15 +35,15 @@
         </DataTemplate>
     </Page.Resources>
 
-    <Grid Padding="32,24">
+    <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <StackPanel>
-            <InfoBar x:Name="WarningBar" Severity="Warning" IsOpen="False" IsClosable="True" Margin="0,0,0,12" />
-            <InfoBar x:Name="ErrorBar" Severity="Error" IsOpen="False" IsClosable="True" Margin="0,0,0,12" />
+        <StackPanel Margin="{StaticResource PageTopMargin}" MaxWidth="{StaticResource PageMaxWidth}">
+            <InfoBar x:Name="WarningBar" Visibility="{x:Bind WarningBar.IsOpen, Mode=OneWay}" Severity="Warning" IsOpen="False" IsClosable="True" Margin="0,0,0,12" />
+            <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Severity="Error" IsOpen="False" IsClosable="True" Margin="0,0,0,12" />
         </StackPanel>
 
         <!-- Start: nothing is asked of NVIDIA or AMD until the user clicks (here or "Scan my PC"). -->
@@ -64,58 +64,57 @@
 
         <!-- Results: one card per graphics card, filled in by code. -->
         <ScrollViewer x:Name="ResultsPanel" Grid.Row="1" Visibility="Collapsed">
-            <StackPanel Spacing="12" Margin="0,0,16,16" MaxWidth="900" HorizontalAlignment="Left">
-                <Grid ColumnSpacing="12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Spacing="2">
-                        <TextBlock x:Uid="Gpu_Title" Style="{StaticResource SubtitleTextBlockStyle}" />
-                        <TextBlock x:Uid="Gpu_WhatIsInstalled" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </StackPanel>
-                    <Button Grid.Column="1" x:Uid="Gpu_CheckAgain" Click="OnCheckClick" VerticalAlignment="Center" />
-                </Grid>
-
-                <InfoBar x:Name="LaptopBar" x:Uid="Gpu_Laptop" Severity="Informational" IsOpen="False" IsClosable="False" />
-
-                <ItemsControl x:Name="CardsList" ItemTemplate="{StaticResource GpuTemplate}" />
-
-                <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                    <Expander.Header>
-                        <TextBlock x:Uid="Gpu_TroubleHeader" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                    </Expander.Header>
-                    <StackPanel Spacing="8">
-                        <TextBlock x:Uid="Gpu_TroubleBody" TextWrapping="Wrap" />
-                        <TextBlock x:Uid="Gpu_TroubleSteps" TextWrapping="Wrap" />
-                        <!-- WHY no clickable link: DYDUŚ runs as administrator, and a browser started from it would run
-                             as administrator too. The user copies the address instead. -->
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <TextBlock x:Name="DduUrl" Text="https://www.wagnardsoft.com/display-driver-uninstaller-ddu" IsTextSelectionEnabled="True"
-                                       VerticalAlignment="Center" />
-                            <Button x:Uid="Gpu_CopyLink" Click="OnCopyDduClick" />
+            <Grid Padding="32,0,32,24">
+                <StackPanel Spacing="12" MaxWidth="{StaticResource PageMaxWidth}">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2">
+                            <TextBlock x:Uid="Gpu_Title" Style="{StaticResource TitleTextBlockStyle}" />
+                            <TextBlock x:Uid="Gpu_WhatIsInstalled" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
-                        <TextBlock x:Uid="Gpu_TroubleNote" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </StackPanel>
-                </Expander>
-            </StackPanel>
+                        <Button Grid.Column="1" x:Uid="Gpu_CheckAgain" Click="OnCheckClick" VerticalAlignment="Center" />
+                    </Grid>
+
+                    <InfoBar x:Name="LaptopBar" x:Uid="Gpu_Laptop" Severity="Informational" IsOpen="False" IsClosable="False" />
+
+                    <ItemsControl x:Name="CardsList" ItemTemplate="{StaticResource GpuTemplate}" />
+
+                    <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                        <Expander.Header>
+                            <TextBlock x:Uid="Gpu_TroubleHeader" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        </Expander.Header>
+                        <StackPanel Spacing="8">
+                            <TextBlock x:Uid="Gpu_TroubleBody" TextWrapping="Wrap" />
+                            <TextBlock x:Uid="Gpu_TroubleSteps" TextWrapping="Wrap" />
+                            <!-- WHY no clickable link: DYDUŚ runs as administrator, and a browser started from it would run
+                                 as administrator too. The user copies the address instead. -->
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <TextBlock x:Name="DduUrl" Text="https://www.wagnardsoft.com/display-driver-uninstaller-ddu" IsTextSelectionEnabled="True"
+                                           VerticalAlignment="Center" />
+                                <Button x:Uid="Gpu_CopyLink" Click="OnCopyDduClick" />
+                            </StackPanel>
+                            <TextBlock x:Uid="Gpu_TroubleNote" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                    </Expander>
+                </StackPanel>
+            </Grid>
         </ScrollViewer>
 
         <!-- Install run: one card; turns into the summary at the end. -->
         <Grid x:Name="RunPanel" Grid.Row="1" Visibility="Collapsed" RowSpacing="12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" MaxWidth="900" />
-            </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <StackPanel Spacing="4">
-                <TextBlock x:Name="RunTitle" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" />
+            <StackPanel Spacing="4" Margin="{StaticResource PageSideMargin}" MaxWidth="{StaticResource PageMaxWidth}">
+                <TextBlock x:Name="RunTitle" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap" />
                 <TextBlock x:Name="RunStatus" Style="{StaticResource BodyTextBlockStyle}" TextWrapping="Wrap" />
                 <TextBlock x:Name="RestorePointText" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -123,37 +122,43 @@
             </StackPanel>
 
             <ScrollViewer Grid.Row="1">
-                <ItemsControl x:Name="RunList" Margin="0,0,16,0">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="local:UpdateItem">
-                            <Grid ColumnSpacing="12" Padding="12,8" Margin="0,0,0,4" CornerRadius="4"
-                                  Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" AutomationProperties.Name="{x:Bind Name}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Spacing="2">
-                                    <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{x:Bind Status, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
-                                               AutomationProperties.Name="{x:Bind Status, Mode=OneWay}" />
-                                    <ProgressBar Visibility="{x:Bind BarVisibility, Mode=OneWay}" IsIndeterminate="{x:Bind IsIndeterminate, Mode=OneWay}"
-                                                 Value="{x:Bind Percent, Mode=OneWay}" Maximum="100" Margin="0,4,0,0" />
-                                </StackPanel>
-                                <TextBlock Grid.Column="1" Text="{x:Bind Versions}" VerticalAlignment="Center" />
-                            </Grid>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                <Grid Padding="{StaticResource PageSideMargin}">
+                    <ItemsControl x:Name="RunList" MaxWidth="{StaticResource PageMaxWidth}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="local:UpdateItem">
+                                <Grid ColumnSpacing="12" Padding="12,8" Margin="0,0,0,4" CornerRadius="4"
+                                      Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" AutomationProperties.Name="{x:Bind Name}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{x:Bind Status, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
+                                                   AutomationProperties.Name="{x:Bind Status, Mode=OneWay}" />
+                                        <ProgressBar Visibility="{x:Bind BarVisibility, Mode=OneWay}" IsIndeterminate="{x:Bind IsIndeterminate, Mode=OneWay}"
+                                                     Value="{x:Bind Percent, Mode=OneWay}" Maximum="100" Margin="0,4,0,0" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Text="{x:Bind Versions}" VerticalAlignment="Center" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
             </ScrollViewer>
 
             <!-- What the run downloads, checks and installs, line by line, as it happens. -->
-            <local:LiveLog x:Name="RunLogView" Grid.Row="2" Margin="0,0,16,0" />
+            <local:LiveLog x:Name="RunLogView" Grid.Row="2" Margin="{StaticResource PageSideMargin}" MaxWidth="{StaticResource PageMaxWidth}" />
 
-            <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
-                <Button x:Name="StopButton" x:Uid="Update_Stop" Click="OnStopClick" />
-                <Button x:Name="RestartButton" x:Uid="Update_RestartNow" Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed" Click="OnRestartClick" />
-                <Button x:Name="DoneButton" x:Uid="Gpu_CheckAgain" Visibility="Collapsed" Click="OnCheckClick" />
-            </StackPanel>
+            <Border Grid.Row="3" Style="{StaticResource PageBar}">
+                <Grid MaxWidth="{StaticResource PageMaxWidth}">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
+                        <Button x:Name="StopButton" x:Uid="Update_Stop" Click="OnStopClick" />
+                        <Button x:Name="RestartButton" x:Uid="Update_RestartNow" Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed" Click="OnRestartClick" />
+                        <Button x:Name="DoneButton" x:Uid="Gpu_CheckAgain" Visibility="Collapsed" Click="OnCheckClick" />
+                    </StackPanel>
+                </Grid>
+            </Border>
         </Grid>
     </Grid>
 </Page>

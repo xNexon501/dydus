@@ -8,10 +8,24 @@
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
-            <!-- Widest a page's lists get: on a wide window rows stretched to the edge put a name and its
-                 versions or buttons too far apart to read as one row. Used as a column's MaxWidth, so the
-                 content stays left-aligned at full width up to this size. -->
-            <x:Double x:Key="ListMaxWidth">1100</x:Double>
+            <!-- One frame for every page: the content is at most this wide and centered, like in Windows 11 Settings.
+                 WHY a limit: on a wide window rows stretched to the edges put a name and its versions or buttons too
+                 far apart to read as one row. Scroll areas and the bottom bar go from edge to edge; only what is in
+                 them gets this width and the margins. WHY a Grid with a Padding around a scroll area's content:
+                 with a Margin on the content itself the ScrollViewer centers it off by half the margins. -->
+            <x:Double x:Key="PageMaxWidth">1000</x:Double>
+            <Thickness x:Key="PageMargin">32,24</Thickness>
+            <Thickness x:Key="PageTopMargin">32,24,32,0</Thickness>
+            <Thickness x:Key="PageSideMargin">32,0</Thickness>
+            <!-- WHY the message bars of the pages bind Visibility to IsOpen: a closed InfoBar still takes its margin. -->
+
+            <!-- The bar with a page's main button: always in the same place, however long the list above it is. -->
+            <Style x:Key="PageBar" TargetType="Border">
+                <Setter Property="Padding" Value="32,12" />
+                <Setter Property="BorderThickness" Value="0,1,0,0" />
+                <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                <Setter Property="Background" Value="{ThemeResource LayerFillColorDefaultBrush}" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

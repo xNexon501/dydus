@@ -7,69 +7,71 @@
     Background="Transparent">
 
     <ScrollViewer>
-        <StackPanel Padding="32,24" Spacing="8" MaxWidth="820" HorizontalAlignment="Left">
-            <TextBlock x:Uid="About_Title" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,8" />
-            <InfoBar x:Name="ErrorBar" Severity="Error" IsOpen="False" IsClosable="True" />
+        <Grid Padding="{StaticResource PageMargin}">
+            <StackPanel Spacing="8" MaxWidth="{StaticResource PageMaxWidth}">
+                <TextBlock x:Uid="About_Title" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,8" />
+                <InfoBar x:Name="ErrorBar" Severity="Error" IsOpen="False" IsClosable="True" />
 
-            <!-- The app -->
-            <Grid ColumnSpacing="20" Padding="20" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Image Width="64" Height="64" VerticalAlignment="Top">
-                    <Image.Source>
-                        <SvgImageSource UriSource="ms-appx:///Assets/dydus.svg" RasterizePixelWidth="64" RasterizePixelHeight="64" />
-                    </Image.Source>
-                </Image>
-                <StackPanel Grid.Column="1" Spacing="4">
-                    <TextBlock x:Name="AppName" Style="{StaticResource SubtitleTextBlockStyle}" IsTextSelectionEnabled="True" />
-                    <TextBlock x:Name="LongName" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <TextBlock x:Uid="About_Promise" TextWrapping="Wrap" Margin="0,8,0,0" />
-                    <TextBlock x:Uid="About_License" TextWrapping="Wrap" />
-                    <!-- WHY no clickable link: DYDUŚ runs as administrator, and a browser started from it would run
-                         as administrator too. The address is selectable and can be copied. -->
-                    <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,4,0,0">
-                        <TextBlock x:Name="RepositoryText" VerticalAlignment="Center" IsTextSelectionEnabled="True" />
-                        <Button x:Uid="About_CopyLink" Click="OnCopyLinkClick" />
+                <!-- The app -->
+                <Grid ColumnSpacing="20" Padding="20" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Image Width="64" Height="64" VerticalAlignment="Top">
+                        <Image.Source>
+                            <SvgImageSource UriSource="ms-appx:///Assets/dydus.svg" RasterizePixelWidth="64" RasterizePixelHeight="64" />
+                        </Image.Source>
+                    </Image>
+                    <StackPanel Grid.Column="1" Spacing="4">
+                        <TextBlock x:Name="AppName" Style="{StaticResource SubtitleTextBlockStyle}" IsTextSelectionEnabled="True" />
+                        <TextBlock x:Name="LongName" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock x:Uid="About_Promise" TextWrapping="Wrap" Margin="0,8,0,0" />
+                        <TextBlock x:Uid="About_License" TextWrapping="Wrap" />
+                        <!-- WHY no clickable link: DYDUŚ runs as administrator, and a browser started from it would run
+                             as administrator too. The address is selectable and can be copied. -->
+                        <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,4,0,0">
+                            <TextBlock x:Name="RepositoryText" VerticalAlignment="Center" IsTextSelectionEnabled="True" />
+                            <Button x:Uid="About_CopyLink" Click="OnCopyLinkClick" />
+                        </StackPanel>
+                        <!-- Only on a click: nothing is sent anywhere unless the user asks. The release page is copied, not opened
+                             (same reason as the link above). -->
+                        <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,8,0,0">
+                            <Button x:Name="CheckReleaseButton" x:Uid="About_CheckRelease" Click="OnCheckReleaseClick" />
+                            <ProgressRing x:Name="ReleaseRing" IsActive="False" Visibility="Collapsed" Width="20" Height="20" />
+                            <TextBlock x:Name="ReleaseText" VerticalAlignment="Center" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                            <Button x:Name="CopyReleaseButton" x:Uid="About_CopyReleaseLink" Visibility="Collapsed" Click="OnCopyReleaseClick" />
+                        </StackPanel>
                     </StackPanel>
-                    <!-- Only on a click: nothing is sent anywhere unless the user asks. The release page is copied, not opened
-                         (same reason as the link above). -->
-                    <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,8,0,0">
-                        <Button x:Name="CheckReleaseButton" x:Uid="About_CheckRelease" Click="OnCheckReleaseClick" />
-                        <ProgressRing x:Name="ReleaseRing" IsActive="False" Visibility="Collapsed" Width="20" Height="20" />
-                        <TextBlock x:Name="ReleaseText" VerticalAlignment="Center" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-                        <Button x:Name="CopyReleaseButton" x:Uid="About_CopyReleaseLink" Visibility="Collapsed" Click="OnCopyReleaseClick" />
-                    </StackPanel>
-                </StackPanel>
-            </Grid>
+                </Grid>
 
-            <!-- System information -->
-            <Grid Margin="0,24,0,0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBlock x:Uid="About_SystemHeader" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
-                <Button x:Name="CopyInfoButton" x:Uid="About_CopyInfo" Grid.Column="1" IsEnabled="False" Click="OnCopyInfoClick" />
-            </Grid>
-            <TextBlock x:Uid="About_SystemBody" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            <ProgressRing x:Name="LoadingRing" IsActive="False" Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,8,0,0" />
-            <ItemsControl x:Name="InfoList" Margin="0,4,0,0">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="local:InfoRow">
-                        <Grid ColumnSpacing="16" Padding="16,6" Margin="{x:Bind Spacing}">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="160" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="{x:Bind Label}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
-                            <TextBlock Grid.Column="1" Text="{x:Bind Value}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-                        </Grid>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </StackPanel>
+                <!-- System information -->
+                <Grid Margin="0,24,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Uid="About_SystemHeader" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                    <Button x:Name="CopyInfoButton" x:Uid="About_CopyInfo" Grid.Column="1" IsEnabled="False" Click="OnCopyInfoClick" />
+                </Grid>
+                <TextBlock x:Uid="About_SystemBody" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <ProgressRing x:Name="LoadingRing" IsActive="False" Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                <ItemsControl x:Name="InfoList" Margin="0,4,0,0">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="local:InfoRow">
+                            <Grid ColumnSpacing="16" Padding="16,6" Margin="{x:Bind Spacing}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="160" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{x:Bind Label}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                <TextBlock Grid.Column="1" Text="{x:Bind Value}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Grid>
     </ScrollViewer>
 </Page>

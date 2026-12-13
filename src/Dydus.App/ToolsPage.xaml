@@ -100,10 +100,7 @@
     </Page.Resources>
 
     <ScrollViewer>
-        <Grid Padding="32,24,48,24">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" MaxWidth="{StaticResource ListMaxWidth}" />
-            </Grid.ColumnDefinitions>
+        <Grid Margin="{StaticResource PageMargin}" MaxWidth="{StaticResource PageMaxWidth}">
             <StackPanel Spacing="12">
                 <TextBlock x:Uid="Tools_Title" Style="{StaticResource TitleTextBlockStyle}" />
 

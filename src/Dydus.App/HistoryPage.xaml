@@ -36,17 +36,14 @@
         </DataTemplate>
     </Page.Resources>
 
-    <Grid Padding="32,24" RowSpacing="12">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" MaxWidth="{StaticResource ListMaxWidth}" />
-        </Grid.ColumnDefinitions>
+    <Grid RowSpacing="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Grid ColumnSpacing="16">
+        <Grid ColumnSpacing="16" Margin="{StaticResource PageTopMargin}" MaxWidth="{StaticResource PageMaxWidth}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -59,12 +56,12 @@
             <Button x:Name="RefreshButton" Grid.Column="1" x:Uid="History_Refresh" VerticalAlignment="Center" Click="OnRefreshClick" />
         </Grid>
 
-        <StackPanel Grid.Row="1">
+        <StackPanel Grid.Row="1" Margin="{StaticResource PageSideMargin}" MaxWidth="{StaticResource PageMaxWidth}">
             <StackPanel x:Name="BusyPanel" Orientation="Horizontal" Spacing="12" Visibility="Collapsed" Margin="0,0,0,12">
                 <ProgressRing IsActive="True" Width="20" Height="20" />
                 <TextBlock x:Name="BusyText" VerticalAlignment="Center" />
             </StackPanel>
-            <InfoBar x:Name="ResultBar" IsOpen="False" IsClosable="True" Margin="0,0,0,12">
+            <InfoBar x:Name="ResultBar" Visibility="{x:Bind ResultBar.IsOpen, Mode=OneWay}" IsOpen="False" IsClosable="True" Margin="0,0,0,12">
                 <InfoBar.ActionButton>
                     <Button x:Name="RestartButton" x:Uid="Update_RestartNow" Click="OnRestartClick" Visibility="Collapsed" />
                 </InfoBar.ActionButton>
@@ -76,7 +73,9 @@
         <TextBlock x:Name="EmptyText" Grid.Row="2" x:Uid="History_Empty" HorizontalAlignment="Center" VerticalAlignment="Center"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
         <ScrollViewer Grid.Row="2">
-            <ItemsControl x:Name="HistoryList" ItemTemplate="{StaticResource HistoryRowTemplate}" Margin="0,0,16,0" />
+            <Grid Padding="32,0,32,24">
+                <ItemsControl x:Name="HistoryList" ItemTemplate="{StaticResource HistoryRowTemplate}" MaxWidth="{StaticResource PageMaxWidth}" />
+            </Grid>
         </ScrollViewer>
     </Grid>
 </Page>
