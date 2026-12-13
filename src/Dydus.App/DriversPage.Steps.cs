@@ -80,7 +80,8 @@ public sealed partial class DriversPage
     /// The end of a check in its log: the notes (a source that failed or has no catalog, offers left out) that have no
     /// device row of their own, then the counts.
     /// </summary>
-    private static void LogOutcome(CheckSteps view, CheckRun run)
+    /// <param name="cardFailed">A graphics card could not be checked, in the same scan.</param>
+    private static void LogOutcome(CheckSteps view, CheckRun run, bool cardFailed = false)
     {
         foreach (string note in run.Notes)
         {
@@ -98,12 +99,15 @@ public sealed partial class DriversPage
             view.Log($"Left out, part of a graphics card's driver package: {string.Join(", ", run.GpuComponents.Select(d => d.DisplayName))}");
         }
 
-        LogSummary(view, run, run.Results);
+        LogSummary(view, run, run.Results, cardFailed);
     }
+
+    /// <summary>One of the scanned graphics cards has no answer from its maker. A card too old for its maker's drivers is no failure.</summary>
+    private bool CardFailed(CheckRun run) => run.Gpus.Any(g => Graphics?.CheckOf(g.Device) is { Error: not null, Channel: not null });
 
     /// <param name="listed">The devices whose update or error gets a line: all of them after a check, only the ones a
     /// background catalog round looked up after that round (the others are in the log already).</param>
-    private static void LogSummary(CheckSteps view, CheckRun run, IEnumerable<DeviceResult> listed)
+    private static void LogSummary(CheckSteps view, CheckRun run, IEnumerable<DeviceResult> listed, bool cardFailed)
     {
         int Count(DeviceStatus status) => run.Results.Count(r => r.Status == status);
         int notChecked = run.Results.Count(r => r.CatalogPending);
@@ -127,7 +131,7 @@ public sealed partial class DriversPage
         view.Log($"Done: {summary}");
 
         // WHY not "succeeded" for a failed source or device: the user then looks for the reason in this log.
-        view.Save(run.Offline ? LogResult.Failed : run.WuaFailed || Count(DeviceStatus.Error) > 0 ? LogResult.Partly : LogResult.Succeeded, summary);
+        view.Save(run.Offline ? LogResult.Failed : run.WuaFailed || cardFailed || Count(DeviceStatus.Error) > 0 ? LogResult.Partly : LogResult.Succeeded, summary);
     }
 
     /// <summary>

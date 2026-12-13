@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Runtime.InteropServices;
 using Dydus.Core;
 using Dydus.Core.Hardware;
 using Dydus.Engine;
@@ -8,7 +7,6 @@ using Dydus.Sources.AppUpdate;
 using Dydus.Windows;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Windows.ApplicationModel.DataTransfer;
 
 namespace Dydus.App;
 
@@ -26,7 +24,7 @@ public sealed class InfoRow(string label, string value, bool startsGroup)
 public sealed partial class AboutPage : Page
 {
     private SystemReport? _report;
-    private string? _releasePage;
+    private Uri? _releasePage;
     private bool _loading;
 
     public AboutPage()
@@ -138,7 +136,7 @@ public sealed partial class AboutPage : Page
         }
     }
 
-    private void OnCopyLinkClick(object sender, RoutedEventArgs e) => Copy(ProductInfo.RepositoryUrl);
+    private void OnOpenLinkClick(object sender, RoutedEventArgs e) => OpenPage(new Uri(ProductInfo.RepositoryUrl));
 
     /// <summary>
     /// Asks GitHub for the latest release, only on this click. WHY it ignores the notification's "Skip this version"
@@ -147,8 +145,9 @@ public sealed partial class AboutPage : Page
     private async void OnCheckReleaseClick(object sender, RoutedEventArgs e)
     {
         CheckReleaseButton.IsEnabled = false;
-        CopyReleaseButton.Visibility = Visibility.Collapsed;
+        OpenReleaseButton.Visibility = Visibility.Collapsed;
         ReleaseText.Text = "";
+        ToolTipService.SetToolTip(ReleaseText, null);
         ReleaseRing.IsActive = true;
         ReleaseRing.Visibility = Visibility.Visible;
         _releasePage = null;
@@ -164,8 +163,8 @@ public sealed partial class AboutPage : Page
             {
                 string date = latest.Published is { } published ? published.LocalDateTime.ToString("d", CultureInfo.CurrentCulture) : "?";
                 ReleaseText.Text = Strings.Format("About_ReleaseAvailable", ProductInfo.Name, latest.Version, date);
-                _releasePage = latest.PageUrl.AbsoluteUri;
-                CopyReleaseButton.Visibility = Visibility.Visible;
+                _releasePage = latest.PageUrl;
+                OpenReleaseButton.Visibility = Visibility.Visible;
             }
             else
             {
@@ -174,7 +173,9 @@ public sealed partial class AboutPage : Page
         }
         catch (SourceException ex)
         {
-            ReleaseText.Text = Strings.Format("About_ReleaseFailed", ex.Message);
+            // WHY the reason only as a tooltip: it is a technical English one, for a bug report.
+            ReleaseText.Text = Strings.Get(await Task.Run(Connectivity.MayHaveInternet) ? "About_ReleaseFailed" : "About_ReleaseOffline");
+            ToolTipService.SetToolTip(ReleaseText, ex.Message);
         }
         finally
         {
@@ -184,30 +185,27 @@ public sealed partial class AboutPage : Page
         }
     }
 
-    private void OnCopyReleaseClick(object sender, RoutedEventArgs e)
+    private void OnOpenReleaseClick(object sender, RoutedEventArgs e)
     {
         if (_releasePage is { } page)
         {
-            Copy(page);
+            OpenPage(page);
+        }
+    }
+
+    private async void OpenPage(Uri page)
+    {
+        if (await WebLinks.OpenAsync(page) is { } problem)
+        {
+            ShowError(problem);
         }
     }
 
     private void Copy(string text)
     {
-        var package = new DataPackage();
-        package.SetText(text);
-        try
+        if (ClipboardText.TryCopy(text) is { } error)
         {
-            Clipboard.SetContent(package);
-
-            // WHY: without Flush the text belongs to this app and is gone once it closes, e.g. before it is pasted
-            // into a browser.
-            Clipboard.Flush();
-        }
-        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException)
-        {
-            // Another program may hold the clipboard open for a moment.
-            ShowError(Strings.Format("About_CopyFailed", ex.Message));
+            ShowError(Strings.Format("About_CopyFailed", error));
         }
     }
 

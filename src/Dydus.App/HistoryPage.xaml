@@ -7,33 +7,51 @@
     Background="Transparent">
 
     <Page.Resources>
-        <DataTemplate x:Key="HistoryRowTemplate" x:DataType="local:HistoryRow">
+        <DataTemplate x:Key="HeadingTemplate" x:DataType="local:HistoryHeading">
+            <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,16,0,8">
+                <TextBlock Text="{x:Bind When}" Style="{StaticResource BodyStrongTextBlockStyle}" AutomationProperties.HeadingLevel="Level2" />
+                <TextBlock Text="{x:Bind Text}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+        </DataTemplate>
+
+        <DataTemplate x:Key="RowTemplate" x:DataType="local:HistoryRow">
             <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,0,0,4" AutomationProperties.Name="{x:Bind Name}">
                 <Expander.Header>
-                    <Grid ColumnSpacing="16" Padding="0,6">
+                    <Grid ColumnSpacing="16" Padding="0,10" MinHeight="58">
                         <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <StackPanel VerticalAlignment="Center" Spacing="2" Opacity="{x:Bind Opacity}">
+                        <FontIcon Style="{x:Bind Icon}" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                             <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{x:Bind Result}" Style="{StaticResource CaptionTextBlockStyle}" />
-                            <TextBlock Text="{x:Bind Message}" Visibility="{x:Bind MessageVisibility}" Style="{StaticResource CaptionTextBlockStyle}"
+                            <TextBlock Text="{x:Bind Versions}" Visibility="{x:Bind local:ScreenText.WhenAny(Versions)}" Style="{StaticResource CaptionTextBlockStyle}"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right" Spacing="2" Opacity="{x:Bind Opacity}">
-                            <TextBlock Text="{x:Bind Versions}" HorizontalAlignment="Right" />
-                            <TextBlock Text="{x:Bind When}" Style="{StaticResource CaptionTextBlockStyle}" HorizontalAlignment="Right"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{x:Bind Text}" Visibility="{x:Bind local:ScreenText.WhenAny(Text)}" Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                         </StackPanel>
                         <Button Grid.Column="2" x:Uid="History_Restore" VerticalAlignment="Center" Visibility="{x:Bind RestoreVisibility}"
                                 Click="OnRestoreClick" AutomationProperties.HelpText="{x:Bind Name}" />
+                        <Button Grid.Column="2" x:Uid="Log_Show" VerticalAlignment="Center" Visibility="{x:Bind LogVisibility}"
+                                Click="OnShowLogClick" AutomationProperties.HelpText="{x:Bind Name}" />
                     </Grid>
                 </Expander.Header>
                 <TextBlock Text="{x:Bind Details}" IsTextSelectionEnabled="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12" />
             </Expander>
         </DataTemplate>
+
+        <DataTemplate x:Key="MoreTemplate" x:DataType="local:HistoryMore">
+            <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="16,0" MinHeight="44" Margin="0,0,0,4" Click="OnMoreClick"
+                    AutomationProperties.Name="{x:Bind Text}">
+                <Grid>
+                    <TextBlock Text="{x:Bind Text}" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <FontIcon Glyph="&#xE70D;" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                </Grid>
+            </Button>
+        </DataTemplate>
+
+        <local:HistoryTemplates x:Key="Templates" Heading="{StaticResource HeadingTemplate}" Row="{StaticResource RowTemplate}" More="{StaticResource MoreTemplate}" />
     </Page.Resources>
 
     <Grid RowSpacing="12">
@@ -65,16 +83,15 @@
                 <InfoBar.ActionButton>
                     <Button x:Name="RestartButton" x:Uid="Update_RestartNow" Click="OnRestartClick" Visibility="Collapsed" />
                 </InfoBar.ActionButton>
+                <HyperlinkButton x:Name="LogLink" x:Uid="Log_Show" Padding="0" Margin="0,0,0,12" Click="OnResultLogClick" Visibility="Collapsed" />
             </InfoBar>
-            <!-- The last rollback's log, line by line, shown once a rollback starts. -->
-            <local:LiveLog x:Name="RunLogView" Visibility="Collapsed" Margin="0,0,0,12" />
         </StackPanel>
 
         <TextBlock x:Name="EmptyText" Grid.Row="2" x:Uid="History_Empty" HorizontalAlignment="Center" VerticalAlignment="Center"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
-        <ScrollViewer Grid.Row="2">
+        <ScrollViewer Grid.Row="2" IsTabStop="False">
             <Grid Padding="32,0,32,24">
-                <ItemsControl x:Name="HistoryList" ItemTemplate="{StaticResource HistoryRowTemplate}" MaxWidth="{StaticResource PageMaxWidth}" />
+                <ItemsControl x:Name="HistoryList" ItemTemplateSelector="{StaticResource Templates}" IsTabStop="False" MaxWidth="{StaticResource PageMaxWidth}" />
             </Grid>
         </ScrollViewer>
     </Grid>

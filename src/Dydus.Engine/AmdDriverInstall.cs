@@ -113,8 +113,10 @@ internal static class AmdDriverInstall
     /// </summary>
     public static void Install(AmdPlan plan, GpuDriverOffer offer, HistoryFile history, RestorePointHandle? point, IProgress<UpdateEvent>? progress, Action<HistoryEntry> record)
     {
+        // WHY read before the install: the package writes its own version into the same value.
+        string? before = GpuChecker.AmdVersionOf(plan.Display.Device);
         var display = InstallOne(plan.Display, offer, history, point, progress);
-        record(display);
+        record(WithReleases(display, before, offer.Version));
         foreach (var audio in plan.Audio)
         {
             record(display.Result switch
@@ -128,6 +130,15 @@ internal static class AmdDriverInstall
             });
         }
     }
+
+    /// <summary>
+    /// AMD's own versions next to Windows' numbers, so the history reads like the Graphics card tab (26.8.2 -> 26.11.2).
+    /// </summary>
+    internal static HistoryEntry WithReleases(HistoryEntry display, string? before, string offered) => display with
+    {
+        Old = display.Old with { Release = before },
+        New = display.New with { Release = offered },
+    };
 
     private static HistoryEntry InstallOne(AmdTarget target, GpuDriverOffer offer, HistoryFile history, RestorePointHandle? point, IProgress<UpdateEvent>? progress)
     {

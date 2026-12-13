@@ -30,6 +30,7 @@ internal static class RunMarks
     {
         InstallResult.Installed or InstallResult.RebootRequired => InstallReasons.Of(entry) == InstallReason.DeviceProblem ? RunMark.Problem : RunMark.Installed,
         InstallResult.KeptCurrent => RunMark.Unchanged,
+        InstallResult.RolledBack => RunMark.Installed,
         _ => InstallReasons.Of(entry) is InstallReason.Cancelled or InstallReason.NoRestorePoint ? RunMark.Unchanged : RunMark.Failed,
     };
 }

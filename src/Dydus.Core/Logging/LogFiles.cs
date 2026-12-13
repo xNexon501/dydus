@@ -7,7 +7,8 @@ namespace Dydus.Core.Logging;
 /// <param name="Time">When the operation started (or the crash happened), from the file name.</param>
 /// <param name="Result">From the file's header; null for a crash file or a header that can't be read.</param>
 /// <param name="FromNotifier">In the background notifier's folder (the user's profile), not the app's.</param>
-public sealed record LogFile(string Path, LogKind Kind, DateTimeOffset Time, LogResult? Result, bool FromNotifier);
+/// <param name="Finished">When the operation ended, to the second, from the file's header; null as for <paramref name="Result"/>.</param>
+public sealed record LogFile(string Path, LogKind Kind, DateTimeOffset Time, LogResult? Result, bool FromNotifier, DateTimeOffset? Finished = null);
 
 /// <summary>Log files in a logs folder: names, writing, pruning, listing and reading.</summary>
 public static class LogFiles
@@ -19,6 +20,10 @@ public static class LogFiles
     public const int MaxReadBytes = 2 * 1024 * 1024;
 
     internal const string ResultLabel = "Result: ";
+
+    internal const string FinishedLabel = "Finished (UTC): ";
+
+    internal const string HeaderTimeFormat = "yyyy-MM-dd HH:mm:ss";
 
     private const string Extension = ".txt";
     private const string TimeFormat = "yyyyMMdd-HHmmss-fff";
@@ -262,57 +267,66 @@ public static class LogFiles
         {
             if (TryParseName(System.IO.Path.GetFileName(path), out var kind, out var time))
             {
-                files.Add(new LogFile(path, kind, time, kind == LogKind.Crash ? null : ReadResult(path), fromNotifier));
+                string header = kind == LogKind.Crash ? "" : ReadHeader(path);
+                files.Add(new LogFile(path, kind, time, ParseResult(header), fromNotifier, ParseFinished(header)));
             }
         }
 
         return [.. files.OrderByDescending(f => f.Time)];
     }
 
-    /// <summary>The result in a log's header, or null when the file can't be read or has none.</summary>
-    public static LogResult? ReadResult(string path)
+    /// <summary>
+    /// The log of the run that wrote a history entry at <paramref name="time"/>: the entry was written while that run was
+    /// going on. Null when there is none (an old log that was deleted, a run in the CLI).
+    /// </summary>
+    public static LogFile? OfRun(IEnumerable<LogFile> logs, DateTimeOffset time)
+    {
+        ArgumentNullException.ThrowIfNull(logs);
+
+        // WHY a second more: the header has the end without its fraction.
+        return logs
+            .Where(l => l.Kind is LogKind.Update or LogKind.GraphicsUpdate or LogKind.Rollback
+                && l.Time <= time
+                && l.Finished is { } finished && time < finished.AddSeconds(1))
+            .MaxBy(l => l.Time);
+    }
+
+    /// <summary>The first lines of a log, or nothing when the file can't be read.</summary>
+    private static string ReadHeader(string path)
     {
         try
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             byte[] buffer = new byte[HeaderBytes];
             int read = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
-            return ParseResult(Encoding.UTF8.GetString(buffer, 0, read));
+            return Encoding.UTF8.GetString(buffer, 0, read);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return null;
+            return "";
         }
     }
 
     /// <summary>The <c>Result:</c> line of a header.</summary>
     public static LogResult? ParseResult(string header)
     {
+        string? token = HeaderValue(header, ResultLabel);
+        return token is null ? null : Enum.GetValues<LogResult>().Where(r => Token(r) == token).Select(r => (LogResult?)r).FirstOrDefault();
+    }
+
+    /// <summary>The <c>Finished (UTC):</c> line of a header.</summary>
+    public static DateTimeOffset? ParseFinished(string header) =>
+        DateTimeOffset.TryParseExact(HeaderValue(header, FinishedLabel), HeaderTimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time) ? time : null;
+
+    private static string? HeaderValue(string header, string label)
+    {
         ArgumentNullException.ThrowIfNull(header);
-        foreach (string line in header.Split('\n'))
-        {
-            if (line.Length == 0)
-            {
-                // The header ends at the first empty line; the lines below are the log's own.
-                break;
-            }
 
-            if (line.StartsWith(ResultLabel, StringComparison.Ordinal))
-            {
-                string token = line[ResultLabel.Length..].TrimEnd('\r');
-                foreach (var result in Enum.GetValues<LogResult>())
-                {
-                    if (Token(result) == token)
-                    {
-                        return result;
-                    }
-                }
-
-                return null;
-            }
-        }
-
-        return null;
+        // The header ends at the first empty line; the lines below are the log's own.
+        return header.Split('\n')
+            .Select(l => l.TrimEnd('\r'))
+            .TakeWhile(l => l.Length > 0)
+            .FirstOrDefault(l => l.StartsWith(label, StringComparison.Ordinal))?[label.Length..];
     }
 
     /// <summary>A file's text, at most <see cref="MaxReadBytes"/> of it (then with a note that it was cut).</summary>

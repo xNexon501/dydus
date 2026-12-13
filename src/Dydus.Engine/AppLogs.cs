@@ -65,6 +65,19 @@ public static class AppLogs
         return [.. files.OrderByDescending(f => f.Time)];
     }
 
+    /// <summary>The app's own logs, to find the one of a run in the history (<see cref="LogFiles.OfRun"/>). None when the folder can't be read.</summary>
+    public static IReadOnlyList<LogFile> OwnLogs()
+    {
+        try
+        {
+            return LogFiles.List(Folder, fromNotifier: false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
     /// <summary>A log's text (cut at <see cref="LogFiles.MaxReadBytes"/>). A notifier file is read as the logged-on user.</summary>
     /// <exception cref="IOException">The file can't be read.</exception>
     /// <exception cref="UnauthorizedAccessException">The file can't be opened.</exception>

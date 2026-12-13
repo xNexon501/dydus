@@ -57,12 +57,11 @@
                               FontSize="12" MinHeight="28" Padding="10,2,0,4" VerticalAlignment="Center" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" />
                     <TextBlock Grid.Column="2" Text="{x:Bind ChannelNote, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" VerticalAlignment="Center"
                                Visibility="{x:Bind ChannelVisibility, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <!-- WHY they copy the address: see the DDU link below. -->
                     <StackPanel Grid.Column="3" VerticalAlignment="Center">
-                        <HyperlinkButton x:Uid="Gpu_CopyReleaseNotes" FontSize="12" Padding="8,4" Margin="0,0,-8,0" Visibility="{x:Bind ReleaseNotesVisibility, Mode=OneWay}"
-                                         Click="OnCopyReleaseNotesClick" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" />
-                        <HyperlinkButton x:Uid="Gpu_CopyIntelPage" FontSize="12" Padding="8,4" Margin="0,0,-8,0" Visibility="{x:Bind IntelPageVisibility, Mode=OneWay}"
-                                         Click="OnCopyIntelPageClick" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" />
+                        <HyperlinkButton x:Uid="Gpu_ReleaseNotes" FontSize="12" Padding="8,4" Margin="0,0,-8,0" Visibility="{x:Bind ReleaseNotesVisibility, Mode=OneWay}"
+                                         Click="OnReleaseNotesClick" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" />
+                        <HyperlinkButton x:Uid="Gpu_IntelPage" FontSize="12" Padding="8,4" Margin="0,0,-8,0" Visibility="{x:Bind IntelPageVisibility, Mode=OneWay}"
+                                         Click="OnIntelPageClick" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" />
                     </StackPanel>
                 </Grid>
             </StackPanel>
@@ -129,12 +128,10 @@
                             <StackPanel Spacing="8">
                                 <TextBlock x:Uid="Gpu_TroubleBody" TextWrapping="Wrap" />
                                 <TextBlock x:Uid="Gpu_TroubleSteps" TextWrapping="Wrap" />
-                                <!-- WHY no clickable link: DYDUŚ runs as administrator, and a browser started from it would run
-                                     as administrator too. The user copies the address instead. -->
                                 <StackPanel Orientation="Horizontal" Spacing="12">
                                     <TextBlock x:Name="DduUrl" Text="https://www.wagnardsoft.com/display-driver-uninstaller-ddu" IsTextSelectionEnabled="True"
                                                VerticalAlignment="Center" />
-                                    <Button x:Uid="Gpu_CopyLink" Click="OnCopyDduClick" />
+                                    <Button x:Uid="About_OpenLink" Click="OnDduClick" />
                                 </StackPanel>
                                 <TextBlock x:Uid="Gpu_TroubleNote" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

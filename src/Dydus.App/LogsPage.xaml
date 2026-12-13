@@ -34,26 +34,29 @@
         <TextBlock x:Name="EmptyText" Grid.Row="2" x:Uid="Logs_Empty" HorizontalAlignment="Center" VerticalAlignment="Center"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
 
-        <!-- The list and the selected log side by side; on a narrow window the list goes on top (set in code). -->
-        <Grid x:Name="BodyGrid" Grid.Row="2" ColumnSpacing="16" RowSpacing="12">
+        <!-- The list and the selected log side by side; on a narrow window one of them at a time (set in code). -->
+        <Grid x:Name="BodyGrid" Grid.Row="2" ColumnSpacing="16">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="ListColumn" Width="340" />
                 <ColumnDefinition x:Name="ViewColumn" Width="*" />
             </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-                <RowDefinition x:Name="ListRow" Height="*" />
-                <RowDefinition x:Name="ViewRow" Height="0" />
-            </Grid.RowDefinitions>
 
-            <ListView x:Name="LogsList" SelectionMode="Single" SelectionChanged="OnLogSelected">
+            <ListView x:Name="LogsList" SelectionMode="Single" SelectionChanged="OnLogSelected" IsItemClickEnabled="True" ItemClick="OnLogClick">
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="local:LogRow">
-                        <StackPanel Padding="0,6" Spacing="2">
-                            <TextBlock Text="{x:Bind Kind}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}">
-                                <Run Text="{x:Bind Time}" /><Run Text="{x:Bind ResultSuffix}" />
-                            </TextBlock>
-                        </StackPanel>
+                        <Grid ColumnSpacing="12" Padding="0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon Style="{x:Bind Icon}" FontSize="16" />
+                            <StackPanel Grid.Column="1" Spacing="2">
+                                <TextBlock Text="{x:Bind Kind}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}">
+                                    <Run Text="{x:Bind Time}" /><Run Text="{x:Bind ResultSuffix}" />
+                                </TextBlock>
+                            </StackPanel>
+                        </Grid>
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>
@@ -64,15 +67,17 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <Grid ColumnSpacing="8">
+                <Grid>
                     <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="ViewTitle" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                    <Button x:Name="CopyButton" Grid.Column="1" x:Uid="Logs_Copy" IsEnabled="False" Click="OnCopyClick" />
-                    <Button x:Name="CopyPathButton" Grid.Column="2" x:Uid="Logs_CopyPath" IsEnabled="False" Click="OnCopyPathClick" />
+                    <Button x:Name="BackButton" x:Uid="Logs_Back" Margin="0,0,12,0" Visibility="Collapsed" Click="OnBackClick" />
+                    <TextBlock x:Name="ViewTitle" Grid.Column="1" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <Button x:Name="CopyButton" Grid.Column="2" x:Uid="Logs_Copy" Margin="8,0,0,0" IsEnabled="False" Click="OnCopyClick" />
+                    <Button x:Name="CopyPathButton" Grid.Column="3" x:Uid="Logs_CopyPath" Margin="8,0,0,0" IsEnabled="False" Click="OnCopyPathClick" />
                 </Grid>
                 <ScrollViewer Grid.Row="1">
                     <TextBlock x:Name="ViewText" IsTextSelectionEnabled="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12" Margin="0,0,12,12" />

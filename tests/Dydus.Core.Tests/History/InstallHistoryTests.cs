@@ -33,6 +33,19 @@ public class InstallHistoryTests
     }
 
     [Fact]
+    public void RunKindAndRelease_AreKept_AndMissingInOlderFiles()
+    {
+        var entry = Entry("a") with { Run = "a", Kind = "Network", New = new HistoryDriver("32.0.21045.29003", null, null, null, "26.11.2") };
+
+        Assert.Equal(entry, InstallHistory.Deserialize(InstallHistory.Empty.Add(entry).Serialize()).Entries[0]);
+
+        string older = InstallHistory.Empty.Add(Entry("a")).Serialize();
+        Assert.DoesNotContain("\"run\"", older, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"kind\"", older, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"release\"", older, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Deserialize_OtherSchemaVersion_Throws() =>
         Assert.Throws<InvalidDataException>(() => InstallHistory.Deserialize("""{"schemaVersion": 99, "entries": []}"""));
 

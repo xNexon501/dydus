@@ -260,13 +260,13 @@
     <value>History</value>
   </data>
   <data name="History_Body.Text" xml:space="preserve">
-    <value>Every driver change DYDUŚ made on this PC. For the newest change on a device you can restore the driver it had before.</value>
+    <value>What DYDUŚ changed on this PC and how to undo it.</value>
   </data>
   <data name="History_Refresh.Content" xml:space="preserve">
     <value>Refresh</value>
   </data>
   <data name="History_Restore.Content" xml:space="preserve">
-    <value>Restore previous driver</value>
+    <value>Restore previous</value>
   </data>
   <data name="History_Empty.Text" xml:space="preserve">
     <value>No driver changes yet.</value>
@@ -523,23 +523,11 @@
   <data name="Gpu_RollbackNote" xml:space="preserve">
     <value>The helper programs that came with the new driver stay.</value>
   </data>
-  <data name="Gpu_CopyReleaseNotes.Content" xml:space="preserve">
-    <value>Copy the release notes link</value>
-  </data>
-  <data name="Gpu_CopyIntelPage.Content" xml:space="preserve">
-    <value>Copy the link to Intel's page</value>
-  </data>
   <data name="Gpu_IntelUpToDate" xml:space="preserve">
     <value>Nothing newer in Microsoft's catalog. Intel may have a newer one on its own site; DYDUŚ does not download from there.</value>
   </data>
   <data name="Gpu_IntelNoOffer" xml:space="preserve">
     <value>Microsoft's catalog has no Intel driver for this card. Intel may have one on its own site; DYDUŚ does not download from there.</value>
-  </data>
-  <data name="Gpu_CopyLink.Content" xml:space="preserve">
-    <value>Copy link</value>
-  </data>
-  <data name="Gpu_CopyFailed" xml:space="preserve">
-    <value>The link could not be copied: {0}</value>
   </data>
   <data name="Gpu_RunFailed" xml:space="preserve">
     <value>The install stopped because of an error</value>
@@ -629,13 +617,10 @@
     <value>About</value>
   </data>
   <data name="About_Promise.Text" xml:space="preserve">
-    <value>Free and open source. No telemetry, no ads, nothing running in the background.</value>
+    <value>Free and open source. No telemetry, no ads, nothing in the background unless you turn it on.</value>
   </data>
   <data name="About_License.Text" xml:space="preserve">
     <value>License: GNU GPL version 3.</value>
-  </data>
-  <data name="About_CopyLink.Content" xml:space="preserve">
-    <value>Copy link</value>
   </data>
   <data name="About_SystemHeader.Text" xml:space="preserve">
     <value>System information</value>
@@ -1107,20 +1092,17 @@ Before anything is removed, a restore point is created, and right before each re
   <data name="About_CheckRelease.Content" xml:space="preserve">
     <value>Check for updates</value>
   </data>
-  <data name="About_CopyReleaseLink.Content" xml:space="preserve">
-    <value>Copy link</value>
-  </data>
   <data name="About_ReleaseNewest" xml:space="preserve">
     <value>You have the newest version.</value>
   </data>
   <data name="About_ReleaseAvailable" xml:space="preserve">
-    <value>{0} {1} is available ({2}). Copy the link and open it in your browser.</value>
+    <value>{0} {1} is available ({2}).</value>
   </data>
   <data name="About_ReleaseNone" xml:space="preserve">
     <value>No release has been published yet.</value>
   </data>
   <data name="About_ReleaseFailed" xml:space="preserve">
-    <value>Could not check for updates: {0}</value>
+    <value>GitHub did not answer. Try again later.</value>
   </data>
   <data name="Portable_InstallButton.Content" xml:space="preserve">
     <value>Install</value>
@@ -1210,7 +1192,7 @@ Before anything is removed, a restore point is created, and right before each re
     <value>Logs</value>
   </data>
   <data name="Logs_Body.Text" xml:space="preserve">
-    <value>Every check, update, rollback, cleanup and device fix keeps a log on this PC (the newest 30), next to the crash reports. Nothing is sent anywhere. Logs can contain device names and IDs: look through one before you paste it into a bug report.</value>
+    <value>Everything DYDUŚ does keeps a log on this PC (the newest 30), next to the crash reports. Nothing is sent anywhere. Logs can contain device names and IDs: look through one before you share it.</value>
   </data>
   <data name="Logs_Empty.Text" xml:space="preserve">
     <value>No logs yet. A log appears here after the first check.</value>
@@ -2041,7 +2023,7 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
     <value>release {0} -&gt; {1}</value>
   </data>
   <data name="Results_RealtekButton" xml:space="preserve">
-    <value>Copy address</value>
+    <value>Open the page</value>
   </data>
   <data name="Group_MissingDriver" xml:space="preserve">
     <value>No driver</value>
@@ -2312,5 +2294,86 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   </data>
   <data name="Gpu_NotChecked" xml:space="preserve">
     <value>This version is not checked yet. Click "Check again".</value>
+  </data>
+  <data name="History_Today" xml:space="preserve">
+    <value>Today</value>
+  </data>
+  <data name="History_Yesterday" xml:space="preserve">
+    <value>Yesterday</value>
+  </data>
+  <data name="History_RunInstalled_One" xml:space="preserve">
+    <value>{1} of 1 installed</value>
+  </data>
+  <data name="History_RunInstalled_Few" xml:space="preserve">
+    <value>{1} of {0} installed</value>
+  </data>
+  <data name="History_RunInstalled_Many" xml:space="preserve">
+    <value>{1} of {0} installed</value>
+  </data>
+  <data name="History_RunStopped" xml:space="preserve">
+    <value>, then stopped</value>
+  </data>
+  <data name="History_RunNothing" xml:space="preserve">
+    <value>nothing was installed</value>
+  </data>
+  <data name="History_RunNothingStopped" xml:space="preserve">
+    <value>stopped, nothing was installed</value>
+  </data>
+  <data name="History_RunCard" xml:space="preserve">
+    <value>graphics card</value>
+  </data>
+  <data name="History_RunRollback" xml:space="preserve">
+    <value>driver restore</value>
+  </data>
+  <data name="History_More_One" xml:space="preserve">
+    <value>and 1 more driver</value>
+  </data>
+  <data name="History_More_Few" xml:space="preserve">
+    <value>and {0} more drivers</value>
+  </data>
+  <data name="History_More_Many" xml:space="preserve">
+    <value>and {0} more drivers</value>
+  </data>
+  <data name="History_Kept_One" xml:space="preserve">
+    <value>1 driver left as it was</value>
+  </data>
+  <data name="History_Kept_Few" xml:space="preserve">
+    <value>{0} drivers left as they were</value>
+  </data>
+  <data name="History_Kept_Many" xml:space="preserve">
+    <value>{0} drivers left as they were</value>
+  </data>
+  <data name="About_OpenLink.Content" xml:space="preserve">
+    <value>Open in browser</value>
+  </data>
+  <data name="About_OpenRelease.Content" xml:space="preserve">
+    <value>Open the page</value>
+  </data>
+  <data name="About_ReleaseOffline" xml:space="preserve">
+    <value>No internet connection.</value>
+  </data>
+  <data name="Link_Copied" xml:space="preserve">
+    <value>The browser could not be opened. The address is on the clipboard: {0}</value>
+  </data>
+  <data name="Link_NotOpened" xml:space="preserve">
+    <value>The browser could not be opened. The address: {0}</value>
+  </data>
+  <data name="Gpu_ReleaseNotes.Content" xml:space="preserve">
+    <value>Release notes</value>
+  </data>
+  <data name="Gpu_IntelPage.Content" xml:space="preserve">
+    <value>Intel's page</value>
+  </data>
+  <data name="Logs_Back.Content" xml:space="preserve">
+    <value>All logs</value>
+  </data>
+  <data name="History_RunAll_One" xml:space="preserve">
+    <value>1 driver installed</value>
+  </data>
+  <data name="History_RunAll_Few" xml:space="preserve">
+    <value>{0} drivers installed</value>
+  </data>
+  <data name="History_RunAll_Many" xml:space="preserve">
+    <value>{0} drivers installed</value>
   </data>
 </root>

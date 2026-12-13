@@ -6,6 +6,8 @@ namespace Dydus.Engine;
 /// <summary>The install history on disk: every added entry is saved at once, so a crash loses at most the current install.</summary>
 public sealed class HistoryFile
 {
+    private string? _run;
+
     private HistoryFile(string path, InstallHistory history)
     {
         Path = path;
@@ -39,10 +41,16 @@ public sealed class HistoryFile
     /// <summary>The history at <paramref name="path"/>, without the folder checks of <see cref="TryOpen"/>: for tests.</summary>
     internal static HistoryFile OpenUnchecked(string path) => new(path, InstallHistory.Load(path));
 
+    /// <summary>
+    /// Adds and saves an entry. WHY the first entry's ID names the run: the file is opened once for each run (an update, a
+    /// rollback), so everything added through this object belongs together.
+    /// </summary>
     public void Add(HistoryEntry entry)
     {
-        var next = Current.Add(entry);
+        ArgumentNullException.ThrowIfNull(entry);
+        var next = Current.Add(entry with { Run = _run ?? entry.Id });
         next.Save(Path);
         Current = next;
+        _run ??= entry.Id;
     }
 }

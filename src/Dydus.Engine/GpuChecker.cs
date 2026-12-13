@@ -85,7 +85,7 @@ public static class GpuChecker
                 IGpuDriverSource source = gpu.Vendor == GpuVendor.Nvidia ? nvidia : amd;
                 var check = await CheckOneAsync(source, gpu, channels.For(gpu.Vendor), history, ct).ConfigureAwait(false);
                 checks.Add(gpu.Vendor == GpuVendor.Amd
-                    ? check with { AmdVersion = AmdRelease.MarketingVersion(DriverKey.ReadString(gpu.Device.InstanceId, AmdVersionValue)) }
+                    ? check with { AmdVersion = AmdVersionOf(gpu.Device) }
                     : check);
             }
 
@@ -96,6 +96,9 @@ public static class GpuChecker
             catalog?.Dispose();
         }
     }
+
+    /// <summary>The version of the AMD card's driver as AMD writes it, or null when the driver doesn't say.</summary>
+    internal static string? AmdVersionOf(Device device) => AmdRelease.MarketingVersion(DriverKey.ReadString(device.InstanceId, AmdVersionValue));
 
     /// <summary>
     /// Catalog requests one Intel GPU's check may need (searches plus a details page). The Drivers check leaves this

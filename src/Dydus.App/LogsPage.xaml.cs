@@ -36,6 +36,15 @@ public sealed class LogRow(LogFile file)
         _ => "",
     };
 
+    /// <summary>The same icons as a run's summary.</summary>
+    public Style Icon { get; } = (file.Result switch
+    {
+        LogResult.Succeeded => RunMark.Installed,
+        LogResult.Partly => RunMark.Problem,
+        LogResult.Failed => RunMark.Failed,
+        _ => file.Kind == LogKind.Crash ? RunMark.Failed : RunMark.Unchanged,
+    }).Icon();
+
     public string ResultSuffix => Result.Length > 0 ? $" - {Result}" : "";
 
     /// <summary>WHY: a list item's name for screen readers; without it they read the class name.</summary>
@@ -48,8 +57,16 @@ public sealed class LogRow(LogFile file)
 /// </summary>
 public sealed partial class LogsPage : Page
 {
-    /// <summary>Below this width the list goes above the log's text instead of beside it.</summary>
+    /// <summary>
+    /// Below this width only the list or only the log is shown. WHY not one above the other: in the smallest window that
+    /// left six lines of the log.
+    /// </summary>
     private const double NarrowWidth = 760;
+
+    private bool _narrow;
+
+    /// <summary>On a narrow window: the log is shown and not the list.</summary>
+    private bool _reading;
 
     private bool _loading;
     private bool _loadAgain;
@@ -79,7 +96,9 @@ public sealed partial class LogsPage : Page
         RefreshButton.IsEnabled = false;
         ErrorBar.IsOpen = false;
         string? keep = _select ?? (LogsList.SelectedItem as LogRow)?.File.Path;
+        _reading |= _select is not null;
         _select = null;
+        Arrange();
         try
         {
             var rows = (await Task.Run(AppLogs.List)).Select(f => new LogRow(f)).ToList();
@@ -177,16 +196,44 @@ public sealed partial class LogsPage : Page
         }
     }
 
-    /// <summary>Side by side on a wide window; the list (a few rows high) above the text on a narrow one.</summary>
     private void OnSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        bool narrow = e.NewSize.Width < NarrowWidth;
-        ListColumn.Width = narrow ? new GridLength(1, GridUnitType.Star) : new GridLength(340);
-        ViewColumn.Width = narrow ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
-        ListRow.Height = narrow ? new GridLength(200) : new GridLength(1, GridUnitType.Star);
-        ViewRow.Height = narrow ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
-        Grid.SetColumn(ViewPanel, narrow ? 0 : 1);
-        Grid.SetRow(ViewPanel, narrow ? 1 : 0);
+        _narrow = e.NewSize.Width < NarrowWidth;
+        Arrange();
+    }
+
+    /// <summary>A click (or Enter), not the selection: the newest log is selected by itself, and arrow keys only walk the list.</summary>
+    private void OnLogClick(object sender, ItemClickEventArgs e)
+    {
+        _reading = true;
+        Arrange();
+        if (_narrow)
+        {
+            ScreenFocus.Move(this, BackButton);
+        }
+    }
+
+    private void OnBackClick(object sender, RoutedEventArgs e)
+    {
+        _reading = false;
+        Arrange();
+        if (LogsList.ContainerFromItem(LogsList.SelectedItem) is Control row)
+        {
+            ScreenFocus.Move(this, row);
+        }
+    }
+
+    /// <summary>Side by side on a wide window, one at a time on a narrow one.</summary>
+    private void Arrange()
+    {
+        bool list = !_narrow || !_reading;
+        bool view = !_narrow || _reading;
+        ListColumn.Width = !list ? new GridLength(0) : _narrow ? new GridLength(1, GridUnitType.Star) : new GridLength(340);
+        ViewColumn.Width = view ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        BodyGrid.ColumnSpacing = _narrow ? 0 : 16;
+        LogsList.Visibility = list ? Visibility.Visible : Visibility.Collapsed;
+        ViewPanel.Visibility = view ? Visibility.Visible : Visibility.Collapsed;
+        BackButton.Visibility = _narrow ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ShowError(string message)

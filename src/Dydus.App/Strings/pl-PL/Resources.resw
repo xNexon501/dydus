@@ -259,13 +259,13 @@
     <value>Historia</value>
   </data>
   <data name="History_Body.Text" xml:space="preserve">
-    <value>Każda zmiana sterownika wykonana przez DYDUŚ na tym komputerze. Dla najnowszej zmiany na urządzeniu możesz przywrócić poprzedni sterownik.</value>
+    <value>Co DYDUŚ zmienił na tym komputerze i jak to cofnąć.</value>
   </data>
   <data name="History_Refresh.Content" xml:space="preserve">
     <value>Odśwież</value>
   </data>
   <data name="History_Restore.Content" xml:space="preserve">
-    <value>Przywróć poprzedni sterownik</value>
+    <value>Przywróć poprzedni</value>
   </data>
   <data name="History_Empty.Text" xml:space="preserve">
     <value>Brak zmian sterowników.</value>
@@ -522,23 +522,11 @@
   <data name="Gpu_RollbackNote" xml:space="preserve">
     <value>Programy pomocnicze, które przyszły z nowym sterownikiem, zostają.</value>
   </data>
-  <data name="Gpu_CopyReleaseNotes.Content" xml:space="preserve">
-    <value>Kopiuj link do informacji o wydaniu</value>
-  </data>
-  <data name="Gpu_CopyIntelPage.Content" xml:space="preserve">
-    <value>Kopiuj link do strony Intela</value>
-  </data>
   <data name="Gpu_IntelUpToDate" xml:space="preserve">
     <value>W katalogu Microsoftu nie ma nic nowszego. Intel może mieć nowszy na swojej stronie, DYDUŚ go stamtąd nie pobiera.</value>
   </data>
   <data name="Gpu_IntelNoOffer" xml:space="preserve">
     <value>W katalogu Microsoftu nie ma sterownika Intel dla tej karty. Może być na stronie Intela, DYDUŚ go stamtąd nie pobiera.</value>
-  </data>
-  <data name="Gpu_CopyLink.Content" xml:space="preserve">
-    <value>Kopiuj link</value>
-  </data>
-  <data name="Gpu_CopyFailed" xml:space="preserve">
-    <value>Nie udało się skopiować linku: {0}</value>
   </data>
   <data name="Gpu_RunFailed" xml:space="preserve">
     <value>Instalacja przerwana z powodu błędu</value>
@@ -628,13 +616,10 @@
     <value>O programie</value>
   </data>
   <data name="About_Promise.Text" xml:space="preserve">
-    <value>Darmowy i otwarty. Bez telemetrii, bez reklam, nic nie działa w tle.</value>
+    <value>Darmowy i otwarty. Bez telemetrii, bez reklam, nic nie działa w tle, dopóki tego nie włączysz.</value>
   </data>
   <data name="About_License.Text" xml:space="preserve">
     <value>Licencja: GNU GPL w wersji 3.</value>
-  </data>
-  <data name="About_CopyLink.Content" xml:space="preserve">
-    <value>Kopiuj link</value>
   </data>
   <data name="About_SystemHeader.Text" xml:space="preserve">
     <value>Informacje o systemie</value>
@@ -1106,20 +1091,17 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
   <data name="About_CheckRelease.Content" xml:space="preserve">
     <value>Sprawdź aktualizacje</value>
   </data>
-  <data name="About_CopyReleaseLink.Content" xml:space="preserve">
-    <value>Kopiuj link</value>
-  </data>
   <data name="About_ReleaseNewest" xml:space="preserve">
     <value>Masz najnowszą wersję.</value>
   </data>
   <data name="About_ReleaseAvailable" xml:space="preserve">
-    <value>Dostępny jest {0} {1} ({2}). Skopiuj link i otwórz go w przeglądarce.</value>
+    <value>Dostępny jest {0} {1} ({2}).</value>
   </data>
   <data name="About_ReleaseNone" xml:space="preserve">
     <value>Nie opublikowano jeszcze żadnego wydania.</value>
   </data>
   <data name="About_ReleaseFailed" xml:space="preserve">
-    <value>Nie udało się sprawdzić aktualizacji: {0}</value>
+    <value>GitHub nie odpowiedział. Spróbuj ponownie później.</value>
   </data>
   <data name="Portable_InstallButton.Content" xml:space="preserve">
     <value>Zainstaluj</value>
@@ -1209,7 +1191,7 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
     <value>Logi</value>
   </data>
   <data name="Logs_Body.Text" xml:space="preserve">
-    <value>Każde sprawdzanie, aktualizacja, przywrócenie sterownika, czyszczenie i naprawa urządzenia zostawia log na tym komputerze (30 najnowszych), obok raportów awarii. Nic nie jest nigdzie wysyłane. Logi mogą zawierać nazwy i identyfikatory urządzeń: przejrzyj log, zanim wkleisz go do zgłoszenia błędu.</value>
+    <value>Wszystko, co robi DYDUŚ, zostawia log na tym komputerze (30 najnowszych), obok raportów awarii. Nic nie jest nigdzie wysyłane. Logi mogą zawierać nazwy i identyfikatory urządzeń: przejrzyj log, zanim go komuś wyślesz.</value>
   </data>
   <data name="Logs_Empty.Text" xml:space="preserve">
     <value>Nie ma jeszcze logów. Log pojawi się tutaj po pierwszym sprawdzaniu.</value>
@@ -2043,7 +2025,7 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
     <value>wydanie {0} -&gt; {1}</value>
   </data>
   <data name="Results_RealtekButton" xml:space="preserve">
-    <value>Kopiuj adres</value>
+    <value>Otwórz stronę</value>
   </data>
   <data name="Group_MissingDriver" xml:space="preserve">
     <value>Brak sterownika</value>
@@ -2314,5 +2296,86 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   </data>
   <data name="Gpu_NotChecked" xml:space="preserve">
     <value>Ta wersja nie jest jeszcze sprawdzona. Kliknij "Sprawdź ponownie".</value>
+  </data>
+  <data name="History_Today" xml:space="preserve">
+    <value>Dzisiaj</value>
+  </data>
+  <data name="History_Yesterday" xml:space="preserve">
+    <value>Wczoraj</value>
+  </data>
+  <data name="History_RunInstalled_One" xml:space="preserve">
+    <value>zainstalowano {1} z 1</value>
+  </data>
+  <data name="History_RunInstalled_Few" xml:space="preserve">
+    <value>zainstalowano {1} z {0}</value>
+  </data>
+  <data name="History_RunInstalled_Many" xml:space="preserve">
+    <value>zainstalowano {1} z {0}</value>
+  </data>
+  <data name="History_RunStopped" xml:space="preserve">
+    <value>, potem przerwano</value>
+  </data>
+  <data name="History_RunNothing" xml:space="preserve">
+    <value>nic nie zainstalowano</value>
+  </data>
+  <data name="History_RunNothingStopped" xml:space="preserve">
+    <value>przerwano, nic nie zainstalowano</value>
+  </data>
+  <data name="History_RunCard" xml:space="preserve">
+    <value>karta graficzna</value>
+  </data>
+  <data name="History_RunRollback" xml:space="preserve">
+    <value>przywracanie sterownika</value>
+  </data>
+  <data name="History_More_One" xml:space="preserve">
+    <value>i jeszcze 1 sterownik</value>
+  </data>
+  <data name="History_More_Few" xml:space="preserve">
+    <value>i jeszcze {0} sterowniki</value>
+  </data>
+  <data name="History_More_Many" xml:space="preserve">
+    <value>i jeszcze {0} sterowników</value>
+  </data>
+  <data name="History_Kept_One" xml:space="preserve">
+    <value>1 sterownik został bez zmian</value>
+  </data>
+  <data name="History_Kept_Few" xml:space="preserve">
+    <value>{0} sterowniki zostały bez zmian</value>
+  </data>
+  <data name="History_Kept_Many" xml:space="preserve">
+    <value>{0} sterowników zostało bez zmian</value>
+  </data>
+  <data name="About_OpenLink.Content" xml:space="preserve">
+    <value>Otwórz w przeglądarce</value>
+  </data>
+  <data name="About_OpenRelease.Content" xml:space="preserve">
+    <value>Otwórz stronę</value>
+  </data>
+  <data name="About_ReleaseOffline" xml:space="preserve">
+    <value>Brak połączenia z internetem.</value>
+  </data>
+  <data name="Link_Copied" xml:space="preserve">
+    <value>Nie udało się otworzyć przeglądarki. Adres jest w schowku: {0}</value>
+  </data>
+  <data name="Link_NotOpened" xml:space="preserve">
+    <value>Nie udało się otworzyć przeglądarki. Adres: {0}</value>
+  </data>
+  <data name="Gpu_ReleaseNotes.Content" xml:space="preserve">
+    <value>Informacje o wydaniu</value>
+  </data>
+  <data name="Gpu_IntelPage.Content" xml:space="preserve">
+    <value>Strona Intela</value>
+  </data>
+  <data name="Logs_Back.Content" xml:space="preserve">
+    <value>Wszystkie logi</value>
+  </data>
+  <data name="History_RunAll_One" xml:space="preserve">
+    <value>zainstalowano 1 sterownik</value>
+  </data>
+  <data name="History_RunAll_Few" xml:space="preserve">
+    <value>zainstalowano {0} sterowniki</value>
+  </data>
+  <data name="History_RunAll_Many" xml:space="preserve">
+    <value>zainstalowano {0} sterowników</value>
   </data>
 </root>

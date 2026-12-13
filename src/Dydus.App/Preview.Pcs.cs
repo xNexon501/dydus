@@ -249,11 +249,39 @@ internal static partial class Preview
                 Past("20261014-181200-3", "2026-10-14 18:14", fingerprint, "3.12804.0.230", "3.12804.0.260", InstallResult.KeptCurrent, "Windows ranked the new driver as not better and kept the current one"),
                 Past("20261120-202100-1", "2026-11-20 20:21", intel, "31.0.101.5186", "32.0.101.6881", InstallResult.Installed),
                 Past("20261120-204500-1", "2026-11-20 20:45", intel, "32.0.101.6881", "31.0.101.5186", InstallResult.RolledBack) with { Source = Rollback.SourcePrefix + "20261120-202100-1", BackupFolder = null },
+                .. LongRun(),
                 Past("20261201-094000-1", "2026-12-01 09:40", dock, "6.3.9600.2352", "6.4.0.2430", InstallResult.Failed, "the download timed out"),
                 Past("20261201-094000-2", "2026-12-01 09:41", wifi, "3.3.0.633", "3.4.1.1002", InstallResult.Failed, Updater.CancelledReason),
             ],
         };
     }
+
+    /// <summary>A run of nine drivers, as written by this version (with its run ID), the last ones cancelled.</summary>
+    private static IEnumerable<HistoryEntry> LongRun()
+    {
+        const string Run = "20261125-181200-1";
+        (string Name, string Class, string? From, string To, InstallResult Result, string? Message)[] rows =
+        [
+            ("Network Controller", "Net", null, "24.40.0.4", InstallResult.Installed, null),
+            ("Intel(R) Wireless Bluetooth(R)", "Bluetooth", "24.40.0.3", "24.80.0.2", InstallResult.Installed, null),
+            ("Intel(R) Serial IO GPIO Host Controller", "System", "30.100.2129.8", "30.100.2417.30", InstallResult.Installed, null),
+            ("Intel(R) Serial IO I2C Host Controller", "System", "30.100.2129.8", "30.100.2417.30", InstallResult.Installed, null),
+            ("Realtek High Definition Audio", "MEDIA", "6.0.9427.1", "6.0.9701.1", InstallResult.Failed, "no INF in the package lists HDAUDIO\\FUNC_01 for this system"),
+            ("Intel(R) Management Engine Interface", "System", "2306.4.3.0", "2433.6.3.0", InstallResult.KeptCurrent, "Windows ranked the new driver as not better and kept the current one"),
+            ("USB Audio Device", "MEDIA", "1.2.3.4", "1.3.0.1", InstallResult.Installed, GpuUpdaterProblem),
+            ("Integrated Camera", "Camera", "10.0.22000.20315", "10.0.26100.20411", InstallResult.Failed, Updater.CancelledReason),
+            ("ELAN Input Device", "HIDClass", "26.1.0.4", "26.8.1.2", InstallResult.Failed, Updater.CancelledReason),
+        ];
+        return rows.Select((r, i) =>
+        {
+            var entry = Past($"20261125-181200-{i + 1}", $"2026-11-25 18:{12 + i}", Dev(r.Name, r.Class, $@"PCI\PREVIEW&{i}", r.From, "2025-06-10"), r.From ?? "", r.To, r.Result, r.Message) with { Run = Run };
+            return r.From is null
+                ? entry with { Old = new HistoryDriver(null, null, null, null), New = entry.New with { Provider = "Intel Corporation" }, Kind = nameof(DeviceKind.Network) }
+                : entry;
+        });
+    }
+
+    private const string GpuUpdaterProblem = "Windows reports a problem with the device now (Code 10, the device cannot start). Restart Windows; if the problem stays, roll back this update";
 
     private static HistoryEntry Past(string id, string time, Device device, string from, string to, InstallResult result, string? message = null) => new(
         id,
@@ -321,7 +349,18 @@ internal static partial class Preview
             ])
         {
             Laptop = true,
+            History =
+            [
+                AmdPast("20261020-200000-1", "2026-10-20 20:00", "32.0.21025.1024", "26.8.2", "32.0.21030.2001", "26.10.1"),
+                AmdPast("20251202-211500-1", "2025-12-02 21:15", "32.0.21030.2001", "26.10.1", "32.0.21030.2009", "26.10.1"),
+            ],
         };
+
+        static HistoryEntry AmdPast(string id, string time, string from, string fromRelease, string to, string toRelease)
+        {
+            var entry = Past(id, time, Gpu("AMD Radeon RX 6800 XT", @"PCI\VEN_1002&DEV_73BF", from, "2026-10-07", "Advanced Micro Devices, Inc."), from, to, InstallResult.Installed);
+            return entry with { Old = entry.Old with { Release = fromRelease }, New = entry.New with { Release = toRelease }, Source = "AMD Software: Adrenalin Edition " + toRelease };
+        }
     }
 
     /// <summary>No internet: every source fails.</summary>

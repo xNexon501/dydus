@@ -1,0 +1,97 @@
+using System.Runtime.InteropServices;
+using Windows.Win32;
+using Windows.Win32.Foundation;
+using Windows.Win32.UI.Shell;
+using IServiceProvider = Windows.Win32.System.Com.IServiceProvider;
+
+namespace Dydus.Windows;
+
+/// <summary>
+/// Opens web pages through the Windows shell that is already running. WHY: this process runs as administrator, and a
+/// browser it started itself would run as administrator too. Explorer runs as the logged-on user, so what it starts does
+/// as well (Raymond Chen, "How can I launch an unelevated process from my elevated process").
+/// </summary>
+public static class ShellLauncher
+{
+    /// <summary>WHY a limit: the calls go into Explorer, which may hang.</summary>
+    private static readonly TimeSpan _limit = TimeSpan.FromSeconds(10);
+
+    private const int ShowNormal = 1;
+
+    /// <summary>Opens <paramref name="page"/> in the user's browser.</summary>
+    /// <returns>Null when Explorer took it, else why not.</returns>
+    /// <exception cref="ArgumentException">Not a web page. WHY refused: the shell would run whatever else it is given.</exception>
+    public static async Task<string?> OpenPageAsync(Uri page)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        if (!page.IsAbsoluteUri || page.Scheme != Uri.UriSchemeHttps)
+        {
+            throw new ArgumentException("Only https addresses are opened.", nameof(page));
+        }
+
+        var done = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                Open(page.AbsoluteUri);
+                done.SetResult(null);
+            }
+#pragma warning disable CA1031 // WHY every exception: it is on its own thread, where one would end the app; the caller then copies the address.
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                done.SetResult(ex.Message);
+            }
+        })
+        {
+            IsBackground = true,
+        };
+
+        // WHY: the shell's objects are made for a single-threaded apartment.
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        try
+        {
+            return await done.Task.WaitAsync(_limit).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            return "The Windows shell did not answer.";
+        }
+    }
+
+    private static void Open(string address)
+    {
+        // The desktop is the one shell window that is always there; its view leads to the Application object in Explorer.
+        // Learn (FindWindowSW): S_FALSE and no object when the window is not found, e.g. when no shell runs.
+        var windows = (IShellWindows)new ShellWindows();
+        object desktop = windows.FindWindowSW((int)PInvoke.CSIDL_DESKTOP, null!, ShellWindowTypeConstants.SWC_DESKTOP, out _, ShellWindowFindWindowOptions.SWFO_NEEDDISPATCH)
+            ?? throw new InvalidOperationException("The Windows shell is not running.");
+        ((IServiceProvider)desktop).QueryService(PInvoke.SID_STopLevelBrowser, out IShellBrowser browser);
+        browser.QueryActiveShellView(out var view);
+        view.GetItemObject(_SVGIO.SVGIO_BACKGROUND, out IShellFolderViewDual folder);
+        var shell = (IShellDispatch2)folder.Application;
+
+        LetShellComeForward();
+        var file = (BSTR)Marshal.StringToBSTR(address);
+        try
+        {
+            shell.ShellExecute(file, "", "", "open", ShowNormal);
+        }
+        finally
+        {
+            Marshal.FreeBSTR(file);
+        }
+    }
+
+    /// <summary>WHY: otherwise the browser opens behind this window, because the click was made here and not in Explorer.</summary>
+    private static unsafe void LetShellComeForward()
+    {
+        uint process;
+        if (PInvoke.GetShellWindow() is { IsNull: false } window && PInvoke.GetWindowThreadProcessId(window, &process) != 0)
+        {
+            PInvoke.AllowSetForegroundWindow(process);
+        }
+    }
+}

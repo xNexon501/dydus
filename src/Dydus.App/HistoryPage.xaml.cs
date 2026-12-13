@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Dydus.Core.Gpu;
 using Dydus.Core.History;
 using Dydus.Core.Inf;
@@ -7,12 +8,16 @@ using Dydus.Engine;
 using Dydus.Windows;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 
 namespace Dydus.App;
 
-/// <summary>The History tab: every driver change, and "Restore previous driver" for the newest one on each device.</summary>
+/// <summary>The History tab: every driver change, run by run, and "Restore previous driver" for the newest one on each device.</summary>
 public sealed partial class HistoryPage : Page
 {
+    private readonly HashSet<string> _opened = [];
+    private InstallHistory _history = InstallHistory.Empty;
+    private string? _resultLog;
     private bool _busy;
 
     /// <summary>Raised after a previous driver was put back.</summary>
@@ -76,9 +81,55 @@ public sealed partial class HistoryPage : Page
     /// <summary>"Restore previous" in the summary of an update run: the same question as on this tab.</summary>
     internal void Restore(string entryId)
     {
-        if ((HistoryList.ItemsSource as List<HistoryRow>)?.FirstOrDefault(r => r.Entry.Id == entryId && r.CanRestore) is { } row)
+        if (_history.Entries.FirstOrDefault(e => e.Id == entryId) is { } entry && Rollback.CanRollBack(_history, entry))
         {
-            Restore(row.Entry);
+            Restore(entry);
+        }
+    }
+
+    private void OnShowLogClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: HistoryRow { LogPath: { } path } })
+        {
+            LogsLink.Show(path);
+        }
+    }
+
+    private void OnResultLogClick(object sender, RoutedEventArgs e)
+    {
+        if (_resultLog is { } path)
+        {
+            LogsLink.Show(path);
+        }
+    }
+
+    /// <summary>"and 5 more drivers": their rows take its place.</summary>
+    private void OnMoreClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: HistoryMore more }
+            || HistoryList.ItemsSource is not ObservableCollection<HistoryItem> items)
+        {
+            return;
+        }
+
+        int at = items.IndexOf(more);
+        if (at < 0)
+        {
+            return;
+        }
+
+        _opened.Add(more.RunId);
+        items.RemoveAt(at);
+        for (int i = 0; i < more.Rows.Count; i++)
+        {
+            items.Insert(at + i, more.Rows[i]);
+        }
+
+        // WHY: the clicked button is gone, and the focus would fall back to the top of the window.
+        HistoryList.UpdateLayout();
+        if (HistoryList.ContainerFromIndex(at) is { } first && FocusManager.FindFirstFocusableElement(first) is Control control)
+        {
+            control.Focus(FocusState.Programmatic);
         }
     }
 
@@ -106,6 +157,7 @@ public sealed partial class HistoryPage : Page
         }
 
         ResultBar.IsOpen = false;
+        string name = HistoryRow.NameOf(entry);
         using var runLock = TakeLock(out bool lockError);
         if (runLock is null)
         {
@@ -123,10 +175,8 @@ public sealed partial class HistoryPage : Page
             return;
         }
 
-        SetBusy(true, Strings.Format("Restore_Checking", entry.DeviceName));
+        SetBusy(true, Strings.Format("Restore_Checking", name));
         var runLog = new RunLog(LogKind.Rollback, DateTimeOffset.UtcNow);
-        RunLogView.Attach(runLog);
-        RunLogView.Visibility = Visibility.Visible;
         runLog.Line($"Roll back {entry.DeviceName} ({entry.DeviceInstanceId}): {entry.New.Version ?? "(new driver)"} -> {entry.Old.Version}, history entry {entry.Id}");
         try
         {
@@ -134,8 +184,8 @@ public sealed partial class HistoryPage : Page
             var (plan, problem) = await Task.Run(() => EngineCalls.Current.PrepareRollback(history.Current, entry.Id));
             if (plan is null)
             {
-                AppLogs.SaveFailure(runLog, problem?.Message ?? "the entry can't be rolled back");
-                ShowResult(InfoBarSeverity.Error, Strings.Get("Restore_NotRestored"), problem?.Message ?? "");
+                string? failed = AppLogs.SaveFailure(runLog, problem?.Message ?? "the entry can't be rolled back");
+                ShowResult(InfoBarSeverity.Error, Strings.Get("Restore_NotRestored"), problem?.Message ?? "", log: failed);
                 return;
             }
 
@@ -145,16 +195,16 @@ public sealed partial class HistoryPage : Page
                 runLog.Line("Note: the old driver's signature is valid, but whether its certificate was revoked could not be checked (no connection to the certificate servers).");
             }
 
-            BusyText.Text = Strings.Format("Restore_Installing", entry.DeviceName);
+            BusyText.Text = Strings.Format("Restore_Installing", name);
             if (Activity.CloseWhenDone)
             {
                 ShowClosingNote();
             }
             var outcome = await Task.Run(() => EngineCalls.Current.RollBack(plan, history));
             runLog.Line(LogLines.Entry(outcome.Entry) + (outcome.RebootRequired ? ", restart needed" : ""));
-            AppLogs.Save(runLog, outcome.Succeeded ? LogResult.Succeeded : LogResult.Failed, LogLines.Entry(outcome.Entry));
+            string? log = AppLogs.Save(runLog, outcome.Succeeded ? LogResult.Succeeded : LogResult.Failed, LogLines.Entry(outcome.Entry));
             string? ignoring = outcome.Succeeded && rules.Count > 0 ? StopOffering(rules) : null;
-            ShowOutcome(outcome, plan.RevocationChecked, ignoring);
+            ShowOutcome(outcome, plan.RevocationChecked, ignoring, log);
             if (outcome.Succeeded)
             {
                 RolledBack?.Invoke(this, outcome);
@@ -163,8 +213,8 @@ public sealed partial class HistoryPage : Page
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
             or InfFormatException or System.ComponentModel.Win32Exception)
         {
-            AppLogs.SaveFailure(runLog, ex.Message);
-            ShowResult(InfoBarSeverity.Error, Strings.Get("Restore_NotRestored"), ex.Message);
+            string? log = AppLogs.SaveFailure(runLog, ex.Message);
+            ShowResult(InfoBarSeverity.Error, Strings.Get("Restore_NotRestored"), ex.Message, log: log);
         }
         finally
         {
@@ -236,16 +286,17 @@ public sealed partial class HistoryPage : Page
 
     /// <param name="revocationChecked">False adds a note that the old driver's certificate revocation could not be checked.</param>
     /// <param name="ignoring">What happens with the version the device had, or null.</param>
-    private void ShowOutcome(RollbackOutcome outcome, bool revocationChecked, string? ignoring)
+    /// <param name="log">The rollback's log file, or null when it could not be saved.</param>
+    private void ShowOutcome(RollbackOutcome outcome, bool revocationChecked, string? ignoring, string? log)
     {
         var entry = outcome.Entry;
         if (!outcome.Succeeded)
         {
-            ShowResult(InfoBarSeverity.Error, Strings.Get("Restore_NotRestored"), entry.Message ?? "", outcome.RebootRequired);
+            ShowResult(InfoBarSeverity.Error, Strings.Get("Restore_NotRestored"), entry.Message ?? "", outcome.RebootRequired, log);
             return;
         }
 
-        string body = Strings.Format("Restore_DoneBody", entry.DeviceName, entry.New.Version ?? "?");
+        string body = Strings.Format("Restore_DoneBody", entry.DeviceName, HistoryRow.VersionOf(entry, entry.New) ?? "?");
         if (!revocationChecked)
         {
             body += " " + Strings.Get("Restore_RevocationNotChecked");
@@ -264,11 +315,11 @@ public sealed partial class HistoryPage : Page
 
         if (outcome.RebootRequired)
         {
-            ShowResult(InfoBarSeverity.Warning, Strings.Get("Restore_Restart"), body, showRestart: true);
+            ShowResult(InfoBarSeverity.Warning, Strings.Get("Restore_Restart"), body, showRestart: true, log);
         }
         else
         {
-            ShowResult(outcome.Warning is null ? InfoBarSeverity.Success : InfoBarSeverity.Warning, Strings.Get("Restore_Done"), body);
+            ShowResult(outcome.Warning is null ? InfoBarSeverity.Success : InfoBarSeverity.Warning, Strings.Get("Restore_Done"), body, log: log);
         }
     }
 
@@ -294,9 +345,10 @@ public sealed partial class HistoryPage : Page
 
     private void ShowList(InstallHistory history)
     {
-        var rows = HistoryRow.From(history);
-        HistoryList.ItemsSource = rows;
-        EmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        _history = history;
+        var items = HistoryRow.From(history, _opened);
+        HistoryList.ItemsSource = new ObservableCollection<HistoryItem>(items);
+        EmptyText.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>The window was closed during a restore: say it will close when the restore ends.</summary>
@@ -320,8 +372,10 @@ public sealed partial class HistoryPage : Page
         RefreshButton.IsEnabled = !busy;
     }
 
-    private void ShowResult(InfoBarSeverity severity, string title, string message, bool showRestart = false)
+    private void ShowResult(InfoBarSeverity severity, string title, string message, bool showRestart = false, string? log = null)
     {
+        _resultLog = log;
+        LogLink.Visibility = log is null ? Visibility.Collapsed : Visibility.Visible;
         ResultBar.Severity = severity;
         ResultBar.Title = title;
         ResultBar.Message = message;

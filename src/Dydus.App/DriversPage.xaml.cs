@@ -79,7 +79,7 @@ public sealed partial class DriversPage : Page
     internal bool IsChecking => _cancel is not null || _acerCheckDone is not null || _stopping;
 
     /// <summary>
-    /// "Install now" on a background check notification: the same check as "Scan my PC", with the notified updates
+    /// "Show updates" on a background check notification: the same check as "Scan my PC", with the notified updates
     /// ticked and the others not. Nothing is installed without the usual click and confirmation.
     /// </summary>
     internal void CheckFromNotification()
@@ -130,13 +130,13 @@ public sealed partial class DriversPage : Page
                 // WHY part of the scan and last: the results say whether the card waits for a driver, and the driver
                 // check has kept enough catalog requests for an Intel card.
                 steps.View.Run(steps.Graphics, Strings.Format("Step_GraphicsRunning", string.Join(", ", run.Gpus.Select(g => GpuRow.VendorName(g.Vendor)).Distinct())));
-                steps.View.Log("Graphics cards: checking the makers' packages (their own log is \"gpu-check\")");
-                await graphics.CheckFromScanAsync(dump.Devices, cancel.Token);
+                steps.View.Log("Graphics cards: checking the makers' packages");
+                await graphics.CheckFromScanAsync(dump.Devices, steps.View.RunLog, cancel.Token);
                 cancel.Token.ThrowIfCancellationRequested();
             }
 
             steps.View.Finish();
-            LogOutcome(steps.View, run);
+            LogOutcome(steps.View, run, CardFailed(run));
             IReadOnlyDictionary<string, bool>? ticks = null;
             if (tickFound)
             {

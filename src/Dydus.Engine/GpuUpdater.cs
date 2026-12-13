@@ -389,7 +389,7 @@ public static class GpuUpdater
         var newDriver = after?.Driver is { } now && now.Version != old?.Version
             ? new HistoryDriver(now.Version, now.Date, now.Provider, now.InfPath)
             : result == InstallResult.RebootRequired
-                ? new HistoryDriver(null, null, null, null)
+                ? new HistoryDriver(null, null, null, null, offer.Version)
                 : new HistoryDriver(offer.Version, offer.Date, null, null);
         return new HistoryEntry(
             id ?? history.Current.NewId(DateTimeOffset.Now),

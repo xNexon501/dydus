@@ -59,7 +59,7 @@ public sealed class GpuUpdaterTests : IDisposable
         // WHY empty: the new driver becomes active only after the restart; rollback then accepts any newer driver.
         var entry = Entry(InstallResult.RebootRequired, Card("32.0.15.8000"));
 
-        Assert.Equal(new HistoryDriver(null, null, null, null), entry.New);
+        Assert.Equal(new HistoryDriver(null, null, null, null, "621.40"), entry.New);
     }
 
     [Theory]

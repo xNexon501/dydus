@@ -297,4 +297,35 @@ public sealed class LogFilesTests : IDisposable
 
     private string? Write(RunLog log, LogResult result) =>
         LogFiles.Write(() => _folder.FullName, log, result, "summary", log.Started.AddMinutes(1), "0.1.0", "10.0.26300.0");
+
+    [Fact]
+    public void OfRun_TheLogThatWasOpenWhenTheEntryWasWritten()
+    {
+        static DateTimeOffset At(int minute, int second = 0, int ms = 0) => new(2026, 12, 12, 18, minute, second, ms, TimeSpan.Zero);
+        static LogFile Log(string name, LogKind kind, DateTimeOffset start, DateTimeOffset? end) => new(name, kind, start, LogResult.Partly, false, end);
+        LogFile[] logs =
+        [
+            Log("first", LogKind.Update, At(1), At(5, 30)),
+            Log("check", LogKind.Check, At(1), At(50)),
+            Log("card", LogKind.GraphicsUpdate, At(20), At(28)),
+            Log("unreadable", LogKind.Update, At(40), null),
+        ];
+
+        Assert.Equal("first", LogFiles.OfRun(logs, At(3))?.Path);
+        Assert.Equal("first", LogFiles.OfRun(logs, At(5, 30, 700))?.Path);
+        Assert.Null(LogFiles.OfRun(logs, At(5, 31)));
+        Assert.Equal("card", LogFiles.OfRun(logs, At(20))?.Path);
+        Assert.Null(LogFiles.OfRun(logs, At(41)));
+        Assert.Null(LogFiles.OfRun(logs, At(0)));
+    }
+
+    [Fact]
+    public void ParseFinished_ReadsWhatFormatWrote()
+    {
+        var end = new DateTimeOffset(2026, 12, 12, 19, 30, 15, 400, TimeSpan.FromHours(1));
+        string text = new RunLog(LogKind.Update, end.AddMinutes(-3)).Format(LogResult.Succeeded, "x", end, "1", "10");
+
+        Assert.Equal(new DateTimeOffset(2026, 12, 12, 18, 30, 15, TimeSpan.Zero), LogFiles.ParseFinished(text));
+        Assert.Null(LogFiles.ParseFinished("DYDUŚ log: update\n\nFinished (UTC): 2026-12-12 18:30:15\n"));
+    }
 }

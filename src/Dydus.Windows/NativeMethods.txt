@@ -138,3 +138,13 @@ LOCALE_SLIST
 GetDpiForWindow
 NetworkListManager
 INetworkListManager
+ShellWindows
+IShellWindows
+IServiceProvider
+IShellBrowser
+IShellView
+IShellFolderViewDual
+IShellDispatch2
+SID_STopLevelBrowser
+_SVGIO
+CSIDL_DESKTOP

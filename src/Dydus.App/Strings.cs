@@ -18,5 +18,10 @@ internal static class Strings
     public static string Count(string key, int number, params object[] more) =>
         Format($"{key}_{Plurals.Of(number, polish: Get("Plural_Rule") == "pl")}", [number, .. more]);
 
+    /// <summary>For dates with the month in words: Windows' own formats when its language is the app's, else the app's language.</summary>
+    public static CultureInfo Culture => Get("Plural_Rule") is var language && CultureInfo.CurrentCulture.TwoLetterISOLanguageName == language
+        ? CultureInfo.CurrentCulture
+        : CultureInfo.GetCultureInfo(language == "pl" ? "pl-PL" : "en-GB");
+
     public static string Format(string key, params object[] args) => string.Format(CultureInfo.CurrentCulture, Get(key), args);
 }

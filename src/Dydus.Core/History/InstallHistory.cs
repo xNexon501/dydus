@@ -23,7 +23,11 @@ public enum InstallResult
 
 /// <summary>A driver as recorded in the history: enough to show it and to find it again.</summary>
 /// <param name="InfName">Published INF name (<c>oem23.inf</c>) or, for a new package, the INF file name in the package.</param>
-public sealed record HistoryDriver(string? Version, DateOnly? Date, string? Provider, string? InfName);
+/// <param name="Release">
+/// The version as the driver's maker writes it, when Windows' number does not show it (AMD, e.g. <c>26.11.2</c>). Missing
+/// in files written before it existed.
+/// </param>
+public sealed record HistoryDriver(string? Version, DateOnly? Date, string? Provider, string? InfName, string? Release = null);
 
 /// <summary>One install (or rollback) on one device.</summary>
 /// <param name="Id">Short unique ID, also the backup folder name.</param>
@@ -36,6 +40,15 @@ public sealed record HistoryDriver(string? Version, DateOnly? Date, string? Prov
 /// <param name="OfferedVersion">
 /// The version the source listed, only when the package's own INF has another one (a PC maker's catalog). WHY kept: the
 /// next check offers the package under this version again. Missing in files written before it existed.
+/// </param>
+/// <param name="Run">
+/// The ID of the first entry of the run this one belongs to, so the history can show a run as one. Missing in files
+/// written before it existed.
+/// </param>
+/// <param name="Kind">
+/// The <see cref="Hardware.DeviceKind"/> of the package, only for a device that had no driver: such a device only has its
+/// bus's name ("Network Controller"). WHY text and not the enum: a kind added later must not make the file unreadable for
+/// an older version. Missing in files written before it existed.
 /// </param>
 public sealed record HistoryEntry(
     string Id,
@@ -51,7 +64,9 @@ public sealed record HistoryEntry(
     string? Message,
     long? RestorePoint,
     string? Addon = null,
-    string? OfferedVersion = null);
+    string? OfferedVersion = null,
+    string? Run = null,
+    string? Kind = null);
 
 /// <summary>The install history file: every entry ever written, oldest first.</summary>
 public sealed record InstallHistory(int SchemaVersion, IReadOnlyList<HistoryEntry> Entries)

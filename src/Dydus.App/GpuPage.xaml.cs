@@ -63,7 +63,9 @@ public sealed partial class GpuPage : Page
     /// The last step of "Scan my PC" on the Drivers tab: checks the graphics cards among the scanned devices. Skipped while
     /// an install from this tab runs (its view stays until the user moves on).
     /// </summary>
-    internal async Task CheckFromScanAsync(IReadOnlyList<Device> devices, CancellationToken ct)
+    /// <param name="scanLog">Gets the check's lines. WHY no log of its own: a scan is one thing to the user, and two logs each time
+    /// pushed the older ones out twice as fast.</param>
+    internal async Task CheckFromScanAsync(IReadOnlyList<Device> devices, RunLog scanLog, CancellationToken ct)
     {
         if (IsRunning)
         {
@@ -71,7 +73,7 @@ public sealed partial class GpuPage : Page
         }
 
         var earlier = Checks;
-        var check = CheckAsync(devices);
+        var check = CheckAsync(devices, scanLog: scanLog);
 
         // WHY this check's own source and not the field later: a newer check from this tab must not be cancelled by it.
         var own = _checkCancel;
@@ -120,7 +122,7 @@ public sealed partial class GpuPage : Page
     internal bool IsChecking => _checkCancel is not null;
 
     /// <summary>
-    /// "Install now" on a graphics card notification: checks the cards again (the tab's own check). The install still
+    /// "Show updates" on a graphics card notification: checks the cards again (the tab's own check). The install still
     /// needs the card's Install button and the confirmation.
     /// </summary>
     internal void CheckFromNotification() => _ = CheckAsync(null);
@@ -135,7 +137,8 @@ public sealed partial class GpuPage : Page
 
     /// <param name="devices">Devices of a scan that just ran; null scans again.</param>
     /// <param name="inCards">After a changed channel: its cards say that they are being checked, the page stays.</param>
-    private async Task CheckAsync(IReadOnlyList<Device>? devices, bool inCards = false)
+    /// <param name="scanLog">The log of the scan this check is a step of; null for a check with a log of its own.</param>
+    private async Task CheckAsync(IReadOnlyList<Device>? devices, bool inCards = false, RunLog? scanLog = null)
     {
         if (IsRunning)
         {
@@ -160,7 +163,7 @@ public sealed partial class GpuPage : Page
         }
 
         var channels = new GpuChannels(AppConfig.Settings.NvidiaChannel, AppConfig.Settings.AmdChannel);
-        var runLog = new RunLog(LogKind.GraphicsCheck, DateTimeOffset.UtcNow);
+        var runLog = scanLog ?? new RunLog(LogKind.GraphicsCheck, DateTimeOffset.UtcNow);
         CheckLog.Attach(runLog);
         runLog.Line($"Channels: NVIDIA {channels.Nvidia}, AMD {channels.Amd}");
         try
@@ -175,7 +178,7 @@ public sealed partial class GpuPage : Page
                     return await EngineCalls.Current.CheckGraphics(devices, channels, history, runLog.Line, cancel.Token).ConfigureAwait(false);
                 },
                 cancel.Token);
-            SaveCheckLog(runLog, checks);
+            LogChecks(runLog, checks, save: scanLog is null);
             if (_checkCancel == cancel && !IsRunning)
             {
                 // WHY the focus stays after a changed channel: it is on the list the user picked from.
@@ -184,8 +187,12 @@ public sealed partial class GpuPage : Page
         }
         catch (OperationCanceledException)
         {
-            runLog.Line("Check cancelled");
-            AppLogs.Save(runLog, LogResult.Cancelled, "cancelled");
+            if (scanLog is null)
+            {
+                runLog.Line("Check cancelled");
+                AppLogs.Save(runLog, LogResult.Cancelled, "cancelled");
+            }
+
             if (_checkCancel == cancel)
             {
                 ShowRows();
@@ -196,7 +203,15 @@ public sealed partial class GpuPage : Page
         {
             // WHY every exception: this runs from click handlers and from the Drivers tab without an await; anything
             // escaping would end the app. The lookups report their own failures per card.
-            AppLogs.SaveFailure(runLog, ex.Message);
+            if (scanLog is null)
+            {
+                AppLogs.SaveFailure(runLog, ex.Message);
+            }
+            else
+            {
+                scanLog.Line($"Graphics card check failed: {ex.Message}");
+            }
+
             if (_checkCancel == cancel)
             {
                 ShowError(ex.Message);
@@ -213,8 +228,8 @@ public sealed partial class GpuPage : Page
         }
     }
 
-    /// <summary>Ends a check's log with each card's result and saves it.</summary>
-    private static void SaveCheckLog(RunLog log, IReadOnlyList<GpuCheck> checks)
+    /// <summary>Adds each card's result to the log and saves it when it is this check's own.</summary>
+    private static void LogChecks(RunLog log, IReadOnlyList<GpuCheck> checks, bool save)
     {
         foreach (var check in checks)
         {
@@ -228,6 +243,12 @@ public sealed partial class GpuPage : Page
         string summary = checks.Count == 0
             ? "no graphics card from NVIDIA, AMD or Intel found"
             : $"graphics cards: {checks.Count}, with an update: {updates}, failed: {checks.Count(c => c.Error is not null)}";
+        if (!save)
+        {
+            log.Line($"Graphics cards done: {summary}");
+            return;
+        }
+
         log.Line($"Done: {summary}");
         AppLogs.Save(log, checks.Any(c => c.Error is not null) ? LogResult.Failed : LogResult.Succeeded, summary);
     }
@@ -662,29 +683,29 @@ public sealed partial class GpuPage : Page
         _runCancel.Cancel();
     }
 
-    private void OnCopyReleaseNotesClick(object sender, RoutedEventArgs e)
+    private void OnReleaseNotesClick(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is GpuRow { ReleaseNotes: { } notes })
         {
-            CopyLink(notes.AbsoluteUri);
+            OpenPage(notes);
         }
     }
 
-    private void OnCopyIntelPageClick(object sender, RoutedEventArgs e)
+    private void OnIntelPageClick(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is GpuRow { IntelPage: { } page })
         {
-            CopyLink(page.AbsoluteUri);
+            OpenPage(page);
         }
     }
 
-    private void OnCopyDduClick(object sender, RoutedEventArgs e) => CopyLink(DduUrl.Text);
+    private void OnDduClick(object sender, RoutedEventArgs e) => OpenPage(new Uri(DduUrl.Text));
 
-    private void CopyLink(string url)
+    private async void OpenPage(Uri page)
     {
-        if (ClipboardText.TryCopy(url) is { } error)
+        if (await WebLinks.OpenAsync(page) is { } problem)
         {
-            ShowError(Strings.Format("Gpu_CopyFailed", error));
+            ShowError(problem);
         }
     }
 

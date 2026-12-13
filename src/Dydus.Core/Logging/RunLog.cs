@@ -119,7 +119,7 @@ public sealed class RunLog
         var text = new StringBuilder();
         text.Append(CultureInfo.InvariantCulture, $"{ProductInfo.Name} log: {LogFiles.Token(Kind)}\n");
         text.Append(CultureInfo.InvariantCulture, $"Started (UTC): {Started.UtcDateTime:yyyy-MM-dd HH:mm:ss}\n");
-        text.Append(CultureInfo.InvariantCulture, $"Finished (UTC): {finishedUtc.UtcDateTime:yyyy-MM-dd HH:mm:ss}\n");
+        text.Append(CultureInfo.InvariantCulture, $"{LogFiles.FinishedLabel}{finishedUtc.UtcDateTime.ToString(LogFiles.HeaderTimeFormat, CultureInfo.InvariantCulture)}\n");
         text.Append(CultureInfo.InvariantCulture, $"Version: {version}\n");
         text.Append(CultureInfo.InvariantCulture, $"Windows: {windowsVersion}\n");
         text.Append(CultureInfo.InvariantCulture, $"{LogFiles.ResultLabel}{LogFiles.Token(result)}\n");

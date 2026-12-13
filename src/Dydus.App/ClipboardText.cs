@@ -3,10 +3,7 @@ using Windows.ApplicationModel.DataTransfer;
 
 namespace Dydus.App;
 
-/// <summary>
-/// Puts a web address on the clipboard. WHY copy instead of opening it: DYDUŚ runs as administrator, and a browser it
-/// started would run as administrator too.
-/// </summary>
+/// <summary>Puts text on the clipboard.</summary>
 internal static class ClipboardText
 {
     /// <returns>Null when copied, else the reason it failed.</returns>

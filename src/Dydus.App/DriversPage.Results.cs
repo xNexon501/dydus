@@ -451,7 +451,7 @@ public sealed partial class DriversPage
                 Button = Strings.Get("Results_RealtekButton"),
 
                 // WHY copied, not opened: a browser started from this elevated app would run elevated too.
-                Clicked = () => Copy(RealtekLanPage.PageUri.AbsoluteUri),
+                Clicked = () => OpenPage(RealtekLanPage.PageUri),
             });
         }
     }
@@ -480,6 +480,14 @@ public sealed partial class DriversPage
         if ((sender as FrameworkElement)?.DataContext is DeviceRow { HardwareId: { } id })
         {
             Copy(id);
+        }
+    }
+
+    private async void OpenPage(Uri page)
+    {
+        if (await WebLinks.OpenAsync(page) is { } problem)
+        {
+            ShowRunError(problem);
         }
     }
 

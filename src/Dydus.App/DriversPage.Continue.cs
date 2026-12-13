@@ -115,7 +115,7 @@ public sealed partial class DriversPage
             }
 
             var lookedUp = results.Run.Results.Where(r => r.CatalogPending).Select(r => r.Device.InstanceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            LogSummary(results.Log, run, run.Results.Where(r => lookedUp.Contains(r.Device.InstanceId)));
+            LogSummary(results.Log, run, run.Results.Where(r => lookedUp.Contains(r.Device.InstanceId)), CardFailed(run));
             static int Offers(CheckRun r) => r.Results.Count(d => d.Status == DeviceStatus.UpdateAvailable);
             var next = results with { Run = run, FoundLater = results.FoundLater + Math.Max(0, Offers(run) - Offers(results.Run)) };
             left = next.Pending;
