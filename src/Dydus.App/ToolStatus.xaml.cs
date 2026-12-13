@@ -1,4 +1,5 @@
 using Dydus.Core.Logging;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -74,6 +75,9 @@ public sealed partial class ToolStatus : UserControl
         ResultBar.Message = message;
         RestartButton.Visibility = showRestart ? Visibility.Visible : Visibility.Collapsed;
         ResultBar.IsOpen = true;
+
+        // WHY deferred: it has no place on the page before the next layout. Only matters when the status area scrolls.
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => ResultBar.StartBringIntoView());
     }
 
     internal void AddToResult(string text) => ResultBar.Message += " " + text;

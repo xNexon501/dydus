@@ -34,7 +34,7 @@ internal static class CheckCommand
             state =>
             {
                 plan = state.Plan(result.Found, settings.Ignored);
-                return state with { Found = [.. plan.Drivers, .. plan.GraphicsCards], Offline = result.Offline };
+                return state with { Found = [.. plan.Drivers, .. plan.GraphicsCards], Offline = result.Offline, Incomplete = result.Incomplete };
             },
             resetUnreadable: true);
 

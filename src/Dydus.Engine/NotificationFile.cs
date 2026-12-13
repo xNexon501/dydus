@@ -29,6 +29,22 @@ public static class NotificationFile
     {
         ArgumentNullException.ThrowIfNull(change);
 
+        return Locked(() =>
+        {
+            var state = Load(resetUnreadable);
+            if (change(state) is not { } next)
+            {
+                return state;
+            }
+
+            next.Save(BackgroundFiles.Notifications);
+            return next;
+        });
+    }
+
+    /// <summary>Runs <paramref name="work"/> as the logged-on user while no other notifier or app uses the file.</summary>
+    private static NotificationState Locked(Func<NotificationState> work)
+    {
         // WHY the lock is taken as the user too: a named object gets its default security from the token that creates
         // it, and one the elevated app created could not be opened by the notifier.
         return UserProfile.Run(() =>
@@ -50,14 +66,7 @@ public static class NotificationFile
 
             try
             {
-                var state = Load(resetUnreadable);
-                if (change(state) is not { } next)
-                {
-                    return state;
-                }
-
-                next.Save(BackgroundFiles.Notifications);
-                return next;
+                return work();
             }
             finally
             {
@@ -66,12 +75,16 @@ public static class NotificationFile
         });
     }
 
-    /// <summary>The notification state for showing it, or the default when there is no file yet.</summary>
+    /// <summary>
+    /// The notification state for showing it, or the default when there is no file yet. WHY under the lock too: the file
+    /// is saved by replacing it, and that fails while somebody reads it; a check would then end without a notification.
+    /// </summary>
     /// <exception cref="InvalidDataException">The file can't be read.</exception>
     /// <exception cref="JsonException">The same.</exception>
     /// <exception cref="IOException">The same.</exception>
+    /// <exception cref="TimeoutException">A notifier held the file too long.</exception>
     /// <exception cref="UnauthorizedAccessException">Also: the elevated app could not act as the user.</exception>
-    public static NotificationState Read() => UserProfile.Run(() => NotificationState.Load(BackgroundFiles.Notifications));
+    public static NotificationState Read() => Locked(() => NotificationState.Load(BackgroundFiles.Notifications));
 
     /// <summary>The app's settings as its copy has them; the defaults when the app hasn't written one or it can't be read.</summary>
     public static AppSettings LoadSettings()

@@ -138,10 +138,13 @@ public class NotificationStateTests
             """{"schemaVersion":1,"rules":[],"found":[{"kind":"bios","deviceInstanceId":"A","deviceName":"X","version":"1"}]}"""));
 
     [Fact]
-    public void Offline_IsKept_AndMissingInOlderFiles()
+    public void HowTheLastCheckWent_IsKept_AndMissingInOlderFiles()
     {
-        Assert.True(NotificationState.Deserialize((NotificationState.Default with { Offline = true }).Serialize()).Offline);
-        Assert.False(NotificationState.Deserialize("""{"schemaVersion":1,"rules":[],"found":[]}""").Offline);
+        var saved = NotificationState.Deserialize((NotificationState.Default with { Offline = true, Incomplete = true }).Serialize());
+        Assert.True(saved is { Offline: true, Incomplete: true });
+
+        var older = NotificationState.Deserialize("""{"schemaVersion":1,"rules":[],"found":[]}""");
+        Assert.True(older is { Offline: false, Incomplete: false });
     }
 
     [Fact]

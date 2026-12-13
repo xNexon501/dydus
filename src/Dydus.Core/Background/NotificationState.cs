@@ -39,13 +39,16 @@ public sealed record NotificationPlan(IReadOnlyList<FoundUpdate> Drivers, IReadO
 /// <param name="ReleaseNotificationsOff">"Never notify" on the release notification.</param>
 /// <param name="Offline">The last check reached nothing, so that it found nothing says nothing. Missing in files written
 /// before it existed.</param>
+/// <param name="Incomplete">A source with drivers did not answer in the last check, so there may be more than it found.
+/// Missing in files written before it existed.</param>
 public sealed record NotificationState(
     int SchemaVersion,
     IReadOnlyList<IgnoredUpdate> Rules,
     IReadOnlyList<FoundUpdate> Found,
     string? SkippedRelease = null,
     bool ReleaseNotificationsOff = false,
-    bool Offline = false)
+    bool Offline = false,
+    bool Incomplete = false)
 {
     public const int CurrentSchemaVersion = 1;
 

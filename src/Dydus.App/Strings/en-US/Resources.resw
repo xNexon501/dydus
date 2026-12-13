@@ -1209,6 +1209,9 @@ Before anything is removed, a restore point is created, and right before each re
   <data name="Settings_LanguageList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Language</value>
   </data>
+  <data name="Settings_LastCheckIncomplete" xml:space="preserve">
+    <value>Last check: {0}, nothing new, but not every source answered.</value>
+  </data>
   <data name="Results_BackgroundOffer" xml:space="preserve">
     <value>Check for updates in the background once a week? DYDUŚ only notifies you, it never installs anything by itself.</value>
   </data>
@@ -1599,8 +1602,9 @@ What is in it:
 
 How to use it:
 1. On the PC without internet: DYDUŚ &gt; Tools &gt; PC without internet &gt; Save device list.
-2. On a PC with internet: DYDUŚ &gt; Tools &gt; Download drivers, then choose this folder.
-3. Back on the PC without internet: DYDUŚ &gt; Tools &gt; Install from folder.
+2. On a PC with internet: DYDUŚ &gt; Tools &gt; PC without internet &gt; step 2 &gt; Open folder with the list, then
+   choose this folder.
+3. Back on the PC without internet: DYDUŚ &gt; Tools &gt; PC without internet &gt; step 3 &gt; Install from folder.
 Every package is checked again (signature, and that it fits the device) before it is installed.
 You can delete this folder when you no longer need it.
 </value>
@@ -1760,7 +1764,7 @@ Graphics card drivers and printer drivers are not in it: install fresh ones from
 
 How to use it:
 1. Keep this folder on a USB stick or another drive. Reinstalling Windows can erase the system drive.
-2. After the reinstall: DYDUŚ &gt; Tools &gt; Driver backup &gt; Restore, then choose this folder.
+2. After the reinstall: DYDUŚ &gt; Tools &gt; Driver backup &gt; step 2 &gt; Restore from backup, then choose this folder.
 Every driver is checked again (signature, and that it fits the device) before it is installed. A driver Windows
 already has in a newer version is left as it is.
 </value>
@@ -1864,5 +1868,8 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   </data>
   <data name="Kind_Extension" xml:space="preserve">
     <value>driver add-on</value>
+  </data>
+  <data name="Kind_Scanner" xml:space="preserve">
+    <value>scanner or camera</value>
   </data>
 </root>

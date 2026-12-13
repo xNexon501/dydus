@@ -15,6 +15,9 @@ public sealed partial class SettingsPage
 
     private static readonly TimeSpan _watchInterval = TimeSpan.FromSeconds(2);
 
+    /// <summary>Failed reads in a row until following a check gives up.</summary>
+    private const int MaxFailures = 5;
+
     private static readonly TimeSpan _startLimit = TimeSpan.FromSeconds(30);
 
     private BackgroundStatus? _background;
@@ -48,7 +51,6 @@ public sealed partial class SettingsPage
             }
         });
         WarnIfNotUnregistered(unregistered);
-        Watch();
     }
 
     private async void OnBackgroundToggled(object sender, RoutedEventArgs e)
@@ -118,7 +120,8 @@ public sealed partial class SettingsPage
 
     /// <summary>
     /// Follows a running check until it ends, so the page says what it found. WHY asking every two seconds: Task
-    /// Scheduler's end-of-task event is written to an event log that is off by default.
+    /// Scheduler's end-of-task event is written to an event log that is off by default. Only the task is asked; the page
+    /// is read and shown again once, at the end, so nothing on it moves meanwhile.
     /// </summary>
     private async void Watch()
     {
@@ -130,6 +133,7 @@ public sealed partial class SettingsPage
         _watching = true;
         try
         {
+            int failures = 0;
             while (Visibility == Visibility.Visible && (Checking || _backgroundBusy))
             {
                 await Task.Delay(_watchInterval);
@@ -140,28 +144,35 @@ public sealed partial class SettingsPage
                 }
 
                 BackgroundStatus? status;
-                NotificationState? notifications;
                 try
                 {
-                    (status, notifications) = await Task.Run(ReadBackground);
+                    status = await Task.Run(EngineCalls.Current.ReadBackground);
+                    failures = 0;
                 }
                 catch (Exception ex) when (BackgroundCopy.IsError(ex))
                 {
-                    // Asked again when the page is opened, with the error shown.
-                    _checkStarted = null;
-                    break;
-                }
-
-                if (!_backgroundBusy)
-                {
-                    _background = status;
-                    _notifications = notifications;
-                    if (!Checking)
+                    // One failed read says nothing about the check; after a few the page is read again, which shows why.
+                    if (++failures < MaxFailures)
                     {
-                        _checkStarted = null;
+                        continue;
                     }
 
-                    ShowBackground();
+                    _checkStarted = null;
+                    _watching = false;
+                    await RunBackgroundAsync(() => { });
+                    return;
+                }
+
+                if (_backgroundBusy)
+                {
+                    continue;
+                }
+
+                _background = status;
+                if (!Checking)
+                {
+                    _checkStarted = null;
+                    await RunBackgroundAsync(() => { });
                 }
             }
         }
@@ -177,12 +188,6 @@ public sealed partial class SettingsPage
     /// </summary>
     private bool Checking => _background is { Running: true }
         || (_checkStarted is { } started && !(_background?.LastRun >= started) && DateTime.Now - started < _startLimit);
-
-    private static (BackgroundStatus? Status, NotificationState? Notifications) ReadBackground()
-    {
-        var status = EngineCalls.Current.ReadBackground();
-        return (status, status is { IsOn: true } ? EngineCalls.Current.ReadNotifications() : null);
-    }
 
     private void WarnIfNotUnregistered(bool unregistered)
     {
@@ -252,6 +257,12 @@ public sealed partial class SettingsPage
         {
             ShowBackgroundBar(InfoBarSeverity.Warning, Strings.Get("Settings_NotifierElsewhere"));
         }
+
+        // Whatever was changed, a check may run now (the scheduled one too), and the page says so until it ends.
+        if (Checking)
+        {
+            Watch();
+        }
     }
 
     private void ShowBackground()
@@ -313,6 +324,7 @@ public sealed partial class SettingsPage
         {
             (LastCheckResult.Ok, { Offline: true }) => Strings.Format("Settings_LastCheckOffline", last),
             (LastCheckResult.Ok, { Found.Count: > 0 and var found }) => Strings.Format("Settings_LastCheckFound", last, found),
+            (LastCheckResult.Ok, { Incomplete: true }) => Strings.Format("Settings_LastCheckIncomplete", last),
             (LastCheckResult.Ok, not null) => Strings.Format("Settings_LastCheckNothing", last),
             (LastCheckResult.Ok, null) => Strings.Format("Settings_LastCheckOk", last),
             (LastCheckResult.Failed, _) => Strings.Format("Settings_LastCheckFailed", last),

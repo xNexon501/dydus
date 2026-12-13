@@ -14,7 +14,8 @@ namespace Dydus.Engine;
 /// Neither Windows Update nor GitHub answered. WHY these two: they are asked on every PC and have nothing in common, so
 /// when both fail it is the connection and not one of them.
 /// </param>
-public sealed record BackgroundCheckResult(IReadOnlyList<FoundUpdate> Found, AppRelease? Latest, IReadOnlyList<string> Notes, bool Offline = false);
+/// <param name="Incomplete">Windows Update or a graphics card's vendor did not answer: there may be more than what was found.</param>
+public sealed record BackgroundCheckResult(IReadOnlyList<FoundUpdate> Found, AppRelease? Latest, IReadOnlyList<string> Notes, bool Offline = false, bool Incomplete = false);
 
 /// <summary>
 /// The check the scheduled task runs, as the user without admin rights: the same sources as "Scan my PC", read-only.
@@ -61,7 +62,12 @@ public static class BackgroundCheck
             releaseFailed = true;
         }
 
-        return new BackgroundCheckResult(found, latest, notes, windowsUpdateFailed && releaseFailed);
+        return new BackgroundCheckResult(
+            found,
+            latest,
+            notes,
+            Offline: windowsUpdateFailed && releaseFailed,
+            Incomplete: windowsUpdateFailed || cards.Any(c => c.Error is not null));
     }
 
     /// <summary>

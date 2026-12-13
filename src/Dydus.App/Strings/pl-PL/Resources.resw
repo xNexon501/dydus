@@ -1208,6 +1208,9 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
   <data name="Settings_LanguageList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Język</value>
   </data>
+  <data name="Settings_LastCheckIncomplete" xml:space="preserve">
+    <value>Ostatnio: {0}, nic nowego, ale nie każde źródło odpowiedziało.</value>
+  </data>
   <data name="Results_BackgroundOffer" xml:space="preserve">
     <value>Sprawdzać aktualizacje w tle raz w tygodniu? DYDUŚ tylko powiadomi, nigdy niczego nie instaluje sam.</value>
   </data>
@@ -1599,8 +1602,10 @@ Co tu jest:
 
 Jak tego użyć:
 1. Na komputerze bez internetu: DYDUŚ &gt; Narzędzia &gt; Komputer bez internetu &gt; Zapisz listę urządzeń.
-2. Na komputerze z internetem: DYDUŚ &gt; Narzędzia &gt; Pobierz sterowniki, potem wybierz ten folder.
-3. Z powrotem na komputerze bez internetu: DYDUŚ &gt; Narzędzia &gt; Zainstaluj z folderu.
+2. Na komputerze z internetem: DYDUŚ &gt; Narzędzia &gt; Komputer bez internetu &gt; krok 2 &gt; Otwórz folder z listą,
+   potem wybierz ten folder.
+3. Z powrotem na komputerze bez internetu: DYDUŚ &gt; Narzędzia &gt; Komputer bez internetu &gt; krok 3 &gt; Zainstaluj
+   z folderu.
 Przed instalacją każdy pakiet jest sprawdzany ponownie (podpis i dopasowanie do urządzenia).
 Folder możesz usunąć, gdy nie będzie już potrzebny.
 </value>
@@ -1761,7 +1766,7 @@ Nie ma tu sterowników kart graficznych i drukarek: zainstaluj świeże od ich p
 
 Jak tego użyć:
 1. Trzymaj ten folder na pendrive albo innym dysku. Reinstalacja Windowsa może wymazać dysk systemowy.
-2. Po reinstalacji: DYDUŚ &gt; Narzędzia &gt; Kopia sterowników &gt; Przywróć z kopii, potem wybierz ten folder.
+2. Po reinstalacji: DYDUŚ &gt; Narzędzia &gt; Kopia sterowników &gt; krok 2 &gt; Przywróć z kopii, potem wybierz ten folder.
 Przed instalacją każdy sterownik jest sprawdzany ponownie (podpis i dopasowanie do urządzenia). Jeśli Windows
 ma już nowszą wersję sterownika, zostaje ona bez zmian.
 </value>
@@ -1865,5 +1870,8 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   </data>
   <data name="Kind_Extension" xml:space="preserve">
     <value>dodatek do sterownika</value>
+  </data>
+  <data name="Kind_Scanner" xml:space="preserve">
+    <value>skaner lub kamera</value>
   </data>
 </root>

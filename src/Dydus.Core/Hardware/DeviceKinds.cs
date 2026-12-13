@@ -16,6 +16,9 @@ public enum DeviceKind
     System,
     Camera,
 
+    /// <summary>The "Image" class: scanners, and cameras from before the camera class existed.</summary>
+    Scanner,
+
     /// <summary>Keyboards, mice and other HID devices.</summary>
     Input,
     Monitor,
@@ -52,7 +55,7 @@ public static class DeviceKinds
         [new("88bae032-5a81-49f0-bc3d-a4ff138216d6")] = DeviceKind.Usb,
         [new("4d36e97d-e325-11ce-bfc1-08002be10318")] = DeviceKind.System,
         [new("ca3e7ab9-b4c3-4ae6-8251-579ef933890f")] = DeviceKind.Camera,
-        [new("6bdd1fc6-810f-11d0-bec7-08002be2092f")] = DeviceKind.Camera,
+        [new("6bdd1fc6-810f-11d0-bec7-08002be2092f")] = DeviceKind.Scanner,
         [new("4d36e96b-e325-11ce-bfc1-08002be10318")] = DeviceKind.Input,
         [new("4d36e96f-e325-11ce-bfc1-08002be10318")] = DeviceKind.Input,
         [new("745a17a0-74d3-11d0-b6fe-00a0c90f57da")] = DeviceKind.Input,

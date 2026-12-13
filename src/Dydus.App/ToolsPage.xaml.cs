@@ -48,8 +48,9 @@ public sealed partial class ToolsPage : Page
         RefreshButton.IsEnabled = false;
         try
         {
-            var (present, history) = await Task.Run(() => (EngineCalls.Current.Scan(), ReadHistory()));
-            ShowList(DeviceFixes.Problems(present), present, history);
+            var present = await Task.Run(EngineCalls.Current.Scan);
+            var problems = DeviceFixes.Problems(present);
+            ShowList(problems, present, problems.Any(DeviceFixes.SuggestDriverCheck) ? ReadHistory() : InstallHistory.Empty);
         }
         catch (Exception ex)
         {
@@ -222,7 +223,8 @@ public sealed partial class ToolsPage : Page
     /// <summary>
     /// What DYDUŚ installed, for the hint on a device whose new driver does not work. Empty when it can't be read now: a
     /// missing hint is no reason for an error here. WHY under the run lock: a run saves the history by replacing the
-    /// file, which fails while it is open here.
+    /// file, which fails while it is open here. WHY on the UI thread (a few ms): nothing the user clicks meanwhile can
+    /// then find the lock taken and say that another run is in progress.
     /// </summary>
     private static InstallHistory ReadHistory()
     {
@@ -256,8 +258,15 @@ public sealed partial class ToolsPage : Page
             return Strings.Get("Tools_HintDriver");
         }
 
+        bool restorable = Rollback.CanRollBack(history, entry);
+        if (!restorable && entry.Source.StartsWith(ReinstallBackup.SourceName, StringComparison.Ordinal))
+        {
+            // Put back from a driver backup: an older driver on purpose, nothing newer was looked for.
+            return Strings.Get("Tools_HintDriver");
+        }
+
         string when = entry.Time.ToLocalTime().ToString("d", CultureInfo.CurrentCulture);
-        return Strings.Format(Rollback.CanRollBack(history, entry) ? "Tools_HintRestore" : "Tools_HintNewest", when);
+        return Strings.Format(restorable ? "Tools_HintRestore" : "Tools_HintNewest", when);
     }
 
     /// <summary>The window was closed during a fix or a removal: say it will close when that ends.</summary>

@@ -55,6 +55,8 @@ public sealed partial class ToolsPage
         Open(null);
     }
 
+    private void OnSizeChanged(object sender, SizeChangedEventArgs e) => StatusScroll.MaxHeight = e.NewSize.Height * 0.45;
+
     private void OnTileClick(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: string tag } && Enum.TryParse(tag, out Tool tool))

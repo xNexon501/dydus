@@ -142,7 +142,10 @@ public sealed partial class SettingsPage : Page
         SkippedList.ItemsSource = rows;
         SkippedTitle.Text = Strings.Format("Settings_SkippedCount", rows.Count);
         SkippedNames.Text = string.Join(", ", rows.Select(r => r.Name).Distinct());
-        SkippedNone.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        // Rules that could not be read (the error bar says why) are not "none".
+        bool unread = _background is { IsOn: true } && _notifications is null;
+        SkippedNone.Visibility = rows.Count == 0 && !unread ? Visibility.Visible : Visibility.Collapsed;
         SkippedExpander.Visibility = rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
