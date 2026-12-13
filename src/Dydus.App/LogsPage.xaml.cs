@@ -217,10 +217,12 @@ public sealed partial class LogsPage : Page
     {
         _reading = false;
         Arrange();
-        if (LogsList.ContainerFromItem(LogsList.SelectedItem) is Control row)
-        {
-            ScreenFocus.Move(this, row);
-        }
+
+        // WHY the layout first: a list that was filled while hidden ("Show log") has no rows yet.
+        LogsList.UpdateLayout();
+        LogsList.ScrollIntoView(LogsList.SelectedItem);
+        LogsList.UpdateLayout();
+        ScreenFocus.Move(this, LogsList.ContainerFromItem(LogsList.SelectedItem) as Control ?? LogsList);
     }
 
     /// <summary>Side by side on a wide window, one at a time on a narrow one.</summary>

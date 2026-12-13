@@ -1102,7 +1102,7 @@ Before anything is removed, a restore point is created, and right before each re
     <value>No release has been published yet.</value>
   </data>
   <data name="About_ReleaseFailed" xml:space="preserve">
-    <value>GitHub did not answer. Try again later.</value>
+    <value>The check failed. Try again later.</value>
   </data>
   <data name="Portable_InstallButton.Content" xml:space="preserve">
     <value>Install</value>

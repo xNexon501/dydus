@@ -204,7 +204,7 @@ public sealed partial class HistoryPage : Page
             runLog.Line(LogLines.Entry(outcome.Entry) + (outcome.RebootRequired ? ", restart needed" : ""));
             string? log = AppLogs.Save(runLog, outcome.Succeeded ? LogResult.Succeeded : LogResult.Failed, LogLines.Entry(outcome.Entry));
             string? ignoring = outcome.Succeeded && rules.Count > 0 ? StopOffering(rules) : null;
-            ShowOutcome(outcome, plan.RevocationChecked, ignoring, log);
+            ShowOutcome(outcome, name, plan.RevocationChecked, ignoring, log);
             if (outcome.Succeeded)
             {
                 RolledBack?.Invoke(this, outcome);
@@ -251,7 +251,7 @@ public sealed partial class HistoryPage : Page
 
         var content = new StackPanel { Spacing = 12, MaxWidth = 520 };
         content.Children.Add(Dialogs.Text(Strings.Format("Restore_Body", HistoryRow.NameOf(entry), HistoryRow.VersionOf(entry, entry.New) ?? "?", HistoryRow.VersionOf(entry, entry.Old) ?? "?")));
-        if (HistoryRow.CardVendor(entry) is { } vendor)
+        if (HistoryRuns.CardVendor(entry) is { } vendor)
         {
             // WHY said before and not after: only here the user can still decide because of it.
             content.Children.Add(Dialogs.Text((vendor == GpuVendor.Nvidia ? Strings.Get("Gpu_RollbackAudio") + " " : "") + Strings.Get("Gpu_RollbackNote")));
@@ -284,10 +284,11 @@ public sealed partial class HistoryPage : Page
             ? Strings.Format("Restore_NotOfferedAgain", rules[0].Version!)
             : Strings.Format("Error_SaveSettings", error ?? "");
 
+    /// <param name="name">The device, named as in the question.</param>
     /// <param name="revocationChecked">False adds a note that the old driver's certificate revocation could not be checked.</param>
     /// <param name="ignoring">What happens with the version the device had, or null.</param>
     /// <param name="log">The rollback's log file, or null when it could not be saved.</param>
-    private void ShowOutcome(RollbackOutcome outcome, bool revocationChecked, string? ignoring, string? log)
+    private void ShowOutcome(RollbackOutcome outcome, string name, bool revocationChecked, string? ignoring, string? log)
     {
         var entry = outcome.Entry;
         if (!outcome.Succeeded)
@@ -296,7 +297,7 @@ public sealed partial class HistoryPage : Page
             return;
         }
 
-        string body = Strings.Format("Restore_DoneBody", entry.DeviceName, HistoryRow.VersionOf(entry, entry.New) ?? "?");
+        string body = Strings.Format("Restore_DoneBody", name, HistoryRow.VersionOf(entry, entry.New) ?? "?");
         if (!revocationChecked)
         {
             body += " " + Strings.Get("Restore_RevocationNotChecked");

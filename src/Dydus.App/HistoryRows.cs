@@ -41,7 +41,7 @@ public sealed class HistoryHeading : HistoryItem
         Text = run switch
         {
             { IsRollback: true } => Strings.Get("History_RunRollback"),
-            _ when run.Shown.Concat(run.Folded).Any(e => HistoryRow.CardVendor(e) is not null) => Strings.Get("History_RunCard"),
+            _ when run.Shown.Concat(run.Folded).Any(e => HistoryRuns.CardVendor(e) is not null) => Strings.Get("History_RunCard"),
             { Installed: 0, Stopped: true } => Strings.Get("History_RunNothingStopped"),
             { Installed: 0 } => Strings.Get("History_RunNothing"),
             _ when run.Installed == run.Planned => Strings.Count("History_RunAll", run.Planned),
@@ -179,25 +179,9 @@ public sealed partial class HistoryRow : HistoryItem
     private static string RestartText(HistoryEntry e) =>
         e.Time > DateTimeOffset.Now - TimeSpan.FromMilliseconds(Environment.TickCount64) ? Strings.Get("Summary_RestartToFinish") : "";
 
-    /// <summary>
-    /// The maker of the graphics card an entry is about; null for other devices. WHY from the matched PCI ID and the
-    /// package: an entry has no device class, and NVIDIA's and AMD's drivers for their PCI devices are only installed for
-    /// the card itself. Intel makes many other PCI devices, so its cards are known only by Windows' basic display driver
-    /// (display.inf) they had before.
-    /// </summary>
-    internal static GpuVendor? CardVendor(HistoryEntry e) => PciDeviceId.FromHardwareIds([e.MatchedId])?.Vendor switch
-    {
-        GpuVendor.Nvidia => GpuVendor.Nvidia,
-        GpuVendor.Amd when !e.Source.StartsWith("Microsoft Update Catalog", StringComparison.Ordinal) && !e.Source.StartsWith("AMD chipset", StringComparison.Ordinal) => GpuVendor.Amd,
-        GpuVendor.Intel when HadBasicDriver(e) => GpuVendor.Intel,
-        _ => null,
-    };
-
-    private static bool HadBasicDriver(HistoryEntry e) => string.Equals(e.Old.InfName, "display.inf", StringComparison.OrdinalIgnoreCase);
-
     /// <summary>WHY not always the device's own name: without a driver it has only its bus's, or that of Windows' basic driver.</summary>
     internal static string NameOf(HistoryEntry e) =>
-        CardVendor(e) is { } vendor && (e.Old.Version is null || HadBasicDriver(e)) ? Strings.Format("Card_Nameless", GpuRow.VendorName(vendor))
+        HistoryRuns.CardVendor(e) is { } vendor && (e.Old.Version is null || HistoryRuns.HadBasicDriver(e)) ? Strings.Format("Card_Nameless", GpuRow.VendorName(vendor))
         : e.Old.Version is null && Enum.TryParse<DeviceKind>(e.Kind, out var kind) && Enum.IsDefined(kind) && kind != DeviceKind.Other ? DeviceText.KindName(kind, PackageNames.ShortMaker(e.New.Provider))
         : e.DeviceName;
 
@@ -206,7 +190,7 @@ public sealed partial class HistoryRow : HistoryItem
     /// <summary>The version as the card's maker writes it, as on the Graphics card tab; the details have Windows' version.</summary>
     internal static string? VersionOf(HistoryEntry e, HistoryDriver driver) =>
         HasReleases(e) && driver.Release is { } release ? release
-        : driver.Version is { } version && CardVendor(e) == GpuVendor.Nvidia ? GpuRow.VersionOf(version, driver.Provider)
+        : driver.Version is { } version && HistoryRuns.CardVendor(e) == GpuVendor.Nvidia ? GpuRow.VersionOf(version, driver.Provider)
         : driver.Version ?? driver.Release;
 
     /// <summary>
@@ -229,7 +213,7 @@ public sealed partial class HistoryRow : HistoryItem
         $"{Strings.Get("Details_RestorePoint")}: {e.RestorePoint?.ToString(CultureInfo.InvariantCulture) ?? Strings.Get("Details_None")}",
         $"{Strings.Get("Details_Entry")}: {e.Id}") + (e.Message is { Length: > 0 } message ? $"\n{Strings.Get("Details_Message")}: {message}" : "");
 
-    private static string Driver(HistoryDriver d) => d.Version is null && d.InfName is null
+    private static string Driver(HistoryDriver d) => d.Version is null && d.InfName is null && d.Release is null
         ? Strings.Get("Row_NoDriver")
         : string.Join(", ", new[] { d.Version, d.Release, d.Date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), d.Provider, d.InfName }.Where(s => s is not null));
 }

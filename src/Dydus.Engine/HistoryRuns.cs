@@ -1,3 +1,4 @@
+using Dydus.Core.Gpu;
 using Dydus.Core.History;
 
 namespace Dydus.Engine;
@@ -45,7 +46,7 @@ public static class HistoryRuns
         var runs = new List<List<HistoryEntry>>();
         foreach (var entry in history.Entries)
         {
-            if (runs.Count > 0 && IsSameRun(runs[^1][^1], entry))
+            if (runs.Count > 0 && IsSameRun(runs[^1], entry))
             {
                 runs[^1].Add(entry);
             }
@@ -58,14 +59,44 @@ public static class HistoryRuns
         return [.. runs.Select(Run).Where(r => r.Shown.Count + r.Folded.Count > 0).Reverse()];
     }
 
-    private static bool IsSameRun(HistoryEntry before, HistoryEntry entry)
+    private static bool IsSameRun(List<HistoryEntry> run, HistoryEntry entry)
     {
+        var (first, before) = (run[0], run[^1]);
         if (before.Run is not null || entry.Run is not null)
         {
             return before.Run == entry.Run;
         }
 
-        return !IsRollback(before) && !IsRollback(entry) && (entry.Time - before.Time).Duration() <= _sameRun;
+        // WHY the source for a graphics card: its update is a run of its own, and the card's HDMI audio driver in it comes
+        // from the same package.
+        return !IsRollback(before) && !IsRollback(entry)
+            && (entry.Time - before.Time).Duration() <= _sameRun
+            && ((CardVendor(first) is null && CardVendor(entry) is null) || first.Source == entry.Source);
+    }
+
+    /// <summary>
+    /// The maker of the graphics card an entry is about; null for other devices. WHY from the matched PCI ID and the
+    /// package: an entry has no device class, and NVIDIA's and AMD's drivers for their PCI devices are only installed for
+    /// the card itself. Intel makes many other PCI devices, so its cards are known only by Windows' basic display driver
+    /// (display.inf) they had before.
+    /// </summary>
+    public static GpuVendor? CardVendor(HistoryEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return PciDeviceId.FromHardwareIds([entry.MatchedId])?.Vendor switch
+        {
+            GpuVendor.Nvidia => GpuVendor.Nvidia,
+            GpuVendor.Amd when !entry.Source.StartsWith("Microsoft Update Catalog", StringComparison.Ordinal) && !entry.Source.StartsWith("AMD chipset", StringComparison.Ordinal) => GpuVendor.Amd,
+            GpuVendor.Intel when HadBasicDriver(entry) => GpuVendor.Intel,
+            _ => null,
+        };
+    }
+
+    /// <summary>The device ran on the display driver that ships with Windows.</summary>
+    public static bool HadBasicDriver(HistoryEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return string.Equals(entry.Old.InfName, "display.inf", StringComparison.OrdinalIgnoreCase);
     }
 
     private static HistoryRun Run(List<HistoryEntry> entries)
@@ -93,5 +124,10 @@ public static class HistoryRuns
         : InstallReasons.Of(entry) == InstallReason.DeviceProblem ? 1
         : 2;
 
-    internal static bool IsRollback(HistoryEntry entry) => entry.Source.StartsWith(Rollback.SourcePrefix, StringComparison.Ordinal);
+    /// <summary>The entry was written by a rollback, also by one that failed.</summary>
+    public static bool IsRollback(HistoryEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return entry.Source.StartsWith(Rollback.SourcePrefix, StringComparison.Ordinal);
+    }
 }

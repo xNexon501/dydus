@@ -102,9 +102,6 @@ public sealed partial class DriversPage
         LogSummary(view, run, run.Results, cardFailed);
     }
 
-    /// <summary>One of the scanned graphics cards has no answer from its maker. A card too old for its maker's drivers is no failure.</summary>
-    private bool CardFailed(CheckRun run) => run.Gpus.Any(g => Graphics?.CheckOf(g.Device) is { Error: not null, Channel: not null });
-
     /// <param name="listed">The devices whose update or error gets a line: all of them after a check, only the ones a
     /// background catalog round looked up after that round (the others are in the log already).</param>
     private static void LogSummary(CheckSteps view, CheckRun run, IEnumerable<DeviceResult> listed, bool cardFailed)

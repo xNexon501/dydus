@@ -1101,7 +1101,7 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
     <value>Nie opublikowano jeszcze żadnego wydania.</value>
   </data>
   <data name="About_ReleaseFailed" xml:space="preserve">
-    <value>GitHub nie odpowiedział. Spróbuj ponownie później.</value>
+    <value>Sprawdzanie nie powiodło się. Spróbuj ponownie później.</value>
   </data>
   <data name="Portable_InstallButton.Content" xml:space="preserve">
     <value>Zainstaluj</value>

@@ -25,6 +25,7 @@ public sealed partial class AboutPage : Page
 {
     private SystemReport? _report;
     private Uri? _releasePage;
+    private string? _releaseError;
     private bool _loading;
 
     public AboutPage()
@@ -132,7 +133,7 @@ public sealed partial class AboutPage : Page
     {
         if (_report is not null)
         {
-            Copy($"{ProductInfo.Name} {ProductInfo.Version}\r\n{_report.ToText()}");
+            Copy($"{ProductInfo.Name} {ProductInfo.Version}\r\n{_report.ToText()}" + (_releaseError is { } error ? $"\r\nUpdate check: {error}" : ""));
         }
     }
 
@@ -151,6 +152,7 @@ public sealed partial class AboutPage : Page
         ReleaseRing.IsActive = true;
         ReleaseRing.Visibility = Visibility.Visible;
         _releasePage = null;
+        _releaseError = null;
         try
         {
             using var source = new AppReleaseSource();
@@ -173,7 +175,8 @@ public sealed partial class AboutPage : Page
         }
         catch (SourceException ex)
         {
-            // WHY the reason only as a tooltip: it is a technical English one, for a bug report.
+            // WHY the reason only as a tooltip and in the copied system information: it is a technical English one, for a bug report.
+            _releaseError = ex.Message;
             ReleaseText.Text = Strings.Get(await Task.Run(Connectivity.MayHaveInternet) ? "About_ReleaseFailed" : "About_ReleaseOffline");
             ToolTipService.SetToolTip(ReleaseText, ex.Message);
         }

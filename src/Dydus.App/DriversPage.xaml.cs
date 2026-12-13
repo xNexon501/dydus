@@ -125,18 +125,19 @@ public sealed partial class DriversPage : Page
             var log = LogTo(steps.View);
             var history = await Task.Run(() => EngineCalls.Current.OpenHistory(out _)?.Current, cancel.Token);
             var run = await Task.Run(() => EngineCalls.Current.Check(dump, platform, history, progress, log, cancel.Token), cancel.Token);
+            bool cardFailed = false;
             if (run.Gpus.Count > 0 && !run.Offline && Graphics is { } graphics)
             {
                 // WHY part of the scan and last: the results say whether the card waits for a driver, and the driver
                 // check has kept enough catalog requests for an Intel card.
                 steps.View.Run(steps.Graphics, Strings.Format("Step_GraphicsRunning", string.Join(", ", run.Gpus.Select(g => GpuRow.VendorName(g.Vendor)).Distinct())));
                 steps.View.Log("Graphics cards: checking the makers' packages");
-                await graphics.CheckFromScanAsync(dump.Devices, steps.View.RunLog, cancel.Token);
+                cardFailed = !await graphics.CheckFromScanAsync(dump.Devices, steps.View.RunLog, cancel.Token);
                 cancel.Token.ThrowIfCancellationRequested();
             }
 
             steps.View.Finish();
-            LogOutcome(steps.View, run, CardFailed(run));
+            LogOutcome(steps.View, run, cardFailed);
             IReadOnlyDictionary<string, bool>? ticks = null;
             if (tickFound)
             {
@@ -148,7 +149,7 @@ public sealed partial class DriversPage : Page
             // WHY only now: until then Cancel goes back to the earlier results, which may be the pack's or a folder's.
             DiscardAcerPack();
             _folder = null;
-            ShowResults(new CheckResults(dump, platform, run, steps.View, ResultSource.Scan, DateTimeOffset.Now) { History = history }, ticks);
+            ShowResults(new CheckResults(dump, platform, run, steps.View, ResultSource.Scan, DateTimeOffset.Now) { History = history, CardFailed = cardFailed }, ticks);
         }
         catch (OperationCanceledException)
         {

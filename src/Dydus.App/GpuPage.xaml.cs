@@ -65,11 +65,13 @@ public sealed partial class GpuPage : Page
     /// </summary>
     /// <param name="scanLog">Gets the check's lines. WHY no log of its own: a scan is one thing to the user, and two logs each time
     /// pushed the older ones out twice as fast.</param>
-    internal async Task CheckFromScanAsync(IReadOnlyList<Device> devices, RunLog scanLog, CancellationToken ct)
+    /// <returns>False when a card could not be checked, or the check was stopped on this tab.</returns>
+    internal async Task<bool> CheckFromScanAsync(IReadOnlyList<Device> devices, RunLog scanLog, CancellationToken ct)
     {
         if (IsRunning)
         {
-            return;
+            scanLog.Line("Graphics cards left out: a graphics driver is being installed");
+            return true;
         }
 
         var earlier = Checks;
@@ -77,6 +79,7 @@ public sealed partial class GpuPage : Page
 
         // WHY this check's own source and not the field later: a newer check from this tab must not be cancelled by it.
         var own = _checkCancel;
+        bool complete;
         using (ct.Register(() => DispatcherQueue.TryEnqueue(() =>
         {
             if (own is not null && _checkCancel == own)
@@ -85,7 +88,7 @@ public sealed partial class GpuPage : Page
             }
         })))
         {
-            await check;
+            complete = await check;
         }
 
         if (Checks is not null && ReferenceEquals(Checks, earlier) && !ct.IsCancellationRequested && _checkCancel is null && !IsRunning)
@@ -94,6 +97,8 @@ public sealed partial class GpuPage : Page
             // card as an earlier scan saw it. A cancelled scan goes back to its earlier results, so there they stay.
             Forget();
         }
+
+        return complete;
     }
 
     /// <summary>The cards have to be checked again before anything is said about them.</summary>
@@ -138,12 +143,13 @@ public sealed partial class GpuPage : Page
     /// <param name="devices">Devices of a scan that just ran; null scans again.</param>
     /// <param name="inCards">After a changed channel: its cards say that they are being checked, the page stays.</param>
     /// <param name="scanLog">The log of the scan this check is a step of; null for a check with a log of its own.</param>
-    private async Task CheckAsync(IReadOnlyList<Device>? devices, bool inCards = false, RunLog? scanLog = null)
+    /// <returns>Every card was checked. A card too old for its maker's drivers counts as checked.</returns>
+    private async Task<bool> CheckAsync(IReadOnlyList<Device>? devices, bool inCards = false, RunLog? scanLog = null)
     {
         if (IsRunning)
         {
             // The run view stays until the run ends; its "Check again" checks afterwards.
-            return;
+            return false;
         }
 
         // WHY cancel the previous one: a newer check (another click, a new scan) replaces its result.
@@ -184,6 +190,8 @@ public sealed partial class GpuPage : Page
                 // WHY the focus stays after a changed channel: it is on the list the user picked from.
                 ShowChecks(checks, laptop, moveFocus: !inCards);
             }
+
+            return checks.All(c => c.Error is null || c.Channel is null);
         }
         catch (OperationCanceledException)
         {
@@ -192,12 +200,18 @@ public sealed partial class GpuPage : Page
                 runLog.Line("Check cancelled");
                 AppLogs.Save(runLog, LogResult.Cancelled, "cancelled");
             }
+            else
+            {
+                scanLog.Line("Graphics card check stopped");
+            }
 
             if (_checkCancel == cancel)
             {
                 ShowRows();
                 Show(_rows.Count == 0 ? StartPanel : ResultsPanel);
             }
+
+            return false;
         }
         catch (Exception ex)
         {
@@ -218,6 +232,8 @@ public sealed partial class GpuPage : Page
                 ShowRows();
                 Show(_rows.Count == 0 ? StartPanel : ResultsPanel);
             }
+
+            return false;
         }
         finally
         {
@@ -729,6 +745,12 @@ public sealed partial class GpuPage : Page
         foreach (var p in (FrameworkElement[])[StartPanel, CheckingPanel, ResultsPanel, RunPanel])
         {
             p.Visibility = p == panel ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        if (panel != CheckingPanel)
+        {
+            // WHY: a scan's log goes on growing after it, and a hidden view must not rebuild its text for every line.
+            CheckLog.Detach();
         }
     }
 }

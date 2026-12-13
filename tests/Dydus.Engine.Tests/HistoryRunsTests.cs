@@ -52,6 +52,19 @@ public class HistoryRunsTests
     }
 
     [Fact]
+    public void AnOldGraphicsCardUpdate_IsARunOfItsOwn_WithItsAudioDriver()
+    {
+        const string Package = "AMD Software: Adrenalin Edition 26.11.2";
+        var runs = Runs(
+            Entry(1, run: null),
+            Entry(2, run: null, minute: 5, source: Package) with { MatchedId = @"PCI\VEN_1002&DEV_73BF" },
+            Entry(3, run: null, minute: 6, source: Package) with { MatchedId = @"HDAUDIO\FUNC_01&VEN_1002&DEV_AA01" },
+            Entry(4, run: null, minute: 8));
+
+        Assert.Equal(["4", "2 3", "1"], runs.Select(r => Ids(r.Shown)));
+    }
+
+    [Fact]
     public void FailuresFirst_ThenProblems_ThenTheInstalled()
     {
         var run = Assert.Single(Runs(

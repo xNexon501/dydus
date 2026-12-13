@@ -46,6 +46,9 @@ public sealed partial class DriversPage
         /// </summary>
         public InstallHistory? History { get; init; }
 
+        /// <summary>A graphics card could not be checked in this scan. WHY kept: the later rounds save the same log again.</summary>
+        public bool CardFailed { get; init; }
+
         /// <summary>An update run was made from these results.</summary>
         public bool AfterRun { get; init; }
 
@@ -449,8 +452,6 @@ public sealed partial class DriversPage
                 Versions = Strings.Format("Results_RealtekLines", installed, note.Release.Line),
                 Source = $"realtek.com | {DeviceText.Date(note.Release.Date)}",
                 Button = Strings.Get("Results_RealtekButton"),
-
-                // WHY copied, not opened: a browser started from this elevated app would run elevated too.
                 Clicked = () => OpenPage(RealtekLanPage.PageUri),
             });
         }
