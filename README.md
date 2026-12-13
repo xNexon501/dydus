@@ -22,7 +22,7 @@
 
 **DYDUŚ** (say *DIH-doosh*, [ˈdɨduɕ]) is my nickname. It also stands for Definitely Yours Driver Updater Software: a free, open-source driver updater that only uses trusted sources.
 
-Updating your drivers matters. New ones fix bugs and security holes, and make your hardware work the way it should. Windows Update only covers part of that and often leaves devices on old drivers (see the Realtek audio component from 2020 below). If you've never updated the drivers on your PC, or you just installed Windows, this is for you.
+Updating your drivers matters. New ones fix bugs and security holes, and make your hardware work the way it should. Windows Update only covers part of that and often leaves devices on old drivers (the Realtek audio component below was from 2020). If you've never updated the drivers on your PC, or you just installed Windows, this is for you.
 
 DYDUŚ asks Windows Update, the Microsoft Update Catalog, your PC maker and your graphics card maker for something newer, shows you what it found, and installs what you tick. If a new driver misbehaves, one click brings the old one back.
 
@@ -57,7 +57,7 @@ I'm one person, and DYDUŚ is still young. It has been running on my PC, that fr
 Fair question, driver updaters don't have a great track record. Here's what's behind DYDUŚ:
 
 - Drivers come only from the official sources listed below. Every download has to pass a signature check against the publisher it should come from before it gets anywhere near your system.
-- Over 1,700 automated tests and CodeQL code scanning run on every commit.
+- Over 1,900 automated tests and CodeQL code scanning run on every commit.
 - Driver installs are tried in a Hyper-V virtual machine first, then on real PCs.
 - Every release is built by GitHub Actions straight from this repository, with SHA-256 sums, a build attestation and an SBOM, so you can [check](#checking-a-download) that what you downloaded matches the code.
 - Every release is scanned on VirusTotal, and the link is in the release notes.
@@ -83,11 +83,11 @@ After that, every few months, or whenever a device acts up or a new game wants a
 - Has a command line version, `dydus.exe`.
 - Speaks English and Polish.
 
-![DYDUŚ Graphics card tab: the AMD Radeon driver with its release channel](.github/readme/graphics-card.png)
+![DYDUŚ Graphics card tab: an AMD Radeon card with its driver version, up to date](.github/readme/graphics-card.png)
 
 ![DYDUŚ Tools tab: four tiles, devices with problems, PC without internet, driver backup and old driver packages](.github/readme/tools.png)
 
-![DYDUŚ Logs tab: the log of a graphics card check with every request it made](.github/readme/logs.png)
+![DYDUŚ Logs tab: the log of a driver check, line by line](.github/readme/logs.png)
 
 ## Where drivers come from
 
@@ -101,7 +101,7 @@ After that, every few months, or whenever a device acts up or a new game wants a
 | NVIDIA | Graphics drivers |
 | Intel | Graphics drivers from the Microsoft Update Catalog |
 
-Nothing else. No driver packs, no mirrors, no "driver database" of my own. Realtek is a special case: when realtek.com has a newer LAN driver than yours, DYDUŚ tells you and gives you the link, but doesn't download it, because the downloads there sit behind a captcha. BIOS and firmware updates are never offered.
+Nothing else. No driver packs, no mirrors, no "driver database" of my own. Realtek is a special case: when realtek.com has a newer LAN driver than yours, DYDUŚ tells you and opens the page for you, but doesn't download it, because the downloads there sit behind a captcha. BIOS and firmware updates are never offered.
 
 ## What DYDUŚ won't do
 
@@ -131,10 +131,10 @@ To make sure a file is the one GitHub built from this repository:
 
 ```powershell
 # Compare with the file's line in SHA256SUMS from the same release
-Get-FileHash .\Dydus-0.5.0-setup.exe -Algorithm SHA256
+Get-FileHash .\Dydus-0.6.0-setup.exe -Algorithm SHA256
 
 # Or check GitHub's build attestation (needs the GitHub CLI)
-gh attestation verify .\Dydus-0.5.0-setup.exe -R xNexon501/dydus
+gh attestation verify .\Dydus-0.6.0-setup.exe -R xNexon501/dydus
 ```
 
 Every release also includes an SBOM (`.spdx.json`) that lists the components inside.
