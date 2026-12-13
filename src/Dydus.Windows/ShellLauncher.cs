@@ -70,8 +70,7 @@ public static class ShellLauncher
             ?? throw new InvalidOperationException("The Windows shell is not running.");
         ((IServiceProvider)desktop).QueryService(PInvoke.SID_STopLevelBrowser, out IShellBrowser browser);
         browser.QueryActiveShellView(out var view);
-        view.GetItemObject(_SVGIO.SVGIO_BACKGROUND, out IShellFolderViewDual folder);
-        var shell = (IShellDispatch2)folder.Application;
+        var shell = (IShellDispatch2)((IShellFolderViewDual)Background(view)).Application;
 
         LetShellComeForward();
         var file = (BSTR)Marshal.StringToBSTR(address);
@@ -82,6 +81,24 @@ public static class ShellLauncher
         finally
         {
             Marshal.FreeBSTR(file);
+        }
+    }
+
+    /// <summary>
+    /// The view's automation object. WHY asked for as IDispatch and only then cast: the view answers E_NOINTERFACE when it is
+    /// asked for IShellFolderViewDual itself.
+    /// </summary>
+    private static unsafe object Background(IShellView view)
+    {
+        var dispatch = new Guid("00020400-0000-0000-C000-000000000046");
+        view.GetItemObject(_SVGIO.SVGIO_BACKGROUND, &dispatch, out void* found);
+        try
+        {
+            return Marshal.GetObjectForIUnknown((nint)found);
+        }
+        finally
+        {
+            Marshal.Release((nint)found);
         }
     }
 
