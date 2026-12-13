@@ -92,7 +92,7 @@ internal static partial class Preview
                 _background = null;
                 return true;
             },
-            StartBackgroundCheck = () => true,
+            StartBackgroundCheck = StartBackgroundCheck,
             SyncBackground = _ => _background is not null,
             ReadNotifications = () => _notifications,
             ChangeNotifications = change => _notifications = change(_notifications),
@@ -122,6 +122,25 @@ internal static partial class Preview
         Pause(1);
         _background = new BackgroundStatus(
             BackgroundTaskKind.Check, frequency, DateTime.Now.AddDays(1), null, LastCheckResult.NeverRun, 0, Running: false, Enabled: true, BackgroundSchedule.NotifierPath, null);
+    }
+
+    /// <summary>"Check now": runs for a moment and finds two drivers.</summary>
+    private static bool StartBackgroundCheck()
+    {
+        if (_background is not { Running: false } idle)
+        {
+            return false;
+        }
+
+        _background = idle with { Running = true };
+        Task.Run(async () =>
+        {
+            await Wait(8, CancellationToken.None);
+            var found = Enumerable.Range(1, _pc.Offline ? 0 : 2).Select(i => new FoundUpdate(FoundKind.Driver, $"PREVIEW\\{i}", $"Device {i}", "1.0"));
+            _notifications = _notifications with { Found = [.. found], Offline = _pc.Offline };
+            _background = idle with { Running = false, LastRun = DateTime.Now, LastResult = LastCheckResult.Ok };
+        });
+        return true;
     }
 
     private static FileStream? TakeRunLock()

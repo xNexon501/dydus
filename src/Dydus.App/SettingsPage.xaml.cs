@@ -1,24 +1,16 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using Dydus.Core.Settings;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Windows.System;
+using Windows.UI.Core;
 
 namespace Dydus.App;
 
-/// <summary>One ignore rule in the Settings tab.</summary>
-public sealed class IgnoredRow(IgnoredUpdate rule)
-{
-    internal IgnoredUpdate Rule { get; } = rule;
-
-    public string Name => Rule.DeviceName;
-
-    public string What => Rule.Version is null ? Strings.Get("Settings_IgnoredAll") : Strings.Format("Settings_IgnoredVersion", Rule.Version);
-
-    public string InstanceId => Rule.DeviceInstanceId;
-}
-
-/// <summary>The Settings tab: language, storage controller drivers, ignored updates, background check. Every change is saved at once.</summary>
+/// <summary>The Settings tab: background check, storage controller drivers, skipped updates, language. Every change is saved at once.</summary>
 public sealed partial class SettingsPage : Page
 {
     private static readonly UiLanguage[] _languages = [UiLanguage.Windows, UiLanguage.English, UiLanguage.Polish];
@@ -46,9 +38,7 @@ public sealed partial class SettingsPage : Page
         if (PortableInstall.IsPortable)
         {
             // The portable app has no background check: its Task Scheduler state is left alone here.
-            BackgroundBody.Visibility = Visibility.Collapsed;
-            BackgroundSwitchRow.Visibility = Visibility.Collapsed;
-            PortableNote.Text = Strings.Get("Portable_Note");
+            BackgroundPanel.Visibility = Visibility.Collapsed;
             PortablePanel.Visibility = Visibility.Visible;
             return;
         }
@@ -95,9 +85,7 @@ public sealed partial class SettingsPage : Page
             var settings = AppConfig.Settings;
             LanguageChoice.SelectedIndex = Array.IndexOf(_languages, settings.Language);
             StorageSwitch.IsOn = settings.SelectStorageDrivers;
-            var rows = settings.Ignored.Select(r => new IgnoredRow(r)).OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
-            IgnoredList.ItemsSource = rows;
-            IgnoredEmpty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            ShowSkipped();
 
             // Only the language read at startup is in use; a different saved choice needs a restart.
             LanguageRestartBar.IsOpen = settings.Language != AppConfig.StartupLanguage
@@ -130,13 +118,49 @@ public sealed partial class SettingsPage : Page
         }
     }
 
-    private void OnRemoveIgnoredClick(object sender, RoutedEventArgs e)
+    private async void OnRemoveSkippedClick(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is IgnoredRow row)
+        if ((sender as FrameworkElement)?.DataContext is not SkippedRow row)
         {
-            Save(AppConfig.Settings.StopIgnoring(row.Rule));
+            return;
+        }
+
+        if (row.Rule is { } rule)
+        {
+            Save(AppConfig.Settings.StopIgnoring(rule));
+        }
+        else if (row.Undo is { } undo)
+        {
+            await RunBackgroundAsync(() => EngineCalls.Current.ChangeNotifications(undo));
         }
     }
+
+    /// <summary>The app's ignored updates and, while the background check is on, what was skipped on its notifications.</summary>
+    private void ShowSkipped()
+    {
+        var rows = SkippedRow.For(AppConfig.Settings.Ignored, _notifications);
+        SkippedList.ItemsSource = rows;
+        SkippedTitle.Text = Strings.Format("Settings_SkippedCount", rows.Count);
+        SkippedNames.Text = string.Join(", ", rows.Select(r => r.Name).Distinct());
+        SkippedNone.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SkippedExpander.Visibility = rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// Keeps the keys that scroll a page from changing a closed list. WHY: the click on an empty spot of the page can
+    /// put the focus on a control, and an arrow key meant for scrolling then changed the language.
+    /// </summary>
+    private void OnClosedListKey(object sender, KeyRoutedEventArgs e)
+    {
+        if (sender is ComboBox { IsDropDownOpen: false }
+            && e.Key is VirtualKey.Up or VirtualKey.Down or VirtualKey.Left or VirtualKey.Right or VirtualKey.Home or VirtualKey.End or VirtualKey.PageUp or VirtualKey.PageDown
+            && !InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Menu).HasFlag(CoreVirtualKeyStates.Down))
+        {
+            e.Handled = true;
+        }
+    }
+
+    private static string OnOff(bool on) => Strings.Get(on ? "Settings_On" : "Settings_Off");
 
     /// <summary>Starts a new DYDUŚ and ends this one, so the language is applied.</summary>
     private void OnRestartAppClick(object sender, RoutedEventArgs e)

@@ -8,58 +8,23 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Dydus.App;
 
-/// <summary>One rule chosen on a notification ("Skip", "Ignore", or one of the release choices), with Undo.</summary>
-public sealed class NotificationRuleRow
-{
-    private NotificationRuleRow(string name, string what, string instanceId, Func<NotificationState, NotificationState> undo)
-    {
-        Name = name;
-        What = what;
-        InstanceId = instanceId;
-        Undo = undo;
-    }
-
-    public string Name { get; }
-
-    public string What { get; }
-
-    public string InstanceId { get; }
-
-    public Visibility InstanceIdVisibility => InstanceId.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-
-    internal Func<NotificationState, NotificationState> Undo { get; }
-
-    internal static List<NotificationRuleRow> For(NotificationState state)
-    {
-        var rows = state.Rules
-            .Select(r => new NotificationRuleRow(
-                r.DeviceName,
-                r.Version is null ? Strings.Get("Settings_IgnoredAll") : Strings.Format("Settings_IgnoredVersion", r.Version),
-                r.DeviceInstanceId,
-                s => s.StopIgnoring(r)))
-            .OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase)
-            .ToList();
-        string product = Strings.Get("Settings_RuleReleaseName");
-        if (state.ReleaseNotificationsOff)
-        {
-            rows.Add(new NotificationRuleRow(product, Strings.Get("Settings_RuleReleaseOff"), "", s => s with { ReleaseNotificationsOff = false }));
-        }
-
-        if (state.SkippedRelease is { } skipped)
-        {
-            rows.Add(new NotificationRuleRow(product, Strings.Format("Settings_RuleReleaseSkipped", skipped), "", s => s with { SkippedRelease = null }));
-        }
-
-        return rows;
-    }
-}
-
 /// <summary>The Settings tab's background check section.</summary>
 public sealed partial class SettingsPage
 {
     private static readonly CheckFrequency[] _frequencies = [CheckFrequency.Daily, CheckFrequency.Weekly, CheckFrequency.Monthly];
 
+    private static readonly TimeSpan _watchInterval = TimeSpan.FromSeconds(2);
+
+    private static readonly TimeSpan _startLimit = TimeSpan.FromSeconds(30);
+
     private BackgroundStatus? _background;
+
+    /// <summary>What the last check found and the rules chosen on notifications; null while the check is off or unread.</summary>
+    private NotificationState? _notifications;
+
+    /// <summary>When "Check now" was clicked, until that check ended.</summary>
+    private DateTime? _checkStarted;
+    private bool _watching;
     private bool _backgroundBusy;
     private bool _backgroundLoading;
 
@@ -83,6 +48,7 @@ public sealed partial class SettingsPage
             }
         });
         WarnIfNotUnregistered(unregistered);
+        Watch();
     }
 
     private async void OnBackgroundToggled(object sender, RoutedEventArgs e)
@@ -138,24 +104,84 @@ public sealed partial class SettingsPage
 
     private async void OnCheckNowClick(object sender, RoutedEventArgs e)
     {
+        // Task Scheduler keeps the last run time in whole seconds.
+        var now = DateTime.Now;
         bool started = false;
         await RunBackgroundAsync(() => started = EngineCalls.Current.StartBackgroundCheck());
         if (started)
         {
-            ShowBackgroundBar(InfoBarSeverity.Informational, Strings.Get("Settings_CheckStarted"));
-        }
-        else if (_background is { Running: true } && !BackgroundBar.IsOpen)
-        {
-            ShowBackgroundBar(InfoBarSeverity.Informational, Strings.Get("Settings_CheckRunning"));
+            _checkStarted = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond));
+            ShowChecking();
+            Watch();
         }
     }
 
-    private async void OnUndoRuleClick(object sender, RoutedEventArgs e)
+    /// <summary>
+    /// Follows a running check until it ends, so the page says what it found. WHY asking every two seconds: Task
+    /// Scheduler's end-of-task event is written to an event log that is off by default.
+    /// </summary>
+    private async void Watch()
     {
-        if ((sender as FrameworkElement)?.DataContext is NotificationRuleRow row)
+        if (_watching)
         {
-            await RunBackgroundAsync(() => EngineCalls.Current.ChangeNotifications(row.Undo));
+            return;
         }
+
+        _watching = true;
+        try
+        {
+            while (Visibility == Visibility.Visible && (Checking || _backgroundBusy))
+            {
+                await Task.Delay(_watchInterval);
+                if (_backgroundBusy)
+                {
+                    // Something the user changed is being saved; that reads the state again by itself.
+                    continue;
+                }
+
+                BackgroundStatus? status;
+                NotificationState? notifications;
+                try
+                {
+                    (status, notifications) = await Task.Run(ReadBackground);
+                }
+                catch (Exception ex) when (BackgroundCopy.IsError(ex))
+                {
+                    // Asked again when the page is opened, with the error shown.
+                    _checkStarted = null;
+                    break;
+                }
+
+                if (!_backgroundBusy)
+                {
+                    _background = status;
+                    _notifications = notifications;
+                    if (!Checking)
+                    {
+                        _checkStarted = null;
+                    }
+
+                    ShowBackground();
+                }
+            }
+        }
+        finally
+        {
+            _watching = false;
+        }
+    }
+
+    /// <summary>
+    /// Whether a check runs. WHY also the start time: right after "Check now" Task Scheduler still shows the run before
+    /// it. A start that did not become a run within half a minute is given up.
+    /// </summary>
+    private bool Checking => _background is { Running: true }
+        || (_checkStarted is { } started && !(_background?.LastRun >= started) && DateTime.Now - started < _startLimit);
+
+    private static (BackgroundStatus? Status, NotificationState? Notifications) ReadBackground()
+    {
+        var status = EngineCalls.Current.ReadBackground();
+        return (status, status is { IsOn: true } ? EngineCalls.Current.ReadNotifications() : null);
     }
 
     private void WarnIfNotUnregistered(bool unregistered)
@@ -177,7 +203,7 @@ public sealed partial class SettingsPage
         ShowBackgroundBusy(true);
         string? error = null;
         BackgroundStatus? status = null;
-        NotificationState? rules = null;
+        NotificationState? notifications = null;
         string? readError = null;
         try
         {
@@ -197,7 +223,7 @@ public sealed partial class SettingsPage
                     status = EngineCalls.Current.ReadBackground();
                     if (status is { IsOn: true })
                     {
-                        rules = EngineCalls.Current.ReadNotifications();
+                        notifications = EngineCalls.Current.ReadNotifications();
                     }
                 }
                 catch (Exception ex) when (BackgroundCopy.IsError(ex))
@@ -212,7 +238,8 @@ public sealed partial class SettingsPage
         }
 
         _background = status;
-        ShowBackground(rules);
+        _notifications = notifications;
+        ShowBackground();
         if ((error ?? readError) is { } message)
         {
             ShowBackgroundBar(InfoBarSeverity.Error, Strings.Format("Error_Background", message));
@@ -227,7 +254,7 @@ public sealed partial class SettingsPage
         }
     }
 
-    private void ShowBackground(NotificationState? rules)
+    private void ShowBackground()
     {
         _backgroundLoading = true;
         try
@@ -239,42 +266,59 @@ public sealed partial class SettingsPage
 
             // Another account's check is left alone: the switch would replace or delete it.
             BackgroundSwitch.IsEnabled = status is not { Kind: BackgroundTaskKind.OtherUser };
-            BackgroundDetails.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            FrequencyCard.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            ShowSkipped();
             if (!on)
             {
                 return;
             }
 
             FrequencyChoice.SelectedIndex = status!.Frequency is { } frequency ? Array.IndexOf(_frequencies, frequency) : -1;
-            var culture = CultureInfo.CurrentCulture;
-            string? last = status.LastRun?.ToString("g", culture);
-            LastCheckText.Text = status.Running
-                ? Strings.Get("Settings_CheckRunning")
-                : last is null || status.LastResult == LastCheckResult.NeverRun
-                    ? Strings.Get("Settings_LastCheckNever")
-                    : status.LastResult switch
-                    {
-                        LastCheckResult.Ok => Strings.Format("Settings_LastCheckOk", last),
-                        LastCheckResult.Failed => Strings.Format("Settings_LastCheckFailed", last),
-                        LastCheckResult.Elevated => Strings.Format("Settings_LastCheckElevated", last),
-                        _ => Strings.Format("Settings_LastCheckOther", last, status.LastResultCode.ToString("X8", CultureInfo.InvariantCulture)),
-                    };
-            NextCheckText.Text = !status.Enabled
+            CheckNowButton.IsEnabled = status.Enabled && !Checking;
+            CheckRing.IsActive = false;
+            if (Checking)
+            {
+                ShowChecking();
+                return;
+            }
+
+            string next = !status.Enabled
                 ? Strings.Get("Settings_TaskDisabled")
-                : status.NextRun is { } next ? Strings.Format("Settings_NextCheck", next.ToString("g", culture)) : "";
-            NextCheckText.Visibility = NextCheckText.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-            CheckNowButton.IsEnabled = status.Enabled;
-
-            List<NotificationRuleRow> rows = rules is null ? [] : NotificationRuleRow.For(rules);
-            RulesList.ItemsSource = rows;
-
-            // No rules read (the file could not be read; the error bar says why) is not "nothing is hidden".
-            RulesEmpty.Visibility = rules is not null && rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                : status.NextRun is { } time ? Strings.Format("Settings_NextCheck", time.ToString("g", CultureInfo.CurrentCulture)) : "";
+            LastCheckText.Text = $"{LastCheckLine(status)} {next}".TrimEnd();
         }
         finally
         {
             _backgroundLoading = false;
         }
+    }
+
+    private void ShowChecking()
+    {
+        CheckRing.IsActive = true;
+        CheckNowButton.IsEnabled = false;
+        LastCheckText.Text = Strings.Get("Settings_CheckStarted");
+    }
+
+    /// <summary>When the last check ran and what it found.</summary>
+    private string LastCheckLine(BackgroundStatus status)
+    {
+        if (status.LastRun is not { } time || status.LastResult == LastCheckResult.NeverRun)
+        {
+            return Strings.Get("Settings_LastCheckNever");
+        }
+
+        string last = time.ToString("g", CultureInfo.CurrentCulture);
+        return (status.LastResult, _notifications) switch
+        {
+            (LastCheckResult.Ok, { Offline: true }) => Strings.Format("Settings_LastCheckOffline", last),
+            (LastCheckResult.Ok, { Found.Count: > 0 and var found }) => Strings.Format("Settings_LastCheckFound", last, found),
+            (LastCheckResult.Ok, not null) => Strings.Format("Settings_LastCheckNothing", last),
+            (LastCheckResult.Ok, null) => Strings.Format("Settings_LastCheckOk", last),
+            (LastCheckResult.Failed, _) => Strings.Format("Settings_LastCheckFailed", last),
+            (LastCheckResult.Elevated, _) => Strings.Format("Settings_LastCheckElevated", last),
+            _ => Strings.Format("Settings_LastCheckOther", last, status.LastResultCode.ToString("X8", CultureInfo.InvariantCulture)),
+        };
     }
 
     private void ShowBackgroundBusy(bool busy)
@@ -283,7 +327,7 @@ public sealed partial class SettingsPage
         BackgroundSwitch.IsEnabled = !busy;
         FrequencyChoice.IsEnabled = !busy;
         CheckNowButton.IsEnabled = !busy;
-        RulesList.IsEnabled = !busy;
+        SkippedList.IsEnabled = !busy;
     }
 
     private void ShowBackgroundBar(InfoBarSeverity severity, string message)

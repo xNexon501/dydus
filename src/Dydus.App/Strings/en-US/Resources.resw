@@ -451,11 +451,8 @@
   <data name="Settings_Title.Text" xml:space="preserve">
     <value>Settings</value>
   </data>
-  <data name="Settings_LanguageHeader.Text" xml:space="preserve">
-    <value>Language</value>
-  </data>
   <data name="Settings_LanguageWindows" xml:space="preserve">
-    <value>Windows language ({0})</value>
+    <value>Same as Windows ({0})</value>
   </data>
   <data name="Settings_LanguageEnglish.Content" xml:space="preserve">
     <value>English</value>
@@ -473,37 +470,16 @@
     <value>DYDUŚ could not be started again: {0}</value>
   </data>
   <data name="Settings_UpdatesHeader.Text" xml:space="preserve">
-    <value>Storage controller drivers</value>
-  </data>
-  <data name="Settings_Storage.Header" xml:space="preserve">
-    <value>Select storage controller drivers with the other updates</value>
+    <value>Updates</value>
   </data>
   <data name="Settings_StorageBody.Text" xml:space="preserve">
-    <value>Off by default: a wrong storage controller driver can stop Windows from starting, so you tick them one by one. When on, they are selected like other updates, also by "dydus update" without --device. The warning before installing stays.</value>
-  </data>
-  <data name="Settings_IgnoredHeader.Text" xml:space="preserve">
-    <value>Ignored updates</value>
-  </data>
-  <data name="Settings_IgnoredBody.Text" xml:space="preserve">
-    <value>Ignore a device or one version from its details in the result list. Ignored updates are never selected or installed, also not by "dydus update" unless you name the device with --device.</value>
-  </data>
-  <data name="Settings_IgnoredEmpty.Text" xml:space="preserve">
-    <value>Nothing is ignored.</value>
-  </data>
-  <data name="Settings_IgnoredRemove.Content" xml:space="preserve">
-    <value>Remove</value>
+    <value>A wrong one can stop Windows from starting, so by default you select them yourself.</value>
   </data>
   <data name="Settings_IgnoredAll" xml:space="preserve">
     <value>Every update for this device</value>
   </data>
   <data name="Settings_IgnoredVersion" xml:space="preserve">
     <value>Version {0}</value>
-  </data>
-  <data name="Settings_Storage.OnContent" xml:space="preserve">
-    <value>On</value>
-  </data>
-  <data name="Settings_Storage.OffContent" xml:space="preserve">
-    <value>Off</value>
   </data>
   <data name="Nav_Gpu.Content" xml:space="preserve">
     <value>Graphics card</value>
@@ -1111,19 +1087,7 @@ Before anything is removed, a restore point is created, and right before each re
     <value>Background check</value>
   </data>
   <data name="Settings_BackgroundBody.Text" xml:space="preserve">
-    <value>On a schedule, DYDUŚ checks for driver updates and a new DYDUŚ version as you, without admin rights, and shows a Windows notification when it finds any. It never installs anything: "Install now" opens DYDUŚ. It is a task in Task Scheduler (Dydus, "Check for updates"); turning it off deletes the task and its files.</value>
-  </data>
-  <data name="Settings_Background.Header" xml:space="preserve">
-    <value>Check for updates in the background</value>
-  </data>
-  <data name="Settings_Background.OnContent" xml:space="preserve">
-    <value>On</value>
-  </data>
-  <data name="Settings_Background.OffContent" xml:space="preserve">
-    <value>Off</value>
-  </data>
-  <data name="Settings_Frequency.Header" xml:space="preserve">
-    <value>How often</value>
+    <value>Only notifies you, never installs anything. Off leaves nothing running or behind.</value>
   </data>
   <data name="Settings_FrequencyDaily.Content" xml:space="preserve">
     <value>Every day</value>
@@ -1138,28 +1102,25 @@ Before anything is removed, a restore point is created, and right before each re
     <value>Check now</value>
   </data>
   <data name="Settings_CheckStarted" xml:space="preserve">
-    <value>The check started. It takes a minute or two; a notification shows when it finds something.</value>
-  </data>
-  <data name="Settings_CheckRunning" xml:space="preserve">
-    <value>A check is running now.</value>
+    <value>Checking now, it takes a minute or two. A notification shows when something is found.</value>
   </data>
   <data name="Settings_LastCheckNever" xml:space="preserve">
-    <value>Last check: not run yet.</value>
+    <value>Not checked yet.</value>
   </data>
   <data name="Settings_LastCheckOk" xml:space="preserve">
-    <value>Last check: {0}, done.</value>
+    <value>Last check: {0}.</value>
   </data>
   <data name="Settings_LastCheckFailed" xml:space="preserve">
-    <value>Last check: {0}, failed.</value>
+    <value>Last check: {0}, it did not work.</value>
   </data>
   <data name="Settings_LastCheckElevated" xml:space="preserve">
     <value>Last check: {0}, it ran with admin rights, so Windows could not show a notification.</value>
   </data>
   <data name="Settings_LastCheckOther" xml:space="preserve">
-    <value>Last check: {0}, ended with code 0x{1}.</value>
+    <value>Last check: {0}, it ended with code 0x{1}.</value>
   </data>
   <data name="Settings_NextCheck" xml:space="preserve">
-    <value>Next check: {0}.</value>
+    <value>Next: {0}.</value>
   </data>
   <data name="Settings_TurnedOffPartly" xml:space="preserve">
     <value>The background check is off, but its notification registration could not be removed. Turn it on and off again to try once more.</value>
@@ -1170,26 +1131,11 @@ Before anything is removed, a restore point is created, and right before each re
   <data name="Error_Background" xml:space="preserve">
     <value>The background check could not be changed: {0}</value>
   </data>
-  <data name="Settings_RulesHeader.Text" xml:space="preserve">
-    <value>Hidden from notifications</value>
-  </data>
-  <data name="Settings_RulesBody.Text" xml:space="preserve">
-    <value>Chosen with "Skip" or "Ignore" on a notification. They only hide notifications: DYDUŚ itself still shows these updates.</value>
-  </data>
-  <data name="Settings_RulesEmpty.Text" xml:space="preserve">
-    <value>Nothing is hidden.</value>
-  </data>
-  <data name="Settings_RuleUndo.Content" xml:space="preserve">
-    <value>Undo</value>
-  </data>
   <data name="Settings_RuleReleaseName" xml:space="preserve">
     <value>New DYDUŚ versions</value>
   </data>
   <data name="Settings_RuleReleaseOff" xml:space="preserve">
     <value>Never notify</value>
-  </data>
-  <data name="Settings_RuleReleaseSkipped" xml:space="preserve">
-    <value>Version {0} skipped</value>
   </data>
   <data name="Settings_OtherUser" xml:space="preserve">
     <value>The background check is turned on for another account on this PC ({0}). Turn it off from that account to use it here.</value>
@@ -1198,7 +1144,70 @@ Before anything is removed, a restore point is created, and right before each re
     <value>The background check still runs DYDUŚ from the folder it was turned on in, not from this one. Turn it off and on again to use this copy.</value>
   </data>
   <data name="Settings_TaskDisabled" xml:space="preserve">
-    <value>The task is disabled in Task Scheduler, so no check runs. Turn the check off and on again to enable it.</value>
+    <value>The check is disabled in Windows itself, so it never runs. Turn it off and on again here.</value>
+  </data>
+  <data name="Settings_On" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="Settings_Off" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="Settings_BackgroundTitle.Text" xml:space="preserve">
+    <value>Check for updates in the background</value>
+  </data>
+  <data name="Settings_BackgroundSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Check for updates in the background</value>
+  </data>
+  <data name="Settings_FrequencyTitle.Text" xml:space="preserve">
+    <value>How often</value>
+  </data>
+  <data name="Settings_FrequencyList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>How often</value>
+  </data>
+  <data name="Settings_LastCheckNothing" xml:space="preserve">
+    <value>Last check: {0}, no new drivers.</value>
+  </data>
+  <data name="Settings_LastCheckFound" xml:space="preserve">
+    <value>Last check: {0}, new drivers: {1}.</value>
+  </data>
+  <data name="Settings_LastCheckOffline" xml:space="preserve">
+    <value>Last check: {0}, no internet connection.</value>
+  </data>
+  <data name="Settings_StorageTitle.Text" xml:space="preserve">
+    <value>Select storage controller drivers too</value>
+  </data>
+  <data name="Settings_StorageSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Select storage controller drivers too</value>
+  </data>
+  <data name="Settings_SkippedNoneTitle.Text" xml:space="preserve">
+    <value>Skipped updates: none</value>
+  </data>
+  <data name="Settings_SkippedNoneBody.Text" xml:space="preserve">
+    <value>To skip a device or one version, open its row in the scan results.</value>
+  </data>
+  <data name="Settings_SkippedCount" xml:space="preserve">
+    <value>Skipped updates: {0}</value>
+  </data>
+  <data name="Settings_SkippedEverywhere" xml:space="preserve">
+    <value>In DYDUŚ and in notifications</value>
+  </data>
+  <data name="Settings_SkippedInNotifications" xml:space="preserve">
+    <value>Only in notifications</value>
+  </data>
+  <data name="Settings_SkippedRemove.Content" xml:space="preserve">
+    <value>Stop skipping</value>
+  </data>
+  <data name="Settings_AppHeader.Text" xml:space="preserve">
+    <value>App</value>
+  </data>
+  <data name="Settings_LanguageTitle.Text" xml:space="preserve">
+    <value>Language</value>
+  </data>
+  <data name="Settings_LanguageBody.Text" xml:space="preserve">
+    <value>Used after DYDUŚ restarts.</value>
+  </data>
+  <data name="Settings_LanguageList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Language</value>
   </data>
   <data name="Results_BackgroundOffer" xml:space="preserve">
     <value>Check for updates in the background once a week? DYDUŚ only notifies you, it never installs anything by itself.</value>
@@ -1230,9 +1239,6 @@ Before anything is removed, a restore point is created, and right before each re
   <data name="About_ReleaseFailed" xml:space="preserve">
     <value>Could not check for updates: {0}</value>
   </data>
-  <data name="Portable_Note" xml:space="preserve">
-    <value>The installed version of DYDUŚ can also check for updates in the background (it only notifies, never installs).</value>
-  </data>
   <data name="Portable_InstallButton.Content" xml:space="preserve">
     <value>Install</value>
   </data>
@@ -1262,6 +1268,15 @@ Before anything is removed, a restore point is created, and right before each re
   </data>
   <data name="Portable_Busy" xml:space="preserve">
     <value>Not now: a driver update, rollback, device fix or work on a driver folder is still running. Install when it ends.</value>
+  </data>
+  <data name="Portable_CardTitle.Text" xml:space="preserve">
+    <value>Install DYDUŚ on this PC</value>
+  </data>
+  <data name="Portable_CardBody.Text" xml:space="preserve">
+    <value>You are using the portable version. The installed one can also check for updates in the background.</value>
+  </data>
+  <data name="Portable_Note" xml:space="preserve">
+    <value>The installed version of DYDUŚ can also check for updates in the background (it only notifies, never installs).</value>
   </data>
   <data name="Log_Check" xml:space="preserve">
     <value>Driver check</value>

@@ -450,11 +450,8 @@
   <data name="Settings_Title.Text" xml:space="preserve">
     <value>Ustawienia</value>
   </data>
-  <data name="Settings_LanguageHeader.Text" xml:space="preserve">
-    <value>Język</value>
-  </data>
   <data name="Settings_LanguageWindows" xml:space="preserve">
-    <value>Język Windows ({0})</value>
+    <value>Jak w Windows ({0})</value>
   </data>
   <data name="Settings_LanguageEnglish.Content" xml:space="preserve">
     <value>English</value>
@@ -472,37 +469,16 @@
     <value>Nie udało się ponownie uruchomić DYDUŚ: {0}</value>
   </data>
   <data name="Settings_UpdatesHeader.Text" xml:space="preserve">
-    <value>Sterowniki kontrolerów dysków</value>
-  </data>
-  <data name="Settings_Storage.Header" xml:space="preserve">
-    <value>Zaznaczaj sterowniki kontrolerów dysków razem z innymi aktualizacjami</value>
+    <value>Aktualizacje</value>
   </data>
   <data name="Settings_StorageBody.Text" xml:space="preserve">
-    <value>Domyślnie wyłączone: zły sterownik kontrolera dysków może uniemożliwić uruchomienie Windows, więc zaznaczasz je pojedynczo. Po włączeniu są zaznaczane jak inne aktualizacje, także przez "dydus update" bez --device. Ostrzeżenie przed instalacją zostaje.</value>
-  </data>
-  <data name="Settings_IgnoredHeader.Text" xml:space="preserve">
-    <value>Ignorowane aktualizacje</value>
-  </data>
-  <data name="Settings_IgnoredBody.Text" xml:space="preserve">
-    <value>Urządzenie albo jedną jego wersję zignorujesz w szczegółach wiersza na liście wyników. Ignorowane aktualizacje nigdy nie są zaznaczane ani instalowane, także przez "dydus update", chyba że wskażesz urządzenie przez --device.</value>
-  </data>
-  <data name="Settings_IgnoredEmpty.Text" xml:space="preserve">
-    <value>Nic nie jest ignorowane.</value>
-  </data>
-  <data name="Settings_IgnoredRemove.Content" xml:space="preserve">
-    <value>Usuń</value>
+    <value>Zły sterownik może uniemożliwić start Windows, dlatego domyślnie wybierasz je ręcznie.</value>
   </data>
   <data name="Settings_IgnoredAll" xml:space="preserve">
     <value>Wszystkie aktualizacje tego urządzenia</value>
   </data>
   <data name="Settings_IgnoredVersion" xml:space="preserve">
     <value>Wersja {0}</value>
-  </data>
-  <data name="Settings_Storage.OnContent" xml:space="preserve">
-    <value>Włączone</value>
-  </data>
-  <data name="Settings_Storage.OffContent" xml:space="preserve">
-    <value>Wyłączone</value>
   </data>
   <data name="Nav_Gpu.Content" xml:space="preserve">
     <value>Karta graficzna</value>
@@ -1110,19 +1086,7 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
     <value>Sprawdzanie w tle</value>
   </data>
   <data name="Settings_BackgroundBody.Text" xml:space="preserve">
-    <value>Według harmonogramu DYDUŚ sprawdza aktualizacje sterowników i nową wersję DYDUŚ jako Ty, bez uprawnień administratora, i pokazuje powiadomienie Windows, gdy coś znajdzie. Niczego nie instaluje: "Zainstaluj teraz" otwiera DYDUŚ. To zadanie w Harmonogramie zadań (Dydus, "Check for updates"); wyłączenie usuwa zadanie i jego pliki.</value>
-  </data>
-  <data name="Settings_Background.Header" xml:space="preserve">
-    <value>Sprawdzaj aktualizacje w tle</value>
-  </data>
-  <data name="Settings_Background.OnContent" xml:space="preserve">
-    <value>Włączone</value>
-  </data>
-  <data name="Settings_Background.OffContent" xml:space="preserve">
-    <value>Wyłączone</value>
-  </data>
-  <data name="Settings_Frequency.Header" xml:space="preserve">
-    <value>Jak często</value>
+    <value>Tylko powiadamia, nigdy niczego nie instaluje. Po wyłączeniu nic po nim nie zostaje.</value>
   </data>
   <data name="Settings_FrequencyDaily.Content" xml:space="preserve">
     <value>Codziennie</value>
@@ -1137,28 +1101,25 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
     <value>Sprawdź teraz</value>
   </data>
   <data name="Settings_CheckStarted" xml:space="preserve">
-    <value>Sprawdzanie ruszyło. Trwa minutę lub dwie; jeśli coś znajdzie, pokaże powiadomienie.</value>
-  </data>
-  <data name="Settings_CheckRunning" xml:space="preserve">
-    <value>Sprawdzanie właśnie trwa.</value>
+    <value>Sprawdzanie trwa, zajmie minutę lub dwie. Jeśli coś znajdzie, pokaże powiadomienie.</value>
   </data>
   <data name="Settings_LastCheckNever" xml:space="preserve">
-    <value>Ostatnie sprawdzenie: jeszcze nie było.</value>
+    <value>Jeszcze nie sprawdzano.</value>
   </data>
   <data name="Settings_LastCheckOk" xml:space="preserve">
-    <value>Ostatnie sprawdzenie: {0}, zakończone.</value>
+    <value>Ostatnio: {0}.</value>
   </data>
   <data name="Settings_LastCheckFailed" xml:space="preserve">
-    <value>Ostatnie sprawdzenie: {0}, nieudane.</value>
+    <value>Ostatnio: {0}, nie udało się.</value>
   </data>
   <data name="Settings_LastCheckElevated" xml:space="preserve">
-    <value>Ostatnie sprawdzenie: {0}, uruchomione z uprawnieniami administratora, więc Windows nie mógł pokazać powiadomienia.</value>
+    <value>Ostatnio: {0}, z uprawnieniami administratora, więc Windows nie mógł pokazać powiadomienia.</value>
   </data>
   <data name="Settings_LastCheckOther" xml:space="preserve">
-    <value>Ostatnie sprawdzenie: {0}, zakończone kodem 0x{1}.</value>
+    <value>Ostatnio: {0}, zakończone kodem 0x{1}.</value>
   </data>
   <data name="Settings_NextCheck" xml:space="preserve">
-    <value>Następne sprawdzenie: {0}.</value>
+    <value>Następne: {0}.</value>
   </data>
   <data name="Settings_TurnedOffPartly" xml:space="preserve">
     <value>Sprawdzanie w tle jest wyłączone, ale nie udało się usunąć rejestracji powiadomień. Włącz je i wyłącz jeszcze raz, żeby spróbować ponownie.</value>
@@ -1169,26 +1130,11 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
   <data name="Error_Background" xml:space="preserve">
     <value>Nie udało się zmienić sprawdzania w tle: {0}</value>
   </data>
-  <data name="Settings_RulesHeader.Text" xml:space="preserve">
-    <value>Ukryte w powiadomieniach</value>
-  </data>
-  <data name="Settings_RulesBody.Text" xml:space="preserve">
-    <value>Wybrane przez "Pomiń" albo "Ignoruj" w powiadomieniu. Ukrywają tylko powiadomienia: sam DYDUŚ dalej pokazuje te aktualizacje.</value>
-  </data>
-  <data name="Settings_RulesEmpty.Text" xml:space="preserve">
-    <value>Nic nie jest ukryte.</value>
-  </data>
-  <data name="Settings_RuleUndo.Content" xml:space="preserve">
-    <value>Cofnij</value>
-  </data>
   <data name="Settings_RuleReleaseName" xml:space="preserve">
     <value>Nowe wersje DYDUŚ</value>
   </data>
   <data name="Settings_RuleReleaseOff" xml:space="preserve">
     <value>Nigdy nie powiadamiaj</value>
-  </data>
-  <data name="Settings_RuleReleaseSkipped" xml:space="preserve">
-    <value>Wersja {0} pominięta</value>
   </data>
   <data name="Settings_OtherUser" xml:space="preserve">
     <value>Sprawdzanie w tle jest włączone dla innego konta na tym komputerze ({0}). Wyłącz je na tamtym koncie, żeby używać go tutaj.</value>
@@ -1197,7 +1143,70 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
     <value>Sprawdzanie w tle dalej uruchamia DYDUŚ z folderu, w którym je włączono, a nie z tego. Wyłącz je i włącz ponownie, żeby używało tej kopii.</value>
   </data>
   <data name="Settings_TaskDisabled" xml:space="preserve">
-    <value>Zadanie jest wyłączone w Harmonogramie zadań, więc sprawdzanie się nie uruchamia. Wyłącz sprawdzanie i włącz je ponownie, żeby je przywrócić.</value>
+    <value>Sprawdzanie jest zablokowane w samym Windows, więc się nie uruchamia. Wyłącz je tutaj i włącz ponownie.</value>
+  </data>
+  <data name="Settings_On" xml:space="preserve">
+    <value>Włączone</value>
+  </data>
+  <data name="Settings_Off" xml:space="preserve">
+    <value>Wyłączone</value>
+  </data>
+  <data name="Settings_BackgroundTitle.Text" xml:space="preserve">
+    <value>Sprawdzaj aktualizacje w tle</value>
+  </data>
+  <data name="Settings_BackgroundSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Sprawdzaj aktualizacje w tle</value>
+  </data>
+  <data name="Settings_FrequencyTitle.Text" xml:space="preserve">
+    <value>Jak często</value>
+  </data>
+  <data name="Settings_FrequencyList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Jak często</value>
+  </data>
+  <data name="Settings_LastCheckNothing" xml:space="preserve">
+    <value>Ostatnio: {0}, brak nowych sterowników.</value>
+  </data>
+  <data name="Settings_LastCheckFound" xml:space="preserve">
+    <value>Ostatnio: {0}, nowe sterowniki: {1}.</value>
+  </data>
+  <data name="Settings_LastCheckOffline" xml:space="preserve">
+    <value>Ostatnio: {0}, brak połączenia z internetem.</value>
+  </data>
+  <data name="Settings_StorageTitle.Text" xml:space="preserve">
+    <value>Zaznaczaj też sterowniki kontrolerów dysków</value>
+  </data>
+  <data name="Settings_StorageSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Zaznaczaj też sterowniki kontrolerów dysków</value>
+  </data>
+  <data name="Settings_SkippedNoneTitle.Text" xml:space="preserve">
+    <value>Pominięte aktualizacje: brak</value>
+  </data>
+  <data name="Settings_SkippedNoneBody.Text" xml:space="preserve">
+    <value>Żeby pominąć urządzenie albo jedną wersję, rozwiń jego wiersz w wynikach skanu.</value>
+  </data>
+  <data name="Settings_SkippedCount" xml:space="preserve">
+    <value>Pominięte aktualizacje: {0}</value>
+  </data>
+  <data name="Settings_SkippedEverywhere" xml:space="preserve">
+    <value>W DYDUŚ i w powiadomieniach</value>
+  </data>
+  <data name="Settings_SkippedInNotifications" xml:space="preserve">
+    <value>Tylko w powiadomieniach</value>
+  </data>
+  <data name="Settings_SkippedRemove.Content" xml:space="preserve">
+    <value>Przestań pomijać</value>
+  </data>
+  <data name="Settings_AppHeader.Text" xml:space="preserve">
+    <value>Aplikacja</value>
+  </data>
+  <data name="Settings_LanguageTitle.Text" xml:space="preserve">
+    <value>Język</value>
+  </data>
+  <data name="Settings_LanguageBody.Text" xml:space="preserve">
+    <value>Zmieni się po ponownym uruchomieniu DYDUŚ.</value>
+  </data>
+  <data name="Settings_LanguageList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Język</value>
   </data>
   <data name="Results_BackgroundOffer" xml:space="preserve">
     <value>Sprawdzać aktualizacje w tle raz w tygodniu? DYDUŚ tylko powiadomi, nigdy niczego nie instaluje sam.</value>
@@ -1229,9 +1238,6 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
   <data name="About_ReleaseFailed" xml:space="preserve">
     <value>Nie udało się sprawdzić aktualizacji: {0}</value>
   </data>
-  <data name="Portable_Note" xml:space="preserve">
-    <value>Zainstalowana wersja DYDUŚ może też sprawdzać aktualizacje w tle (tylko powiadamia, nic nie instaluje).</value>
-  </data>
   <data name="Portable_InstallButton.Content" xml:space="preserve">
     <value>Zainstaluj</value>
   </data>
@@ -1261,6 +1267,15 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
   </data>
   <data name="Portable_Busy" xml:space="preserve">
     <value>Nie teraz: nadal trwa aktualizacja sterownika, przywracanie, naprawa urządzenia albo praca na folderze ze sterownikami. Zainstaluj, gdy się skończy.</value>
+  </data>
+  <data name="Portable_CardTitle.Text" xml:space="preserve">
+    <value>Zainstaluj DYDUŚ na tym komputerze</value>
+  </data>
+  <data name="Portable_CardBody.Text" xml:space="preserve">
+    <value>Używasz wersji portable. Zainstalowana może też sprawdzać aktualizacje w tle.</value>
+  </data>
+  <data name="Portable_Note" xml:space="preserve">
+    <value>Zainstalowana wersja DYDUŚ może też sprawdzać aktualizacje w tle (tylko powiadamia, nic nie instaluje).</value>
   </data>
   <data name="Log_Check" xml:space="preserve">
     <value>Sprawdzanie sterowników</value>

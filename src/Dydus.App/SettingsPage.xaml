@@ -6,116 +6,164 @@
     xmlns:local="using:Dydus.App"
     Background="Transparent">
 
+    <Page.Resources>
+        <!-- One setting, as in Windows Settings: its name, one line about it, the control on the right. -->
+        <Style x:Key="SettingCard" TargetType="Grid">
+            <Setter Property="Padding" Value="16,12" />
+            <Setter Property="MinHeight" Value="64" />
+            <Setter Property="ColumnSpacing" Value="24" />
+            <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style x:Key="SettingNote" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <DataTemplate x:Key="SkippedRowTemplate" x:DataType="local:SkippedRow">
+            <Grid ColumnSpacing="16" Padding="0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{x:Bind What}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
+                    <TextBlock Text="{x:Bind InstanceId}" Visibility="{x:Bind InstanceIdVisibility}" Style="{StaticResource CaptionTextBlockStyle}"
+                               IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <Button Grid.Column="1" x:Uid="Settings_SkippedRemove" VerticalAlignment="Center" Click="OnRemoveSkippedClick"
+                        AutomationProperties.HelpText="{x:Bind Name}" />
+            </Grid>
+        </DataTemplate>
+    </Page.Resources>
+
     <ScrollViewer>
         <Grid Padding="{StaticResource PageMargin}">
-            <StackPanel Spacing="8" MaxWidth="{StaticResource PageMaxWidth}">
-                <TextBlock x:Uid="Settings_Title" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,8" />
-                <InfoBar x:Name="ErrorBar" Severity="Error" IsOpen="False" IsClosable="True" />
+            <StackPanel Spacing="4" MaxWidth="{StaticResource PageMaxWidth}">
+                <TextBlock x:Uid="Settings_Title" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,8" AutomationProperties.HeadingLevel="Level1" />
+                <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Severity="Error" IsOpen="False" IsClosable="True" />
 
-                <!-- Language -->
-                <TextBlock x:Uid="Settings_LanguageHeader" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,16,0,0" />
-                <RadioButtons x:Name="LanguageChoice" SelectionChanged="OnLanguageChanged">
-                    <RadioButton x:Name="LanguageWindows" />
-                    <RadioButton x:Uid="Settings_LanguageEnglish" />
-                    <RadioButton x:Uid="Settings_LanguagePolish" />
-                </RadioButtons>
-                <InfoBar x:Name="LanguageRestartBar" x:Uid="Settings_LanguageRestart" Severity="Informational" IsOpen="False" IsClosable="False">
-                    <InfoBar.ActionButton>
-                        <Button x:Name="RestartAppButton" x:Uid="Settings_RestartApp" Click="OnRestartAppClick" />
-                    </InfoBar.ActionButton>
-                </InfoBar>
-
-                <!-- Storage controller drivers -->
-                <TextBlock x:Uid="Settings_UpdatesHeader" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,0" />
-                <ToggleSwitch x:Name="StorageSwitch" x:Uid="Settings_Storage" Toggled="OnStorageToggled" />
-                <TextBlock x:Uid="Settings_StorageBody" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-
-                <!-- Ignored updates -->
-                <TextBlock x:Uid="Settings_IgnoredHeader" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,0" />
-                <TextBlock x:Uid="Settings_IgnoredBody" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <TextBlock x:Name="IgnoredEmpty" x:Uid="Settings_IgnoredEmpty" Margin="0,8,0,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <ItemsControl x:Name="IgnoredList">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="local:IgnoredRow">
-                            <Grid ColumnSpacing="16" Padding="16,10" Margin="0,4,0,0" CornerRadius="4"
-                                  Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Spacing="2" VerticalAlignment="Center">
-                                    <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{x:Bind What}" Style="{StaticResource CaptionTextBlockStyle}" />
-                                    <TextBlock Text="{x:Bind InstanceId}" Style="{StaticResource CaptionTextBlockStyle}" IsTextSelectionEnabled="True"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
-                                <Button Grid.Column="1" x:Uid="Settings_IgnoredRemove" VerticalAlignment="Center" Click="OnRemoveIgnoredClick"
-                                        AutomationProperties.HelpText="{x:Bind Name}" />
-                            </Grid>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-
-                <!-- Background check -->
-                <TextBlock x:Uid="Settings_BackgroundHeader" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,0" />
-                <TextBlock x:Name="BackgroundBody" x:Uid="Settings_BackgroundBody" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-
-                <!-- Portable app (no notifier next to it): no background check, an offer to install DYDUŚ instead. -->
-                <StackPanel x:Name="PortablePanel" Spacing="8" Visibility="Collapsed">
-                    <TextBlock x:Name="PortableNote" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <StackPanel Orientation="Horizontal" Spacing="12">
-                        <Button x:Name="PortableInstallButton" x:Uid="Portable_InstallButton" Click="OnPortableInstallClick" />
-                        <ProgressRing x:Name="PortableRing" IsActive="False" Width="20" Height="20" VerticalAlignment="Center" />
-                        <TextBlock x:Name="PortableStatus" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
-                    </StackPanel>
-                    <InfoBar x:Name="PortableBar" Severity="Error" IsOpen="False" IsClosable="True" />
+                <!-- Portable app: no background check, an offer to install DYDUŚ instead. -->
+                <StackPanel x:Name="PortablePanel" Spacing="4" Visibility="Collapsed">
+                    <Grid Style="{StaticResource SettingCard}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock x:Uid="Portable_CardTitle" TextWrapping="Wrap" />
+                            <TextBlock x:Uid="Portable_CardBody" Style="{StaticResource SettingNote}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                            <ProgressRing x:Name="PortableRing" IsActive="False" Width="20" Height="20" />
+                            <TextBlock x:Name="PortableStatus" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
+                            <Button x:Name="PortableInstallButton" x:Uid="Portable_InstallButton" Click="OnPortableInstallClick" />
+                        </StackPanel>
+                    </Grid>
+                    <InfoBar x:Name="PortableBar" Visibility="{x:Bind PortableBar.IsOpen, Mode=OneWay}" Severity="Error" IsOpen="False" IsClosable="True" />
                 </StackPanel>
 
-                <StackPanel x:Name="BackgroundSwitchRow" Orientation="Horizontal" Spacing="12">
-                    <ToggleSwitch x:Name="BackgroundSwitch" x:Uid="Settings_Background" IsEnabled="False" Toggled="OnBackgroundToggled" />
-                    <ProgressRing x:Name="BackgroundRing" IsActive="False" Width="20" Height="20" VerticalAlignment="Bottom" Margin="0,0,0,8" />
+                <!-- WHY first: it is what most people come here for. -->
+                <StackPanel x:Name="BackgroundPanel" Spacing="4">
+                    <TextBlock x:Uid="Settings_BackgroundHeader" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,16,0,4" AutomationProperties.HeadingLevel="Level2" />
+                    <Grid Style="{StaticResource SettingCard}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock x:Uid="Settings_BackgroundTitle" TextWrapping="Wrap" />
+                            <TextBlock x:Uid="Settings_BackgroundBody" Style="{StaticResource SettingNote}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                            <ProgressRing x:Name="BackgroundRing" IsActive="False" Width="20" Height="20" />
+                            <TextBlock Text="{x:Bind local:SettingsPage.OnOff(BackgroundSwitch.IsOn), Mode=OneWay}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+                            <ToggleSwitch x:Name="BackgroundSwitch" x:Uid="Settings_BackgroundSwitch" OnContent="" OffContent="" MinWidth="0" Toggled="OnBackgroundToggled" IsEnabled="False" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid x:Name="FrequencyCard" Style="{StaticResource SettingCard}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock x:Uid="Settings_FrequencyTitle" TextWrapping="Wrap" />
+                            <TextBlock x:Name="LastCheckText" AutomationProperties.LiveSetting="Polite" Style="{StaticResource SettingNote}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                            <ProgressRing x:Name="CheckRing" IsActive="False" Width="20" Height="20" />
+                            <Button x:Name="CheckNowButton" x:Uid="Settings_CheckNow" Click="OnCheckNowClick" />
+                            <ComboBox x:Name="FrequencyChoice" x:Uid="Settings_FrequencyList" MinWidth="160" IsTextSearchEnabled="False" SelectionChanged="OnFrequencyChanged" PreviewKeyDown="OnClosedListKey">
+                                <ComboBoxItem x:Uid="Settings_FrequencyDaily" />
+                                <ComboBoxItem x:Uid="Settings_FrequencyWeekly" />
+                                <ComboBoxItem x:Uid="Settings_FrequencyMonthly" />
+                            </ComboBox>
+                        </StackPanel>
+                    </Grid>
+                    <InfoBar x:Name="BackgroundBar" Visibility="{x:Bind BackgroundBar.IsOpen, Mode=OneWay}" IsOpen="False" IsClosable="True" />
                 </StackPanel>
-                <InfoBar x:Name="BackgroundBar" IsOpen="False" IsClosable="True" />
-                <StackPanel x:Name="BackgroundDetails" Spacing="8" Visibility="Collapsed">
-                    <ComboBox x:Name="FrequencyChoice" x:Uid="Settings_Frequency" MinWidth="220" SelectionChanged="OnFrequencyChanged">
-                        <ComboBoxItem x:Uid="Settings_FrequencyDaily" />
-                        <ComboBoxItem x:Uid="Settings_FrequencyWeekly" />
-                        <ComboBoxItem x:Uid="Settings_FrequencyMonthly" />
-                    </ComboBox>
-                    <TextBlock x:Name="LastCheckText" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
-                    <TextBlock x:Name="NextCheckText" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
-                    <Button x:Name="CheckNowButton" x:Uid="Settings_CheckNow" Click="OnCheckNowClick" />
 
-                    <!-- Rules chosen on notifications -->
-                    <TextBlock x:Uid="Settings_RulesHeader" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,16,0,0" />
-                    <TextBlock x:Uid="Settings_RulesBody" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <TextBlock x:Name="RulesEmpty" x:Uid="Settings_RulesEmpty" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <ItemsControl x:Name="RulesList">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="local:NotificationRuleRow">
-                                <Grid ColumnSpacing="16" Padding="16,10" Margin="0,4,0,0" CornerRadius="4"
-                                      Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Spacing="2" VerticalAlignment="Center">
-                                        <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="{x:Bind What}" Style="{StaticResource CaptionTextBlockStyle}" />
-                                        <TextBlock Text="{x:Bind InstanceId}" Visibility="{x:Bind InstanceIdVisibility}" Style="{StaticResource CaptionTextBlockStyle}"
-                                                   IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
-                                    </StackPanel>
-                                    <Button Grid.Column="1" x:Uid="Settings_RuleUndo" VerticalAlignment="Center" Click="OnUndoRuleClick"
-                                            AutomationProperties.HelpText="{x:Bind Name}" />
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                <StackPanel Spacing="4">
+                    <TextBlock x:Uid="Settings_UpdatesHeader" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,16,0,4" AutomationProperties.HeadingLevel="Level2" />
+                    <Grid Style="{StaticResource SettingCard}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock x:Uid="Settings_StorageTitle" TextWrapping="Wrap" />
+                            <TextBlock x:Uid="Settings_StorageBody" Style="{StaticResource SettingNote}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                            <TextBlock Text="{x:Bind local:SettingsPage.OnOff(StorageSwitch.IsOn), Mode=OneWay}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+                            <ToggleSwitch x:Name="StorageSwitch" x:Uid="Settings_StorageSwitch" OnContent="" OffContent="" MinWidth="0" Toggled="OnStorageToggled" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid x:Name="SkippedNone" Style="{StaticResource SettingCard}">
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock x:Uid="Settings_SkippedNoneTitle" />
+                            <TextBlock x:Uid="Settings_SkippedNoneBody" Style="{StaticResource SettingNote}" />
+                        </StackPanel>
+                    </Grid>
+                    <Expander x:Name="SkippedExpander" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                        <Expander.Header>
+                            <StackPanel Spacing="2" Padding="0,12">
+                                <TextBlock x:Name="SkippedTitle" />
+                                <TextBlock x:Name="SkippedNames" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                        </Expander.Header>
+                        <ItemsControl x:Name="SkippedList" ItemTemplate="{StaticResource SkippedRowTemplate}" />
+                    </Expander>
+                </StackPanel>
+
+                <StackPanel Spacing="4">
+                    <TextBlock x:Uid="Settings_AppHeader" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,16,0,4" AutomationProperties.HeadingLevel="Level2" />
+                    <Grid Style="{StaticResource SettingCard}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock x:Uid="Settings_LanguageTitle" TextWrapping="Wrap" />
+                            <TextBlock x:Uid="Settings_LanguageBody" Style="{StaticResource SettingNote}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                            <ComboBox x:Name="LanguageChoice" x:Uid="Settings_LanguageList" MinWidth="160" IsTextSearchEnabled="False" SelectionChanged="OnLanguageChanged" PreviewKeyDown="OnClosedListKey">
+                                <ComboBoxItem x:Name="LanguageWindows" />
+                                <ComboBoxItem x:Uid="Settings_LanguageEnglish" />
+                                <ComboBoxItem x:Uid="Settings_LanguagePolish" />
+                            </ComboBox>
+                        </StackPanel>
+                    </Grid>
+                    <InfoBar x:Name="LanguageRestartBar" x:Uid="Settings_LanguageRestart" Visibility="{x:Bind LanguageRestartBar.IsOpen, Mode=OneWay}"
+                             Severity="Informational" IsOpen="False" IsClosable="False">
+                        <InfoBar.ActionButton>
+                            <Button x:Name="RestartAppButton" x:Uid="Settings_RestartApp" Click="OnRestartAppClick" />
+                        </InfoBar.ActionButton>
+                    </InfoBar>
                 </StackPanel>
             </StackPanel>
         </Grid>
