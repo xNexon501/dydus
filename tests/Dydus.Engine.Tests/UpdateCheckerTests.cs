@@ -1,6 +1,8 @@
 using Dydus.Core.Drivers;
 using Dydus.Core.Hardware;
+using Dydus.Core.History;
 using Dydus.Core.Inf;
+using Dydus.Sources;
 
 namespace Dydus.Engine.Tests;
 
@@ -181,5 +183,35 @@ public class UpdateCheckerTests
         var queue = UpdateChecker.CatalogQueue(devices, candidates, _win11, networkFirst: true);
 
         Assert.Equal([wifi, audio], queue);
+    }
+
+    [Fact]
+    public void WithoutRefused_LeavesOutADriverWindowsKeptTheOldOneOver_WithOneNote()
+    {
+        var device = Dev("TEST_DEV_1", "1.0.0.0");
+        var refused = Candidate(device.InstanceId, "Microsoft Update Catalog", new DriverVersion(2, 0, 0, 0));
+        var newer = Candidate(device.InstanceId, "Microsoft Update Catalog", new DriverVersion(3, 0, 0, 0));
+        var entry = new HistoryEntry(
+            "1", DateTimeOffset.UnixEpoch, device.InstanceId, "X", device.InstanceId, new HistoryDriver("1.0.0.0", null, null, null),
+            new HistoryDriver("2.0.0.0", null, null, null), null, "Microsoft Update Catalog abc", InstallResult.KeptCurrent, "kept", null);
+        var history = InstallHistory.Empty.Add(entry);
+        var notes = new List<string>();
+
+        Assert.Equal([newer], UpdateChecker.WithoutRefused(device, [refused, refused with { Id = "other" }, newer], history, notes));
+        Assert.Equal([refused], UpdateChecker.WithoutRefused(device, [refused], history: null, notes));
+
+        Assert.Contains("2.0.0.0 not offered again", Assert.Single(notes), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void IsUnreachable_OnlyWhenNothingAnswered()
+    {
+        static SourceException Failed(Exception? inner) => new("failed", inner!);
+
+        Assert.True(UpdateChecker.IsUnreachable(Failed(new HttpRequestException(HttpRequestError.NameResolutionError))));
+        Assert.True(UpdateChecker.IsUnreachable(Failed(new HttpRequestException(HttpRequestError.ConnectionError))));
+        Assert.False(UpdateChecker.IsUnreachable(Failed(new HttpRequestException(HttpRequestError.SecureConnectionError))));
+        Assert.False(UpdateChecker.IsUnreachable(Failed(new OperationCanceledException())));
+        Assert.False(UpdateChecker.IsUnreachable(Failed(null)));
     }
 }

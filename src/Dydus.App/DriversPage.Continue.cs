@@ -102,7 +102,7 @@ public sealed partial class DriversPage
             // WHY into the shown check's log: "Check details" then tells what each background round asked and found.
             results.Log.Log($"Microsoft Update Catalog: checking the {_pendingCount} devices not checked yet");
             var log = LogTo(results.Log);
-            var run = await Task.Run(() => EngineCalls.Current.ContinueCheck(results.Run, results.Platform, progress, log, cancel.Token), cancel.Token);
+            var run = await Task.Run(() => EngineCalls.Current.ContinueCheck(results.Run, results.Platform, EngineCalls.Current.OpenHistory(out _)?.Current, progress, log, cancel.Token), cancel.Token);
 
             // WHY the cancel too: a round asked to stop can still finish (cancelled after its last request); what took
             // over the list must not get this round's results or a new countdown.

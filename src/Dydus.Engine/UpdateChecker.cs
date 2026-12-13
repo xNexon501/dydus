@@ -38,7 +38,9 @@ public sealed record CatalogStarted(int DeviceCount, int RequestsLeft) : CheckEv
 /// <param name="Number">1-based position in the catalog's queue.</param>
 public sealed record CatalogDeviceStarted(int Number, int Total, string DeviceName) : CheckEvent;
 
-public sealed record CatalogProgressed(int Done, int Total) : CheckEvent;
+/// <param name="RequestsLeft">What is left of the catalog's request budget. WHY: the round ends when either the devices or
+/// the requests run out, and which one comes first is only known at the end.</param>
+public sealed record CatalogProgressed(int Done, int Total, int RequestsLeft) : CheckEvent;
 
 public sealed record CatalogFinished : CheckEvent;
 
@@ -96,6 +98,12 @@ public sealed record CheckRun(
     /// sit behind a captcha, so DYDUŚ can't fetch or install the driver.
     /// </summary>
     public IReadOnlyList<RealtekLanNote> RealtekLanNotes { get; init; } = [];
+
+    /// <summary>
+    /// There was no internet, so that nothing was found says nothing. WHY its own flag: answers kept from earlier checks
+    /// make such a run look like a fresh result.
+    /// </summary>
+    public bool Offline { get; init; }
 }
 
 /// <summary>
@@ -138,7 +146,7 @@ public static class UpdateChecker
         var wuaFailed = false;
         if (!fromDump)
         {
-            wuaFailed = !await AskWindowsUpdateAsync(devices, platform, candidates, notes, progress, ct).ConfigureAwait(false);
+            wuaFailed = !await AskWindowsUpdateAsync(devices, platform, history, candidates, notes, progress, ct).ConfigureAwait(false);
         }
         else
         {
@@ -159,7 +167,7 @@ public static class UpdateChecker
         // WHY a reserve: "Scan my PC" checks the graphics cards right after this, and an Intel GPU is looked up in the
         // catalog too. Without it the Drivers check would often use up the whole budget first.
         int reserve = !graphicsCheckFollows || fromDump ? 0 : gpus.Count(g => g.Vendor == GpuVendor.Intel) * GpuChecker.CatalogRequestsPerIntelGpu;
-        await AskCatalogAsync(devices, platform, candidates, errors, notChecked, reserve, networkFirst: fromDump, progress, log, ct).ConfigureAwait(false);
+        bool unreachable = await AskCatalogAsync(devices, platform, history, candidates, errors, notChecked, notes, reserve, networkFirst: fromDump, stopWhenUnreachable: wuaFailed, progress, log, ct).ConfigureAwait(false);
         var realtek = await AskRealtekLanAsync(devices, notes, log, ct).ConfigureAwait(false);
 
         var results = devices
@@ -170,7 +178,14 @@ public static class UpdateChecker
                 notChecked.Contains(d)))
             .ToArray();
         // WHY not from a dump: checking the pack works only on the PC it runs on (it ranks against this PC's devices).
-        return new CheckRun(results, notes, wuaFailed, gpus, components) { AcerPack = fromDump ? null : acerPack, RealtekLanNotes = realtek };
+        return new CheckRun(results, notes, wuaFailed, gpus, components)
+        {
+            AcerPack = fromDump ? null : acerPack,
+            RealtekLanNotes = realtek,
+
+            // WHY Windows is asked too: with every catalog answer still in the cache, no request was sent that could fail.
+            Offline = wuaFailed && (unreachable || !Connectivity.MayHaveInternet()),
+        };
     }
 
     /// <summary>
@@ -179,11 +194,13 @@ public static class UpdateChecker
     /// Update and the PC maker's catalog already answered for these devices, and asking them again only takes time.
     /// The GUI calls this once the budget is free again, so the user doesn't have to start anything.
     /// </summary>
+    /// <param name="history">See <see cref="CheckAsync"/>.</param>
     /// <returns><paramref name="previous"/> with the looked-up devices re-ranked; devices the budget still didn't reach
     /// stay "not checked".</returns>
     public static async Task<CheckRun> ContinueAsync(
         CheckRun previous,
         TargetPlatform platform,
+        InstallHistory? history,
         IProgress<CheckEvent>? progress,
         Action<string>? log,
         CancellationToken ct)
@@ -198,8 +215,10 @@ public static class UpdateChecker
         var candidates = pending.ToDictionary(r => r.Device, KnownCandidates);
         var errors = new Dictionary<Device, string>();
         var notChecked = new HashSet<Device>();
-        await AskCatalogAsync([.. candidates.Keys], platform, candidates, errors, notChecked, reserve: 0, networkFirst: false, progress, log, ct).ConfigureAwait(false);
-        return Merge(previous, platform, candidates, errors, notChecked);
+        var notes = new List<string>();
+        await AskCatalogAsync([.. candidates.Keys], platform, history, candidates, errors, notChecked, notes, reserve: 0, networkFirst: false, stopWhenUnreachable: false, progress, log, ct).ConfigureAwait(false);
+        var run = Merge(previous, platform, candidates, errors, notChecked);
+        return notes.Count == 0 ? run : run with { Notes = [.. run.Notes, .. notes] };
     }
 
     /// <summary>
@@ -264,6 +283,7 @@ public static class UpdateChecker
     private static async Task<bool> AskWindowsUpdateAsync(
         List<Device> devices,
         TargetPlatform platform,
+        InstallHistory? history,
         Dictionary<Device, List<DriverCandidate>> candidates,
         List<string> notes,
         IProgress<CheckEvent>? progress,
@@ -276,7 +296,7 @@ public static class UpdateChecker
             await wua.SearchAsync(ct).ConfigureAwait(false);
             foreach (var device in devices)
             {
-                candidates[device].AddRange(await wua.FindCandidatesAsync(device, platform, ct).ConfigureAwait(false));
+                candidates[device].AddRange(WithoutRefused(device, await wua.FindCandidatesAsync(device, platform, ct).ConfigureAwait(false), history, notes));
             }
         }
         catch (SourceException ex)
@@ -292,6 +312,37 @@ public static class UpdateChecker
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// The candidates without the drivers Windows already refused on this device (<see cref="CatalogRefusal"/>), with a note
+    /// for each one left out.
+    /// </summary>
+    internal static IEnumerable<DriverCandidate> WithoutRefused(Device device, IReadOnlyList<DriverCandidate> found, InstallHistory? history, List<string> notes)
+    {
+        if (history is null)
+        {
+            return found;
+        }
+
+        var kept = new List<DriverCandidate>(found.Count);
+        foreach (var candidate in found)
+        {
+            if (CatalogRefusal.Find(history.Entries, device, candidate) is not { } earlier)
+            {
+                kept.Add(candidate);
+                continue;
+            }
+
+            // WHY once: the catalog lists the same driver under several IDs, and Windows Update may name it too.
+            string note = $"{device.DisplayName}: {candidate.Version} not offered again: an earlier attempt kept the current driver {earlier.Old.Version} ({earlier.Message ?? "no reason recorded"}).";
+            if (!notes.Contains(note, StringComparer.Ordinal))
+            {
+                notes.Add(note);
+            }
+        }
+
+        return kept;
     }
 
     /// <summary>
@@ -515,14 +566,22 @@ public static class UpdateChecker
     /// is used up the remaining devices are marked "not checked" instead of waiting for it to refill.
     /// </summary>
     /// <param name="reserve">Requests to leave unused, for the graphics check that follows.</param>
-    private static async Task AskCatalogAsync(
+    /// <param name="stopWhenUnreachable">
+    /// Windows Update failed already: the first request that can't even connect ends the round. WHY: without internet every
+    /// further one fails the same way and only uses up the budget the next scan needs.
+    /// </param>
+    /// <returns>True when the round ended because the catalog can't be reached.</returns>
+    private static async Task<bool> AskCatalogAsync(
         List<Device> devices,
         TargetPlatform platform,
+        InstallHistory? history,
         Dictionary<Device, List<DriverCandidate>> candidates,
         Dictionary<Device, string> errors,
         HashSet<Device> notChecked,
+        List<string> notes,
         int reserve,
         bool networkFirst,
+        bool stopWhenUnreachable,
         IProgress<CheckEvent>? progress,
         Action<string>? log,
         CancellationToken ct)
@@ -532,9 +591,10 @@ public static class UpdateChecker
         var queue = CatalogQueue(devices, candidates, platform, networkFirst);
         if (queue.Count == 0)
         {
-            return;
+            return false;
         }
 
+        bool unreachable = false;
         var quota = CatalogQuota.Default();
         progress?.Report(new CatalogStarted(queue.Count, quota.Remaining));
         using var catalog = new MicrosoftUpdateCatalogSource(ResponseCache.Default("microsoft-catalog"), quota, log);
@@ -554,12 +614,19 @@ public static class UpdateChecker
             progress?.Report(new CatalogDeviceStarted(i + 1, queue.Count, device.DisplayName));
             try
             {
-                candidates[device].AddRange(await catalog.FindCandidatesAsync(device, platform, ct).ConfigureAwait(false));
+                candidates[device].AddRange(WithoutRefused(device, await catalog.FindCandidatesAsync(device, platform, ct).ConfigureAwait(false), history, notes));
             }
             catch (SourceQuotaException ex)
             {
                 log?.Invoke(ex.Message);
                 notChecked.UnionWith(queue.Skip(i));
+                break;
+            }
+            catch (SourceException ex) when (stopWhenUnreachable && IsUnreachable(ex))
+            {
+                log?.Invoke($"No connection, so the catalog is not asked any further: {ex.Message}");
+                notChecked.UnionWith(queue.Skip(i));
+                unreachable = true;
                 break;
             }
             catch (SourceException ex) when (HasUpdate(device))
@@ -572,9 +639,14 @@ public static class UpdateChecker
                 errors[device] = ex.Message;
             }
 
-            progress?.Report(new CatalogProgressed(i + 1, queue.Count));
+            progress?.Report(new CatalogProgressed(i + 1, queue.Count, quota.Remaining));
         }
 
         progress?.Report(new CatalogFinished());
+        return unreachable;
     }
+
+    /// <summary>The request never got to the server: its name was not found, or nothing answered there.</summary>
+    internal static bool IsUnreachable(SourceException ex) =>
+        ex.InnerException is HttpRequestException { HttpRequestError: HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError };
 }

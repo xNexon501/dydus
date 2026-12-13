@@ -136,3 +136,5 @@ AllowSetForegroundWindow
 GetLocaleInfoEx
 LOCALE_SLIST
 GetDpiForWindow
+NetworkListManager
+INetworkListManager

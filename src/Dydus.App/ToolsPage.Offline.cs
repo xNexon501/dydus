@@ -152,7 +152,7 @@ public sealed partial class ToolsPage
             await RunStepAsync(OfflineStatus, Strings.Format("Offline_Checking", PcName(offline.List)), stoppable: true, async ct =>
             {
                 var progress = new Progress<CheckEvent>(OnOfflineCheckEvent);
-                var run = await Task.Run(() => UpdateChecker.ContinueAsync(offline.Run, offline.Platform, progress, LogTo(runLog), ct), ct);
+                var run = await Task.Run(() => UpdateChecker.ContinueAsync(offline.Run, offline.Platform, history: null, progress, LogTo(runLog), ct), ct);
                 SaveCheckLog(runLog, run);
                 _offline = offline with { Run = run };
                 ShowOfflineRows(keepSelection: true);
