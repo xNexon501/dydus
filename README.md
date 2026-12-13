@@ -155,7 +155,7 @@ Not for drivers. DYDUŚ reads your PC maker's own driver catalog for your model 
 
 **Why didn't DYDUŚ find a driver for my device?**
 
-Most often the installed driver is already the newest one. DYDUŚ only offers a driver when an official source has one that matches the device and is newer. Some makers don't publish their drivers to Windows Update or the Microsoft Update Catalog, and PC maker catalogs are only read for Dell, HP, Lenovo and Acer. "Check details" on the results screen opens the check's log: which sources answered, which offers were skipped and why, and which devices weren't checked.
+Most often the installed driver is already the newest one. DYDUŚ only offers a driver when an official source has one that matches the device and is newer. Some makers don't publish their drivers to Windows Update or the Microsoft Update Catalog, and PC maker catalogs are only read for Dell, HP, Lenovo and Acer. "Check details" in the "..." menu of the results opens the check's log: which sources answered, which offers were skipped and why, and which devices weren't checked.
 
 **Does DYDUŚ send anything about me?**
 
