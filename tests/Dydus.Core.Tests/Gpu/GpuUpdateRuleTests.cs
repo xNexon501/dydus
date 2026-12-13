@@ -122,4 +122,12 @@ public class GpuUpdateRuleTests
         Assert.Equal(
             GpuUpdateState.UpToDate,
             GpuUpdateRule.Evaluate(Intel("32.0.101.7088", "2026-01-01"), Gpu("Intel Corporation", "32.0.101.7085", "2026-03-03"), null));
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("Microsoft", true)]
+    [InlineData("NVIDIA", false)]
+    [InlineData("Acer Incorporated", false)]
+    public void HasNoVendorDriver_OnlyWithoutOneOrWithWindowsOwn(string? provider, bool expected) =>
+        Assert.Equal(expected, GpuUpdateRule.HasNoVendorDriver(Gpu(provider, "10.0.26100.1", "2006-06-21")));
 }

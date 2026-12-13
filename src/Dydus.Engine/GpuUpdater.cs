@@ -317,12 +317,11 @@ public static class GpuUpdater
     /// <summary>
     /// The warning for a device whose new driver is in, but which Windows says does not work (e.g. code 43); null when
     /// it reports nothing. WHY a warning and not a failed install: the driver did change, so the entry must keep
-    /// offering the way back. WHY not for a disabled device (the user's choice), a needed restart (reported as such) or
-    /// the class configuration (passes by itself): none of them says anything about the new driver.
+    /// offering the way back. Which codes count: <see cref="ProblemCodes.MeansNotWorking"/>.
     /// </summary>
     /// <param name="before">The device before the install; without a driver then, there is nothing to roll back to.</param>
     internal static string? ProblemAfterInstall(Device before, Device? after) =>
-        after?.ProblemCode is { } code and not (ProblemCodes.Disabled or ProblemCodes.RestartRequired or ProblemCodes.NeedClassConfig)
+        after?.ProblemCode is { } code && ProblemCodes.MeansNotWorking(code)
             ? $"{ProblemAfterInstallStart} ({ProblemCodes.Describe(code)}). Restart Windows"
                 + (before.Driver?.InfPath is null ? " first" : "; if the problem stays, roll back this update")
             : null;

@@ -46,8 +46,7 @@ public static class GpuUpdateRule
         ArgumentNullException.ThrowIfNull(offer);
         ArgumentNullException.ThrowIfNull(device);
 
-        var driver = device.Driver;
-        if (driver is null || IsWindowsOwn(driver.Provider))
+        if (HasNoVendorDriver(device) || device.Driver is not { } driver)
         {
             return GpuUpdateState.NotInstalled;
         }
@@ -75,6 +74,13 @@ public static class GpuUpdateRule
             _ when driver.Date is { } installedDate && offer.Date < installedDate => GpuUpdateState.UpToDate,
             _ => GpuUpdateState.UpdateAvailable,
         };
+    }
+
+    /// <summary>The GPU has no driver, or only Windows' own basic one; its name is then Windows' name for that driver, not the card's.</summary>
+    public static bool HasNoVendorDriver(Device device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        return device.Driver is null || IsWindowsOwn(device.Driver.Provider);
     }
 
     /// <summary>

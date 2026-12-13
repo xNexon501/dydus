@@ -43,4 +43,14 @@ public class ProblemCodesTests
         Assert.NotEmpty(descriptions);
         Assert.All(descriptions.Values, text => Assert.True(text.All(char.IsAscii), text));
     }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(ProblemCodes.Disabled, false)]
+    [InlineData(ProblemCodes.RestartRequired, false)]
+    [InlineData(ProblemCodes.NeedClassConfig, false)]
+    [InlineData(10u, true)]
+    [InlineData(43u, true)]
+    public void MeansNotWorking_NotForAChoiceOrAPassingState(uint? code, bool expected) =>
+        Assert.Equal(expected, ProblemCodes.MeansNotWorking(code));
 }

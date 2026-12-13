@@ -72,6 +72,12 @@ public static class ProblemCodes
     /// <summary>The device's problem is fixed by a (new) driver.</summary>
     public static bool IsDriverProblem(uint? code) => code is { } c && _driverProblems.Contains(c);
 
+    /// <summary>
+    /// The device does not work. WHY not any code: a disabled device is the user's choice, and a needed restart or the
+    /// class configuration pass; none of them says anything about the driver.
+    /// </summary>
+    public static bool MeansNotWorking(uint? code) => code is not (null or Disabled or RestartRequired or NeedClassConfig);
+
     /// <summary>e.g. "Code 28: drivers are not installed".</summary>
     public static string Describe(uint code) =>
         _descriptions.TryGetValue(code, out var text) ? $"Code {code}: {text}" : $"Code {code}";
