@@ -116,6 +116,20 @@ public static class Rollback
     }
 
     /// <summary>
+    /// The entry that installed the driver <paramref name="device"/> runs now, or null when that driver did not come
+    /// from DYDUŚ.
+    /// </summary>
+    public static HistoryEntry? InstalledNow(InstallHistory history, Device device)
+    {
+        ArgumentNullException.ThrowIfNull(history);
+        ArgumentNullException.ThrowIfNull(device);
+        var last = history.Entries.LastOrDefault(e => e.Addon is null
+            && string.Equals(e.DeviceInstanceId, device.InstanceId, StringComparison.OrdinalIgnoreCase)
+            && e.Result is InstallResult.Installed or InstallResult.RebootRequired or InstallResult.RolledBack);
+        return last is { Result: not InstallResult.RolledBack } && DeviceStateProblem(last, present: true, device.Driver?.Version) is null ? last : null;
+    }
+
+    /// <summary>
     /// The settings rules that keep the update of <paramref name="entry"/> from being offered again after its rollback:
     /// the version that was installed, then the one the source listed when that is another one (the PC maker's catalog
     /// offers it under that version, Microsoft's catalog under the first). WHY needed: the rolled-back driver is still

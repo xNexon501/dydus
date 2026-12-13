@@ -47,9 +47,6 @@ public static class BackupSelection
 {
     private static readonly Guid _printerClass = new("4d36e979-e325-11ce-bfc1-08002be10318");
 
-    /// <summary>WHY a limit: the parent IDs come from a scan, and a loop in them must not hang the app.</summary>
-    private const int MaxDepth = 32;
-
     /// <param name="platform">This PC's Windows, to read which devices an extension INF is for.</param>
     public static BackupChoice Find(
         IReadOnlyList<StorePackage> packages,
@@ -105,7 +102,7 @@ public static class BackupSelection
                 {
                     Omit(own, BackupLeftOut.Graphics);
                 }
-                else if (IsComponent(device))
+                else if (SoftwareComponents.IsComponent(device))
                 {
                     AddTo(Owner(device), own);
                 }
@@ -126,7 +123,7 @@ public static class BackupSelection
 
             foreach (var extension in ExtensionsOf(device))
             {
-                AddTo(IsComponent(device) ? Owner(device) : device, extension);
+                AddTo(SoftwareComponents.IsComponent(device) ? Owner(device) : device, extension);
             }
         }
 
@@ -164,27 +161,7 @@ public static class BackupSelection
                 .GroupBy(p => p.Inf.ExtensionId?.ToString() ?? p.PublishedName, StringComparer.OrdinalIgnoreCase)
                 .Select(g => g.OrderByDescending(p => p.Inf.DriverDate).ThenByDescending(p => p.Inf.DriverVersion).First());
 
-        // The device a software component was made for: the first one up the tree that is no component itself.
-        Device? Owner(Device component)
-        {
-            var current = component;
-            for (int i = 0; i < MaxDepth; i++)
-            {
-                if (current.ParentInstanceId is not { } parent || !byId.TryGetValue(parent, out var up))
-                {
-                    return null;
-                }
-
-                if (!IsComponent(up))
-                {
-                    return up;
-                }
-
-                current = up;
-            }
-
-            return null;
-        }
+        Device? Owner(Device component) => SoftwareComponents.Owner(component, id => byId.GetValueOrDefault(id));
 
         void AddTo(Device? owner, StorePackage addon)
         {
@@ -213,14 +190,6 @@ public static class BackupSelection
 
         void Omit(StorePackage package, BackupLeftOut reason) => omitted.TryAdd(package, reason);
     }
-
-    /// <summary>
-    /// A software component: Windows creates it for an <c>AddComponent</c> line of another device's INF, and its
-    /// hardware ID starts with <c>SWC\</c> (Microsoft Learn, "Using a Component INF File"). After a reinstall it
-    /// exists only once that other device has its driver, so its package is restored together with that driver.
-    /// </summary>
-    private static bool IsComponent(Device device) =>
-        device.HardwareIds.Any(id => id.StartsWith(@"SWC\", StringComparison.OrdinalIgnoreCase));
 
     private static bool IsPrinter(StorePackage package) =>
         package.Inf.ClassGuid == _printerClass

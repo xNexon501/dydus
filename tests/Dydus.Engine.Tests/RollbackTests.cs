@@ -87,6 +87,20 @@ public class RollbackTests
     }
 
     [Fact]
+    public void InstalledNow_IsTheEntryWhoseDriverTheDeviceRuns()
+    {
+        var device = new Device { InstanceId = "pci\\a\\1", Driver = new InstalledDriver { Version = "2.0.0.0" } };
+        var update = Entry("1", InstallResult.Installed);
+
+        Assert.Same(update, Rollback.InstalledNow(History(update, Entry("2", InstallResult.Failed, newVersion: "3.0.0.0")), device));
+        Assert.Null(Rollback.InstalledNow(History(update), device with { InstanceId = "PCI\\B\\1" }));
+
+        // Changed outside DYDUŚ since, or already put back.
+        Assert.Null(Rollback.InstalledNow(History(update), device with { Driver = new InstalledDriver { Version = "2.1.0.0" } }));
+        Assert.Null(Rollback.InstalledNow(History(update, Entry("2", InstallResult.RolledBack, "2.0.0.0", newVersion: "2.0.0.0")), device));
+    }
+
+    [Fact]
     public void CanRollBack_OnlyInstalledEntriesWithAnOldDriver()
     {
         HistoryEntry[] entries =
