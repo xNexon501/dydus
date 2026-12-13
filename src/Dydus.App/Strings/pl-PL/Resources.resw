@@ -2300,4 +2300,7 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   <data name="Details_Message" xml:space="preserve">
     <value>Komunikat</value>
   </data>
+  <data name="Reason_LessSpecific" xml:space="preserve">
+    <value>Obecny sterownik jest przygotowany dokładnie dla tego urządzenia, a ten pakiet jest ogólny.</value>
+  </data>
 </root>

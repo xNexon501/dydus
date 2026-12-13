@@ -167,7 +167,8 @@ public static class UpdateChecker
         // WHY a reserve: "Scan my PC" checks the graphics cards right after this, and an Intel GPU is looked up in the
         // catalog too. Without it the Drivers check would often use up the whole budget first.
         int reserve = !graphicsCheckFollows || fromDump ? 0 : gpus.Count(g => g.Vendor == GpuVendor.Intel) * GpuChecker.CatalogRequestsPerIntelGpu;
-        bool unreachable = await AskCatalogAsync(devices, platform, history, candidates, errors, notChecked, notes, reserve, networkFirst: fromDump, stopWhenUnreachable: wuaFailed, progress, log, ct).ConfigureAwait(false);
+        bool makerAnswered = OemCatalogs.SourceFor(dump.System) is { } maker && !notes.Any(n => n.StartsWith($"{maker} failed", StringComparison.Ordinal));
+        var reach = await AskCatalogAsync(devices, platform, history, candidates, errors, notChecked, notes, reserve, networkFirst: fromDump, stopWhenUnreachable: wuaFailed, progress, log, ct).ConfigureAwait(false);
         var realtek = await AskRealtekLanAsync(devices, notes, log, ct).ConfigureAwait(false);
 
         var results = devices
@@ -183,8 +184,7 @@ public static class UpdateChecker
             AcerPack = fromDump ? null : acerPack,
             RealtekLanNotes = realtek,
 
-            // WHY Windows is asked too: with every catalog answer still in the cache, no request was sent that could fail.
-            Offline = wuaFailed && (unreachable || !Connectivity.MayHaveInternet()),
+            Offline = IsOffline(wuaFailed, makerAnswered, reach, Connectivity.MayHaveInternet),
         };
     }
 
@@ -570,8 +570,7 @@ public static class UpdateChecker
     /// Windows Update failed already: the first request that can't even connect ends the round. WHY: without internet every
     /// further one fails the same way and only uses up the budget the next scan needs.
     /// </param>
-    /// <returns>True when the round ended because the catalog can't be reached.</returns>
-    private static async Task<bool> AskCatalogAsync(
+    private static async Task<CatalogReach> AskCatalogAsync(
         List<Device> devices,
         TargetPlatform platform,
         InstallHistory? history,
@@ -591,11 +590,12 @@ public static class UpdateChecker
         var queue = CatalogQueue(devices, candidates, platform, networkFirst);
         if (queue.Count == 0)
         {
-            return false;
+            return CatalogReach.NotAsked;
         }
 
         bool unreachable = false;
         var quota = CatalogQuota.Default();
+        int budget = quota.Remaining;
         progress?.Report(new CatalogStarted(queue.Count, quota.Remaining));
         using var catalog = new MicrosoftUpdateCatalogSource(ResponseCache.Default("microsoft-catalog"), quota, log);
         for (int i = 0; i < queue.Count; i++)
@@ -643,8 +643,24 @@ public static class UpdateChecker
         }
 
         progress?.Report(new CatalogFinished());
-        return unreachable;
+        return unreachable ? CatalogReach.Unreachable : quota.Remaining == budget ? CatalogReach.NotAsked : CatalogReach.Asked;
     }
+
+    /// <summary>What a round learned about the connection to the Microsoft Update Catalog.</summary>
+    internal enum CatalogReach
+    {
+        /// <summary>No request was sent: every answer was still in the cache, or there was nothing to ask.</summary>
+        NotAsked,
+        Asked,
+        Unreachable,
+    }
+
+    /// <summary>
+    /// Whether the PC has no internet. WHY Windows' own opinion counts only when no source was asked: it can be wrong (a
+    /// firewall or a privacy tool blocks its test), and a source that answered proves the opposite.
+    /// </summary>
+    internal static bool IsOffline(bool wuaFailed, bool makerAnswered, CatalogReach reach, Func<bool> mayHaveInternet) =>
+        wuaFailed && !makerAnswered && (reach == CatalogReach.Unreachable || (reach == CatalogReach.NotAsked && !mayHaveInternet()));
 
     /// <summary>The request never got to the server: its name was not found, or nothing answered there.</summary>
     internal static bool IsUnreachable(SourceException ex) =>

@@ -102,7 +102,7 @@ public sealed partial class DriversPage
             results.Log.Log($"Microsoft Update Catalog: checking the {pending} devices not checked yet");
             var log = LogTo(results.Log);
             var run = await Task.Run(
-                () => EngineCalls.Current.ContinueCheck(results.Run, results.Platform, EngineCalls.Current.OpenHistory(out _)?.Current, progress, log, cancel.Token),
+                () => EngineCalls.Current.ContinueCheck(results.Run, results.Platform, results.History, progress, log, cancel.Token),
                 cancel.Token);
 
             // WHY the cancel too: a round asked to stop can still finish (cancelled after its last request); what took

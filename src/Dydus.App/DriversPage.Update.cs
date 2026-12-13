@@ -21,6 +21,16 @@ public sealed partial class DriversPage
     /// <summary>The ticks to show after the last run, see <see cref="UpdateResultsAsync"/>.</summary>
     private IReadOnlyDictionary<string, bool>? _ticksAfterRun;
 
+    /// <summary>The last run, for its summary; null while one runs or before the first.</summary>
+    private RunSummary? _summary;
+
+    /// <param name="History">The history right after the run.</param>
+    private sealed record RunSummary(UpdateOutcome Outcome, InstallHistory History, string? LogPath)
+    {
+        /// <summary>IDs of the run's entries whose previous driver was put back since.</summary>
+        public HashSet<string> RolledBack { get; } = new(StringComparer.Ordinal);
+    }
+
     /// <summary>An update run of this tab is going (not one of the Graphics card tab).</summary>
     private bool _updating;
 
@@ -84,6 +94,8 @@ public sealed partial class DriversPage
             return;
         }
 
+        // WHY again: a background round may have added to the results while the question was open.
+        results = _results ?? results;
         StartUpdateView(plan.Items);
         var runLog = new RunLog(LogKind.Update, DateTimeOffset.UtcNow);
         UpdateLog.Attach(runLog);
@@ -137,14 +149,14 @@ public sealed partial class DriversPage
         // WHY saved before anything else is shown: the summary's "Show log" opens the file.
         AppLogs.Save(runLog, outcome);
         UpdateStatus.Text = Strings.Get("Update_Finishing");
-        await UpdateResultsAsync(results, outcome.Entries, outcome.RebootRequired);
+        await UpdateResultsAsync(results, outcome, history.Current);
         if (_results is { Source: ResultSource.AcerPack } left && !left.Run.Results.Any(r => r.Status == DeviceStatus.UpdateAvailable))
         {
             // Nothing in the unpacked pack can be installed any more.
             DiscardAcerPack();
         }
 
-        ShowSummary(outcome, runLog.Path);
+        ShowSummary(outcome, history.Current, runLog.Path);
         if (autoRestart && outcome.RebootRequired && !Activity.CloseWhenDone)
         {
             // WHY released here: the restart is refused while a run holds the lock, and this run has ended.
@@ -219,6 +231,7 @@ public sealed partial class DriversPage
     private void StartUpdateView(IReadOnlyList<DeviceUpdateCheck> items)
     {
         _quotaTimer.Stop();
+        _summary = null;
         _items = [.. items.Select(UpdateItem.From)];
         UpdateList.ItemsSource = _items;
         UpdateList.Visibility = Visibility.Visible;
@@ -310,7 +323,7 @@ public sealed partial class DriversPage
     /// After a run: what failed first, then what needs a look, then the graphics card that still waits, then what is in.
     /// WHY in this order: seven green rows on top hide the one the user has to do something about.
     /// </summary>
-    private void ShowSummary(UpdateOutcome outcome, string? logPath)
+    private void ShowSummary(UpdateOutcome outcome, InstallHistory history, string? logPath)
     {
         UpdateTitle.Text = RunText.Headline(outcome);
         UpdateStatus.Text = RunText.NextStep(outcome);
@@ -320,8 +333,23 @@ public sealed partial class DriversPage
             RestorePointText.Text = Strings.Get("RestorePoint_None");
         }
 
-        var history = EngineCalls.Current.OpenHistory(out _)?.Current;
-        var rows = outcome.Entries.Select((entry, i) => SummaryOf(_items[i].Name, entry, history, logPath)).ToList();
+        _summary = new RunSummary(outcome, history, logPath);
+        FillSummary();
+        UpdateList.Visibility = Visibility.Collapsed;
+        SummaryList.Visibility = Visibility.Visible;
+        UpdateScroll.ChangeView(null, 0, null, disableAnimation: true);
+        ShowSummaryButtons(outcome.RebootRequired, ended: true);
+    }
+
+    /// <summary>Fills the summary's rows, again when a graphics card or a rollback on another tab changed them.</summary>
+    private void FillSummary()
+    {
+        if (_summary is not { } summary)
+        {
+            return;
+        }
+
+        var rows = summary.Outcome.Entries.Select((entry, i) => SummaryOf(_items[i].Name, entry, summary)).ToList();
         var installed = rows.Where(r => r.Mark == RunMark.Installed).ToList();
         var cards = (_results?.Run.Gpus ?? []).Select(g => Graphics?.CheckOf(g.Device)).Where(c => c is { HasUpdate: true }).Select(c =>
         {
@@ -336,31 +364,78 @@ public sealed partial class DriversPage
         SummaryInstalled.ItemsSource = installed;
         SummaryInstalledTitle.Visibility = installed.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         SummaryInstalledCount.Text = installed.Count.ToString(CultureInfo.CurrentCulture);
-        UpdateList.Visibility = Visibility.Collapsed;
-        SummaryList.Visibility = Visibility.Visible;
-        UpdateScroll.ChangeView(null, 0, null, disableAnimation: true);
-        ShowSummaryButtons(outcome.RebootRequired, ended: true);
     }
 
-    private SummaryRow SummaryOf(string name, HistoryEntry entry, InstallHistory? history, string? logPath)
+    private SummaryRow SummaryOf(string name, HistoryEntry entry, RunSummary summary)
     {
+        if (summary.RolledBack.Contains(entry.Id))
+        {
+            return new SummaryRow(RunMark.Unchanged, name, Strings.Get("Result_RolledBack"));
+        }
+
         var mark = RunMarks.Of(entry);
         if (mark == RunMark.Installed)
         {
             string version = entry.Addon ?? entry.New.Version ?? "?";
             string text = entry.Result == InstallResult.RebootRequired ? Strings.Format("Summary_AfterRestart", version) : version;
-            return new SummaryRow(mark, name, InstallReasons.Of(entry) == InstallReason.None ? text : $"{text}. {Strings.Get("Reason_Remark")}");
+            return new SummaryRow(mark, name, DeviceText.Reason(entry) is { } remark ? $"{text}. {remark}" : text);
         }
 
         string status = UpdateItem.StatusOf(entry);
-        if (mark == RunMark.Problem && history is not null && Rollback.CanRollBack(history, entry))
+        if (mark == RunMark.Problem && Rollback.CanRollBack(summary.History, entry))
         {
             return new SummaryRow(mark, name, status) { Button = Strings.Get("Summary_Restore"), Clicked = () => RestoreRequested?.Invoke(this, entry.Id) };
         }
 
-        return mark == RunMark.Failed && logPath is not null
-            ? new SummaryRow(mark, name, status) { Button = Strings.Get("Summary_ShowLog"), Clicked = () => LogsLink.Show(logPath) }
+        return mark == RunMark.Failed && summary.LogPath is { } path
+            ? new SummaryRow(mark, name, status) { Button = Strings.Get("Summary_ShowLog"), Clicked = () => LogsLink.Show(path) }
             : new SummaryRow(mark, name, status);
+    }
+
+    /// <summary>The History tab put a previous driver back: the results and an open summary must not show the other one.</summary>
+    internal async void OnRolledBack(RollbackOutcome outcome)
+    {
+        _summary?.RolledBack.Add(outcome.Entry.Source[Rollback.SourcePrefix.Length..]);
+        FillSummary();
+        if (_updating || _results is null || !await TakeOverAsync() || _results is not { } results)
+        {
+            return;
+        }
+
+        var now = await ScanNowAsync();
+
+        // WHY compared: a scan that ended meanwhile has seen the device with its previous driver already.
+        if (!ReferenceEquals(_results, results))
+        {
+            return;
+        }
+
+        _results = results with
+        {
+            Run = RunAftermath.Apply(results.Run, [outcome.Entry], now),
+            Dump = results.Dump with { Devices = now ?? results.Dump.Devices },
+            History = results.History?.Add(outcome.Entry),
+            RestartNeeded = results.RestartNeeded || outcome.RebootRequired,
+        };
+        BuildList(CurrentTicks());
+        if (ResultsPanel.Visibility == Visibility.Visible)
+        {
+            // The round that was stopped above goes on.
+            ScheduleContinue(_results.Pending);
+        }
+    }
+
+    /// <summary>The devices as they are now; null when they can't be read.</summary>
+    private static async Task<IReadOnlyList<Device>?> ScanNowAsync()
+    {
+        try
+        {
+            return await Task.Run(EngineCalls.Current.Scan);
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
     }
 
     private void OnSummaryActionClick(object sender, RoutedEventArgs e) => ((sender as FrameworkElement)?.DataContext as SummaryRow)?.Clicked?.Invoke();
@@ -391,19 +466,10 @@ public sealed partial class DriversPage
     /// The shown check as it is after the run, without asking the sources again. What the user had not ticked stays
     /// unticked, what a stopped run did not get to stays ticked.
     /// </summary>
-    private async Task UpdateResultsAsync(CheckResults results, IReadOnlyList<HistoryEntry> entries, bool restartNeeded)
+    private async Task UpdateResultsAsync(CheckResults results, UpdateOutcome outcome, InstallHistory history)
     {
-        IReadOnlyList<Device> now;
-        try
-        {
-            now = await Task.Run(EngineCalls.Current.Scan);
-        }
-        catch (System.ComponentModel.Win32Exception)
-        {
-            // The devices can't be read now; the history entries alone say what was installed.
-            now = results.Dump.Devices;
-        }
-
+        var entries = outcome.Entries;
+        var now = await ScanNowAsync();
         var failed = entries
             .Where(e => RunMarks.Of(e) == RunMark.Failed)
             .GroupBy(e => e.DeviceInstanceId, StringComparer.OrdinalIgnoreCase)
@@ -412,10 +478,12 @@ public sealed partial class DriversPage
         _results = results with
         {
             Run = RunAftermath.Apply(results.Run, entries, now),
-            Dump = results.Dump with { Devices = now },
+            Dump = results.Dump with { Devices = now ?? results.Dump.Devices },
+            History = history,
+            AfterRun = true,
             Failed = failed,
-            NewDevices = RunAftermath.NewDevices(results.Dump.Devices, now),
-            RestartNeeded = results.RestartNeeded || restartNeeded,
+            NewDevices = now is null ? 0 : RunAftermath.NewDevices(results.Dump.Devices, now),
+            RestartNeeded = results.RestartNeeded || outcome.RebootRequired,
             FoundLater = 0,
         };
     }

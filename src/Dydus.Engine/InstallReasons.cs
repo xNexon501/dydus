@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Dydus.Core.Drivers;
 using Dydus.Core.History;
 
 namespace Dydus.Engine;
@@ -20,6 +21,9 @@ public enum InstallReason
 
     /// <summary>The package turned out to be no newer than the installed driver.</summary>
     NotNewer,
+
+    /// <summary>Newer, but less exact: the current driver was made for this very device (often by the PC maker).</summary>
+    LessSpecific,
 
     /// <summary>The PC maker's package has no driver package in it, only a setup program.</summary>
     OnlySetup,
@@ -59,6 +63,12 @@ public static partial class InstallReasons
     [
         (GpuUpdater.ProblemAfterInstallStart, InstallReason.DeviceProblem),
         ("Windows ranked the new driver as not better", InstallReason.WindowsKeptCurrent),
+
+        // WHY the reject reason in brackets first: the sentence before it is the same for every one of them.
+        ($"({nameof(RejectReason.LessSpecificMatch)})", InstallReason.LessSpecific),
+        ($"({nameof(RejectReason.NoIdMatch)})", InstallReason.NotForDevice),
+        ($"({nameof(RejectReason.WrongArchitecture)})", InstallReason.NotForDevice),
+        ($"({nameof(RejectReason.UnsupportedOs)})", InstallReason.NotForDevice),
         ("has no driver of its own (INF) for this device", InstallReason.OnlySetup),
         ("is not in the Microsoft Update Catalog", InstallReason.NotInCatalog),
         ("backup failed", InstallReason.BackupFailed),

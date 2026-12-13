@@ -58,6 +58,13 @@ internal static class DeviceText
         var reason = InstallReasons.Of(entry);
         switch (reason)
         {
+            // WHY no reason for a driver that is in: what is left to say then is a technical remark (a certificate, an add-on).
+            case not (InstallReason.None or InstallReason.DeviceProblem) when entry.Result is InstallResult.Installed or InstallResult.RebootRequired:
+                return Strings.Get("Reason_Remark");
+
+            // WHY nothing: the current driver was left alone on purpose, so nothing went wrong.
+            case InstallReason.Other when entry.Result == InstallResult.KeptCurrent:
+                return null;
             case InstallReason.None:
                 return null;
             case InstallReason.Cancelled:

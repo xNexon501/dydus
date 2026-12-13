@@ -61,6 +61,7 @@ public sealed partial class GpuPage : Page
             return;
         }
 
+        var earlier = Checks;
         var check = CheckAsync(devices);
 
         // WHY this check's own source and not the field later: a newer check from this tab must not be cancelled by it.
@@ -74,6 +75,35 @@ public sealed partial class GpuPage : Page
         })))
         {
             await check;
+        }
+
+        if (Checks is not null && ReferenceEquals(Checks, earlier) && !ct.IsCancellationRequested && _checkCancel is null && !IsRunning)
+        {
+            // WHY forgotten: this check was cancelled on this tab or failed, and the new scan's results must not show the
+            // card as an earlier scan saw it. A cancelled scan goes back to its earlier results, so there they stay.
+            Forget();
+        }
+    }
+
+    /// <summary>The cards have to be checked again before anything is said about them.</summary>
+    private void Forget()
+    {
+        Checks = null;
+        CardsList.ItemsSource = null;
+        if (ResultsPanel.Visibility == Visibility.Visible)
+        {
+            Show(StartPanel);
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>The History tab put a previous driver back: what is known about that card is out of date.</summary>
+    internal void OnRolledBack(HistoryEntry entry)
+    {
+        if (Checks?.Any(c => string.Equals(c.Gpu.Device.InstanceId, entry.DeviceInstanceId, StringComparison.OrdinalIgnoreCase)) == true)
+        {
+            Forget();
         }
     }
 
@@ -252,11 +282,6 @@ public sealed partial class GpuPage : Page
             return;
         }
 
-        // WHY: a check started while the dialog was open (e.g. by "Scan my PC") would replace the run view when it
-        // ends; the run checks the card again itself.
-        _checkCancel?.Cancel();
-        _checkCancel = null;
-
         ErrorBar.IsOpen = false;
         FileStream? runLock;
         try
@@ -283,6 +308,10 @@ public sealed partial class GpuPage : Page
             return;
         }
 
+        // WHY: a check that still runs would replace the run view when it ends; the run checks the card again itself. WHY
+        // only here: refused above, the page must still show that check's result.
+        _checkCancel?.Cancel();
+        _checkCancel = null;
         StartRunView(check);
         var runLog = new RunLog(LogKind.GraphicsUpdate, DateTimeOffset.UtcNow);
         RunLogView.Attach(runLog);
@@ -410,17 +439,11 @@ public sealed partial class GpuPage : Page
             // The devices can't be read now; the entry alone says what was installed.
         }
 
-        var device = now ?? check.Gpu.Device;
-        if (entry.Result == InstallResult.RebootRequired)
+        var device = RunAftermath.DeviceAfter(entry, check.Gpu.Device, now);
+        if (GpuUpdateRule.HasNoVendorDriver(now ?? check.Gpu.Device) && !GpuUpdateRule.HasNoVendorDriver(device))
         {
-            // WHY from the entry: Windows still shows the old driver until the restart.
-            // WHY the maker as the name too, when the card had no driver of its own: Windows names it after its basic one.
-            device = device with
-            {
-                FriendlyName = GpuUpdateRule.HasNoVendorDriver(device) ? GpuRow.VendorName(check.Gpu.Vendor) : device.FriendlyName,
-                ProblemCode = null,
-                Driver = new InstalledDriver { Version = entry.New.Version, Date = entry.New.Date, Provider = entry.New.Provider },
-            };
+            // WHY the maker as the name: until the restart Windows names the card after its own basic driver.
+            device = device with { FriendlyName = GpuRow.VendorName(check.Gpu.Vendor) };
         }
 
         var next = (check with { Gpu = check.Gpu with { Device = device } }) switch

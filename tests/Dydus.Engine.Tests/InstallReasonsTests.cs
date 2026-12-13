@@ -31,6 +31,10 @@ public class InstallReasonsTests
     [Theory]
     [InlineData("Windows ranked the new driver as not better and kept the current one", InstallReason.WindowsKeptCurrent)]
     [InlineData("the package's driver 2.0 is not an update for this device (NotNewerVersion)", InstallReason.NotNewer)]
+    [InlineData("the package's driver 2.0 is not an update for this device (LessSpecificMatch)", InstallReason.LessSpecific)]
+    [InlineData(GpuUpdater.NotAnUpdatePrefix + "display driver: the package's driver 2.0 is not an update for this device (LessSpecificMatch)", InstallReason.LessSpecific)]
+    [InlineData("x.inf is not an update for this device any more (UnsupportedOs)", InstallReason.NotForDevice)]
+    [InlineData("x.inf is not an update for this device any more (OlderDate)", InstallReason.NotNewer)]
     [InlineData("HP's package has no driver of its own (INF) for this device; HP's setup installs it, and DYDUŚ doesn't run that", InstallReason.OnlySetup)]
     public void Of_KeptDrivers(string message, InstallReason expected) =>
         Assert.Equal(expected, InstallReasons.Of(Entry(message, InstallResult.KeptCurrent)));

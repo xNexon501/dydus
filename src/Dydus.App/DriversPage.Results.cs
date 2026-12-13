@@ -18,7 +18,10 @@ namespace Dydus.App;
 public sealed partial class DriversPage
 {
     private List<ResultListGroup> _groups = [];
-    private string _shownList = "";
+
+    /// <summary>What the list shows now; null to fill it again in any case.</summary>
+    private string? _shownList;
+
     private CheckResults? _results;
     private bool _updatingSelection;
 
@@ -37,6 +40,15 @@ public sealed partial class DriversPage
     /// <param name="Time">When the check ended.</param>
     private sealed record CheckResults(HardwareDump Dump, TargetPlatform Platform, CheckRun Run, CheckSteps Log, ResultSource Source, DateTimeOffset Time)
     {
+        /// <summary>
+        /// The install history, for the background catalog rounds. WHY kept and not read again by each round: a run on
+        /// another tab saves the history by replacing its file, and that fails while the file is open here.
+        /// </summary>
+        public InstallHistory? History { get; init; }
+
+        /// <summary>An update run was made from these results.</summary>
+        public bool AfterRun { get; init; }
+
         /// <summary>Drivers the last update run could not install, by device.</summary>
         public IReadOnlyDictionary<string, HistoryEntry> Failed { get; init; } = new Dictionary<string, HistoryEntry>();
 
@@ -96,7 +108,7 @@ public sealed partial class DriversPage
         _results = results;
 
         // WHY: new results are always shown anew, with their default ticks, also when they list the same drivers.
-        _shownList = "";
+        _shownList = null;
         BuildList(keepSelection: ticks);
 
         // WHY no report of the Acer pack's or a folder's results: they compare the devices with the pack or the folder
@@ -170,7 +182,7 @@ public sealed partial class DriversPage
         }
 
         var elsewhere = new List<ResultRow>();
-        AddCards(results, rows, elsewhere);
+        int badCards = AddCards(results, rows, elsewhere);
         AddOtherSources(results, elsewhere);
 
         bool offline = results.Run.Offline;
@@ -208,7 +220,7 @@ public sealed partial class DriversPage
         }
 
         int installable = rows[ResultGroup.MissingDriver].Count + rows[ResultGroup.Updates].Count + rows[ResultGroup.MissingAddon].Count;
-        int unsolved = rows[ResultGroup.NoDriverFound].Count + rows[ResultGroup.NotInstallable].Count;
+        int unsolved = rows[ResultGroup.NoDriverFound].Count + rows[ResultGroup.NotInstallable].Count + badCards;
         ResultsSummary.Text = Headline(results, rows[ResultGroup.MissingDriver].Count, rows[ResultGroup.Updates].Count, rows[ResultGroup.MissingAddon].Count, unsolved);
 
         // WHY hidden without internet: "Try again" in the middle of the screen does the same.
@@ -321,15 +333,17 @@ public sealed partial class DriversPage
     }
 
     /// <summary>The graphics cards of the check: first in their group, with a button that installs on their own tab.</summary>
-    private void AddCards(CheckResults results, Dictionary<ResultGroup, List<ResultRow>> rows, List<ResultRow> elsewhere)
+    /// <returns>How many cards don't work or could not be checked: with one of them the PC is not "up to date".</returns>
+    private int AddCards(CheckResults results, Dictionary<ResultGroup, List<ResultRow>> rows, List<ResultRow> elsewhere)
     {
         // WHY not for an offline folder: the graphics tab checks the maker's site, which a PC without internet can't
         // reach. Shown for a driver backup: graphics drivers are not in it, and the row says where they are.
         if (results.Source == ResultSource.Folder && _folder is not { ShowGraphics: true })
         {
-            return;
+            return 0;
         }
 
+        int bad = 0;
         string? parts = results.Run.GpuComponents.Count > 0
             ? Strings.Format("Card_WithParts", string.Join(", ", results.Run.GpuComponents.Select(d => d.DisplayName)))
             : null;
@@ -345,6 +359,11 @@ public sealed partial class DriversPage
 
             var device = check?.Gpu.Device ?? gpu.Device;
             bool fine = check is { State: GpuUpdateState.UpToDate } && !GpuRow.HasProblem(device);
+            if (check is null or { Error: not null } || GpuRow.HasProblem(device))
+            {
+                bad++;
+            }
+
             (fine ? rows[ResultGroup.UpToDate] : elsewhere).Add(new ActionRow
             {
                 Name = GpuRow.CardName(check?.Gpu ?? gpu),
@@ -364,6 +383,7 @@ public sealed partial class DriversPage
 
         rows[ResultGroup.MissingDriver].InsertRange(0, missing);
         rows[ResultGroup.Updates].InsertRange(0, updates);
+        return bad;
     }
 
     /// <summary>The row of a graphics card with a driver to install; also in the summary of an update run.</summary>
@@ -385,8 +405,12 @@ public sealed partial class DriversPage
             {
                 OpenGraphics();
 
-                // WHY there: the tab has the card's whole install with its progress; here it only starts.
-                Graphics?.Install(check);
+                // WHY there: the tab has the card's whole install with its progress; here it only starts. WHY looked up
+                // again: the card may have got its driver since this row was made.
+                if (Graphics?.CheckOf(check.Gpu.Device) is { HasUpdate: true } now)
+                {
+                    Graphics.Install(now);
+                }
             },
         };
     }
@@ -437,6 +461,7 @@ public sealed partial class DriversPage
         if (!_updating)
         {
             BuildList(CurrentTicks());
+            FillSummary();
         }
     }
 

@@ -2298,4 +2298,7 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   <data name="Details_Message" xml:space="preserve">
     <value>Message</value>
   </data>
+  <data name="Reason_LessSpecific" xml:space="preserve">
+    <value>The current driver is made for this very device, and this package is a general one.</value>
+  </data>
 </root>

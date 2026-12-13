@@ -141,10 +141,7 @@ public sealed partial class UpdateItem : INotifyPropertyChanged
             _ => Strings.Get("Result_Failed"),
         };
 
-        // WHY no reason after a success: what is left then is a technical remark (a certificate, an add-on) for the log.
-        return entry.Result is InstallResult.Installed or InstallResult.RebootRequired && reason == InstallReason.Other ? $"{result}. {Strings.Get("Reason_Remark")}"
-            : DeviceText.Reason(entry) is { } why ? $"{result}. {why}"
-            : result;
+        return DeviceText.Reason(entry) is { } why ? $"{result}. {why}" : result;
     }
 
     private static string Megabytes(long bytes) => (bytes / (1024.0 * 1024)).ToString("0.0", CultureInfo.CurrentCulture);

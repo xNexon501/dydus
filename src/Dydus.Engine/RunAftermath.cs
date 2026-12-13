@@ -11,17 +11,16 @@ namespace Dydus.Engine;
 public static class RunAftermath
 {
     /// <param name="entries">The run's history entries.</param>
-    /// <param name="now">The devices after the run.</param>
+    /// <param name="now">The devices after the run, or null when they could not be read.</param>
     /// <returns>
     /// <paramref name="run"/> with the devices as they are now: a driver that was installed, or that Windows kept, is no
     /// longer offered; everything else stays.
     /// </returns>
-    public static CheckRun Apply(CheckRun run, IReadOnlyList<HistoryEntry> entries, IReadOnlyList<Device> now)
+    public static CheckRun Apply(CheckRun run, IReadOnlyList<HistoryEntry> entries, IReadOnlyList<Device>? now)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(entries);
-        ArgumentNullException.ThrowIfNull(now);
-        var present = now.ToDictionary(d => d.InstanceId, StringComparer.OrdinalIgnoreCase);
+        var present = (now ?? []).ToDictionary(d => d.InstanceId, StringComparer.OrdinalIgnoreCase);
         var results = new List<DeviceResult>(run.Results.Count);
         foreach (var result in run.Results)
         {
@@ -31,20 +30,9 @@ public static class RunAftermath
                 continue;
             }
 
-            // WHY the old one when it is gone: a device can be away for a moment after its driver was replaced.
-            var device = present.GetValueOrDefault(result.Device.InstanceId, result.Device);
-            if (entry.Result is InstallResult.Installed or InstallResult.RebootRequired or InstallResult.KeptCurrent)
+            var device = DeviceAfter(entry, result.Device, present.GetValueOrDefault(result.Device.InstanceId));
+            if (entry.Result is InstallResult.Installed or InstallResult.RebootRequired or InstallResult.KeptCurrent or InstallResult.RolledBack)
             {
-                if (entry is { Result: InstallResult.RebootRequired, Addon: null })
-                {
-                    // WHY from the entry: Windows still shows the old driver until the restart.
-                    device = device with
-                    {
-                        ProblemCode = null,
-                        Driver = new InstalledDriver { Version = entry.New.Version, Date = entry.New.Date, Provider = entry.New.Provider },
-                    };
-                }
-
                 results.Add(new DeviceResult(device, new DeviceUpdateCheck(device, UpdateStatus.UpToDate, null, result.Check?.ManualOnly ?? false, []), null, NotChecked: false));
             }
             else
@@ -54,6 +42,26 @@ public static class RunAftermath
         }
 
         return run with { Results = results };
+    }
+
+    /// <summary>
+    /// A device after the install or rollback in <paramref name="entry"/>. WHY not always what Windows says now: until a
+    /// restart it still names the old driver, and a device can be away for a moment after its driver was replaced; the
+    /// entry says what it has then.
+    /// </summary>
+    /// <param name="now">The device from a fresh scan, or null when it is not there or nothing could be read.</param>
+    public static Device DeviceAfter(HistoryEntry entry, Device before, Device? now)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(before);
+        bool changed = entry is { Addon: null, Result: InstallResult.Installed or InstallResult.RebootRequired or InstallResult.RolledBack };
+        return changed && (now is null || entry.Result == InstallResult.RebootRequired)
+            ? (now ?? before) with
+            {
+                ProblemCode = null,
+                Driver = new InstalledDriver { Version = entry.New.Version, Date = entry.New.Date, Provider = entry.New.Provider, InfPath = entry.New.InfName },
+            }
+            : now ?? before;
     }
 
     /// <summary>

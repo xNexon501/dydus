@@ -60,6 +60,11 @@ public sealed partial class MainWindow : Window
             Navigation.SelectedItem = HistoryItem;
             HistoryView.Restore(entryId);
         };
+        HistoryView.RolledBack += (_, outcome) =>
+        {
+            GpuView.OnRolledBack(outcome.Entry);
+            DriversView.OnRolledBack(outcome);
+        };
         GpuView.Changed += (_, _) =>
         {
             DriversView.RebuildList();

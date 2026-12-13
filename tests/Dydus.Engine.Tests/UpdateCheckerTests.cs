@@ -214,4 +214,20 @@ public class UpdateCheckerTests
         Assert.False(UpdateChecker.IsUnreachable(Failed(new OperationCanceledException())));
         Assert.False(UpdateChecker.IsUnreachable(Failed(null)));
     }
+
+    [Fact]
+    public void IsOffline_OnlyWhenNoSourceAnswered()
+    {
+        static bool Offline(bool wuaFailed, bool makerAnswered, UpdateChecker.CatalogReach reach, bool internet) =>
+            UpdateChecker.IsOffline(wuaFailed, makerAnswered, reach, () => internet);
+
+        Assert.True(Offline(true, false, UpdateChecker.CatalogReach.Unreachable, internet: true));
+        Assert.True(Offline(true, false, UpdateChecker.CatalogReach.NotAsked, internet: false));
+
+        // Windows says there is no internet, but a source answered.
+        Assert.False(Offline(true, false, UpdateChecker.CatalogReach.Asked, internet: false));
+        Assert.False(Offline(true, true, UpdateChecker.CatalogReach.NotAsked, internet: false));
+        Assert.False(Offline(true, false, UpdateChecker.CatalogReach.NotAsked, internet: true));
+        Assert.False(Offline(false, false, UpdateChecker.CatalogReach.Unreachable, internet: false));
+    }
 }

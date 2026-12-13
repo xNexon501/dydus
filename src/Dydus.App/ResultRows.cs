@@ -172,7 +172,8 @@ public sealed partial class DeviceRow : ResultRow, INotifyPropertyChanged
         }
         else if (section == ResultSection.Optional)
         {
-            text = Strings.Get("Row_ManualOnly");
+            // WHY another text then: with the switch in Settings on it is ticked like the others, and only the risk is left to say.
+            text = Strings.Get(ResultSections.SelectedByDefault(section, settings) ? "Row_ManualOnlyWhy" : "Row_ManualOnly");
         }
 
         // WHY not "no driver" again: the group's title and the versions say it already.

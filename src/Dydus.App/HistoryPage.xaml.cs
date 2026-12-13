@@ -15,6 +15,9 @@ public sealed partial class HistoryPage : Page
 {
     private bool _busy;
 
+    /// <summary>Raised after a previous driver was put back.</summary>
+    internal event EventHandler<RollbackOutcome>? RolledBack;
+
     /// <summary>From a click on "Restore previous driver" until its question is answered.</summary>
     private bool _asking;
 
@@ -152,6 +155,10 @@ public sealed partial class HistoryPage : Page
             AppLogs.Save(runLog, outcome.Succeeded ? LogResult.Succeeded : LogResult.Failed, LogLines.Entry(outcome.Entry));
             string? ignoring = outcome.Succeeded && rules.Count > 0 ? StopOffering(rules) : null;
             ShowOutcome(outcome, plan.RevocationChecked, ignoring);
+            if (outcome.Succeeded)
+            {
+                RolledBack?.Invoke(this, outcome);
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
             or InfFormatException or System.ComponentModel.Win32Exception)

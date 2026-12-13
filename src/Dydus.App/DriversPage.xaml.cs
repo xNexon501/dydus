@@ -84,8 +84,9 @@ public sealed partial class DriversPage : Page
     /// </summary>
     internal void CheckFromNotification()
     {
-        // WHY not with a checked Acer pack: a new check discards it (a 2 GB download); the user can scan again.
-        if (!_updating && !IsChecking && _acerPack is null && _folder is null)
+        // WHY not over an Acer pack or a folder the user has not installed from yet: they opened it on purpose, and the
+        // pack is a 2 GB download; the user can scan again.
+        if (!_updating && !IsChecking && (_results is null or { Source: ResultSource.Scan } or { AfterRun: true }))
         {
             Scan(tickFound: true);
         }
@@ -122,9 +123,8 @@ public sealed partial class DriversPage : Page
 
             var progress = new Progress<CheckEvent>(e => OnCheckEvent(steps, e));
             var log = LogTo(steps.View);
-            var run = await Task.Run(
-                () => EngineCalls.Current.Check(dump, platform, EngineCalls.Current.OpenHistory(out _)?.Current, progress, log, cancel.Token),
-                cancel.Token);
+            var history = await Task.Run(() => EngineCalls.Current.OpenHistory(out _)?.Current, cancel.Token);
+            var run = await Task.Run(() => EngineCalls.Current.Check(dump, platform, history, progress, log, cancel.Token), cancel.Token);
             if (run.Gpus.Count > 0 && !run.Offline && Graphics is { } graphics)
             {
                 // WHY part of the scan and last: the results say whether the card waits for a driver, and the driver
@@ -148,7 +148,7 @@ public sealed partial class DriversPage : Page
             // WHY only now: until then Cancel goes back to the earlier results, which may be the pack's or a folder's.
             DiscardAcerPack();
             _folder = null;
-            ShowResults(new CheckResults(dump, platform, run, steps.View, ResultSource.Scan, DateTimeOffset.Now), ticks);
+            ShowResults(new CheckResults(dump, platform, run, steps.View, ResultSource.Scan, DateTimeOffset.Now) { History = history }, ticks);
         }
         catch (OperationCanceledException)
         {

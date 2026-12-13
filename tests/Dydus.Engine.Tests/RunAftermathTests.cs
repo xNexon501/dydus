@@ -91,4 +91,37 @@ public class RunAftermathTests
         Device[] now = [Dev("a", "1.0.0.0"), Dev("B", null, problem: 28), Dev("C", "1.0.0.0")];
         Assert.Equal(1, RunAftermath.NewDevices(before, now));
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Apply_InstalledButNotSeenAfterwards_HasTheNewDriver(bool othersRead)
+    {
+        var device = Dev("A", null, problem: 28);
+
+        var after = Assert.Single(RunAftermath.Apply(Run(Offered(device)), [Entry(device, InstallResult.Installed)], othersRead ? [Dev("B", "1.0.0.0")] : null).Results);
+
+        Assert.Equal("2.0.0.0", after.Device.Driver?.Version);
+        Assert.Equal(ResultSection.UpToDate, ResultSections.Classify(after));
+    }
+
+    [Fact]
+    public void Apply_ARollback_ShowsTheDeviceAsItIsNow()
+    {
+        var installed = Dev("A", "3.0.0.0", problem: 10);
+        var back = Dev("A", "2.0.0.0");
+
+        var after = Assert.Single(RunAftermath.Apply(Run(Offered(installed)), [Entry(installed, InstallResult.RolledBack)], [back]).Results);
+
+        Assert.Same(back, after.Device);
+        Assert.Equal(ResultSection.UpToDate, ResultSections.Classify(after));
+    }
+
+    [Fact]
+    public void DeviceAfter_AnAddonOrAFailure_LeavesTheDriver()
+    {
+        var device = Dev("A", "1.0.0.0");
+        Assert.Same(device, RunAftermath.DeviceAfter(Entry(device, InstallResult.Installed) with { Addon = "ext 1.0" }, device, null));
+        Assert.Same(device, RunAftermath.DeviceAfter(Entry(device, InstallResult.Failed), device, null));
+    }
 }
