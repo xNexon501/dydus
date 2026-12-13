@@ -85,7 +85,7 @@ After that, every few months, or whenever a device acts up or a new game wants a
 
 ![DYDUŚ Graphics card tab: the AMD Radeon driver with its release channel](.github/readme/graphics-card.png)
 
-![DYDUŚ Tools tab: devices with problems and old driver packages in the driver store](.github/readme/tools.png)
+![DYDUŚ Tools tab: four tiles, devices with problems, PC without internet, driver backup and old driver packages](.github/readme/tools.png)
 
 ![DYDUŚ Logs tab: the log of a graphics card check with every request it made](.github/readme/logs.png)
 
@@ -131,10 +131,10 @@ To make sure a file is the one GitHub built from this repository:
 
 ```powershell
 # Compare with the file's line in SHA256SUMS from the same release
-Get-FileHash .\Dydus-0.4.2-setup.exe -Algorithm SHA256
+Get-FileHash .\Dydus-0.5.0-setup.exe -Algorithm SHA256
 
 # Or check GitHub's build attestation (needs the GitHub CLI)
-gh attestation verify .\Dydus-0.4.2-setup.exe -R xNexon501/dydus
+gh attestation verify .\Dydus-0.5.0-setup.exe -R xNexon501/dydus
 ```
 
 Every release also includes an SBOM (`.spdx.json`) that lists the components inside.
