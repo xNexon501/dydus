@@ -14,7 +14,7 @@ namespace Dydus.App;
 internal sealed record BackupToOpen(string Folder, bool HasOlder);
 
 /// <summary>
-/// The "Driver backup" section of the Tools tab: (1) before a Windows reinstall, save the drivers this PC uses into a
+/// The Tools tab, "Driver backup": (1) before a Windows reinstall, save the drivers this PC uses into a
 /// folder on a USB stick or another drive, (2) after it, open that folder on the Drivers tab and install as usual.
 /// </summary>
 public sealed partial class ToolsPage
@@ -25,7 +25,7 @@ public sealed partial class ToolsPage
     /// <summary>The user opened a driver backup to restore from; the Drivers tab takes it.</summary>
     internal event EventHandler<BackupToOpen>? OpenBackupRequested;
 
-    private FolderStep BackupStep => new(BackupBusyPanel, BackupBusyText, BackupStopButton, BackupResultBar);
+    private void OnBackupStepChecked(object sender, RoutedEventArgs e) => UpdateBackupTotal();
 
     /// <summary>Reads the driver store and the devices. Only on a click, like the old driver packages: a local read.</summary>
     private async void OnBackupFindClick(object sender, RoutedEventArgs e)
@@ -35,12 +35,12 @@ public sealed partial class ToolsPage
             return;
         }
 
-        BackupResultBar.IsOpen = false;
-        BackupLogView.Visibility = Visibility.Collapsed;
+        BackupStatus.CloseResult();
+        BackupStatus.HideLog();
         ShowBackupRows(null);
         try
         {
-            await RunStepAsync(BackupStep, Strings.Get("Cleanup_Finding"), stoppable: false, async _ => ShowBackupRows(await Task.Run(() => ReinstallBackup.Find(ReadPlatform(SystemInfoReader.Read())))));
+            await RunStepAsync(BackupStatus, Strings.Get("Cleanup_Finding"), stoppable: false, async _ => ShowBackupRows(await Task.Run(() => ReinstallBackup.Find(ReadPlatform(SystemInfoReader.Read())))));
             if (_backup is { Unread: { Count: > 0 } unread })
             {
                 ShowBackupResult(InfoBarSeverity.Warning, Strings.Get("Cleanup_UnreadTitle"), UnreadText(unread));
@@ -65,27 +65,36 @@ public sealed partial class ToolsPage
         var notConnected = _backupRows.Where(r => !r.Item.Connected).ToList();
         BackupNotConnectedList.ItemsSource = notConnected;
         BackupNotConnectedTitle.Visibility = notConnected.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        BackupFooter.Visibility = _backupRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         UpdateBackupTotal();
     }
 
     private void UpdateBackupTotal()
     {
         var chosen = _backupRows.Where(r => r.Selected == true).ToList();
-        BackupTotalText.Text = Strings.Format(chosen.Any(r => r.Bytes is null) ? "Offline_TotalAtLeast" : "Offline_Total", chosen.Count, Size(chosen.Sum(r => r.Bytes ?? 0)));
+        bool saving = BackupStep1.IsChecked == true;
+        bool any = _backupRows.Count > 0;
+        BackupStep1Text.Visibility = Show(saving && !any);
+        BackupStep2Text.Visibility = Show(!saving);
+        BackupFound.Visibility = Show(saving && any);
+        BackupFindButton.Visibility = Show(saving);
+        BackupFindButton.Content = Strings.Get(any ? "Tools_ReadAgain" : "Backup_Find/Content");
+        SetMain(BackupFindButton, !any);
+        BackupSaveButton.Visibility = Show(saving && any);
+        BackupRestoreButton.Visibility = Show(!saving);
+        BackupTotalText.Text = !saving || !any ? "" : Strings.Format(chosen.Any(r => r.Bytes is null) ? "Offline_TotalAtLeast" : "Offline_Total", chosen.Count, Size(chosen.Sum(r => r.Bytes ?? 0)));
         BackupSaveButton.IsEnabled = !FolderBusy && chosen.Count > 0;
     }
 
     private async void OnBackupSaveClick(object sender, RoutedEventArgs e)
     {
         var rows = _backupRows.Where(r => r.Selected == true).ToList();
-        if (FolderBusy || _backup is not { } list || rows.Count == 0 || await PickFolderAsync(BackupStep, "Backup_PickSave") is not { } picked)
+        if (FolderBusy || _backup is not { } list || rows.Count == 0 || await PickFolderAsync(BackupStatus, "Backup_PickSave") is not { } picked)
         {
             return;
         }
 
         // WHY the run lock: an update or a cleanup meanwhile would change the driver store the drivers are read from.
-        BackupResultBar.IsOpen = false;
+        BackupStatus.CloseResult();
         using var runLock = TakeLock(ShowBackupResult);
         if (runLock is null)
         {
@@ -93,8 +102,7 @@ public sealed partial class ToolsPage
         }
 
         var runLog = new RunLog(LogKind.Backup, DateTimeOffset.UtcNow);
-        BackupLogView.Attach(runLog);
-        BackupLogView.Visibility = Visibility.Visible;
+        BackupStatus.ShowLog(runLog);
         runLog.Line($"Saving {rows.Count} drivers into a new backup folder in {picked}");
         foreach (var omission in list.Choice.Omissions)
         {
@@ -107,15 +115,12 @@ public sealed partial class ToolsPage
         }
 
         ClearBackupStatus();
-
-        // Every driver is checked first, then copied: two steps of the bar each.
-        BackupProgress.Maximum = rows.Count * 2;
-        BackupProgress.Value = 0;
-        BackupProgress.Visibility = Visibility.Visible;
         try
         {
-            await RunStepAsync(BackupStep, Strings.Get("Backup_Saving"), stoppable: true, async ct =>
+            await RunStepAsync(BackupStatus, Strings.Get("Backup_Saving"), stoppable: true, async ct =>
             {
+                // Every driver is checked first, then copied: two steps of the bar each.
+                BackupStatus.ShowProgress(0, rows.Count * 2);
                 var progress = new Progress<UpdateEvent>(ev =>
                 {
                     if (LogLines.Event(ev) is { } line)
@@ -139,16 +144,12 @@ public sealed partial class ToolsPage
             ClearBackupStatus();
             ShowBackupResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Format("Backup_SaveFailed", ex.Message));
         }
-        finally
-        {
-            BackupProgress.Visibility = Visibility.Collapsed;
-        }
     }
 
     private void OnBackupEvent(List<BackupRow> rows, UpdateEvent e)
     {
         // WHY only while it runs and is not stopping: a late event must not replace "Stopping..." or a final status.
-        if (!FolderBusy || !BackupStopButton.IsEnabled)
+        if (!FolderBusy || BackupStatus.IsStopping)
         {
             return;
         }
@@ -156,12 +157,12 @@ public sealed partial class ToolsPage
         switch (e)
         {
             case BackupChecking c:
-                BackupBusyText.Text = Strings.Format("Backup_Checking", c.Index + 1, c.Count);
-                BackupProgress.Value = c.Index;
+                BackupStatus.BusyText = Strings.Format("Backup_Checking", c.Index + 1, c.Count);
+                BackupStatus.ShowProgress(c.Index, c.Count * 2);
                 break;
             case BackupCopying c:
-                BackupBusyText.Text = Strings.Format("Backup_Copying", c.Index + 1, c.Count, rows[c.Index].Name);
-                BackupProgress.Value = c.Count + c.Index;
+                BackupStatus.BusyText = Strings.Format("Backup_Copying", c.Index + 1, c.Count, rows[c.Index].Name);
+                BackupStatus.ShowProgress(c.Count + c.Index, c.Count * 2);
                 break;
             case BackupEntryDone d:
                 ShowBackupEntry(rows[d.Index], d.Entry);
@@ -231,13 +232,13 @@ public sealed partial class ToolsPage
     {
         foreach (var row in _backupRows)
         {
-            row.SetStatus("");
+            row.ClearStatus();
         }
     }
 
     private async void OnBackupRestoreClick(object sender, RoutedEventArgs e)
     {
-        if (FolderBusy || await PickFolderAsync(BackupStep, "Backup_PickRestore") is not { } picked)
+        if (FolderBusy || await PickFolderAsync(BackupStatus, "Backup_PickRestore") is not { } picked)
         {
             return;
         }
@@ -259,15 +260,15 @@ public sealed partial class ToolsPage
             return;
         }
 
-        if (DriversTabBusy(BackupStep))
+        if (DriversTabBusy(BackupStatus))
         {
             return;
         }
 
-        BackupResultBar.IsOpen = false;
+        BackupStatus.CloseResult();
         OpenBackupRequested?.Invoke(this, new BackupToOpen(folders[0], folders.Count > 1));
     }
 
     private void ShowBackupResult(InfoBarSeverity severity, string title, string message) =>
-        ShowStepResult(BackupStep, severity, title, message);
+        BackupStatus.ShowResult(severity, title, message);
 }

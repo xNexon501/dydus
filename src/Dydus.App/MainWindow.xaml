@@ -26,7 +26,7 @@
         </TitleBar>
 
         <NavigationView x:Name="Navigation" Grid.Row="1" PaneDisplayMode="Left" IsBackButtonVisible="Collapsed" IsPaneToggleButtonVisible="False"
-                        IsSettingsVisible="True" OpenPaneLength="220" SelectionChanged="OnNavigationSelectionChanged">
+                        IsSettingsVisible="True" OpenPaneLength="220" SelectionChanged="OnNavigationSelectionChanged" ItemInvoked="OnNavigationItemInvoked">
             <NavigationView.MenuItems>
                 <NavigationViewItem x:Name="DriversItem" x:Uid="Nav_Drivers" IsSelected="True">
                     <NavigationViewItem.Icon>

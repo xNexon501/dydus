@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Dydus.App.ToolStatus"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Dydus.App">
+
+    <!-- What a tool does and how it ended, always in the same place: directly above the bar with the tool's button. WHY
+         a margin on each part and not around them: an idle tool then takes no room at all. -->
+    <StackPanel>
+        <!-- The last run's log, line by line, shown once a run starts. -->
+        <local:LiveLog x:Name="LogView" Visibility="Collapsed" Margin="0,0,0,12" />
+        <StackPanel x:Name="BusyPanel" Spacing="8" Visibility="Collapsed" Margin="0,0,0,12">
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ProgressRing IsActive="True" Width="20" Height="20" />
+                <TextBlock x:Name="BusyLine" Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap" />
+                <Button x:Name="StopButton" Grid.Column="2" x:Uid="Offline_Stop" Click="OnStopClick" Visibility="Collapsed" />
+            </Grid>
+            <ProgressBar x:Name="ProgressLine" Visibility="Collapsed" />
+        </StackPanel>
+        <InfoBar x:Name="ResultBar" Visibility="{x:Bind ResultBar.IsOpen, Mode=OneWay}" IsOpen="False" IsClosable="True" Margin="0,0,0,12">
+            <InfoBar.ActionButton>
+                <Button x:Name="RestartButton" x:Uid="Update_RestartNow" Click="OnRestartClick" Visibility="Collapsed" />
+            </InfoBar.ActionButton>
+        </InfoBar>
+        <!-- Why this tool's buttons are off: another tool is working. -->
+        <TextBlock x:Name="OtherText" Visibility="Collapsed" Margin="0,0,0,12" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+    </StackPanel>
+</UserControl>

@@ -13,6 +13,9 @@ public sealed partial class MainWindow : Window
 {
     private bool _askingToClose;
 
+    /// <summary>Another tab was opened by the click that is being handled.</summary>
+    private bool _switching;
+
     /// <summary>The scaling the smallest window size was last set for.</summary>
     private double _limitedScale;
 
@@ -139,6 +142,15 @@ public sealed partial class MainWindow : Window
 
     private void OnPaneToggleRequested(TitleBar sender, object args) => Navigation.IsPaneOpen = !Navigation.IsPaneOpen;
 
+    /// <summary>A click on "Tools" while that tab is open: back from a tool to the tiles.</summary>
+    private void OnNavigationItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
+    {
+        if (!_switching && ReferenceEquals(args.InvokedItemContainer, ToolsItem) && ToolsView.Visibility == Visibility.Visible)
+        {
+            ToolsView.ShowTiles();
+        }
+    }
+
     private void OnNavigationSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         bool settings = args.IsSettingsSelected;
@@ -147,6 +159,14 @@ public sealed partial class MainWindow : Window
         bool about = !settings && ReferenceEquals(args.SelectedItem, AboutItem);
         bool tools = !settings && ReferenceEquals(args.SelectedItem, ToolsItem);
         bool logs = !settings && ReferenceEquals(args.SelectedItem, LogsItem);
+        if (ToolsView.Visibility == Visibility.Visible)
+        {
+            ToolsView.CloseSeenResults();
+        }
+
+        // WHY until the next turn: the menu raises ItemInvoked for the same click.
+        _switching = true;
+        DispatcherQueue.TryEnqueue(() => _switching = false);
         DriversView.Visibility = !settings && !history && !gpu && !about && !tools && !logs ? Visibility.Visible : Visibility.Collapsed;
         GpuView.Visibility = gpu ? Visibility.Visible : Visibility.Collapsed;
         HistoryView.Visibility = history ? Visibility.Visible : Visibility.Collapsed;

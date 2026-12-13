@@ -861,12 +861,6 @@
   <data name="Tools_Title.Text" xml:space="preserve">
     <value>Narzędzia</value>
   </data>
-  <data name="Tools_ProblemsTitle.Text" xml:space="preserve">
-    <value>Urządzenia z problemami</value>
-  </data>
-  <data name="Tools_ProblemsBody.Text" xml:space="preserve">
-    <value>Urządzenia, które Menedżer urządzeń pokazuje z kodem błędu. DYDUŚ nic tu nie pobiera: naprawa uruchamia urządzenie ponownie, włącza je albo pozwala Windows zainstalować je od nowa i samemu wybrać sterownik.</value>
-  </data>
   <data name="Tools_Refresh.Content" xml:space="preserve">
     <value>Odśwież</value>
   </data>
@@ -978,11 +972,35 @@
   <data name="Tools_HintNoFix" xml:space="preserve">
     <value>Tu nie ma czego naprawiać: Windows ustawia ten kod na chwilę albo celowo (np. przy debugowaniu jądra lub przez zasady zabezpieczeń). Menedżer urządzeń wyjaśnia ten kod.</value>
   </data>
+  <data name="Tools_Body.Text" xml:space="preserve">
+    <value>Rzeczy, które robisz od czasu do czasu.</value>
+  </data>
+  <data name="Tools_Back.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Wróć do wszystkich narzędzi</value>
+  </data>
+  <data name="Tools_How.Content" xml:space="preserve">
+    <value>Jak to działa?</value>
+  </data>
+  <data name="Tools_Working" xml:space="preserve">
+    <value>Właśnie działa...</value>
+  </data>
+  <data name="Tools_OtherWorking" xml:space="preserve">
+    <value>Działa teraz narzędzie "{0}". Tutaj możesz wrócić do pracy, gdy skończy.</value>
+  </data>
+  <data name="Tools_ReadAgain" xml:space="preserve">
+    <value>Odśwież listę</value>
+  </data>
+  <data name="Tools_HintRestore" xml:space="preserve">
+    <value>DYDUŚ zainstalował ten sterownik {0}. Jeśli problem zaczął się wtedy, przywróć poprzedni w zakładce Historia.</value>
+  </data>
+  <data name="Tools_HintNewest" xml:space="preserve">
+    <value>DYDUŚ zainstalował ten sterownik {0} i był to najnowszy, jaki znalazł. Spróbuj najpierw uruchomić urządzenie ponownie.</value>
+  </data>
   <data name="Cleanup_Title.Text" xml:space="preserve">
     <value>Stare pakiety sterowników</value>
   </data>
   <data name="Cleanup_Body.Text" xml:space="preserve">
-    <value>Windows trzyma każdą wersję sterownika, jaką kiedykolwiek zainstalował. DYDUŚ pokazuje starsze wersje, których nie używa żadne urządzenie, żeby można było zwolnić miejsce. Nic nie jest odczytywane, dopóki nie klikniesz Znajdź, i nic nie jest pobierane.</value>
+    <value>Zwolnij miejsce zajęte przez starsze wersje, których nic nie używa.</value>
   </data>
   <data name="Cleanup_Find.Content" xml:space="preserve">
     <value>Znajdź</value>
@@ -1018,7 +1036,7 @@
     <value>Brak starych pakietów sterowników. Pakiety innych firm w magazynie sterowników: {0}.</value>
   </data>
   <data name="Cleanup_EmptyHidden" xml:space="preserve">
-    <value>Pakiety używane tylko przez niepodłączone urządzenia: {0} (widoczne po zaznaczeniu opcji powyżej).</value>
+    <value>Pakiety używane tylko przez niepodłączone urządzenia: {0} (zaznacz pole powyżej, żeby je zobaczyć).</value>
   </data>
   <data name="Cleanup_Total" xml:space="preserve">
     <value>Zaznaczone pakiety: {0}, {1}</value>
@@ -1076,6 +1094,17 @@
   </data>
   <data name="Cleanup_PartlyRemoved" xml:space="preserve">
     <value>Nie wszystko zostało usunięte</value>
+  </data>
+  <data name="Cleanup_Know" xml:space="preserve">
+    <value>Najpierw powstaje punkt przywracania</value>
+  </data>
+  <data name="Cleanup_Intro.Text" xml:space="preserve">
+    <value>Windows trzyma każdą wersję sterownika, jaką kiedykolwiek zainstalował. Kliknij Znajdź, żeby zobaczyć, które można usunąć. Nic nie zniknie, dopóki tego nie wybierzesz i nie potwierdzisz.</value>
+  </data>
+  <data name="Cleanup_How" xml:space="preserve">
+    <value>DYDUŚ porównuje pakiety sterowników, które trzyma Windows, z urządzeniami tego komputera. Pokazuje pakiet, gdy nie używa go żadne urządzenie, a Windows ma jego nowszą wersję.
+
+Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDUŚ jeszcze raz sprawdza, czy nic go nie używa. Sterowniki zastąpione przez DYDUŚ zostają w jego własnej kopii, więc zakładka Historia nadal może je przywrócić.</value>
   </data>
   <data name="Settings_BackgroundHeader.Text" xml:space="preserve">
     <value>Sprawdzanie w tle</value>
@@ -1333,31 +1362,31 @@
     <value>Komputer bez internetu</value>
   </data>
   <data name="Offline_Body.Text" xml:space="preserve">
-    <value>Przenieś sterowniki na komputer, który nie może jeszcze połączyć się z siecią, np. gdy po instalacji Windowsa karta sieciowa nie ma sterownika. Potrzebny jest pendrive i komputer z internetem. Wgraj na pendrive też DYDUŚ (wersję portable), żeby uruchomić go na obu komputerach.</value>
+    <value>Pobierz sterowniki na pendrive, gdy po instalacji Windowsa nie ma sieci.</value>
   </data>
   <data name="Offline_Step1Title.Text" xml:space="preserve">
-    <value>Na komputerze bez internetu</value>
+    <value>Komputer bez internetu</value>
   </data>
   <data name="Offline_Step1Body.Text" xml:space="preserve">
-    <value>Zapisz listę urządzeń tego komputera na pendrive. Numery seryjne, adresy sieciowe i nazwy nadane urządzeniom są pomijane.</value>
+    <value>Na komputerze, który nie ma internetu: zapisz listę jego urządzeń na pendrivie. Wgraj tam też DYDUŚ (wersję portable).</value>
   </data>
   <data name="Offline_SaveList.Content" xml:space="preserve">
     <value>Zapisz listę urządzeń...</value>
   </data>
   <data name="Offline_Step2Title.Text" xml:space="preserve">
-    <value>Na komputerze z internetem</value>
+    <value>Komputer z internetem</value>
   </data>
   <data name="Offline_Step2Body.Text" xml:space="preserve">
-    <value>Otwórz ten sam folder. DYDUŚ sprawdzi listę w oficjalnych źródłach i pobierze sterowniki do folderu, z tymi samymi kontrolami co zawsze. Na tym komputerze nic nie zostanie zainstalowane.</value>
+    <value>Na komputerze z internetem: otwórz folder z zapisaną listą. DYDUŚ pokaże znalezione sterowniki, a Ty wybierzesz, co pobrać. Tutaj nic nie zostanie zainstalowane.</value>
   </data>
   <data name="Offline_DownloadFor.Content" xml:space="preserve">
-    <value>Pobierz sterowniki...</value>
+    <value>Otwórz folder z listą...</value>
   </data>
   <data name="Offline_Step3Title.Text" xml:space="preserve">
-    <value>Z powrotem na komputerze bez internetu</value>
+    <value>Komputer bez internetu</value>
   </data>
   <data name="Offline_Step3Body.Text" xml:space="preserve">
-    <value>Otwórz folder. Zakładka Sterowniki pokaże sterowniki z niego, a zainstalujesz je jak zwykle, z punktem przywracania. Każdy pakiet jest najpierw sprawdzany ponownie.</value>
+    <value>Z powrotem na komputerze bez internetu: otwórz folder. Zakładka Sterowniki pokaże sterowniki z niego, a zainstalujesz je jak zwykle.</value>
   </data>
   <data name="Offline_InstallFrom.Content" xml:space="preserve">
     <value>Zainstaluj z folderu...</value>
@@ -1431,9 +1460,6 @@
   <data name="Offline_ListTitle" xml:space="preserve">
     <value>Lista urządzeń: {0}, zapisana {1}</value>
   </data>
-  <data name="Offline_ListNote" xml:space="preserve">
-    <value>Windows Update sprawdza tylko komputer, na którym działa, więc zapytano katalog producenta komputera i Microsoft Update Catalog. Gdy tamten komputer będzie już w sieci, zwykłe sprawdzenie może znaleźć więcej.</value>
-  </data>
   <data name="Offline_NotChecked" xml:space="preserve">
     <value>Niesprawdzone urządzenia: {0}. Microsoft Update Catalog pozwala tylko na kilka zapytań co kilka minut. Sprawdź resztę za kilka minut albo pobierz już teraz to, co znaleziono.</value>
   </data>
@@ -1489,7 +1515,7 @@
     <value>Nic nie zapisano</value>
   </data>
   <data name="Offline_NothingSaved" xml:space="preserve">
-    <value>Żadnego sterownika nie udało się zapisać. Powód jest w logu powyżej.</value>
+    <value>Żadnego sterownika nie udało się zapisać. Powód jest przy każdym z nich, a szczegóły pod przyciskiem "Pokaż log".</value>
   </data>
   <data name="Offline_DownloadedTitle" xml:space="preserve">
     <value>Sterowniki pobrane</value>
@@ -1564,17 +1590,45 @@ Przed instalacją każdy pakiet jest sprawdzany ponownie (podpis i dopasowanie d
 Folder możesz usunąć, gdy nie będzie już potrzebny.
 </value>
   </data>
+  <data name="Offline_Know" xml:space="preserve">
+    <value>Potrzebny pendrive i drugi komputer</value>
+  </data>
+  <data name="Offline_How" xml:space="preserve">
+    <value>1. Na komputerze bez internetu zapisz listę jego urządzeń na pendrivie. Numery seryjne, adresy sieciowe i nazwy nadane urządzeniom są pomijane.
+2. Na komputerze z internetem otwórz ten sam folder. DYDUŚ znajdzie sterowniki w oficjalnych źródłach, sprawdzi je i zapisze na pendrivie. Na tamtym komputerze nic nie zostanie zainstalowane.
+3. Z powrotem na pierwszym komputerze otwórz folder i zainstaluj jak zwykle, z punktem przywracania.
+
+Wgraj na pendrive też DYDUŚ (wersję portable), żeby uruchomić go na obu komputerach.</value>
+  </data>
+  <data name="Offline_Step1Caption.Text" xml:space="preserve">
+    <value>Zapisz listę urządzeń</value>
+  </data>
+  <data name="Offline_Step2Caption.Text" xml:space="preserve">
+    <value>Pobierz sterowniki</value>
+  </data>
+  <data name="Offline_Step3Caption.Text" xml:space="preserve">
+    <value>Zainstaluj z pendrive'a</value>
+  </data>
+  <data name="Offline_OtherFolder" xml:space="preserve">
+    <value>Inny folder...</value>
+  </data>
+  <data name="Offline_Folder" xml:space="preserve">
+    <value>Folder: {0}</value>
+  </data>
+  <data name="Offline_ListNote.Text" xml:space="preserve">
+    <value>Gdy tamten komputer będzie już w sieci, zwykły skan może znaleźć więcej: Windows Update sprawdza tylko komputer, na którym działa.</value>
+  </data>
   <data name="Backup_Title.Text" xml:space="preserve">
     <value>Kopia sterowników</value>
   </data>
   <data name="Backup_Body.Text" xml:space="preserve">
-    <value>Zapisz sterowniki tego komputera przed reinstalacją Windowsa i przywróć je po niej, także bez internetu. Kopia nie obejmuje sterowników karty graficznej i drukarek: po reinstalacji pobierz świeże od ich producentów.</value>
+    <value>Zapisz sterowniki przed reinstalacją Windowsa i przywróć je po niej.</value>
   </data>
   <data name="Backup_Step1Title.Text" xml:space="preserve">
     <value>Przed reinstalacją</value>
   </data>
   <data name="Backup_Step1Body.Text" xml:space="preserve">
-    <value>Wybierz sterowniki i zapisz je na pendrive albo innym dysku. Wgraj tam też DYDUŚ (wersję portable).</value>
+    <value>Wybierz sterowniki i zapisz je na pendrivie albo innym dysku. Kopia nie obejmuje sterowników karty graficznej i drukarek: po reinstalacji pobierz świeże od ich producentów.</value>
   </data>
   <data name="Backup_Find.Content" xml:space="preserve">
     <value>Wybierz sterowniki</value>
@@ -1583,7 +1637,7 @@ Folder możesz usunąć, gdy nie będzie już potrzebny.
     <value>Po reinstalacji</value>
   </data>
   <data name="Backup_Step2Body.Text" xml:space="preserve">
-    <value>Otwórz folder z kopią. Zakładka Sterowniki pokaże sterowniki pasujące do tego komputera, a zainstalujesz je jak zwykle, z punktem przywracania.</value>
+    <value>Otwórz folder z kopią. Zakładka Sterowniki pokaże wtedy sterowniki pasujące do tego komputera.</value>
   </data>
   <data name="Backup_Restore.Content" xml:space="preserve">
     <value>Przywróć z kopii...</value>
@@ -1697,11 +1751,28 @@ Przed instalacją każdy sterownik jest sprawdzany ponownie (podpis i dopasowani
 ma już nowszą wersję sterownika, zostaje ona bez zmian.
 </value>
   </data>
+  <data name="Backup_Know" xml:space="preserve">
+    <value>Działa też bez internetu</value>
+  </data>
+  <data name="Backup_How" xml:space="preserve">
+    <value>Przed reinstalacją DYDUŚ kopiuje sterowniki używane przez ten komputer do folderu na pendrivie albo innym dysku. Po niej otwórz ten folder: zakładka Sterowniki pokaże sterowniki pasujące do tego komputera, a zainstalujesz je jak zwykle, z punktem przywracania. Każdy sterownik jest najpierw sprawdzany ponownie.
+
+Wgraj na pendrive też DYDUŚ (wersję portable).</value>
+  </data>
+  <data name="Backup_Step1Caption.Text" xml:space="preserve">
+    <value>Zapisz sterowniki</value>
+  </data>
+  <data name="Backup_Step2Caption.Text" xml:space="preserve">
+    <value>Przywróć je</value>
+  </data>
   <data name="Section_MissingAddon" xml:space="preserve">
     <value>Brakujące dodatki do sterowników</value>
   </data>
   <data name="Row_MissingAddon" xml:space="preserve">
     <value>Sterownik jest aktualny. Brakuje dodatku producenta z kopii: {0}.</value>
+  </data>
+  <data name="Row_ComponentOf" xml:space="preserve">
+    <value>{0}: {1}</value>
   </data>
   <data name="Results_MissingAddons" xml:space="preserve">
     <value>Brakujące dodatki do sterowników: {0}</value>
@@ -1717,5 +1788,67 @@ ma już nowszą wersję sterownika, zostaje ona bez zmian.
   </data>
   <data name="Result_AddonKept" xml:space="preserve">
     <value>Nie zainstalowano, dodatek już jest</value>
+  </data>
+  <data name="Problems_Title.Text" xml:space="preserve">
+    <value>Urządzenia z problemami</value>
+  </data>
+  <data name="Problems_Body.Text" xml:space="preserve">
+    <value>Włącz, uruchom ponownie albo zainstaluj od nowa urządzenie, które nie działa.</value>
+  </data>
+  <data name="Problems_Count" xml:space="preserve">
+    <value>Urządzenia zgłaszające problem: {0}</value>
+  </data>
+  <data name="Problems_How" xml:space="preserve">
+    <value>Lista pokazuje urządzenia, które Menedżer urządzeń oznacza błędem. Przy każdym są przyciski z tym, co może pomóc: włączenie, ponowne uruchomienie albo ponowna instalacja sterownika. Przy ponownej instalacji Windows usuwa urządzenie, znajduje je od nowa i sam wybiera sterownik.
+
+DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Sterowniki.</value>
+  </data>
+  <data name="Kind_Network" xml:space="preserve">
+    <value>sieć</value>
+  </data>
+  <data name="Kind_Bluetooth" xml:space="preserve">
+    <value>Bluetooth</value>
+  </data>
+  <data name="Kind_Graphics" xml:space="preserve">
+    <value>grafika</value>
+  </data>
+  <data name="Kind_Audio" xml:space="preserve">
+    <value>dźwięk</value>
+  </data>
+  <data name="Kind_Storage" xml:space="preserve">
+    <value>dyski</value>
+  </data>
+  <data name="Kind_Usb" xml:space="preserve">
+    <value>USB</value>
+  </data>
+  <data name="Kind_System" xml:space="preserve">
+    <value>chipset i system</value>
+  </data>
+  <data name="Kind_Camera" xml:space="preserve">
+    <value>kamera</value>
+  </data>
+  <data name="Kind_Input" xml:space="preserve">
+    <value>klawiatura, mysz, sterowanie</value>
+  </data>
+  <data name="Kind_Monitor" xml:space="preserve">
+    <value>monitor</value>
+  </data>
+  <data name="Kind_Biometric" xml:space="preserve">
+    <value>logowanie palcem lub twarzą</value>
+  </data>
+  <data name="Kind_Firmware" xml:space="preserve">
+    <value>firmware</value>
+  </data>
+  <data name="Kind_Processor" xml:space="preserve">
+    <value>procesor</value>
+  </data>
+  <data name="Kind_Ports" xml:space="preserve">
+    <value>porty COM i LPT</value>
+  </data>
+  <data name="Kind_Component" xml:space="preserve">
+    <value>składnik programowy</value>
+  </data>
+  <data name="Kind_Extension" xml:space="preserve">
+    <value>dodatek do sterownika</value>
   </data>
 </root>

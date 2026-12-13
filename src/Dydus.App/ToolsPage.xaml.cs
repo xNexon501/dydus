@@ -1,23 +1,30 @@
+using System.Globalization;
 using Dydus.Core.Hardware;
+using Dydus.Core.History;
 using Dydus.Core.Logging;
 using Dydus.Engine;
-using Dydus.Windows;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Dydus.App;
 
-/// <summary>The Tools tab: devices that report a problem with the fixes for each, and old driver packages.</summary>
+/// <summary>The Tools tab, "Devices with problems": devices that report a problem, with the fixes for each.</summary>
 public sealed partial class ToolsPage : Page
 {
+    /// <summary>WHY a limit: a driver DYDUŚ installed long ago may well have a newer one by now.</summary>
+    private static readonly TimeSpan _recentInstall = TimeSpan.FromDays(30);
+
+    /// <summary>A device fix or a package removal runs; one at a time, both change devices.</summary>
     private bool _busy;
     private bool _loading;
-    private TextBlock _busyText;
+
+    /// <summary>Devices with a problem at the last read; null before it.</summary>
+    private int? _problemCount;
 
     public ToolsPage()
     {
         InitializeComponent();
-        _busyText = BusyText;
+        SetUpTools();
     }
 
     /// <summary>
@@ -41,16 +48,16 @@ public sealed partial class ToolsPage : Page
         RefreshButton.IsEnabled = false;
         try
         {
-            var present = await Task.Run(DeviceScanner.Scan);
-            ShowList(DeviceFixes.Problems(present), present);
+            var (present, history) = await Task.Run(() => (EngineCalls.Current.Scan(), ReadHistory()));
+            ShowList(DeviceFixes.Problems(present), present, history);
         }
         catch (Exception ex)
         {
             // WHY every exception: this runs from a tab switch without an await; anything escaping would end the app.
             string failure = Strings.Format("Tools_ReadFailed", ex.Message);
-            if (afterFix && ResultBar.IsOpen)
+            if (afterFix && ProblemsStatus.HasResult)
             {
-                ResultBar.Message += " " + failure;
+                ProblemsStatus.AddToResult(failure);
             }
             else
             {
@@ -66,14 +73,13 @@ public sealed partial class ToolsPage : Page
 
     private void OnRefreshClick(object sender, RoutedEventArgs e)
     {
-        ResultBar.IsOpen = false;
+        ProblemsStatus.CloseResult();
         Load();
     }
 
     private async void OnFixClick(object sender, RoutedEventArgs e)
     {
-        // WHY also while the driver store is read: the fix's busy state would hide that read's progress.
-        if (_busy || _finding || sender is not FrameworkElement { DataContext: ProblemRow row, Tag: string tag }
+        if (_busy || sender is not FrameworkElement { DataContext: ProblemRow row, Tag: string tag }
             || !Enum.TryParse(tag, out DeviceFix fix))
         {
             return;
@@ -91,23 +97,22 @@ public sealed partial class ToolsPage : Page
             return;
         }
 
-        ResultBar.IsOpen = false;
+        ProblemsStatus.CloseResult();
         using var runLock = TakeLock((severity, title, message) => ShowResult(severity, title, message));
         if (runLock is null)
         {
             return;
         }
 
-        SetBusy(true, Strings.Format(fix switch
+        SetBusy(ProblemsStatus, Strings.Format(fix switch
         {
             DeviceFix.Enable => "Tools_Enabling",
             DeviceFix.RestartDevice => "Tools_Restarting",
             _ => "Tools_Reinstalling",
         }, device.DisplayName));
         var runLog = new RunLog(LogKind.Fix, DateTimeOffset.UtcNow);
-        FixLogView.Attach(runLog);
-        FixLogView.Visibility = Visibility.Visible;
-        runLog.Line($"{fix}: {device.DisplayName} ({device.InstanceId}), problem code {device.ProblemCode?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none"}, driver {(device.Driver is { } driver ? DeviceFixer.Describe(driver) : "none")}");
+        ProblemsStatus.ShowLog(runLog);
+        runLog.Line($"{fix}: {device.DisplayName} ({device.InstanceId}), problem code {device.ProblemCode?.ToString(CultureInfo.InvariantCulture) ?? "none"}, driver {(device.Driver is { } driver ? DeviceFixer.Describe(driver) : "none")}");
         try
         {
             var outcome = await Task.Run(() => DeviceFixer.Run(device.InstanceId, fix));
@@ -130,7 +135,7 @@ public sealed partial class ToolsPage : Page
         }
         finally
         {
-            SetBusy(false, "");
+            SetBusy(ProblemsStatus, null);
         }
 
         // The window was closed during the fix and closes now: no new read of a window that is going away.
@@ -186,12 +191,9 @@ public sealed partial class ToolsPage : Page
 
         if (outcome.DriverBefore is { } before && outcome.Device?.Driver is { } now)
         {
-            ResultBar.Message += " " + Strings.Format("Tools_DriverChanged", DeviceFixer.Describe(now), DeviceFixer.Describe(before));
+            ProblemsStatus.AddToResult(Strings.Format("Tools_DriverChanged", DeviceFixer.Describe(now), DeviceFixer.Describe(before)));
         }
     }
-
-    private void OnRestartClick(object sender, RoutedEventArgs e) =>
-        RunDialogs.Restart(message => ShowResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), message));
 
     /// <summary>
     /// The run lock, or null after showing why not with <paramref name="show"/> (another run holds it, or the work
@@ -201,7 +203,7 @@ public sealed partial class ToolsPage : Page
     {
         try
         {
-            if (RunLock.TryTake() is { } runLock)
+            if (EngineCalls.Current.TakeRunLock() is { } runLock)
             {
                 return runLock;
             }
@@ -217,51 +219,89 @@ public sealed partial class ToolsPage : Page
         return null;
     }
 
-    private void ShowList(IReadOnlyList<Device> problems, IReadOnlyCollection<Device> present)
+    /// <summary>
+    /// What DYDUŚ installed, for the hint on a device whose new driver does not work. Empty when it can't be read now: a
+    /// missing hint is no reason for an error here. WHY under the run lock: a run saves the history by replacing the
+    /// file, which fails while it is open here.
+    /// </summary>
+    private static InstallHistory ReadHistory()
     {
-        ProblemList.ItemsSource = problems.Select(d => new ProblemRow(d, present)).ToList();
-        EmptyText.Visibility = problems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    /// <summary>The window was closed during a fix: say it will close when the fix ends.</summary>
-    internal void ShowClosingNote()
-    {
-        if (_busy && !_busyText.Text.EndsWith(Strings.Get("Restore_ClosingNote"), StringComparison.Ordinal))
+        try
         {
-            _busyText.Text += " " + Strings.Get("Restore_ClosingNote");
+            using var runLock = EngineCalls.Current.TakeRunLock();
+            return runLock is not null && EngineCalls.Current.OpenHistory(out _) is { } file ? file.Current : InstallHistory.Empty;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return InstallHistory.Empty;
         }
     }
 
-    /// <param name="cleanup">The text goes next to the old driver packages instead of the devices with problems.</param>
-    private void SetBusy(bool busy, string text, bool cleanup = false)
+    private void ShowList(IReadOnlyList<Device> problems, IReadOnlyCollection<Device> present, InstallHistory history)
     {
-        _busy = busy;
-        Activity.Fixing = busy;
-        _busyText = cleanup ? CleanupBusyText : BusyText;
-        _busyText.Text = text;
-        BusyPanel.Visibility = busy && !cleanup ? Visibility.Visible : Visibility.Collapsed;
-        CleanupBusyPanel.Visibility = (busy && cleanup) || _finding ? Visibility.Visible : Visibility.Collapsed;
+        ProblemList.ItemsSource = problems.Select(d => new ProblemRow(d, present, DriverHint(d, history))).ToList();
+        EmptyText.Visibility = Show(problems.Count == 0);
+        _problemCount = problems.Count;
+        UpdateTiles();
+    }
+
+    /// <summary>
+    /// What to try when a driver is the problem. WHY not always "a newer driver may fix this": when DYDUŚ installed the
+    /// driver just now, it is the newest one there is, and going back is what can help.
+    /// </summary>
+    private static string DriverHint(Device device, InstallHistory history)
+    {
+        if (Rollback.InstalledNow(history, device) is not { } entry || DateTimeOffset.UtcNow - entry.Time > _recentInstall)
+        {
+            return Strings.Get("Tools_HintDriver");
+        }
+
+        string when = entry.Time.ToLocalTime().ToString("d", CultureInfo.CurrentCulture);
+        return Strings.Format(Rollback.CanRollBack(history, entry) ? "Tools_HintRestore" : "Tools_HintNewest", when);
+    }
+
+    /// <summary>The window was closed during a fix or a removal: say it will close when that ends.</summary>
+    internal void ShowClosingNote()
+    {
+        string note = Strings.Get("Restore_ClosingNote");
+        foreach (var status in new[] { ProblemsStatus, CleanupStatus })
+        {
+            if (status.IsBusy && !status.BusyText.EndsWith(note, StringComparison.Ordinal))
+            {
+                status.BusyText += " " + note;
+            }
+        }
+    }
+
+    /// <summary>A device fix or a package removal starts, or ends when <paramref name="text"/> is null.</summary>
+    private void SetBusy(ToolStatus status, string? text)
+    {
+        _busy = text is not null;
+        Activity.Fixing = _busy;
+        if (text is null)
+        {
+            status.HideBusy();
+        }
+        else
+        {
+            status.ShowBusy(text);
+        }
 
         // WHY disable both lists: one fix or removal at a time (both change devices), and the rows are read again
         // when it ends.
-        ProblemList.IsEnabled = !busy;
-        RefreshButton.IsEnabled = !busy;
-        CleanupList.IsEnabled = !busy;
-        FindButton.IsEnabled = !busy && !_finding;
-        NotConnectedBox.IsEnabled = !busy;
+        ProblemList.IsEnabled = !_busy;
+        RefreshButton.IsEnabled = !_busy;
+        CleanupList.IsEnabled = !_busy;
+        FindButton.IsEnabled = !_busy && !_finding;
+        NotConnectedBox.IsEnabled = !_busy;
         UpdateCleanupTotal();
-        if (busy && Activity.CloseWhenDone)
+        UpdateTiles();
+        if (_busy && Activity.CloseWhenDone)
         {
             ShowClosingNote();
         }
     }
 
-    private void ShowResult(InfoBarSeverity severity, string title, string message, bool showRestart = false)
-    {
-        ResultBar.Severity = severity;
-        ResultBar.Title = title;
-        ResultBar.Message = message;
-        RestartButton.Visibility = showRestart ? Visibility.Visible : Visibility.Collapsed;
-        ResultBar.IsOpen = true;
-    }
+    private void ShowResult(InfoBarSeverity severity, string title, string message, bool showRestart = false) =>
+        ProblemsStatus.ShowResult(severity, title, message, showRestart);
 }

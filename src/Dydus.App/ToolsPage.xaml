@@ -81,244 +81,317 @@
                 <TextBlock Grid.Column="2" Text="{x:Bind Size}" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" />
             </Grid>
         </DataTemplate>
-        <!-- One step of "Driver backup" or "PC without internet": its number, what to do on which PC, and the button that does it. -->
-        <Style x:Key="StepCard" TargetType="Grid">
-            <Setter Property="Padding" Value="16,12" />
-            <Setter Property="ColumnSpacing" Value="16" />
-            <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
-            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
-            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
+        <Style x:Key="TileState" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
         </Style>
-        <Style x:Key="StepNumber" TargetType="Border">
-            <Setter Property="Width" Value="28" />
-            <Setter Property="Height" Value="28" />
-            <Setter Property="CornerRadius" Value="14" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+        <Style x:Key="TileWarning" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCautionBrush}" />
+        </Style>
+        <Style x:Key="ToolTile" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="Padding" Value="20,16" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Top" />
+        </Style>
+        <!-- One step of "Driver backup" or "PC without internet": its number (Tag, a check mark once done) and what it is
+             for. WHY a radio button: exactly one step is open, and a screen reader says which. -->
+        <Style x:Key="StepChoice" TargetType="RadioButton">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="UseSystemFocusVisuals" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid x:Name="Card" Padding="14,12" ColumnSpacing="12" CornerRadius="{StaticResource ControlCornerRadius}"
+                              Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <VisualState.Setters>
+                                            <Setter Target="Card.Background" Value="{ThemeResource ControlFillColorSecondaryBrush}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed">
+                                        <VisualState.Setters>
+                                            <Setter Target="Card.Background" Value="{ThemeResource ControlFillColorTertiaryBrush}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Disabled" />
+                                </VisualStateGroup>
+                                <VisualStateGroup x:Name="CheckStates">
+                                    <VisualState x:Name="Unchecked" />
+                                    <VisualState x:Name="Indeterminate" />
+                                    <VisualState x:Name="Checked">
+                                        <VisualState.Setters>
+                                            <Setter Target="Card.BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                                            <Setter Target="Circle.Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                                            <Setter Target="Number.Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border x:Name="Circle" Width="28" Height="28" CornerRadius="14" VerticalAlignment="Top" Background="{ThemeResource ControlFillColorSecondaryBrush}"
+                                    BorderBrush="{ThemeResource ControlStrokeColorSecondaryBrush}" BorderThickness="1">
+                                <ContentPresenter x:Name="Number" Content="{TemplateBinding Tag}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  FontWeight="SemiBold" AutomationProperties.AccessibilityView="Raw" />
+                            </Border>
+                            <ContentPresenter Grid.Column="1" Content="{TemplateBinding Content}" VerticalAlignment="Center" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </Page.Resources>
 
-    <ScrollViewer>
-        <Grid Margin="{StaticResource PageMargin}" MaxWidth="{StaticResource PageMaxWidth}">
-            <StackPanel Spacing="12">
-                <TextBlock x:Uid="Tools_Title" Style="{StaticResource TitleTextBlockStyle}" />
+    <!-- Four tiles, or the tool that was opened from one. Each tool has its own list, its own status above the bar and its
+         own bar; the title row is shared. All of them stay alive: a tool keeps working while another one is open. -->
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
 
-                <Grid ColumnSpacing="16">
+        <Grid Margin="{StaticResource PageTopMargin}" Padding="0,0,0,12" MaxWidth="{StaticResource PageMaxWidth}" ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Spacing="4">
+                <HyperlinkButton x:Name="BackButton" x:Uid="Tools_Back" Click="OnBackClick" Padding="0" Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE72B;" FontSize="12" />
+                        <TextBlock x:Uid="Tools_Title" />
+                    </StackPanel>
+                </HyperlinkButton>
+                <TextBlock x:Name="TitleText" Style="{StaticResource TitleTextBlockStyle}" AutomationProperties.HeadingLevel="Level1" TextWrapping="Wrap" />
+                <TextBlock x:Name="BodyText" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button x:Name="RefreshButton" x:Uid="Tools_Refresh" Click="OnRefreshClick" Visibility="Collapsed" />
+                <Button x:Name="HowButton" x:Uid="Tools_How" Visibility="Collapsed">
+                    <Button.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedRight">
+                            <TextBlock x:Name="HowText" MaxWidth="420" TextWrapping="Wrap" />
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1">
+            <ScrollViewer x:Name="TilesView">
+                <Grid Padding="32,4,32,24">
+                    <Grid MaxWidth="{StaticResource PageMaxWidth}" ColumnSpacing="12" RowSpacing="12" VerticalAlignment="Top">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Button x:Name="ProblemsTile" Tag="Problems" Grid.Row="0" Grid.Column="0" Style="{StaticResource ToolTile}" Click="OnTileClick">
+                            <StackPanel Spacing="4">
+                                <FontIcon Glyph="&#xE7BA;" FontSize="24" HorizontalAlignment="Left" Margin="0,0,0,8" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                <TextBlock x:Uid="Problems_Title" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                <TextBlock x:Uid="Problems_Body" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock x:Name="ProblemsState" Style="{StaticResource TileState}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="OfflineTile" Tag="Offline" Grid.Row="0" Grid.Column="1" Style="{StaticResource ToolTile}" Click="OnTileClick">
+                            <StackPanel Spacing="4">
+                                <FontIcon Glyph="&#xF384;" FontSize="24" HorizontalAlignment="Left" Margin="0,0,0,8" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                <TextBlock x:Uid="Offline_Title" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                <TextBlock x:Uid="Offline_Body" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock x:Name="OfflineState" Style="{StaticResource TileState}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="BackupTile" Tag="Backup" Grid.Row="1" Grid.Column="0" Style="{StaticResource ToolTile}" Click="OnTileClick">
+                            <StackPanel Spacing="4">
+                                <FontIcon Glyph="&#xE74E;" FontSize="24" HorizontalAlignment="Left" Margin="0,0,0,8" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                <TextBlock x:Uid="Backup_Title" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                <TextBlock x:Uid="Backup_Body" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock x:Name="BackupState" Style="{StaticResource TileState}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="CleanupTile" Tag="Cleanup" Grid.Row="1" Grid.Column="1" Style="{StaticResource ToolTile}" Click="OnTileClick">
+                            <StackPanel Spacing="4">
+                                <FontIcon Glyph="&#xE74D;" FontSize="24" HorizontalAlignment="Left" Margin="0,0,0,8" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                <TextBlock x:Uid="Cleanup_Title" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                <TextBlock x:Uid="Cleanup_Body" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock x:Name="CleanupState" Style="{StaticResource TileState}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                </Grid>
+            </ScrollViewer>
+
+            <ScrollViewer x:Name="ProblemsView" Visibility="Collapsed">
+                <Grid Padding="32,0,32,12">
+                    <StackPanel Spacing="12" MaxWidth="{StaticResource PageMaxWidth}">
+                        <TextBlock x:Name="EmptyText" x:Uid="Tools_Empty" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
+                        <ItemsControl x:Name="ProblemList" ItemTemplate="{StaticResource ProblemRowTemplate}" />
+                    </StackPanel>
+                </Grid>
+            </ScrollViewer>
+
+            <ScrollViewer x:Name="OfflineView" Visibility="Collapsed">
+                <Grid Padding="32,0,32,12">
+                    <StackPanel Spacing="12" MaxWidth="{StaticResource PageMaxWidth}">
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <RadioButton x:Name="OfflineStep1" Grid.Column="0" Tag="1" GroupName="OfflineSteps" Style="{StaticResource StepChoice}" Checked="OnOfflineStepChecked">
+                                <StackPanel Spacing="2">
+                                    <TextBlock x:Uid="Offline_Step1Title" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                    <TextBlock x:Uid="Offline_Step1Caption" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="OfflineStep2" Grid.Column="1" Tag="2" GroupName="OfflineSteps" Style="{StaticResource StepChoice}" Checked="OnOfflineStepChecked">
+                                <StackPanel Spacing="2">
+                                    <TextBlock x:Uid="Offline_Step2Title" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                    <TextBlock x:Uid="Offline_Step2Caption" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="OfflineStep3" Grid.Column="2" Tag="3" GroupName="OfflineSteps" Style="{StaticResource StepChoice}" Checked="OnOfflineStepChecked">
+                                <StackPanel Spacing="2">
+                                    <TextBlock x:Uid="Offline_Step3Title" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                    <TextBlock x:Uid="Offline_Step3Caption" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                            </RadioButton>
+                        </Grid>
+                        <TextBlock x:Name="OfflineStep1Text" x:Uid="Offline_Step1Body" TextWrapping="Wrap" />
+                        <TextBlock x:Name="OfflineStep2Text" x:Uid="Offline_Step2Body" TextWrapping="Wrap" />
+                        <TextBlock x:Name="OfflineStep3Text" x:Uid="Offline_Step3Body" TextWrapping="Wrap" />
+                        <!-- Step 2 with a list: whose PC it is, what Windows Update can't do from here, the catalog's limit, the drivers. -->
+                        <StackPanel x:Name="OfflineFound" Spacing="12" Visibility="Collapsed">
+                            <StackPanel Spacing="4">
+                                <TextBlock x:Name="OfflineListTitle" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                <TextBlock x:Uid="Offline_ListNote" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <InfoBar x:Name="OfflineRestBar" Visibility="{x:Bind OfflineRestBar.IsOpen, Mode=OneWay}" IsOpen="False" IsClosable="False" Severity="Informational">
+                                <InfoBar.ActionButton>
+                                    <Button x:Name="OfflineContinueButton" x:Uid="Offline_CheckRest" Click="OnOfflineContinueClick" />
+                                </InfoBar.ActionButton>
+                            </InfoBar>
+                            <InfoBar x:Name="OfflineNetworkBar" Visibility="{x:Bind OfflineNetworkBar.IsOpen, Mode=OneWay}" IsOpen="False" IsClosable="True" Severity="Warning" />
+                            <ItemsControl x:Name="OfflineList" ItemTemplate="{StaticResource FolderRowTemplate}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </ScrollViewer>
+
+            <ScrollViewer x:Name="BackupView" Visibility="Collapsed">
+                <Grid Padding="32,0,32,12">
+                    <StackPanel Spacing="12" MaxWidth="{StaticResource PageMaxWidth}">
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <RadioButton x:Name="BackupStep1" Grid.Column="0" Tag="1" GroupName="BackupSteps" Style="{StaticResource StepChoice}" Checked="OnBackupStepChecked">
+                                <StackPanel Spacing="2">
+                                    <TextBlock x:Uid="Backup_Step1Title" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                    <TextBlock x:Uid="Backup_Step1Caption" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="BackupStep2" Grid.Column="1" Tag="2" GroupName="BackupSteps" Style="{StaticResource StepChoice}" Checked="OnBackupStepChecked">
+                                <StackPanel Spacing="2">
+                                    <TextBlock x:Uid="Backup_Step2Title" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                    <TextBlock x:Uid="Backup_Step2Caption" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                            </RadioButton>
+                        </Grid>
+                        <TextBlock x:Name="BackupStep1Text" x:Uid="Backup_Step1Body" TextWrapping="Wrap" />
+                        <TextBlock x:Name="BackupStep2Text" x:Uid="Backup_Step2Body" TextWrapping="Wrap" />
+                        <StackPanel x:Name="BackupFound" Spacing="12" Visibility="Collapsed">
+                            <ItemsControl x:Name="BackupConnectedList" ItemTemplate="{StaticResource FolderRowTemplate}" />
+                            <TextBlock x:Name="BackupNotConnectedTitle" x:Uid="Backup_NotConnected" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
+                            <ItemsControl x:Name="BackupNotConnectedList" ItemTemplate="{StaticResource FolderRowTemplate}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </ScrollViewer>
+
+            <ScrollViewer x:Name="CleanupView" Visibility="Collapsed">
+                <Grid Padding="32,0,32,12">
+                    <StackPanel Spacing="12" MaxWidth="{StaticResource PageMaxWidth}">
+                        <TextBlock x:Name="CleanupIntroText" x:Uid="Cleanup_Intro" TextWrapping="Wrap" />
+                        <CheckBox x:Name="NotConnectedBox" x:Uid="Cleanup_NotConnected" Click="OnNotConnectedClick" />
+                        <TextBlock x:Name="CleanupEmptyText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
+                        <ItemsControl x:Name="CleanupList" ItemTemplate="{StaticResource CleanupRowTemplate}" />
+                    </StackPanel>
+                </Grid>
+            </ScrollViewer>
+        </Grid>
+
+        <Grid Grid.Row="2" Padding="{StaticResource PageSideMargin}">
+            <local:ToolStatus x:Name="ProblemsStatus" MaxWidth="{StaticResource PageMaxWidth}" Visibility="Collapsed" />
+            <local:ToolStatus x:Name="OfflineStatus" MaxWidth="{StaticResource PageMaxWidth}" Visibility="Collapsed" />
+            <local:ToolStatus x:Name="BackupStatus" MaxWidth="{StaticResource PageMaxWidth}" Visibility="Collapsed" />
+            <local:ToolStatus x:Name="CleanupStatus" MaxWidth="{StaticResource PageMaxWidth}" Visibility="Collapsed" />
+        </Grid>
+
+        <Grid Grid.Row="3">
+            <Border x:Name="OfflineBar" Style="{StaticResource PageBar}" Visibility="Collapsed">
+                <Grid ColumnSpacing="16" MaxWidth="{StaticResource PageMaxWidth}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel Spacing="4">
-                        <TextBlock x:Uid="Tools_ProblemsTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
-                        <TextBlock x:Uid="Tools_ProblemsBody" Style="{StaticResource BodyTextBlockStyle}" TextWrapping="Wrap"
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="OfflineTotalText" TextWrapping="Wrap" />
+                        <TextBlock x:Name="OfflineFolderText" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                   ToolTipService.ToolTip="{x:Bind OfflineFolderText.Text, Mode=OneWay}"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
-                    <Button x:Name="RefreshButton" Grid.Column="1" x:Uid="Tools_Refresh" VerticalAlignment="Center" Click="OnRefreshClick" />
-                </Grid>
-
-                <StackPanel x:Name="BusyPanel" Orientation="Horizontal" Spacing="12" Visibility="Collapsed">
-                    <ProgressRing IsActive="True" Width="20" Height="20" />
-                    <TextBlock x:Name="BusyText" VerticalAlignment="Center" TextWrapping="Wrap" />
-                </StackPanel>
-                <InfoBar x:Name="ResultBar" IsOpen="False" IsClosable="True">
-                    <InfoBar.ActionButton>
-                        <Button x:Name="RestartButton" x:Uid="Update_RestartNow" Click="OnRestartClick" Visibility="Collapsed" />
-                    </InfoBar.ActionButton>
-                </InfoBar>
-                <!-- The last device fix's log, line by line, shown once a fix starts. -->
-                <local:LiveLog x:Name="FixLogView" Visibility="Collapsed" />
-
-                <TextBlock x:Name="EmptyText" x:Uid="Tools_Empty" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
-                <ItemsControl x:Name="ProblemList" ItemTemplate="{StaticResource ProblemRowTemplate}" />
-
-                <Grid ColumnSpacing="16" Margin="0,24,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Spacing="4">
-                        <TextBlock x:Uid="Cleanup_Title" Style="{StaticResource SubtitleTextBlockStyle}" />
-                        <TextBlock x:Uid="Cleanup_Body" Style="{StaticResource BodyTextBlockStyle}" TextWrapping="Wrap"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <Button x:Name="SaveListButton" Style="{StaticResource AccentButtonStyle}" x:Uid="Offline_SaveList" Padding="24,10" Click="OnSaveListClick" />
+                        <Button x:Name="DownloadForButton" x:Uid="Offline_DownloadFor" Padding="24,10" Click="OnDownloadForClick" />
+                        <Button x:Name="OfflineDownloadButton" Style="{StaticResource AccentButtonStyle}" x:Uid="Offline_DownloadSelected" Padding="24,10" Click="OnOfflineDownloadClick" />
+                        <Button x:Name="InstallFromButton" Style="{StaticResource AccentButtonStyle}" x:Uid="Offline_InstallFrom" Padding="24,10" Click="OnInstallFromClick" />
                     </StackPanel>
-                    <Button x:Name="FindButton" Grid.Column="1" x:Uid="Cleanup_Find" VerticalAlignment="Center" Click="OnFindClick" />
                 </Grid>
-
-                <CheckBox x:Name="NotConnectedBox" x:Uid="Cleanup_NotConnected" Click="OnNotConnectedClick" />
-
-                <StackPanel x:Name="CleanupBusyPanel" Orientation="Horizontal" Spacing="12" Visibility="Collapsed">
-                    <ProgressRing IsActive="True" Width="20" Height="20" />
-                    <TextBlock x:Name="CleanupBusyText" VerticalAlignment="Center" TextWrapping="Wrap" />
-                </StackPanel>
-                <InfoBar x:Name="CleanupResultBar" IsOpen="False" IsClosable="True">
-                    <InfoBar.ActionButton>
-                        <Button x:Name="CleanupRestartButton" x:Uid="Update_RestartNow" Click="OnCleanupRestartClick" Visibility="Collapsed" />
-                    </InfoBar.ActionButton>
-                </InfoBar>
-                <!-- The last cleanup's log, line by line, shown once a removal starts. -->
-                <local:LiveLog x:Name="CleanupLogView" Visibility="Collapsed" />
-
-                <TextBlock x:Name="CleanupEmptyText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
-                <ItemsControl x:Name="CleanupList" ItemTemplate="{StaticResource CleanupRowTemplate}" />
-
-                <Grid x:Name="CleanupFooter" ColumnSpacing="16" Visibility="Collapsed">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="CleanupTotalText" VerticalAlignment="Center" TextWrapping="Wrap" />
-                    <Button x:Name="RemoveButton" Grid.Column="1" x:Uid="Cleanup_Remove" Style="{StaticResource AccentButtonStyle}" Click="OnRemoveClick" />
-                </Grid>
-
-                <StackPanel Spacing="4" Margin="0,24,0,0">
-                    <TextBlock x:Uid="Backup_Title" Style="{StaticResource SubtitleTextBlockStyle}" />
-                    <TextBlock x:Uid="Backup_Body" Style="{StaticResource BodyTextBlockStyle}" TextWrapping="Wrap"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                </StackPanel>
-                <Grid Style="{StaticResource StepCard}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <Border Style="{StaticResource StepNumber}">
-                        <TextBlock Text="1" HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}"
-                                   Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" AutomationProperties.AccessibilityView="Raw" />
-                    </Border>
-                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                        <TextBlock x:Uid="Backup_Step1Title" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
-                        <TextBlock x:Uid="Backup_Step1Body" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </StackPanel>
-                    <Button x:Name="BackupFindButton" Grid.Column="2" x:Uid="Backup_Find" VerticalAlignment="Center" Click="OnBackupFindClick" />
-                </Grid>
-                <Grid Style="{StaticResource StepCard}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <Border Style="{StaticResource StepNumber}">
-                        <TextBlock Text="2" HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}"
-                                   Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" AutomationProperties.AccessibilityView="Raw" />
-                    </Border>
-                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                        <TextBlock x:Uid="Backup_Step2Title" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
-                        <TextBlock x:Uid="Backup_Step2Body" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </StackPanel>
-                    <Button x:Name="BackupRestoreButton" Grid.Column="2" x:Uid="Backup_Restore" VerticalAlignment="Center" Click="OnBackupRestoreClick" />
-                </Grid>
-
-                <ItemsControl x:Name="BackupConnectedList" ItemTemplate="{StaticResource FolderRowTemplate}" />
-                <TextBlock x:Name="BackupNotConnectedTitle" x:Uid="Backup_NotConnected" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
-                <ItemsControl x:Name="BackupNotConnectedList" ItemTemplate="{StaticResource FolderRowTemplate}" />
-                <Grid x:Name="BackupFooter" ColumnSpacing="16" Visibility="Collapsed">
+            </Border>
+            <Border x:Name="BackupBar" Style="{StaticResource PageBar}" Visibility="Collapsed">
+                <Grid ColumnSpacing="16" MaxWidth="{StaticResource PageMaxWidth}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="BackupTotalText" VerticalAlignment="Center" TextWrapping="Wrap" />
-                    <Button x:Name="BackupSaveButton" Grid.Column="1" x:Uid="Backup_Save" Style="{StaticResource AccentButtonStyle}" Click="OnBackupSaveClick" />
-                </Grid>
-
-                <!-- WHY under the list: progress and result show next to the button that was clicked, not above a long list. -->
-                <StackPanel x:Name="BackupBusyPanel" Spacing="8" Visibility="Collapsed">
-                    <StackPanel Orientation="Horizontal" Spacing="12">
-                        <ProgressRing IsActive="True" Width="20" Height="20" />
-                        <TextBlock x:Name="BackupBusyText" VerticalAlignment="Center" TextWrapping="Wrap" />
-                        <Button x:Name="BackupStopButton" x:Uid="Offline_Stop" Click="OnFolderStopClick" Visibility="Collapsed" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <Button x:Name="BackupFindButton" x:Uid="Backup_Find" Padding="24,10" Click="OnBackupFindClick" />
+                        <Button x:Name="BackupSaveButton" Style="{StaticResource AccentButtonStyle}" x:Uid="Backup_Save" Padding="24,10" Click="OnBackupSaveClick" />
+                        <Button x:Name="BackupRestoreButton" Style="{StaticResource AccentButtonStyle}" x:Uid="Backup_Restore" Padding="24,10" Click="OnBackupRestoreClick" />
                     </StackPanel>
-                    <ProgressBar x:Name="BackupProgress" Visibility="Collapsed" />
-                </StackPanel>
-                <InfoBar x:Name="BackupResultBar" IsOpen="False" IsClosable="True" />
-                <!-- The last backup's log, line by line. -->
-                <local:LiveLog x:Name="BackupLogView" Visibility="Collapsed" />
-
-                <StackPanel Spacing="4" Margin="0,24,0,0">
-                    <TextBlock x:Uid="Offline_Title" Style="{StaticResource SubtitleTextBlockStyle}" />
-                    <TextBlock x:Uid="Offline_Body" Style="{StaticResource BodyTextBlockStyle}" TextWrapping="Wrap"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                </StackPanel>
-                <Grid Style="{StaticResource StepCard}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <Border Style="{StaticResource StepNumber}">
-                        <TextBlock Text="1" HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}"
-                                   Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" AutomationProperties.AccessibilityView="Raw" />
-                    </Border>
-                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                        <TextBlock x:Uid="Offline_Step1Title" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
-                        <TextBlock x:Uid="Offline_Step1Body" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </StackPanel>
-                    <Button x:Name="SaveListButton" Grid.Column="2" x:Uid="Offline_SaveList" VerticalAlignment="Center" Click="OnSaveListClick" />
                 </Grid>
-                <Grid Style="{StaticResource StepCard}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <Border Style="{StaticResource StepNumber}">
-                        <TextBlock Text="2" HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}"
-                                   Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" AutomationProperties.AccessibilityView="Raw" />
-                    </Border>
-                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                        <TextBlock x:Uid="Offline_Step2Title" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
-                        <TextBlock x:Uid="Offline_Step2Body" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </StackPanel>
-                    <Button x:Name="DownloadForButton" Grid.Column="2" x:Uid="Offline_DownloadFor" VerticalAlignment="Center" Click="OnDownloadForClick" />
-                </Grid>
-                <Grid Style="{StaticResource StepCard}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <Border Style="{StaticResource StepNumber}">
-                        <TextBlock Text="3" HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}"
-                                   Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" AutomationProperties.AccessibilityView="Raw" />
-                    </Border>
-                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                        <TextBlock x:Uid="Offline_Step3Title" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
-                        <TextBlock x:Uid="Offline_Step3Body" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </StackPanel>
-                    <Button x:Name="InstallFromButton" Grid.Column="2" x:Uid="Offline_InstallFrom" VerticalAlignment="Center" Click="OnInstallFromClick" />
-                </Grid>
-
-                <StackPanel x:Name="OfflineBusyPanel" Orientation="Horizontal" Spacing="12" Visibility="Collapsed">
-                    <ProgressRing IsActive="True" Width="20" Height="20" />
-                    <TextBlock x:Name="OfflineBusyText" VerticalAlignment="Center" TextWrapping="Wrap" />
-                    <Button x:Name="OfflineStopButton" x:Uid="Offline_Stop" Click="OnFolderStopClick" Visibility="Collapsed" />
-                </StackPanel>
-                <InfoBar x:Name="OfflineResultBar" IsOpen="False" IsClosable="True" />
-                <!-- About the downloaded list: whose PC it is, what Windows Update can't do from here, the catalog's limit. -->
-                <InfoBar x:Name="OfflineNoteBar" IsOpen="False" IsClosable="False" Severity="Informational">
-                    <InfoBar.ActionButton>
-                        <Button x:Name="OfflineContinueButton" x:Uid="Offline_CheckRest" Click="OnOfflineContinueClick" Visibility="Collapsed" />
-                    </InfoBar.ActionButton>
-                </InfoBar>
-                <InfoBar x:Name="OfflineNetworkBar" IsOpen="False" IsClosable="True" Severity="Warning" />
-                <!-- The last download's log, line by line. -->
-                <local:LiveLog x:Name="OfflineLogView" Visibility="Collapsed" />
-
-                <ItemsControl x:Name="OfflineList" ItemTemplate="{StaticResource FolderRowTemplate}" />
-                <Grid x:Name="OfflineFooter" ColumnSpacing="16" Visibility="Collapsed">
+            </Border>
+            <Border x:Name="CleanupBar" Style="{StaticResource PageBar}" Visibility="Collapsed">
+                <Grid ColumnSpacing="16" MaxWidth="{StaticResource PageMaxWidth}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="OfflineTotalText" VerticalAlignment="Center" TextWrapping="Wrap" />
-                    <Button x:Name="OfflineDownloadButton" Grid.Column="1" x:Uid="Offline_DownloadSelected" Style="{StaticResource AccentButtonStyle}" Click="OnOfflineDownloadClick" />
+                    <TextBlock x:Name="CleanupTotalText" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <Button x:Name="FindButton" x:Uid="Cleanup_Find" Padding="24,10" Click="OnFindClick" />
+                        <Button x:Name="RemoveButton" Style="{StaticResource AccentButtonStyle}" x:Uid="Cleanup_Remove" Padding="24,10" Click="OnRemoveClick" />
+                    </StackPanel>
                 </Grid>
-            </StackPanel>
+            </Border>
         </Grid>
-    </ScrollViewer>
+    </Grid>
 </Page>

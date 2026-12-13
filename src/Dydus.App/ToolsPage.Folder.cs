@@ -1,4 +1,3 @@
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Windows.Storage.Pickers;
@@ -10,17 +9,12 @@ public sealed partial class ToolsPage
 {
     private CancellationTokenSource? _folderCancel;
     private TaskCompletionSource? _folderDone;
-    private FolderStep? _folderStep;
-
-    /// <summary>The controls of the section a step belongs to.</summary>
-    private sealed record FolderStep(FrameworkElement Panel, TextBlock Text, Button Stop, InfoBar Result);
+    private ToolStatus? _folderStatus;
 
     /// <summary>Whether the Drivers tab can open a folder now; set by the window.</summary>
     internal Func<bool> CanOpenFolder { get; set; } = () => true;
 
     private bool FolderBusy => _folderDone is not null;
-
-    private void OnFolderStopClick(object sender, RoutedEventArgs e) => StopFolderStep();
 
     /// <summary>
     /// Stops a running backup, check or download; the task completes once it has ended (a package or a backup half
@@ -28,13 +22,12 @@ public sealed partial class ToolsPage
     /// </summary>
     internal Task? StopFolderStep()
     {
-        if (_folderDone is not { } done || _folderStep is not { } step)
+        if (_folderDone is not { } done || _folderStatus is not { } status)
         {
             return null;
         }
 
-        step.Stop.IsEnabled = false;
-        step.Text.Text = Strings.Get("Offline_Stopping");
+        status.ShowStopping();
         _folderCancel?.Cancel();
         return done.Task;
     }
@@ -46,15 +39,15 @@ public sealed partial class ToolsPage
     }
 
     /// <summary>Runs one step with the busy line (and Stop when <paramref name="stoppable"/>); one step at a time.</summary>
-    private async Task RunStepAsync(FolderStep step, string busyText, bool stoppable, Func<CancellationToken, Task> work)
+    private async Task RunStepAsync(ToolStatus status, string busyText, bool stoppable, Func<CancellationToken, Task> work)
     {
         using var cancel = new CancellationTokenSource();
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _folderCancel = cancel;
         _folderDone = done;
-        _folderStep = step;
+        _folderStatus = status;
         Activity.UsingFolder = true;
-        SetFolderBusy(step, true, busyText, stoppable);
+        SetFolderBusy(status, busyText, stoppable);
         try
         {
             await work(cancel.Token);
@@ -63,19 +56,26 @@ public sealed partial class ToolsPage
         {
             _folderCancel = null;
             _folderDone = null;
-            _folderStep = null;
+            _folderStatus = null;
             Activity.UsingFolder = false;
-            SetFolderBusy(step, false, "", stoppable: false);
+            SetFolderBusy(status, null, stoppable: false);
             done.SetResult();
         }
     }
 
-    private void SetFolderBusy(FolderStep step, bool busy, string text, bool stoppable)
+    /// <param name="text">What the step does; null when it ended.</param>
+    private void SetFolderBusy(ToolStatus status, string? text, bool stoppable)
     {
-        step.Text.Text = text;
-        step.Panel.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
-        step.Stop.Visibility = busy && stoppable ? Visibility.Visible : Visibility.Collapsed;
-        step.Stop.IsEnabled = true;
+        bool busy = text is not null;
+        if (text is null)
+        {
+            status.HideBusy();
+        }
+        else
+        {
+            status.ShowBusy(text, stoppable);
+        }
+
         SaveListButton.IsEnabled = !busy;
         DownloadForButton.IsEnabled = !busy;
         InstallFromButton.IsEnabled = !busy;
@@ -87,39 +87,23 @@ public sealed partial class ToolsPage
         BackupNotConnectedList.IsEnabled = !busy;
         UpdateOfflineTotal();
         UpdateBackupTotal();
-        if (busy)
-        {
-            BringIntoView(step.Panel);
-        }
+        UpdateTiles();
     }
-
-    private void ShowStepResult(FolderStep step, InfoBarSeverity severity, string title, string message)
-    {
-        step.Result.Severity = severity;
-        step.Result.Title = title;
-        step.Result.Message = message;
-        step.Result.IsOpen = true;
-        BringIntoView(step.Result);
-    }
-
-    /// <summary>WHY deferred: the element was just made visible and has no place on the page before the next layout.</summary>
-    private void BringIntoView(FrameworkElement element) =>
-        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => element.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = true }));
 
     /// <summary>Says so when the Drivers tab can't take a folder now (a check or an update runs).</summary>
-    private bool DriversTabBusy(FolderStep step)
+    private bool DriversTabBusy(ToolStatus status)
     {
         if (CanOpenFolder())
         {
             return false;
         }
 
-        ShowStepResult(step, InfoBarSeverity.Warning, Strings.Get("Offline_DriversBusyTitle"), Strings.Get("Offline_DriversBusy"));
+        status.ShowResult(InfoBarSeverity.Warning, Strings.Get("Offline_DriversBusyTitle"), Strings.Get("Offline_DriversBusy"));
         return true;
     }
 
     /// <summary>The folder the user picks, or null when the dialog was cancelled.</summary>
-    private async Task<string?> PickFolderAsync(FolderStep step, string titleKey)
+    private async Task<string?> PickFolderAsync(ToolStatus status, string titleKey)
     {
         // WHY this picker: the older Windows.Storage.Pickers one does not open in an app running as administrator.
         var picker = new FolderPicker(XamlRoot.ContentIslandEnvironment.AppWindowId)
@@ -134,7 +118,7 @@ public sealed partial class ToolsPage
         catch (Exception ex)
         {
             // WHY every exception: called from async void handlers; a picker that can't open must not end the app.
-            ShowStepResult(step, InfoBarSeverity.Error, Strings.Get("Error_Title"), ex.Message);
+            status.ShowResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), ex.Message);
             return null;
         }
     }

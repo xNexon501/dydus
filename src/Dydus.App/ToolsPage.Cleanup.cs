@@ -8,7 +8,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Dydus.App;
 
-/// <summary>The "Old driver packages" section of the Tools tab.</summary>
+/// <summary>The Tools tab, "Old driver packages".</summary>
 public sealed partial class ToolsPage
 {
     /// <summary>Every candidate of the last read; rows for devices that are not connected are shown only when asked.</summary>
@@ -26,7 +26,7 @@ public sealed partial class ToolsPage
 
     private void OnFindClick(object sender, RoutedEventArgs e)
     {
-        CleanupResultBar.IsOpen = false;
+        CleanupStatus.CloseResult();
         Find(afterRemoval: false);
     }
 
@@ -44,8 +44,8 @@ public sealed partial class ToolsPage
 
         _finding = true;
         FindButton.IsEnabled = false;
-        CleanupBusyText.Text = Strings.Get("Cleanup_Finding");
-        CleanupBusyPanel.Visibility = Visibility.Visible;
+        CleanupStatus.ShowBusy(Strings.Get("Cleanup_Finding"));
+        UpdateTiles();
         try
         {
             var list = await Task.Run(StoreCleaner.Find);
@@ -55,9 +55,9 @@ public sealed partial class ToolsPage
         {
             // WHY every exception: an async void handler; anything escaping it would end the app.
             string failure = Strings.Format("Cleanup_ReadFailed", ex.Message);
-            if (afterRemoval && CleanupResultBar.IsOpen)
+            if (afterRemoval && CleanupStatus.HasResult)
             {
-                CleanupResultBar.Message += " " + failure;
+                CleanupStatus.AddToResult(failure);
             }
             else
             {
@@ -67,8 +67,9 @@ public sealed partial class ToolsPage
         finally
         {
             _finding = false;
-            CleanupBusyPanel.Visibility = _busy ? CleanupBusyPanel.Visibility : Visibility.Collapsed;
+            CleanupStatus.HideBusy();
             FindButton.IsEnabled = !_busy;
+            UpdateTiles();
         }
     }
 
@@ -90,7 +91,7 @@ public sealed partial class ToolsPage
         _packageCount = list.PackageCount;
         _cleanupRead = true;
         ApplyCleanupFilter();
-        if (list.Unread.Count > 0 && !(afterRemoval && CleanupResultBar.IsOpen))
+        if (list.Unread.Count > 0 && !(afterRemoval && CleanupStatus.HasResult))
         {
             ShowCleanupResult(
                 InfoBarSeverity.Warning,
@@ -111,14 +112,20 @@ public sealed partial class ToolsPage
         CleanupEmptyText.Text = Strings.Format("Cleanup_Empty", _packageCount)
             + (hidden > 0 ? " " + Strings.Format("Cleanup_EmptyHidden", hidden) : "");
         CleanupEmptyText.Visibility = _cleanupRead && visible.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        CleanupFooter.Visibility = visible.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         UpdateCleanupTotal();
     }
 
     private void UpdateCleanupTotal()
     {
-        var chosen = VisibleCleanupRows.Where(r => r.Selected == true).ToList();
-        CleanupTotalText.Text = Strings.Format("Cleanup_Total", chosen.Count, Size(StoreCleanup.TotalSize(chosen.Select(r => r.Candidate))));
+        var visible = VisibleCleanupRows;
+        var chosen = visible.Where(r => r.Selected == true).ToList();
+        bool any = visible.Count > 0;
+        CleanupTotalText.Text = any ? Strings.Format("Cleanup_Total", chosen.Count, Size(StoreCleanup.TotalSize(chosen.Select(r => r.Candidate)))) : "";
+        CleanupIntroText.Visibility = Show(!_cleanupRead);
+        NotConnectedBox.Visibility = Show(_cleanupRead);
+        FindButton.Content = Strings.Get(_cleanupRead ? "Tools_ReadAgain" : "Cleanup_Find/Content");
+        SetMain(FindButton, !any);
+        RemoveButton.Visibility = Show(any);
         RemoveButton.IsEnabled = !_busy && chosen.Count > 0;
     }
 
@@ -130,18 +137,17 @@ public sealed partial class ToolsPage
             return;
         }
 
-        CleanupResultBar.IsOpen = false;
+        CleanupStatus.CloseResult();
         using var runLock = TakeLock((severity, title, message) => ShowCleanupResult(severity, title, message));
         if (runLock is null)
         {
             return;
         }
 
-        SetBusy(true, Strings.Get("Cleanup_Removing"), cleanup: true);
+        SetBusy(CleanupStatus, Strings.Get("Cleanup_Removing"));
         bool notClosed = false;
         var runLog = new RunLog(LogKind.Cleanup, DateTimeOffset.UtcNow);
-        CleanupLogView.Attach(runLog);
-        CleanupLogView.Visibility = Visibility.Visible;
+        CleanupStatus.ShowLog(runLog);
         foreach (var candidate in chosen)
         {
             var package = candidate.Package;
@@ -160,11 +166,11 @@ public sealed partial class ToolsPage
 
                 if (RunText.RestorePoint(ev, out _) is { } text)
                 {
-                    CleanupBusyText.Text = text;
+                    CleanupStatus.BusyText = text;
                 }
                 else if (ev is PackageRemovalStarted started)
                 {
-                    CleanupBusyText.Text = Strings.Format("Cleanup_RemovingOne", started.Candidate.Package.OriginalName);
+                    CleanupStatus.BusyText = Strings.Format("Cleanup_RemovingOne", CleanupRow.NameOf(started.Candidate.Package));
                 }
                 else if (ev is RestorePointNotClosed)
                 {
@@ -172,7 +178,7 @@ public sealed partial class ToolsPage
                 }
             });
             var options = new UpdateOptions(AskWhenRestoreOff: (byPolicy, ct) =>
-                RunDialogs.AskRestoreOffAsync(this, text => CleanupBusyText.Text = text, byPolicy, ct, removal: true));
+                RunDialogs.AskRestoreOffAsync(this, text => CleanupStatus.BusyText = text, byPolicy, ct, removal: true));
             var outcome = await StoreCleaner.RemoveAsync(chosen, options, progress, CancellationToken.None);
             foreach (var removal in outcome.Removals)
             {
@@ -192,7 +198,7 @@ public sealed partial class ToolsPage
         }
         finally
         {
-            SetBusy(false, "", cleanup: true);
+            SetBusy(CleanupStatus, null);
         }
 
         if (!Activity.CloseWhenDone)
@@ -228,7 +234,7 @@ public sealed partial class ToolsPage
             return;
         }
 
-        // WHY only here: the tab has no Stop button, so a cancel comes from the restore point question, before
+        // WHY only here: a removal has no Stop button, so a cancel comes from the restore point question, before
         // anything was removed.
         if (outcome.Stop == UpdateStop.Cancelled && outcome.Removals.All(r => r.Result != PackageRemovalResult.Removed))
         {
@@ -240,7 +246,7 @@ public sealed partial class ToolsPage
         var message = new StringBuilder(Strings.Format("Cleanup_RemovedBody", removed.Count, Size(StoreCleanup.TotalSize(removed))));
         foreach (var removal in outcome.Removals.Where(r => r.Result != PackageRemovalResult.Removed))
         {
-            string name = removal.Candidate.Package.OriginalName;
+            string name = CleanupRow.NameOf(removal.Candidate.Package);
             message.Append(' ').Append(removal.Result switch
             {
                 PackageRemovalResult.InUse => Strings.Format("Cleanup_InUse", name, removal.Message ?? ""),
@@ -267,17 +273,8 @@ public sealed partial class ToolsPage
             showRestart: outcome.RestartWindows);
     }
 
-    private void OnCleanupRestartClick(object sender, RoutedEventArgs e) =>
-        RunDialogs.Restart(message => ShowCleanupResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), message));
-
-    private void ShowCleanupResult(InfoBarSeverity severity, string title, string message, bool showRestart = false)
-    {
-        CleanupResultBar.Severity = severity;
-        CleanupResultBar.Title = title;
-        CleanupResultBar.Message = message;
-        CleanupRestartButton.Visibility = showRestart ? Visibility.Visible : Visibility.Collapsed;
-        CleanupResultBar.IsOpen = true;
-    }
+    private void ShowCleanupResult(InfoBarSeverity severity, string title, string message, bool showRestart = false) =>
+        CleanupStatus.ShowResult(severity, title, message, showRestart);
 
     private static string Size(long bytes) => StoreCleanup.FormatSize(bytes, CultureInfo.CurrentCulture);
 }

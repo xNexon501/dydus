@@ -20,8 +20,8 @@ namespace Dydus.App;
 /// Shows the app with made-up results, for screens that no single PC has (missing drivers, every notice at once, failed
 /// installs). Development builds only: a release build compiles none of this.
 /// <c>Dydus.exe --preview new-pc|laptop|up-to-date|offline [--lang pl|en] [--theme light|dark] [--fast] [--restore-off]</c>.
-/// WHY refused with admin rights: the Tools tab has no made-up results, and without admin rights Windows itself refuses
-/// to change a device or a driver. What needs no admin rights (the background check's task and its files in the user's
+/// WHY refused with admin rights: on the Tools tab only the list of devices is made up, and without admin rights Windows
+/// itself refuses to change a device or a driver. What needs no admin rights (the background check's task and its files in the user's
 /// profile) is made up too, or the preview would change the real ones. Start it with the environment variable <c>__COMPAT_LAYER=RunAsInvoker</c>.
 /// </summary>
 internal static partial class Preview

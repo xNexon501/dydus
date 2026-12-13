@@ -862,12 +862,6 @@
   <data name="Tools_Title.Text" xml:space="preserve">
     <value>Tools</value>
   </data>
-  <data name="Tools_ProblemsTitle.Text" xml:space="preserve">
-    <value>Devices with problems</value>
-  </data>
-  <data name="Tools_ProblemsBody.Text" xml:space="preserve">
-    <value>Devices that Device Manager shows with an error code. DYDUŚ downloads nothing here: a fix restarts the device, turns it on, or lets Windows install it again and pick its driver.</value>
-  </data>
   <data name="Tools_Refresh.Content" xml:space="preserve">
     <value>Refresh</value>
   </data>
@@ -979,11 +973,35 @@
   <data name="Tools_HintNoFix" xml:space="preserve">
     <value>Nothing to fix here: Windows sets this code for a short time or on purpose (for example for kernel debugging or a security policy). Device Manager explains the code.</value>
   </data>
+  <data name="Tools_Body.Text" xml:space="preserve">
+    <value>Things you do once in a while.</value>
+  </data>
+  <data name="Tools_Back.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Back to all tools</value>
+  </data>
+  <data name="Tools_How.Content" xml:space="preserve">
+    <value>How it works</value>
+  </data>
+  <data name="Tools_Working" xml:space="preserve">
+    <value>Working now...</value>
+  </data>
+  <data name="Tools_OtherWorking" xml:space="preserve">
+    <value>"{0}" is working now. You can continue here when it ends.</value>
+  </data>
+  <data name="Tools_ReadAgain" xml:space="preserve">
+    <value>Refresh the list</value>
+  </data>
+  <data name="Tools_HintRestore" xml:space="preserve">
+    <value>DYDUŚ installed this driver on {0}. If the problem started then, restore the previous one on the History tab.</value>
+  </data>
+  <data name="Tools_HintNewest" xml:space="preserve">
+    <value>DYDUŚ installed this driver on {0}, and it was the newest one it found. Try restarting the device first.</value>
+  </data>
   <data name="Cleanup_Title.Text" xml:space="preserve">
     <value>Old driver packages</value>
   </data>
   <data name="Cleanup_Body.Text" xml:space="preserve">
-    <value>Windows keeps every driver version it ever installed. DYDUŚ lists the older versions no device uses, so you can free the space. Nothing is read until you click Find, and nothing is downloaded.</value>
+    <value>Free the space taken by older versions that nothing uses.</value>
   </data>
   <data name="Cleanup_Find.Content" xml:space="preserve">
     <value>Find</value>
@@ -1019,7 +1037,7 @@
     <value>No old driver packages. Third-party packages in the driver store: {0}.</value>
   </data>
   <data name="Cleanup_EmptyHidden" xml:space="preserve">
-    <value>Packages used only by devices that are not connected: {0} (shown with the option above).</value>
+    <value>Packages used only by devices that are not connected: {0} (tick the box above to see them).</value>
   </data>
   <data name="Cleanup_Total" xml:space="preserve">
     <value>Selected packages: {0}, {1}</value>
@@ -1077,6 +1095,17 @@
   </data>
   <data name="Cleanup_PartlyRemoved" xml:space="preserve">
     <value>Not everything was removed</value>
+  </data>
+  <data name="Cleanup_Know" xml:space="preserve">
+    <value>A restore point is created first</value>
+  </data>
+  <data name="Cleanup_Intro.Text" xml:space="preserve">
+    <value>Windows keeps every driver version it ever installed. Click Find to see which ones can go. Nothing is removed before you choose it and confirm.</value>
+  </data>
+  <data name="Cleanup_How" xml:space="preserve">
+    <value>DYDUŚ compares the driver packages Windows keeps with the devices of this PC. It lists a package when no device uses it and Windows has a newer version of it.
+
+Before anything is removed, a restore point is created, and right before each removal DYDUŚ checks again that no device uses the package. Drivers that DYDUŚ replaced stay in its own backup, so the History tab can still restore them.</value>
   </data>
   <data name="Settings_BackgroundHeader.Text" xml:space="preserve">
     <value>Background check</value>
@@ -1334,31 +1363,31 @@
     <value>PC without internet</value>
   </data>
   <data name="Offline_Body.Text" xml:space="preserve">
-    <value>Get drivers onto a PC that can't go online yet, for example when its network card has no driver after a Windows install. You need a USB stick and a PC with internet. Put DYDUŚ (the portable version) on the stick too, so you can run it on both PCs.</value>
+    <value>Get drivers with a USB stick when there is no network after a Windows install.</value>
   </data>
   <data name="Offline_Step1Title.Text" xml:space="preserve">
-    <value>On the PC without internet</value>
+    <value>PC without internet</value>
   </data>
   <data name="Offline_Step1Body.Text" xml:space="preserve">
-    <value>Save this PC's device list to the stick. Serial numbers, network addresses and names you gave your devices are left out.</value>
+    <value>On the PC that has no internet: save the list of its devices to a USB stick. Put DYDUŚ (the portable version) there too.</value>
   </data>
   <data name="Offline_SaveList.Content" xml:space="preserve">
     <value>Save device list...</value>
   </data>
   <data name="Offline_Step2Title.Text" xml:space="preserve">
-    <value>On a PC with internet</value>
+    <value>PC with internet</value>
   </data>
   <data name="Offline_Step2Body.Text" xml:space="preserve">
-    <value>Open the same folder. DYDUŚ checks the list in the official sources and downloads the drivers into the folder, with the same checks as always. Nothing is installed on that PC.</value>
+    <value>On a PC with internet: open the folder with the saved list. DYDUŚ shows the drivers it finds, and you choose what to download. Nothing is installed here.</value>
   </data>
   <data name="Offline_DownloadFor.Content" xml:space="preserve">
-    <value>Download drivers...</value>
+    <value>Open folder with the list...</value>
   </data>
   <data name="Offline_Step3Title.Text" xml:space="preserve">
-    <value>Back on the PC without internet</value>
+    <value>PC without internet</value>
   </data>
   <data name="Offline_Step3Body.Text" xml:space="preserve">
-    <value>Open the folder. The Drivers tab lists the drivers from it, and you install them as usual, with a restore point. Every package is checked again first.</value>
+    <value>Back on the PC without internet: open the folder. The Drivers tab shows the drivers from it, and you install them as usual.</value>
   </data>
   <data name="Offline_InstallFrom.Content" xml:space="preserve">
     <value>Install from folder...</value>
@@ -1432,9 +1461,6 @@
   <data name="Offline_ListTitle" xml:space="preserve">
     <value>Device list of {0}, saved {1}</value>
   </data>
-  <data name="Offline_ListNote" xml:space="preserve">
-    <value>Windows Update can only check the PC it runs on, so the PC maker's catalog and the Microsoft Update Catalog were asked. Once that PC is online, a normal check may find more.</value>
-  </data>
   <data name="Offline_NotChecked" xml:space="preserve">
     <value>{0} device(s) are not checked yet: the Microsoft Update Catalog allows only a few requests every few minutes. Check the rest in a few minutes, or download what was found now.</value>
   </data>
@@ -1490,7 +1516,7 @@
     <value>Nothing was saved</value>
   </data>
   <data name="Offline_NothingSaved" xml:space="preserve">
-    <value>None of the drivers could be saved. The log above says why.</value>
+    <value>None of the drivers could be saved. The reason is shown on each of them, and "Show log" has the details.</value>
   </data>
   <data name="Offline_DownloadedTitle" xml:space="preserve">
     <value>Drivers downloaded</value>
@@ -1564,17 +1590,45 @@ Every package is checked again (signature, and that it fits the device) before i
 You can delete this folder when you no longer need it.
 </value>
   </data>
+  <data name="Offline_Know" xml:space="preserve">
+    <value>You need a USB stick and a second PC</value>
+  </data>
+  <data name="Offline_How" xml:space="preserve">
+    <value>1. On the PC without internet, save its device list to a USB stick. Serial numbers, network addresses and names you gave your devices are left out.
+2. On a PC with internet, open the same folder. DYDUŚ finds the drivers in the official sources, checks them and saves them to the stick. Nothing is installed on that PC.
+3. Back on the first PC, open the folder and install as usual, with a restore point.
+
+Put DYDUŚ (the portable version) on the stick too, so you can run it on both PCs.</value>
+  </data>
+  <data name="Offline_Step1Caption.Text" xml:space="preserve">
+    <value>Save the device list</value>
+  </data>
+  <data name="Offline_Step2Caption.Text" xml:space="preserve">
+    <value>Download the drivers</value>
+  </data>
+  <data name="Offline_Step3Caption.Text" xml:space="preserve">
+    <value>Install from the stick</value>
+  </data>
+  <data name="Offline_OtherFolder" xml:space="preserve">
+    <value>Other folder...</value>
+  </data>
+  <data name="Offline_Folder" xml:space="preserve">
+    <value>Folder: {0}</value>
+  </data>
+  <data name="Offline_ListNote.Text" xml:space="preserve">
+    <value>Once that PC is online, a normal scan may find more: Windows Update can only check the PC it runs on.</value>
+  </data>
   <data name="Backup_Title.Text" xml:space="preserve">
     <value>Driver backup</value>
   </data>
   <data name="Backup_Body.Text" xml:space="preserve">
-    <value>Save this PC's drivers before you reinstall Windows and put them back afterwards, without internet too. Graphics card and printer drivers are not included: after the reinstall, get fresh ones from their makers.</value>
+    <value>Save your drivers before you reinstall Windows and put them back after it.</value>
   </data>
   <data name="Backup_Step1Title.Text" xml:space="preserve">
     <value>Before the reinstall</value>
   </data>
   <data name="Backup_Step1Body.Text" xml:space="preserve">
-    <value>Choose the drivers and save them to a USB stick or another drive. Put DYDUŚ (the portable version) there too.</value>
+    <value>Choose the drivers and save them to a USB stick or another drive. Graphics card and printer drivers are not included: after the reinstall, get fresh ones from their makers.</value>
   </data>
   <data name="Backup_Find.Content" xml:space="preserve">
     <value>Choose drivers</value>
@@ -1583,7 +1637,7 @@ You can delete this folder when you no longer need it.
     <value>After the reinstall</value>
   </data>
   <data name="Backup_Step2Body.Text" xml:space="preserve">
-    <value>Open the folder with the backup. The Drivers tab shows the drivers that fit this PC, and you install them as usual, with a restore point.</value>
+    <value>Open the folder with the backup. The Drivers tab then shows the drivers that fit this PC.</value>
   </data>
   <data name="Backup_Restore.Content" xml:space="preserve">
     <value>Restore from backup...</value>
@@ -1696,11 +1750,28 @@ Every driver is checked again (signature, and that it fits the device) before it
 already has in a newer version is left as it is.
 </value>
   </data>
+  <data name="Backup_Know" xml:space="preserve">
+    <value>Works without internet too</value>
+  </data>
+  <data name="Backup_How" xml:space="preserve">
+    <value>Before the reinstall DYDUŚ copies the drivers this PC uses into a folder on a USB stick or another drive. After it, open that folder: the Drivers tab shows the drivers that fit this PC, and you install them as usual, with a restore point. Every driver is checked again first.
+
+Put DYDUŚ (the portable version) on the stick too.</value>
+  </data>
+  <data name="Backup_Step1Caption.Text" xml:space="preserve">
+    <value>Save the drivers</value>
+  </data>
+  <data name="Backup_Step2Caption.Text" xml:space="preserve">
+    <value>Put them back</value>
+  </data>
   <data name="Section_MissingAddon" xml:space="preserve">
     <value>Missing driver add-ons</value>
   </data>
   <data name="Row_MissingAddon" xml:space="preserve">
     <value>The driver is up to date. The maker's add-on from the backup is missing: {0}.</value>
+  </data>
+  <data name="Row_ComponentOf" xml:space="preserve">
+    <value>{0} for {1}</value>
   </data>
   <data name="Results_MissingAddons" xml:space="preserve">
     <value>Missing driver add-ons: {0}</value>
@@ -1716,5 +1787,67 @@ already has in a newer version is left as it is.
   </data>
   <data name="Result_AddonKept" xml:space="preserve">
     <value>Not installed, the add-on is already there</value>
+  </data>
+  <data name="Problems_Title.Text" xml:space="preserve">
+    <value>Devices with problems</value>
+  </data>
+  <data name="Problems_Body.Text" xml:space="preserve">
+    <value>Turn on, restart or reinstall a device that does not work.</value>
+  </data>
+  <data name="Problems_Count" xml:space="preserve">
+    <value>Devices that report a problem: {0}</value>
+  </data>
+  <data name="Problems_How" xml:space="preserve">
+    <value>The list shows the devices that Device Manager marks with an error. Each one has buttons for what can help: turn it on, restart it, or reinstall its driver. To reinstall, Windows removes the device, finds it again and picks the driver itself.
+
+DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</value>
+  </data>
+  <data name="Kind_Network" xml:space="preserve">
+    <value>network</value>
+  </data>
+  <data name="Kind_Bluetooth" xml:space="preserve">
+    <value>Bluetooth</value>
+  </data>
+  <data name="Kind_Graphics" xml:space="preserve">
+    <value>graphics</value>
+  </data>
+  <data name="Kind_Audio" xml:space="preserve">
+    <value>sound</value>
+  </data>
+  <data name="Kind_Storage" xml:space="preserve">
+    <value>storage</value>
+  </data>
+  <data name="Kind_Usb" xml:space="preserve">
+    <value>USB</value>
+  </data>
+  <data name="Kind_System" xml:space="preserve">
+    <value>chipset and system</value>
+  </data>
+  <data name="Kind_Camera" xml:space="preserve">
+    <value>camera</value>
+  </data>
+  <data name="Kind_Input" xml:space="preserve">
+    <value>keyboard, mouse, controls</value>
+  </data>
+  <data name="Kind_Monitor" xml:space="preserve">
+    <value>monitor</value>
+  </data>
+  <data name="Kind_Biometric" xml:space="preserve">
+    <value>fingerprint or face sign-in</value>
+  </data>
+  <data name="Kind_Firmware" xml:space="preserve">
+    <value>firmware</value>
+  </data>
+  <data name="Kind_Processor" xml:space="preserve">
+    <value>processor</value>
+  </data>
+  <data name="Kind_Ports" xml:space="preserve">
+    <value>COM and LPT ports</value>
+  </data>
+  <data name="Kind_Component" xml:space="preserve">
+    <value>software component</value>
+  </data>
+  <data name="Kind_Extension" xml:space="preserve">
+    <value>driver add-on</value>
   </data>
 </root>

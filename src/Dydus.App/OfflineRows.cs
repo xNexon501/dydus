@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using Dydus.Core.Backup;
 using Dydus.Core.DriverPackages;
 using Dydus.Core.Drivers;
+using Dydus.Core.Hardware;
 using Dydus.Core.Offline;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
@@ -64,6 +65,9 @@ public abstract partial class FolderRow : INotifyPropertyChanged
         OnPropertyChanged(nameof(StatusBrush));
     }
 
+    /// <summary>Back to what the row said before anything was done with it.</summary>
+    public virtual void ClearStatus() => SetStatus("");
+
     protected static string Join(params string?[] parts) => string.Join("  |  ", parts.Where(s => !string.IsNullOrWhiteSpace(s)));
 
     protected static string SizeText(long? bytes) =>
@@ -76,7 +80,8 @@ public abstract partial class FolderRow : INotifyPropertyChanged
 /// <summary>One driver found for a device of a saved list (step 2 of "PC without internet").</summary>
 public sealed partial class OfflineRow : FolderRow
 {
-    public OfflineRow(DeviceUpdateCheck check)
+    /// <param name="owner">For a software component: the device it belongs to, when known.</param>
+    public OfflineRow(DeviceUpdateCheck check, Device? owner)
     {
         ArgumentNullException.ThrowIfNull(check);
         Check = check;
@@ -86,15 +91,16 @@ public sealed partial class OfflineRow : FolderRow
         // WHY storage controllers unticked: the same default as on the Drivers tab (a storage driver that doesn't
         // work can stop Windows from booting); the user can still tick them.
         Selected = !check.ManualOnly;
-        Name = check.Device.DisplayName;
+
+        // WHY the owner: a PC has several components that all are just called "Software components".
+        Name = owner is null ? check.Device.DisplayName : Strings.Format("Row_ComponentOf", check.Device.DisplayName, owner.DisplayName);
         Versions = Strings.Format("Confirm_Item", check.Device.Driver?.Version ?? Strings.Get("Row_NoDriver"), candidate.Version, candidate.Source);
         Details = Join(candidate.Title, candidate.Date.ToString("d", CultureInfo.CurrentCulture));
         Size = SizeText(candidate.SizeBytes);
-        if (check.ManualOnly)
-        {
-            SetStatus(Strings.Get("Row_ManualOnly"));
-        }
+        ClearStatus();
     }
+
+    public override void ClearStatus() => SetStatus(Check.ManualOnly ? Strings.Get("Row_ManualOnly") : "");
 
     public DeviceUpdateCheck Check { get; }
 
@@ -116,7 +122,6 @@ public sealed partial class BackupRow : FolderRow
         Item = item;
         var inf = item.Package.Inf;
         Selected = item.Connected;
-        IsNetwork = item.Devices.Any(NetworkAdapters.IsNetworkAdapter);
         Name = item.Devices[0].DisplayName;
         Versions = Join(inf.Provider, inf.DriverVersion?.ToString(), inf.DriverDate?.ToString("d", CultureInfo.CurrentCulture));
         Details = Join(item.Package.OriginalName, item.Devices.Count > 1 ? Strings.Format("Backup_RowDevices", item.Devices.Count) : null);

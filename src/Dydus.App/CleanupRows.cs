@@ -1,5 +1,6 @@
 using System.Globalization;
 using Dydus.Core.DriverPackages;
+using Dydus.Core.Hardware;
 
 namespace Dydus.App;
 
@@ -14,7 +15,7 @@ public sealed class CleanupRow
         var inf = package.Inf;
 
         Selected = candidate.ChosenByDefault;
-        Name = package.OriginalName;
+        Name = NameOf(package);
         Reason = candidate.Reason == CleanupReason.OlderVersion
             ? Strings.Format("Cleanup_ReasonOlder", candidate.Newer!.Inf.DriverVersion?.ToString() ?? "")
             : Strings.Format("Cleanup_ReasonNotConnected", string.Join(", ", candidate.NotConnectedDevices.Select(d => d.DisplayName).Distinct()));
@@ -24,9 +25,7 @@ public sealed class CleanupRow
         }
         Details = string.Join("  |  ", new[]
         {
-            inf.Provider,
-            inf.Class,
-            inf.DriverVersion?.ToString(),
+            package.OriginalName,
             inf.DriverDate?.ToString("d", CultureInfo.CurrentCulture),
             package.PublishedName,
         }.Where(s => !string.IsNullOrWhiteSpace(s)));
@@ -34,6 +33,16 @@ public sealed class CleanupRow
     }
 
     public CleanupCandidate Candidate { get; }
+
+    /// <summary>e.g. "Intel - network card, 24.30.1.1": who made it and what it is for. The file name says neither.</summary>
+    internal static string NameOf(StorePackage package)
+    {
+        var inf = package.Inf;
+        var kind = DeviceKinds.Of(inf.ClassGuid);
+        string what = kind == DeviceKind.Other ? package.OriginalName : Strings.Get($"Kind_{kind}");
+        string name = string.IsNullOrWhiteSpace(inf.Provider) ? what : $"{inf.Provider} - {what}";
+        return inf.DriverVersion is { } version ? $"{name}, {version}" : name;
+    }
 
     /// <summary>Bound two-way to the row's checkbox.</summary>
     public bool? Selected { get; set; }

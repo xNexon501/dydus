@@ -12,7 +12,7 @@ using Microsoft.UI.Xaml.Controls;
 namespace Dydus.App;
 
 /// <summary>
-/// The "PC without internet" section of the Tools tab: (1) save this PC's device list to a folder (a USB stick),
+/// The Tools tab, "PC without internet": (1) save this PC's device list to a folder (a USB stick),
 /// (2) on a PC with internet, check that list and download its drivers into the folder, (3) back on the first PC,
 /// open the folder on the Drivers tab and install from it as usual.
 /// </summary>
@@ -27,7 +27,7 @@ public sealed partial class ToolsPage
     /// <summary>The user opened an offline folder to install from (step 3); the Drivers tab takes it.</summary>
     internal event EventHandler<string>? OpenOfflineFolderRequested;
 
-    private FolderStep OfflineStep => new(OfflineBusyPanel, OfflineBusyText, OfflineStopButton, OfflineResultBar);
+    private void OnOfflineStepChecked(object sender, RoutedEventArgs e) => UpdateOfflineTotal();
 
     private async void OnSaveListClick(object sender, RoutedEventArgs e)
     {
@@ -43,11 +43,12 @@ public sealed partial class ToolsPage
                 return;
             }
 
-            await RunStepAsync(OfflineStep, Strings.Get("Offline_Saving"), stoppable: false, async _ =>
+            await RunStepAsync(OfflineStatus, Strings.Get("Offline_Saving"), stoppable: false, async _ =>
             {
                 string readme = Strings.Get("Offline_Readme").ReplaceLineEndings("\r\n");
                 var list = await Task.Run(() => OfflineDrivers.SaveList(folder, readme));
                 ClearOfflineList();
+                MarkDone(OfflineStep1);
                 ShowOfflineResult(InfoBarSeverity.Success, Strings.Get("Offline_SavedTitle"), Strings.Format("Offline_Saved", list.Devices.Count, folder));
             });
         }
@@ -116,7 +117,7 @@ public sealed partial class ToolsPage
         runLog.Line($"Checking the saved device list in {folder}: {list.System.SystemManufacturer} {list.System.SystemProductName}, {list.Devices.Count} devices, saved {list.CreatedUtc:yyyy-MM-dd HH:mm} UTC with DYDUŚ {list.ToolVersion}");
         try
         {
-            await RunStepAsync(OfflineStep, Strings.Format("Offline_Checking", PcName(list)), stoppable: true, async ct =>
+            await RunStepAsync(OfflineStatus, Strings.Format("Offline_Checking", PcName(list)), stoppable: true, async ct =>
             {
                 var progress = new Progress<CheckEvent>(OnOfflineCheckEvent);
                 var run = await Task.Run(() => UpdateChecker.CheckAsync(list, platform, fromDump: true, graphicsCheckFollows: false, history: null, progress, LogTo(runLog), ct), ct);
@@ -148,7 +149,7 @@ public sealed partial class ToolsPage
         runLog.Line($"Checking the rest of the saved device list in {offline.Folder} in the Microsoft Update Catalog");
         try
         {
-            await RunStepAsync(OfflineStep, Strings.Format("Offline_Checking", PcName(offline.List)), stoppable: true, async ct =>
+            await RunStepAsync(OfflineStatus, Strings.Format("Offline_Checking", PcName(offline.List)), stoppable: true, async ct =>
             {
                 var progress = new Progress<CheckEvent>(OnOfflineCheckEvent);
                 var run = await Task.Run(() => UpdateChecker.ContinueAsync(offline.Run, offline.Platform, progress, LogTo(runLog), ct), ct);
@@ -190,10 +191,9 @@ public sealed partial class ToolsPage
             return;
         }
 
-        OfflineResultBar.IsOpen = false;
+        OfflineStatus.CloseResult();
         var runLog = new RunLog(LogKind.OfflineDownload, DateTimeOffset.UtcNow);
-        OfflineLogView.Attach(runLog);
-        OfflineLogView.Visibility = Visibility.Visible;
+        OfflineStatus.ShowLog(runLog);
         runLog.Line($"Downloading into {offline.Folder} for the device list of {PcName(offline.List)}, saved {offline.List.CreatedUtc:yyyy-MM-dd HH:mm} UTC");
         foreach (var item in plan.Items)
         {
@@ -205,9 +205,10 @@ public sealed partial class ToolsPage
             row.SetStatus(Strings.Get("Item_Queued"));
         }
 
+        var finished = new HashSet<int>();
         try
         {
-            await RunStepAsync(OfflineStep, Strings.Get("Offline_Downloading"), stoppable: true, async ct =>
+            await RunStepAsync(OfflineStatus, Strings.Get("Offline_Downloading"), stoppable: true, async ct =>
             {
                 var progress = new Progress<UpdateEvent>(ev =>
                 {
@@ -216,7 +217,7 @@ public sealed partial class ToolsPage
                         runLog.Line(line);
                     }
 
-                    OnOfflineDownloadEvent(rows, ev);
+                    OnOfflineDownloadEvent(rows, finished, ev);
                 });
                 var outcome = await Task.Run(
                     () => OfflineDrivers.DownloadAsync(offline.Folder, offline.List, plan.Items, offline.Platform, new UpdateOptions().MaxParallelDownloads, progress, runLog.Line, ct),
@@ -228,13 +229,20 @@ public sealed partial class ToolsPage
         {
             // WHY every exception: an async void handler (a folder with another list's drivers, the work folder refused).
             AppLogs.SaveFailure(runLog, ex.Message);
+
+            // The rest did not get its turn: "Waiting" would stay there for good.
+            foreach (int i in Enumerable.Range(0, rows.Count).Where(i => !finished.Contains(i)))
+            {
+                rows[i].ClearStatus();
+            }
+
             ShowOfflineResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Format("Offline_DownloadFailed", ex.Message));
         }
 
         UpdateOfflineTotal();
     }
 
-    private static void OnOfflineDownloadEvent(List<OfflineRow> rows, UpdateEvent e)
+    private static void OnOfflineDownloadEvent(List<OfflineRow> rows, HashSet<int> finished, UpdateEvent e)
     {
         switch (e)
         {
@@ -251,9 +259,11 @@ public sealed partial class ToolsPage
                 rows[v.Index].SetStatus(Strings.Get("Item_Verifying"));
                 break;
             case PackageSaved s:
+                finished.Add(s.Index);
                 rows[s.Index].SetStatus(Strings.Get("Offline_RowSaved"));
                 break;
             case PackageNotSaved n:
+                finished.Add(n.Index);
                 rows[n.Index].SetStatus(
                     n.Entry.Result switch
                     {
@@ -285,6 +295,11 @@ public sealed partial class ToolsPage
         string summary = $"{inFolder} of {outcome.Entries.Count} packages are in the folder";
         AppLogs.Save(runLog, outcome.Cancelled ? LogResult.Cancelled : all ? LogResult.Succeeded : LogResult.Failed, summary);
         RefreshOfflineList();
+        if (inFolder > 0 && !outcome.Cancelled)
+        {
+            MarkDone(OfflineStep2);
+        }
+
         if (outcome.Cancelled)
         {
             ShowOfflineResult(InfoBarSeverity.Informational, Strings.Get("Offline_DownloadStoppedTitle"), Strings.Format("Offline_DownloadStopped", inFolder, outcome.Entries.Count, folder));
@@ -323,12 +338,12 @@ public sealed partial class ToolsPage
             return;
         }
 
-        if (DriversTabBusy(OfflineStep))
+        if (DriversTabBusy(OfflineStatus))
         {
             return;
         }
 
-        OfflineResultBar.IsOpen = false;
+        OfflineStatus.CloseResult();
         OpenOfflineFolderRequested?.Invoke(this, folder);
     }
 
@@ -340,9 +355,9 @@ public sealed partial class ToolsPage
             CatalogDeviceStarted d => Strings.Format("Offline_CheckingCatalog", d.Number, d.Total),
             _ => null,
         };
-        if (text is not null && FolderBusy && OfflineStopButton.IsEnabled)
+        if (text is not null && FolderBusy && !OfflineStatus.IsStopping)
         {
-            OfflineBusyText.Text = text;
+            OfflineStatus.BusyText = text;
         }
     }
 
@@ -356,9 +371,12 @@ public sealed partial class ToolsPage
 
         var before = _offlineRows.ToDictionary(r => r.Check.Device.InstanceId, StringComparer.OrdinalIgnoreCase);
         var run = offline.Run;
+        var devices = offline.List.Devices
+            .DistinctBy(d => d.InstanceId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(d => d.InstanceId, StringComparer.OrdinalIgnoreCase);
         _offlineRows = [.. run.Results
             .Where(r => r.Status == DeviceStatus.UpdateAvailable && r.Check?.Best is not null)
-            .Select(r => new OfflineRow(r.Check!))
+            .Select(r => new OfflineRow(r.Check!, SoftwareComponents.IsComponent(r.Device) ? SoftwareComponents.Owner(r.Device, devices.GetValueOrDefault) : null))
             .OrderBy(r => !r.IsNetwork)
             .ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase)];
         if (keepSelection)
@@ -382,16 +400,10 @@ public sealed partial class ToolsPage
         }
 
         int notChecked = run.Results.Count(r => r.CatalogPending);
-        string note = Strings.Get("Offline_ListNote");
-        if (notChecked > 0)
-        {
-            note += " " + Strings.Format("Offline_NotChecked", notChecked);
-        }
-
-        OfflineNoteBar.Title = Strings.Format("Offline_ListTitle", PcName(offline.List), offline.List.CreatedUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture));
-        OfflineNoteBar.Message = note;
-        OfflineContinueButton.Visibility = notChecked > 0 ? Visibility.Visible : Visibility.Collapsed;
-        OfflineNoteBar.IsOpen = true;
+        OfflineRestBar.Message = Strings.Format("Offline_NotChecked", notChecked);
+        OfflineRestBar.IsOpen = notChecked > 0;
+        OfflineListTitle.Text = Strings.Format("Offline_ListTitle", PcName(offline.List), offline.List.CreatedUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture));
+        MarkDone(OfflineStep1);
 
         // WHY a warning only for adapters that don't work: a card with a working driver already has internet; one
         // without a driver, or with a problem, is the reason for this whole step.
@@ -431,7 +443,6 @@ public sealed partial class ToolsPage
     {
         OfflineList.ItemsSource = null;
         OfflineList.ItemsSource = _offlineRows;
-        OfflineFooter.Visibility = _offlineRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         UpdateOfflineTotal();
     }
 
@@ -440,29 +451,50 @@ public sealed partial class ToolsPage
         _offline = null;
         _offlineRows = [];
         OfflineList.ItemsSource = null;
-        OfflineFooter.Visibility = Visibility.Collapsed;
-        OfflineNoteBar.IsOpen = false;
+        OfflineRestBar.IsOpen = false;
         OfflineNetworkBar.IsOpen = false;
-        OfflineResultBar.IsOpen = false;
-        OfflineLogView.Visibility = Visibility.Collapsed;
+        OfflineStatus.CloseResult();
+        OfflineStatus.HideLog();
+        UpdateOfflineTotal();
     }
 
+    /// <summary>Shows the chosen step: its text or its list, and the bar's button for it.</summary>
     private void UpdateOfflineTotal()
     {
+        bool saving = OfflineStep1.IsChecked == true;
+        bool downloading = OfflineStep2.IsChecked == true;
+        bool installing = OfflineStep3.IsChecked == true;
+        bool list = downloading && _offline is not null;
+        bool any = downloading && _offlineRows.Count > 0;
+        OfflineStep1Text.Visibility = Show(saving);
+        OfflineStep2Text.Visibility = Show(downloading && !list);
+        OfflineStep3Text.Visibility = Show(installing);
+        OfflineFound.Visibility = Show(list);
+        SaveListButton.Visibility = Show(saving);
+        DownloadForButton.Visibility = Show(downloading);
+        DownloadForButton.Content = Strings.Get(list ? "Offline_OtherFolder" : "Offline_DownloadFor/Content");
+        SetMain(DownloadForButton, !any);
+        OfflineDownloadButton.Visibility = Show(any);
+        InstallFromButton.Visibility = Show(installing);
+        OfflineFolderText.Text = list ? Strings.Format("Offline_Folder", _offline!.Folder) : "";
+
         var chosen = _offlineRows.Where(r => r.Selected == true && r.CanSelect).ToList();
         long known = chosen.Sum(r => r.Check.Best!.Candidate.SizeBytes ?? 0);
         bool someUnknown = chosen.Any(r => r.Check.Best!.Candidate.SizeBytes is null);
         string size = StoreCleanup.FormatSize(known, CultureInfo.CurrentCulture);
-        OfflineTotalText.Text = Strings.Format(someUnknown ? "Offline_TotalAtLeast" : "Offline_Total", chosen.Count, size);
+        OfflineTotalText.Text = !any ? "" : Strings.Format(someUnknown ? "Offline_TotalAtLeast" : "Offline_Total", chosen.Count, size);
         OfflineDownloadButton.IsEnabled = !FolderBusy && chosen.Count > 0;
     }
 
+    /// <summary>Puts a check mark in place of the step's number.</summary>
+    private static void MarkDone(RadioButton step) => step.Tag = "\u2713";
+
     private void ShowOfflineResult(InfoBarSeverity severity, string title, string message) =>
-        ShowStepResult(OfflineStep, severity, title, message);
+        OfflineStatus.ShowResult(severity, title, message);
 
     /// <summary>The offline folder for the folder the user picks, or null when the dialog was cancelled.</summary>
     private async Task<string?> PickOfflineFolderAsync(string titleKey) =>
-        await PickFolderAsync(OfflineStep, titleKey) is { } picked ? OfflineDrivers.Resolve(picked) : null;
+        await PickFolderAsync(OfflineStatus, titleKey) is { } picked ? OfflineDrivers.Resolve(picked) : null;
 
     /// <summary>The engine's log callback, queued on the UI thread so its lines keep their order.</summary>
     private Action<string> LogTo(RunLog log) => line => DispatcherQueue.TryEnqueue(() => log.Line(line));
