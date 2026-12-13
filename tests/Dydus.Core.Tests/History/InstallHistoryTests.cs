@@ -59,6 +59,33 @@ public class InstallHistoryTests
         Assert.Equal("20261129-160000-2", history.NewId(now));
     }
 
+    /// <summary>A scan on another tab reads the file while an install saves its entry.</summary>
+    [Fact]
+    public async Task Save_WaitsWhileTheFileIsRead()
+    {
+        string dir = Directory.CreateTempSubdirectory("dydus-test-").FullName;
+        try
+        {
+            string path = Path.Combine(dir, "history.json");
+            InstallHistory.Empty.Save(path);
+            Task save;
+            using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                save = Task.Run(() => InstallHistory.Empty.Add(Entry("a")).Save(path), TestContext.Current.CancellationToken);
+                await Task.Delay(150, TestContext.Current.CancellationToken);
+                Assert.False(save.IsCompleted);
+            }
+
+            await save;
+
+            Assert.Single(InstallHistory.Load(path).Entries);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     [Fact]
     public void SaveAndLoad_MissingFileIsEmpty()
     {

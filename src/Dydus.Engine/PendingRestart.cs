@@ -11,7 +11,7 @@ public static class PendingRestart
         ArgumentNullException.ThrowIfNull(entry);
 
         // WHY the message for a rollback: its result has no "restart needed" of its own.
-        bool asked = entry.Result == InstallResult.RebootRequired
+        bool asked = entry is { Result: InstallResult.RebootRequired } or { RestartNeeded: true }
             || (entry.Result == InstallResult.RolledBack && entry.Message?.StartsWith(Updater.RestartReason, StringComparison.Ordinal) == true);
         return asked && entry.Time > windowsStarted;
     }

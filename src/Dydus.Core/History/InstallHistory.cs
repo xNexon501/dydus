@@ -50,6 +50,10 @@ public sealed record HistoryDriver(string? Version, DateOnly? Date, string? Prov
 /// bus's name ("Network Controller"). WHY text and not the enum: a kind added later must not make the file unreadable for
 /// an older version. Missing in files written before it existed.
 /// </param>
+/// <param name="RestartNeeded">
+/// True when an add-on that was installed works only after a restart, but <paramref name="Result"/> can't say it: another
+/// add-on failed, or Windows kept the driver. Missing otherwise, and in files written before it existed.
+/// </param>
 public sealed record HistoryEntry(
     string Id,
     DateTimeOffset Time,
@@ -66,7 +70,8 @@ public sealed record HistoryEntry(
     string? Addon = null,
     string? OfferedVersion = null,
     string? Run = null,
-    string? Kind = null);
+    string? Kind = null,
+    bool? RestartNeeded = null);
 
 /// <summary>The install history file: every entry ever written, oldest first.</summary>
 public sealed record InstallHistory(int SchemaVersion, IReadOnlyList<HistoryEntry> Entries)
@@ -75,6 +80,9 @@ public sealed record InstallHistory(int SchemaVersion, IReadOnlyList<HistoryEntr
 
     /// <summary>WHY a limit: the file is read by an elevated process; a huge file is not ours.</summary>
     public const long MaxFileBytes = 16 * 1024 * 1024;
+
+    private const int SaveAttempts = 20;
+    private static readonly TimeSpan _saveWait = TimeSpan.FromMilliseconds(50);
 
     private static readonly HistoryJsonContext _context = new(new JsonSerializerOptions(HistoryJsonContext.Default.Options)
     {
@@ -124,11 +132,26 @@ public sealed record InstallHistory(int SchemaVersion, IReadOnlyList<HistoryEntr
     }
 
     /// <summary>Writes to a temporary file next to <paramref name="path"/> and replaces it, so a crash never leaves half a file.</summary>
+    /// <remarks>
+    /// WHY again for a second: the file can't be replaced while something reads it (a scan on another tab, an antivirus),
+    /// and an install without its entry could not be rolled back.
+    /// </remarks>
     public void Save(string path)
     {
         string temp = path + ".tmp";
         File.WriteAllText(temp, Serialize());
-        File.Move(temp, path, overwrite: true);
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(temp, path, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (attempt < SaveAttempts && ex is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(_saveWait);
+            }
+        }
     }
 }
 

@@ -21,6 +21,12 @@ public class PendingRestartTests
     public void OnlyADriverThatAskedForARestart(InstallResult result, string? message, bool due) =>
         Assert.Equal(due, PendingRestart.IsDue(Entry(result, message, 5), _windowsStarted));
 
+    [Theory]
+    [InlineData(InstallResult.Failed)]
+    [InlineData(InstallResult.KeptCurrent)]
+    public void AnAddonThatAskedForARestart(InstallResult result) =>
+        Assert.True(PendingRestart.IsDue(Entry(result, "x", 5) with { RestartNeeded = true }, _windowsStarted));
+
     [Fact]
     public void NotAfterWindowsWasRestarted()
     {

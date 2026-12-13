@@ -338,17 +338,25 @@ public sealed class UpdaterRunTests : IDisposable
     [Fact]
     public async Task AddonOnly_OneOfTwoUnusable_TheOtherGoesInAndTheEntryFails()
     {
-        var item = AddonItem(Device(1), "ext.inf", "other.inf");
+        var (item, next) = (AddonItem(Device(1), "ext.inf", "other.inf"), Item(Device(2)));
         var package = AddonsOnly(item);
         package = package with { Extensions = [package.Extensions[0]], UnusableAddons = [("other.inf", "damaged")] };
-        var windows = new FakeWindows(item.Device) { PrepareAnswer = _ => (package, null), ExtensionRecord = RecordOf(item.Device), ExtensionAnswer = new InstallAttempt(InstallOutcome.Installed, RebootRequired: true, null) };
+        var windows = new FakeWindows(item.Device, next.Device)
+        {
+            PrepareAnswer = d => (d.InstanceId == item.Device.InstanceId ? package : new VerifiedPackage(@"C:\work\a.inf", next.Best!, @"C:\work"), null),
+            ExtensionRecord = RecordOf(item.Device),
+            ExtensionAnswer = new InstallAttempt(InstallOutcome.Installed, RebootRequired: true, null),
+        };
 
-        var outcome = await Run([item], Downloads(Task.FromResult(Fetched(item))), windows);
+        var outcome = await Run([item, next], Downloads(Task.FromResult(Fetched(item)), Task.FromResult(Fetched(next))), windows);
 
         Assert.True(outcome.RebootRequired);
         Assert.Contains("extension ext.inf", windows.Log);
-        var entry = Assert.Single(outcome.Entries);
+        var entry = outcome.Entries[0];
         Assert.Equal(InstallResult.Failed, entry.Result);
+
+        // In the saved history too, and only for the device with the add-on.
+        Assert.Equal([true, null], _history.Current.Entries.Select(e => e.RestartNeeded));
         Assert.Equal("the add-on other.inf was not restored: damaged; restart Windows to finish the add-on that was installed", entry.Message);
     }
 

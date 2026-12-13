@@ -117,10 +117,7 @@ public sealed record UpdateOutcome(
 {
     public bool AllSucceeded => Entries.All(e => e.Result is InstallResult.Installed or InstallResult.RebootRequired or InstallResult.KeptCurrent);
 
-    /// <summary>An add-on needs a restart although its entry has another result (a second add-on failed, or the driver was kept).</summary>
-    public bool AddonNeedsRestart { get; init; }
-
-    public bool RebootRequired => AddonNeedsRestart || Entries.Any(e => e.Result == InstallResult.RebootRequired);
+    public bool RebootRequired => Entries.Any(e => e is { Result: InstallResult.RebootRequired } or { RestartNeeded: true });
 }
 
 /// <summary>
@@ -455,10 +452,18 @@ public static class Updater
         CancellationToken ct)
     {
         var thisRun = new List<HistoryEntry>();
+
+        // An add-on of the driver being installed asked for a restart; its entry takes it over.
         bool addonRestart = false;
 
         void Record(int index, HistoryEntry entry)
         {
+            if (addonRestart && entry.Result != InstallResult.RebootRequired)
+            {
+                entry = entry with { RestartNeeded = true };
+            }
+
+            addonRestart = false;
             history.Add(entry);
             thisRun.Add(entry);
             progress?.Report(new EntryRecorded(index, entry));
@@ -476,7 +481,7 @@ public static class Updater
                 Record(i, Entry(history, item.Device, item.Best!, item.Best!.Candidate.Source, null, InstallResult.Failed, message, point, addon: item.AddonNames));
             }
 
-            return new UpdateOutcome(thisRun, stop, step?.Result, step?.Error) { AddonNeedsRestart = addonRestart };
+            return new UpdateOutcome(thisRun, stop, step?.Result, step?.Error);
         }
 
         UpdateOutcome RestoreStop(int from, RestorePointStep step) => step.Stop == UpdateStop.Cancelled
@@ -583,7 +588,7 @@ public static class Updater
             InstallOne(i, ready.Check, ready.Package, ready.Source);
         }
 
-        return new UpdateOutcome(thisRun, UpdateStop.Completed) { AddonNeedsRestart = addonRestart };
+        return new UpdateOutcome(thisRun, UpdateStop.Completed);
 
         // An OperationCanceledException here is a timeout inside the lookup or download, not the user.
         static string FailureMessage(Exception ex) => ex is OperationCanceledException ? "the download timed out" : ex.Message;
