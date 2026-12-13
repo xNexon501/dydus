@@ -81,7 +81,7 @@ public static class Program
         });
     }
 
-    /// <summary>The tab of a start with <c>--install-found</c> (a click on "Install now" in a notification), else null.</summary>
+    /// <summary>The tab of a start with <c>--install-found</c> (a click on "Show updates" in a notification), else null.</summary>
     internal static InstallFoundTab? StartTab { get; private set; }
 
     private const string InstanceKey = "Dydus.Main";
@@ -134,7 +134,7 @@ public static class Program
 
     /// <summary>
     /// One DYDUŚ window per user: when one is open already, this start is handed to it (it comes to the front and, for
-    /// <c>--install-found</c>, starts the check) and this process ends. WHY: "Install now" on a notification while
+    /// <c>--install-found</c>, starts the check) and this process ends. WHY: "Show updates" on a notification while
     /// the app is open would otherwise open a second window running a second check next to the first. True when
     /// handed over; false also when the open one did not take it (failed or no answer in time): this start then opens
     /// its own window, as before there was one window per user.

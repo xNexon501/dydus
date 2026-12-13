@@ -1,5 +1,7 @@
 using System.Globalization;
 using Dydus.Core.Background;
+using Dydus.Core.Drivers;
+using Dydus.Core.Hardware;
 using Dydus.Core.Settings;
 
 namespace Dydus.Core.Tests.Background;
@@ -28,10 +30,10 @@ public class NotificationTextTests
     public void Drivers_One()
     {
         Assert.Equal(
-            ["Driver update available", "Wi-Fi", "Install now", "Skip this version"],
+            ["Driver update available", "Wi-Fi", "Show update", "Skip this version"],
             Flatten(NotificationText.English.Drivers([Driver("Wi-Fi")])));
         Assert.Equal(
-            ["Dostępna aktualizacja sterownika", "Wi-Fi", "Zainstaluj teraz", "Pomiń tę wersję"],
+            ["Dostępna aktualizacja sterownika", "Wi-Fi", "Pokaż aktualizację", "Pomiń tę wersję"],
             Flatten(NotificationText.Polish.Drivers([Driver("Wi-Fi")])));
     }
 
@@ -43,9 +45,9 @@ public class NotificationTextTests
 
         Assert.Equal("3 driver updates available", english.Title);
         Assert.Equal("A, B, C", english.Body);
-        Assert.Equal(["Install now", "Skip these versions"], english.Buttons);
+        Assert.Equal(["Show updates", "Skip these versions"], english.Buttons);
         Assert.Equal("Dostępne aktualizacje sterowników: 3", polish.Title);
-        Assert.Equal(["Zainstaluj teraz", "Pomiń te wersje"], polish.Buttons);
+        Assert.Equal(["Pokaż aktualizacje", "Pomiń te wersje"], polish.Buttons);
     }
 
     [Fact]
@@ -67,10 +69,10 @@ public class NotificationTextTests
         var card = new FoundUpdate(FoundKind.GraphicsCard, "PCI\\VEN_10DE\\1", "NVIDIA GeForce RTX 4070", "591.44");
 
         Assert.Equal(
-            ["Graphics card driver update available", "NVIDIA GeForce RTX 4070: version 591.44", "Install now", "Skip this version", "Ignore"],
+            ["Graphics card driver update available", "NVIDIA GeForce RTX 4070: version 591.44", "Show update", "Skip this version", "Ignore"],
             Flatten(NotificationText.English.GraphicsCard(card)));
         Assert.Equal(
-            ["Dostępna aktualizacja sterownika karty graficznej", "NVIDIA GeForce RTX 4070: wersja 591.44", "Zainstaluj teraz", "Pomiń tę wersję", "Ignoruj"],
+            ["Dostępna aktualizacja sterownika karty graficznej", "NVIDIA GeForce RTX 4070: wersja 591.44", "Pokaż aktualizację", "Pomiń tę wersję", "Ignoruj"],
             Flatten(NotificationText.Polish.GraphicsCard(card)));
     }
 
@@ -96,6 +98,27 @@ public class NotificationTextTests
                 .Concat(Flatten(text.GraphicsCard(card)))
                 .Concat(Flatten(text.Release(_latest, _running)));
             Assert.DoesNotContain(all, s => s.Contains('—', StringComparison.Ordinal) || s.Contains('–', StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void NameOf_TheKindOfTheOfferedDriver_ElseWindowsName()
+    {
+        Assert.Equal("Network adapter (Intel)", NotificationText.English.NameOf(new DeviceNaming("Network Controller", DeviceKind.Network, "Intel")));
+        Assert.Equal("Karta sieciowa (Intel)", NotificationText.Polish.NameOf(new DeviceNaming(null, DeviceKind.Network, "Intel")));
+        Assert.Equal("Realtek Audio", NotificationText.Polish.NameOf(new DeviceNaming("Realtek Audio")));
+        Assert.Equal("Unknown device (ELAN)", NotificationText.English.NameOf(new DeviceNaming(null, Maker: "ELAN")));
+        Assert.Equal("Nieznane urządzenie", NotificationText.Polish.NameOf(new DeviceNaming(null)));
+        Assert.Equal("Karta graficzna NVIDIA", NotificationText.Polish.NamelessCard("NVIDIA"));
+    }
+
+    [Fact]
+    public void NameOf_HasWordsForEveryKind()
+    {
+        foreach (var kind in Enum.GetValues<DeviceKind>().Where(k => k != DeviceKind.Other))
+        {
+            Assert.NotEqual("Own", NotificationText.English.NameOf(new DeviceNaming("Own", kind)));
+            Assert.NotEqual("Own", NotificationText.Polish.NameOf(new DeviceNaming("Own", kind)));
         }
     }
 

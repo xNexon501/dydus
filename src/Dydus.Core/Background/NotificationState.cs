@@ -33,7 +33,7 @@ public sealed record NotificationPlan(IReadOnlyList<FoundUpdate> Drivers, IReadO
 /// hide notifications, and the found list only checks rows of the app's own check results.
 /// </summary>
 /// <param name="Rules">Notification-only rules: a device (Version null) or one offered version on it.</param>
-/// <param name="Found">What the last check notified, for "Install now".</param>
+/// <param name="Found">What the last check notified, for "Show updates".</param>
 /// <param name="SkippedRelease">"Skip this version" on the release notification: this DYDUŚ release is not notified
 /// again (a newer one is).</param>
 /// <param name="ReleaseNotificationsOff">"Never notify" on the release notification.</param>

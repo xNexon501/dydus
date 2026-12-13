@@ -3,6 +3,12 @@ using Dydus.Core.Hardware;
 
 namespace Dydus.Core.Drivers;
 
+/// <summary>What to call a device, before it is put into words of one language.</summary>
+/// <param name="Own">The name Windows has for it; null when it has none.</param>
+/// <param name="Kind">What the offered package says the device is; <see cref="DeviceKind.Other"/> when its own name is better.</param>
+/// <param name="Maker">The package's maker, to go with the kind (or with "unknown device").</param>
+public sealed record DeviceNaming(string? Own, DeviceKind Kind = DeviceKind.Other, string? Maker = null);
+
 /// <summary>
 /// What an offered package is for and who made it, from the source's own description. WHY: a device without a driver
 /// only has its bus's name ("Network Controller", "PCI Data Acquisition ..."), which says nothing to most people; the
@@ -51,6 +57,24 @@ public static partial class PackageNames
         "Corporation", "Corp", "Incorporated", "Inc", "Co", "Company", "Ltd", "Limited", "LLC", "GmbH", "AG",
         "Semiconductor", "Semiconductors", "Technology", "Technologies", "Electronics",
     };
+
+    /// <summary>
+    /// The device's own name, or what the driver offered for it says it is. WHY: without a driver a device has only its
+    /// bus's name ("Network Controller", "SM Bus Controller").
+    /// </summary>
+    public static DeviceNaming NamingOf(Device device, DriverCandidate? offer)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        bool unnamed = (string.IsNullOrWhiteSpace(device.FriendlyName) && string.IsNullOrWhiteSpace(device.Description)) || device.DisplayName == "Unknown device";
+        string? own = unnamed ? null : device.DisplayName;
+        if (offer is null || (device.Driver is not null && !unnamed))
+        {
+            return new DeviceNaming(own);
+        }
+
+        var kind = KindOf(offer);
+        return kind == DeviceKind.Other && !unnamed ? new DeviceNaming(own) : new DeviceNaming(own, kind, ShortMaker(offer.Provider));
+    }
 
     /// <summary>What the package is for. <see cref="DeviceKind.Other"/> when the source doesn't say.</summary>
     public static DeviceKind KindOf(DriverCandidate candidate)

@@ -13,12 +13,13 @@ internal static class CheckCommand
     public static NotifierExit Run()
     {
         var settings = NotificationFile.LoadSettings();
+        var text = NotificationText.For(settings.Language, CultureInfo.CurrentUICulture);
         BackgroundCheckResult result;
         using (var cts = new CancellationTokenSource(_limit))
         {
             try
             {
-                result = BackgroundCheck.RunAsync(settings, log: null, cts.Token).GetAwaiter().GetResult();
+                result = BackgroundCheck.RunAsync(settings, text, log: null, cts.Token).GetAwaiter().GetResult();
             }
             catch (OperationCanceledException)
             {
@@ -39,7 +40,7 @@ internal static class CheckCommand
             resetUnreadable: true);
 
         var release = result.Latest is { } latest && state.NotifiesRelease(latest.Version, running) ? latest.Version : null;
-        Toasts.ShowAll(NotificationText.For(settings.Language, CultureInfo.CurrentUICulture), plan, release, running);
+        Toasts.ShowAll(text, plan, release, running);
         return NotifierExit.Ok;
     }
 }

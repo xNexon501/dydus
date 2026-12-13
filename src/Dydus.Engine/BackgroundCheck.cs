@@ -1,5 +1,7 @@
 using Dydus.Core;
 using Dydus.Core.Background;
+using Dydus.Core.Drivers;
+using Dydus.Core.Gpu;
 using Dydus.Core.Inf;
 using Dydus.Core.Settings;
 using Dydus.Sources;
@@ -25,9 +27,10 @@ public sealed record BackgroundCheckResult(IReadOnlyList<FoundUpdate> Found, App
 /// </summary>
 public static class BackgroundCheck
 {
-    public static async Task<BackgroundCheckResult> RunAsync(AppSettings settings, Action<string>? log, CancellationToken ct)
+    public static async Task<BackgroundCheckResult> RunAsync(AppSettings settings, NotificationText text, Action<string>? log, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(text);
         var dump = UpdateChecker.TakeDump();
         var notes = new List<string>();
         var found = new List<FoundUpdate>();
@@ -37,7 +40,7 @@ public static class BackgroundCheck
             var run = await UpdateChecker.CheckAsync(dump, platform, fromDump: false, graphicsCheckFollows: true, history: null, progress: null, log, ct).ConfigureAwait(false);
             notes.AddRange(run.Notes);
             windowsUpdateFailed = run.WuaFailed;
-            found.AddRange(Drivers(run, settings));
+            found.AddRange(Drivers(run, settings, text));
         }
         else
         {
@@ -47,7 +50,7 @@ public static class BackgroundCheck
         var channels = new GpuChannels(settings.NvidiaChannel, settings.AmdChannel);
         var cards = await GpuChecker.CheckAsync(dump.Devices, channels, history: null, log, ct).ConfigureAwait(false);
         notes.AddRange(cards.Where(c => c.Error is not null).Select(c => $"{c.Gpu.Device.DisplayName}: {c.Error}"));
-        found.AddRange(GraphicsCards(cards));
+        found.AddRange(GraphicsCards(cards, text));
 
         AppRelease? latest = null;
         bool releaseFailed = false;
@@ -72,19 +75,24 @@ public static class BackgroundCheck
 
     /// <summary>
     /// The driver updates the app would select by default (<see cref="ResultSections.SelectedByDefault"/>). WHY that
-    /// rule: "Install now" checks the notified rows, so a notification must never check what the app itself leaves
+    /// rule: "Show updates" ticks the notified rows, so a notification must never check what the app itself leaves
     /// unchecked (ignored updates, storage controllers while the storage switch is off).
     /// </summary>
-    internal static IEnumerable<FoundUpdate> Drivers(CheckRun run, AppSettings settings) =>
+    internal static IEnumerable<FoundUpdate> Drivers(CheckRun run, AppSettings settings, NotificationText text) =>
         run.Results
             .Where(r => ResultSections.Classify(r, settings) is { } section && ResultSections.SelectedByDefault(section, settings))
-            .Select(r => new FoundUpdate(FoundKind.Driver, r.Device.InstanceId, r.Device.DisplayName, r.Check!.Best!.Candidate.Version.ToString()));
+            .Select(r => new FoundUpdate(FoundKind.Driver, r.Device.InstanceId, text.NameOf(PackageNames.NamingOf(r.Device, r.Check!.Best!.Candidate)), r.Check.Best.Candidate.Version.ToString()));
 
     /// <summary>Graphics cards with an offer the Graphics card tab would let the user install.</summary>
-    internal static IEnumerable<FoundUpdate> GraphicsCards(IEnumerable<GpuCheck> cards) =>
+    internal static IEnumerable<FoundUpdate> GraphicsCards(IEnumerable<GpuCheck> cards, NotificationText text) =>
         cards
             .Where(c => c.HasUpdate)
-            .Select(c => new FoundUpdate(FoundKind.GraphicsCard, c.Gpu.Device.InstanceId, c.Gpu.Device.DisplayName, c.Offer!.Version));
+            .Select(c => new FoundUpdate(FoundKind.GraphicsCard, c.Gpu.Device.InstanceId, CardName(c.Gpu, text), c.Offer!.Version));
+
+    private static string CardName(GpuDevice gpu, NotificationText text) =>
+        GpuUpdateRule.HasNoVendorDriver(gpu.Device)
+            ? text.NamelessCard(gpu.Vendor switch { GpuVendor.Nvidia => "NVIDIA", GpuVendor.Amd => "AMD", _ => "Intel" })
+            : gpu.Device.DisplayName;
 
     /// <summary>The running DYDUŚ version, for comparing with releases (the informational version, without build metadata).</summary>
     public static AppVersion RunningVersion => AppVersion.Parse(ProductInfo.Version) ?? new AppVersion(0, 0, 0, []);

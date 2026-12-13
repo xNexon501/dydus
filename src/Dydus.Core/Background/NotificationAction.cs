@@ -5,12 +5,12 @@ namespace Dydus.Core.Background;
 
 public enum NotificationActionKind
 {
-    /// <summary>"Install now" (or a click on the body) on the driver notification.</summary>
+    /// <summary>"Show updates" (or a click on the body) on the driver notification.</summary>
     InstallDrivers,
 
     SkipDrivers,
 
-    /// <summary>"Install now" (or a click on the body) on a graphics card notification.</summary>
+    /// <summary>"Show updates" (or a click on the body) on a graphics card notification.</summary>
     InstallGraphicsCard,
 
     SkipGraphicsCard,

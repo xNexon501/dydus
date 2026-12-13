@@ -1,4 +1,6 @@
 using System.Globalization;
+using Dydus.Core.Drivers;
+using Dydus.Core.Hardware;
 using Dydus.Core.Settings;
 
 namespace Dydus.Core.Background;
@@ -14,6 +16,28 @@ public sealed class NotificationText
 {
     /// <summary>How many device names the driver notification lists before "and N more".</summary>
     public const int ListedNames = 3;
+
+    /// <summary>The same words as the app's <c>KindName_</c> texts.</summary>
+    private static readonly Dictionary<DeviceKind, (string English, string Polish)> _kinds = new()
+    {
+        [DeviceKind.Network] = ("Network adapter", "Karta sieciowa"),
+        [DeviceKind.Bluetooth] = ("Bluetooth", "Bluetooth"),
+        [DeviceKind.Graphics] = ("Graphics", "Grafika"),
+        [DeviceKind.Audio] = ("Sound", "Dźwięk"),
+        [DeviceKind.Storage] = ("Storage controller", "Kontroler dysków"),
+        [DeviceKind.Usb] = ("USB", "USB"),
+        [DeviceKind.System] = ("Chipset", "Chipset"),
+        [DeviceKind.Camera] = ("Camera", "Kamera"),
+        [DeviceKind.Scanner] = ("Scanner or camera", "Skaner lub kamera"),
+        [DeviceKind.Input] = ("Keyboard, mouse or controls", "Klawiatura, mysz lub sterowanie"),
+        [DeviceKind.Monitor] = ("Monitor", "Monitor"),
+        [DeviceKind.Biometric] = ("Fingerprint or face sign-in", "Logowanie palcem lub twarzą"),
+        [DeviceKind.Firmware] = ("Firmware", "Firmware"),
+        [DeviceKind.Processor] = ("Processor", "Procesor"),
+        [DeviceKind.Ports] = ("COM or LPT port", "Port COM lub LPT"),
+        [DeviceKind.Component] = ("Software component", "Składnik programowy"),
+        [DeviceKind.Extension] = ("Driver add-on", "Dodatek do sterownika"),
+    };
 
     private readonly bool _polish;
 
@@ -38,7 +62,7 @@ public sealed class NotificationText
         };
     }
 
-    /// <summary>Buttons: Install now, Skip this version / Skip these versions.</summary>
+    /// <summary>Buttons: Show updates, Skip this version / Skip these versions.</summary>
     public NotificationContent Drivers(IReadOnlyList<FoundUpdate> updates)
     {
         ArgumentNullException.ThrowIfNull(updates);
@@ -65,16 +89,16 @@ public sealed class NotificationText
             (false, 1) => "Skip this version",
             (false, _) => "Skip these versions",
         };
-        return new NotificationContent(title, body, [InstallNow, skip]);
+        return new NotificationContent(title, body, [Show(count), skip]);
     }
 
-    /// <summary>Buttons: Install now, Skip this version, Ignore.</summary>
+    /// <summary>Buttons: Show update, Skip this version, Ignore.</summary>
     public NotificationContent GraphicsCard(FoundUpdate update)
     {
         ArgumentNullException.ThrowIfNull(update);
         return _polish
-            ? new NotificationContent("Dostępna aktualizacja sterownika karty graficznej", $"{update.DeviceName}: wersja {update.Version}", [InstallNow, "Pomiń tę wersję", "Ignoruj"])
-            : new NotificationContent("Graphics card driver update available", $"{update.DeviceName}: version {update.Version}", [InstallNow, "Skip this version", "Ignore"]);
+            ? new NotificationContent("Dostępna aktualizacja sterownika karty graficznej", $"{update.DeviceName}: wersja {update.Version}", [Show(1), "Pomiń tę wersję", "Ignoruj"])
+            : new NotificationContent("Graphics card driver update available", $"{update.DeviceName}: version {update.Version}", [Show(1), "Skip this version", "Ignore"]);
     }
 
     /// <summary>Buttons: Open release page, Skip this version, Never notify.</summary>
@@ -87,5 +111,24 @@ public sealed class NotificationText
             : new NotificationContent($"{ProductInfo.Name} {latest} is available", $"You have version {running}.", ["Open release page", "Skip this version", "Never notify"]);
     }
 
-    private string InstallNow => _polish ? "Zainstaluj teraz" : "Install now";
+    /// <summary>What to call a device in the notification, the same words as in the app's results.</summary>
+    public string NameOf(DeviceNaming naming)
+    {
+        ArgumentNullException.ThrowIfNull(naming);
+        string name = _kinds.TryGetValue(naming.Kind, out var kind) ? (_polish ? kind.Polish : kind.English)
+            : naming.Own ?? (_polish ? "Nieznane urządzenie" : "Unknown device");
+        return naming.Maker is null ? name : $"{name} ({naming.Maker})";
+    }
+
+    /// <summary>A graphics card without its maker's driver. WHY not its own name: Windows then calls it "Microsoft Basic Display Adapter".</summary>
+    public string NamelessCard(string vendor) => _polish ? $"Karta graficzna {vendor}" : $"{vendor} graphics card";
+
+    /// <summary>WHY not "Install now": the click opens the app, which checks again, shows the updates and asks before it installs.</summary>
+    private string Show(int count) => (_polish, count) switch
+    {
+        (true, 1) => "Pokaż aktualizację",
+        (true, _) => "Pokaż aktualizacje",
+        (false, 1) => "Show update",
+        (false, _) => "Show updates",
+    };
 }

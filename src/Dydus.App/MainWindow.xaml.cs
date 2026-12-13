@@ -164,7 +164,7 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// A start with <c>--install-found</c>: opens that tab and starts its check (the click on "Install now" in the
+    /// A start with <c>--install-found</c>: opens that tab and starts its check (the click on "Show updates" in the
     /// notification was the user's click). Not while anything runs or a question is open: the window is then only
     /// shown.
     /// </summary>

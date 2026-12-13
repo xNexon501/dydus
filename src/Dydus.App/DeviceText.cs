@@ -24,22 +24,18 @@ internal static class DeviceText
     /// </summary>
     public static (string Name, string? Own) NameOf(Device device, DriverCandidate? offer)
     {
-        bool unnamed = string.IsNullOrWhiteSpace(device.FriendlyName) && string.IsNullOrWhiteSpace(device.Description);
-        string own = unnamed || device.DisplayName == "Unknown device" ? Strings.Get("Name_Unknown") : device.DisplayName;
-        if (offer is null || (device.Driver is not null && !unnamed))
-        {
-            return (own, null);
-        }
+        var naming = PackageNames.NamingOf(device, offer);
+        string own = naming.Own ?? Strings.Get("Name_Unknown");
+        return naming.Kind == DeviceKind.Other
+            ? (naming.Maker is null ? own : Strings.Format("Name_WithMaker", own, naming.Maker), null)
+            : (KindName(naming.Kind, naming.Maker), own);
+    }
 
-        var kind = PackageNames.KindOf(offer);
-        string? maker = PackageNames.ShortMaker(offer.Provider);
-        if (kind == DeviceKind.Other)
-        {
-            return unnamed && maker is not null ? (Strings.Format("Name_WithMaker", own, maker), null) : (own, null);
-        }
-
+    /// <summary>e.g. "Network adapter (Intel)".</summary>
+    public static string KindName(DeviceKind kind, string? maker)
+    {
         string name = Strings.Get($"KindName_{kind}");
-        return (maker is null ? name : Strings.Format("Name_WithMaker", name, maker), own);
+        return maker is null ? name : Strings.Format("Name_WithMaker", name, maker);
     }
 
     /// <summary>e.g. "The device cannot start (code 10)". Null when the device has no problem.</summary>
