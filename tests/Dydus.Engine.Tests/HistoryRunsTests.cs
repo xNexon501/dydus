@@ -25,6 +25,20 @@ public class HistoryRunsTests
     }
 
     [Fact]
+    public void Options_StayBelowTheDriver_AlsoOnesThatFailed_AndAreNeverFolded()
+    {
+        var option = new HistoryOption("OverlaysOff", []);
+        var run = Runs([
+            Entry(1),
+            Entry(2, InstallResult.Failed) with { Option = option },
+            .. Enumerable.Range(3, 5).Select(i => Entry(i) with { Option = option })])[0];
+
+        Assert.Equal("1 2 3 4 5 6 7", Ids(run.Shown));
+        Assert.Empty(run.Folded);
+        Assert.Equal((1, 1), (run.Planned, run.Installed));
+    }
+
+    [Fact]
     public void RunIds_WinOverTheTime()
     {
         Assert.Equal(2, Runs(Entry(1, run: "a"), Entry(2, run: "b", minute: 1)).Count);

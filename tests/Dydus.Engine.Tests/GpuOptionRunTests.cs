@@ -23,6 +23,7 @@ public sealed class GpuOptionRunTests : IDisposable
     private DeviceActionResult _restart = new(true, false, null);
     private Func<string, bool> _ignoresWrite = _ => false;
     private Func<AmdPart, bool> _remove = _ => false;
+    private bool _addNeedsRestart;
 
     public GpuOptionRunTests()
     {
@@ -75,7 +76,11 @@ public sealed class GpuOptionRunTests : IDisposable
             _calls.Add($"remove {part.InfName}");
             return _remove(part);
         },
-        (part, backup) => _calls.Add($"add {part.InfName} from {backup}"));
+        (part, backup) =>
+        {
+            _calls.Add($"add {part.InfName} from {backup}");
+            return _addNeedsRestart;
+        });
 
     private void Apply(params GpuOption[] chosen) => Apply(restartPending: false, GpuVendor.Amd, chosen);
 
@@ -169,15 +174,69 @@ public sealed class GpuOptionRunTests : IDisposable
     }
 
     [Fact]
-    public void Unticked_ValueChangedElsewhere_StaysAsItIs()
+    public void Unticked_ValueChangedElsewhere_StaysAsItIs_AndTheUndoIsGone()
     {
         Apply(GpuOption.AudioSleepOff);
-        ResetAudio();
+        var applied = _recorded[0];
+        _values[$"{AudioId}|ConservationIdleTime"] = 30;
+        _values[$"{AudioId}|PerformanceIdleTime"] = 30;
 
         Apply();
 
         Assert.Empty(_calls);
-        Assert.Empty(_recorded);
+        Assert.Equal((InstallResult.RolledBack, null), (_recorded[0].Result, _recorded[0].Message));
+        Assert.False(GpuOptionRun.CanUndo(_history.Current, applied));
+    }
+
+    [Fact]
+    public void Unticked_ThatCantBeTakenBack_IsSaid_AndCanBeTriedAgain()
+    {
+        Apply(GpuOption.OverlaysOff);
+        var applied = _recorded[0];
+        _ignoresWrite = _ => true;
+
+        Apply();
+
+        Assert.Equal((InstallResult.Failed, "OverlayTestMode did not change"), (_recorded[0].Result, _recorded[0].Message));
+        Assert.True(HistoryRuns.IsRollback(_recorded[0]));
+        _ignoresWrite = _ => false;
+        Assert.True(Undo(applied).Succeeded);
+    }
+
+    [Fact]
+    public void Undo_ThatStoppedHalfway_GoesOnWithTheRest()
+    {
+        Apply(GpuOption.AudioSleepOff);
+        _ignoresWrite = key => key.EndsWith("PerformanceIdleTime", StringComparison.Ordinal);
+        Assert.False(Undo(_recorded[0]).Succeeded);
+        Assert.Equal(10u, _values[$"{AudioId}|ConservationIdleTime"]);
+
+        _ignoresWrite = _ => false;
+        Assert.True(Undo(_recorded[0]).Succeeded);
+        Assert.Equal(10u, _values[$"{AudioId}|PerformanceIdleTime"]);
+    }
+
+    [Fact]
+    public void AppliedAgain_AfterOneValueWasReset_StillUndoesBoth()
+    {
+        Apply(GpuOption.AudioSleepOff);
+        _values[$"{AudioId}|PerformanceIdleTime"] = 4;
+        Apply(GpuOption.AudioSleepOff);
+
+        Assert.True(Undo(_recorded[0]).Succeeded);
+        Assert.Equal((10u, 4u), (_values[$"{AudioId}|ConservationIdleTime"], _values[$"{AudioId}|PerformanceIdleTime"]));
+    }
+
+    [Fact]
+    public void HistoryThatCantBeSaved_IsNotRecordedAsAFailedOption()
+    {
+        int tries = 0;
+        Assert.Throws<IOException>(() => GpuOptionRun.ApplySettings(GpuDevices.From(_devices[0])!, [GpuOption.OverlaysOff], "Driver 1", false, _history, null, Calls(), null, _ =>
+        {
+            tries++;
+            throw new IOException("in use");
+        }));
+        Assert.Equal(1, tries);
     }
 
     [Fact]
@@ -216,6 +275,15 @@ public sealed class GpuOptionRunTests : IDisposable
         Assert.Equal(1u, _values[$"{CardId}|Ansel"]);
     }
 
+    [Fact]
+    public void Ansel_IsNotTriedWithTheOldDriver_WhileARestartIsPending()
+    {
+        _values[$"{CardId}|Ansel"] = 1;
+        Apply(restartPending: true, GpuVendor.Nvidia, GpuOption.AnselOff);
+        Assert.Empty(_calls);
+        Assert.Equal(InstallResult.Failed, _recorded[0].Result);
+    }
+
     private RollbackOutcome Undo(HistoryEntry entry) => GpuOptionRun.Undo(_history, entry, Calls());
 
     [Fact]
@@ -236,12 +304,14 @@ public sealed class GpuOptionRunTests : IDisposable
     }
 
     [Fact]
-    public void Undo_ValueChangedSince_IsRefused()
+    public void Undo_ValueChangedSince_IsNotOverwritten()
     {
         Apply(GpuOption.OverlaysOff);
         _values["PC|OverlayTestMode"] = 3;
 
-        Assert.False(Undo(_recorded[0]).Succeeded);
+        var outcome = Undo(_recorded[0]);
+
+        Assert.True(outcome is { Succeeded: true, RebootRequired: false });
         Assert.Equal(3u, _values["PC|OverlayTestMode"]);
     }
 
@@ -263,7 +333,7 @@ public sealed class GpuOptionRunTests : IDisposable
         Apply(GpuOption.OverlaysOff);
         var entry = _recorded[0] with { Option = new HistoryOption("OverlaysOff", [new("SomethingElse", 1, 5)]) };
 
-        Assert.False(Undo(entry).Succeeded);
+        Undo(entry);
         Assert.Equal(["PC|OverlayTestMode=5"], _calls);
     }
 
@@ -292,6 +362,33 @@ public sealed class GpuOptionRunTests : IDisposable
         Assert.Equal(["save part True", "remove amdfendr.inf", "save part True", "remove amdxe.inf"], _calls);
         Assert.Equal([InstallResult.Failed, InstallResult.RebootRequired], _recorded.Select(e => e.Result));
         Assert.All(_recorded, e => Assert.Equal(e.Id, e.BackupFolder));
+
+        // The device of the failed one can be gone already, and its saved copy is the way back.
+        Assert.All(_recorded, e => Assert.True(GpuOptionRun.CanUndo(_history.Current, e)));
+    }
+
+    [Fact]
+    public void Part_Unticked_CameBackWithTheDriver_TheUndoIsGone()
+    {
+        RemoveParts(GpuOption.CrashDefenderOff);
+        var applied = _recorded[0];
+        _devices.Add(new Device { InstanceId = @"ROOT\AMDLOG\0000", HardwareIds = [@"ROOT\AMDLOG"], Driver = new InstalledDriver { Version = "1" } });
+
+        Apply();
+
+        Assert.Empty(_calls);
+        Assert.Equal(InstallResult.RolledBack, Assert.Single(_recorded).Result);
+        Assert.False(GpuOptionRun.CanUndo(_history.Current, applied));
+    }
+
+    [Theory]
+    [InlineData(CardId, GpuVendor.Amd)]
+    [InlineData(@"HDAUDIO\FUNC_01&VEN_10DE&DEV_00A5", GpuVendor.Nvidia)]
+    [InlineData(@"ROOT\X", null)]
+    public void VendorOf_AlsoFromTheAudioDevice(string id, GpuVendor? vendor)
+    {
+        Apply(GpuOption.OverlaysOff);
+        Assert.Equal(vendor, GpuOptionRun.VendorOf(_recorded[0] with { MatchedId = id }));
     }
 
     [Fact]
@@ -300,12 +397,15 @@ public sealed class GpuOptionRunTests : IDisposable
         RemoveParts(GpuOption.CrashDefenderOff);
         _calls.Clear();
         _devices.Add(new Device { InstanceId = @"ROOT\AMDLOG\0000", HardwareIds = [@"ROOT\AMDLOG"], Driver = new InstalledDriver { Version = "1" } });
-        Assert.False(Undo(_recorded[0]).Succeeded);
+        Assert.True(Undo(_recorded[0]).Succeeded);
         Assert.Empty(_calls);
 
         _devices.RemoveAt(_devices.Count - 1);
-        Assert.True(Undo(_recorded[0]).Succeeded);
-        Assert.Equal([$"add amdfendr.inf from {_recorded[0].BackupFolder}"], _calls);
+        RemoveParts(GpuOption.CrashDefenderOff);
+        _calls.Clear();
+        _addNeedsRestart = true;
+        Assert.True(Undo(_recorded[^1]) is { Succeeded: true, RebootRequired: true });
+        Assert.Equal([$"add amdfendr.inf from {_recorded[^1].BackupFolder}"], _calls);
     }
 
     [Fact]

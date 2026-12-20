@@ -25,13 +25,16 @@ internal static class AmdParts
         var packages = DriverStore.ReadPackages(out _)
             .Where(p => string.Equals(p.OriginalName, part.InfName, StringComparison.OrdinalIgnoreCase))
             .ToList();
-        if (packages.Count == 0)
-        {
-            return false;
-        }
-
         bool restart = false;
         var (present, notPresent) = DeviceScanner.ScanWithNotPresent();
+        if (packages.Count == 0)
+        {
+            // WHY looked at: a package that could not be read is not in the list, and then the part is still there.
+            return present.Any(d => d.HardwareIds.Contains(part.HardwareId, StringComparer.OrdinalIgnoreCase) && d.Driver is not null)
+                ? throw new IOException($"{part.InfName} is installed, but its package could not be read")
+                : false;
+        }
+
         foreach (var device in present.Concat(notPresent).Where(d =>
             d.HardwareIds.Contains(part.HardwareId, StringComparer.OrdinalIgnoreCase) && packages.Any(p => d.UsesInf(p.PublishedName))))
         {
@@ -67,9 +70,10 @@ internal static class AmdParts
     /// Adds the saved part to the driver store. That is enough: its INF creates the part's device itself (seen in a VM), and
     /// for a software component of the card <c>DiInstallDriverW</c> installs it on the device that waits for it.
     /// </summary>
+    /// <returns>Whether Windows has to restart to finish it.</returns>
     /// <exception cref="PackageVerificationException">The saved copy failed its signature check.</exception>
     /// <exception cref="IOException">The copy is gone, or Windows refused it.</exception>
-    public static void Add(AmdPart part, string backupFolder)
+    public static bool Add(AmdPart part, string backupFolder)
     {
         var folder = DriverBackup.OpenEntry(backupFolder) ?? throw new IOException("the saved copy is gone");
         var platform = TargetPlatform.FromSystemInfo(SystemInfoReader.Read())
@@ -84,9 +88,7 @@ internal static class AmdParts
         // without a connection too: as for a rollback.
         var inf = PackageInf.Read(part.InfName, DriverInf.Load(path), platform);
         PackageVerifier.VerifyCoverage(folder.FullName, inf, ExpectedSigner.MicrosoftWhql, acceptRevocationOffline: true);
-        if (DriverInstaller.AddPackage(path) is { Error: { } error })
-        {
-            throw new IOException(error);
-        }
+        var added = DriverInstaller.AddPackage(path);
+        return added.Error is { } error ? throw new IOException(error) : added.RebootRequired;
     }
 }

@@ -120,8 +120,10 @@ public static class HistoryRuns
             tried.Count < entries.Count);
     }
 
+    // WHY the options of a graphics card last, also one that failed: they belong to the driver above them.
     private static int Rank(HistoryEntry entry) =>
-        entry.Result == InstallResult.Failed ? 0
+        entry.Option is not null ? 3
+        : entry.Result == InstallResult.Failed ? 0
         : InstallReasons.Of(entry) == InstallReason.DeviceProblem ? 1
         : 2;
 

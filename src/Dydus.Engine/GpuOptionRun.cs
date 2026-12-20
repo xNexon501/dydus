@@ -22,7 +22,7 @@ internal sealed record LeftOutPart(AmdPart Part, string InfPath);
 /// <param name="Write">Writes a value, or deletes it when the data is null.</param>
 /// <param name="Save">Copies a part of the package into the backup folder of the history entry with this ID.</param>
 /// <param name="RemovePart">Takes an installed part out of Windows; true when a restart finishes it. Nothing to do when it is not there.</param>
-/// <param name="AddPart">Checks a saved part and gives it back to Windows.</param>
+/// <param name="AddPart">Checks a saved part and gives it back to Windows; true when a restart finishes it.</param>
 internal sealed record GpuOptionCalls(
     Func<IReadOnlyList<Device>> Scan,
     Func<GpuSetting, GpuSettingValue, Device, uint?> Read,
@@ -30,7 +30,7 @@ internal sealed record GpuOptionCalls(
     Func<string, DeviceActionResult> RestartDevice,
     Action<string, string> Save,
     Func<AmdPart, bool> RemovePart,
-    Action<AmdPart, string> AddPart)
+    Func<AmdPart, string, bool> AddPart)
 {
     public static readonly GpuOptionCalls Windows = new(
         DeviceScanner.Scan,
@@ -56,7 +56,7 @@ public static class GpuOptionRun
         or System.Security.SecurityException or System.ComponentModel.Win32Exception or PackageVerificationException or InfFormatException;
 
     /// <summary>
-    /// Writes the settings the user chose, and takes back those DYDUŚ wrote earlier that are no longer chosen. WHY take back:
+    /// Writes the settings the user chose, and takes back what DYDUŚ changed earlier and is no longer chosen. WHY take back:
     /// an option without a tick would otherwise stay on. A value the user changed elsewhere is left alone.
     /// </summary>
     /// <param name="card">The card, as it was found before the install.</param>
@@ -72,46 +72,59 @@ public static class GpuOptionRun
         IProgress<UpdateEvent>? progress,
         Action<HistoryEntry> record)
     {
-        IReadOnlyList<Device>? scan = null;
-        foreach (var option in GpuOptions.For(card.Vendor))
+        var todo = GpuOptions.For(card.Vendor)
+
+            // Chosen and without a setting: PhysX went in with the driver, AMD's parts were taken out (RemoveParts).
+            .Where(o => chosen.Contains(o) ? GpuSetting.Of(o) is not null : history.Current.Entries.Any(e => OptionOf(e) == o))
+            .ToList();
+        if (todo.Count == 0)
         {
-            if (GpuSetting.Of(option) is not { } setting)
+            return;
+        }
+
+        IReadOnlyList<Device> scan;
+        string? scanError = null;
+        try
+        {
+            scan = calls.Scan();
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            (scan, scanError) = ([], ex.Message);
+        }
+
+        var now = scan.FirstOrDefault(d => Same(d.InstanceId, card.Device.InstanceId)) ?? card.Device;
+        foreach (var option in todo)
+        {
+            bool audio = GpuSetting.Of(option)?.Place == GpuSettingPlace.AudioDriver;
+            var devices = audio ? GpuPackageComponents.AudioOf(card with { Device = now }, scan) : [now];
+            if (!chosen.Contains(option))
             {
+                foreach (var device in devices)
+                {
+                    if (LastChange(history.Current, option, device.InstanceId) is { } own)
+                    {
+                        record(TakeBack(history, own, option, device, scan, restartPending, calls));
+                    }
+                }
+
                 continue;
             }
 
-            bool wanted = chosen.Contains(option);
-            try
+            if (devices.Count == 0)
             {
-                scan ??= calls.Scan();
-                var now = scan.FirstOrDefault(d => Same(d.InstanceId, card.Device.InstanceId)) ?? card.Device;
-                var devices = setting.Place == GpuSettingPlace.AudioDriver ? GpuPackageComponents.AudioOf(card with { Device = now }, scan) : [now];
-                if (devices.Count == 0 && wanted)
-                {
-                    throw new IOException("the card has no HDMI audio device");
-                }
-
-                foreach (var device in devices)
-                {
-                    if (wanted)
-                    {
-                        Apply(setting, device, source, restartPending, history, point, calls, progress, record);
-                    }
-                    else if (LastChange(history.Current, option, device.InstanceId) is { } own && IsStillSet(setting, own, device, calls))
-                    {
-                        record(UndoSetting(setting, own, device, restartPending, history, calls));
-                    }
-                }
+                record(Entry(history, now, option, [], source, InstallResult.Failed, scanError ?? "the card has no HDMI audio device", point));
             }
-            catch (Exception ex) when (IsExpected(ex))
+
+            foreach (var device in devices)
             {
-                if (wanted)
+                if (Apply(GpuSetting.Of(option)!, device, source, restartPending, history, point, calls) is { } entry)
                 {
-                    record(Entry(history, card.Device, option, [], source, InstallResult.Failed, ex.Message, point));
+                    record(entry);
                 }
                 else
                 {
-                    progress?.Report(new GpuOptionNote(option, $"could not be taken back: {ex.Message}"));
+                    progress?.Report(new GpuOptionNote(option, "already set"));
                 }
             }
         }
@@ -130,21 +143,42 @@ public static class GpuOptionRun
         GpuOptionCalls calls,
         Action<HistoryEntry> record)
     {
+        if (parts.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            // WHY read again: before the install a card without its maker's driver has only a nameless device.
+            card = calls.Scan().FirstOrDefault(d => Same(d.InstanceId, card.InstanceId)) ?? card;
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            // The name from before does too.
+        }
+
         foreach (var (part, infPath) in parts)
         {
             string id = history.Current.NewId(DateTimeOffset.Now);
             string? backup = null;
+            var (result, message) = (InstallResult.Installed, (string?)null);
             try
             {
                 calls.Save(Path.GetDirectoryName(infPath)!, id);
                 backup = id;
-                bool restart = calls.RemovePart(part);
-                record(Entry(history, card, part.Option, [], source, restart ? InstallResult.RebootRequired : InstallResult.Installed, restart ? Updater.RestartReason : null, point, backup, id));
+                if (calls.RemovePart(part))
+                {
+                    (result, message) = (InstallResult.RebootRequired, Updater.RestartReason);
+                }
             }
             catch (Exception ex) when (IsExpected(ex))
             {
-                record(Entry(history, card, part.Option, [], source, InstallResult.Failed, ex.Message, point, backup, id));
+                (result, message) = (InstallResult.Failed, ex.Message);
             }
+
+            // WHY outside the try: a history that can't be saved is no failure of the option.
+            record(Entry(history, card, part.Option, [], source, result, message, point, backup, id));
         }
     }
 
@@ -163,6 +197,15 @@ public static class GpuOptionRun
         return Enum.TryParse<GpuOption>(entry.Option?.Option, out var option) && Enum.IsDefined(option) ? option : null;
     }
 
+    /// <summary>The maker of the card an option's entry is about, from its card's or audio device's hardware ID.</summary>
+    public static GpuVendor? VendorOf(HistoryEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return entry.MatchedId.Contains("VEN_10DE", StringComparison.OrdinalIgnoreCase) ? GpuVendor.Nvidia
+            : entry.MatchedId.Contains("VEN_1002", StringComparison.OrdinalIgnoreCase) ? GpuVendor.Amd
+            : null;
+    }
+
     /// <summary>
     /// Puts back what an option changed, and records it. Never throws for what Windows answers: that becomes the entry's
     /// message.
@@ -174,75 +217,92 @@ public static class GpuOptionRun
         ArgumentNullException.ThrowIfNull(history);
         ArgumentNullException.ThrowIfNull(entry);
         HistoryEntry undone;
-        try
+
+        // WHY checked again: the list the user clicked in may be older than the file.
+        if (OptionOf(entry) is not { } option || !CanUndo(history.Current, entry))
         {
-            undone = Undone(history, entry, calls);
+            undone = UndoEntry(history, entry, InstallResult.Failed, "this option was changed again later, so only the newest change can be undone");
         }
-        catch (Exception ex) when (IsExpected(ex))
+        else
         {
-            undone = UndoEntry(history, entry, InstallResult.Failed, ex.Message);
+            try
+            {
+                var scan = calls.Scan();
+                var device = scan.FirstOrDefault(d => Same(d.InstanceId, entry.DeviceInstanceId));
+
+                // WHY still possible without the card: a setting of the whole PC, or a part Windows makes the device for itself.
+                undone = device is null && GpuSetting.Of(option) is { Place: not GpuSettingPlace.Machine }
+                    ? UndoEntry(history, entry, InstallResult.Failed, "the device is not present")
+                    : TakeBack(history, entry, option, device ?? new Device { InstanceId = entry.DeviceInstanceId }, scan, restartPending: false, calls);
+            }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                undone = UndoEntry(history, entry, InstallResult.Failed, ex.Message);
+            }
         }
 
         history.Add(undone);
         return new RollbackOutcome(undone, undone.Message == Updater.RestartReason);
     }
 
-    private static HistoryEntry Undone(HistoryFile history, HistoryEntry entry, GpuOptionCalls calls)
+    /// <summary>
+    /// Puts back what is still as the option left it. WHY also "undone" when nothing is: a driver install, the user or
+    /// another program already changed it, so the option is off, and an "Undo" that can only fail would stay in the history.
+    /// </summary>
+    private static HistoryEntry TakeBack(HistoryFile history, HistoryEntry applied, GpuOption option, Device device, IReadOnlyList<Device> scan, bool restartPending, GpuOptionCalls calls)
     {
-        // WHY checked again: the list the user clicked in may be older than the file.
-        if (OptionOf(entry) is not { } option || !CanUndo(history.Current, entry))
+        try
         {
-            return UndoEntry(history, entry, InstallResult.Failed, "this option was changed again later, so only the newest change can be undone");
-        }
-
-        if (AmdPart.Of(option) is { } part)
-        {
-            if (calls.Scan().Any(d => d.HardwareIds.Contains(part.HardwareId, StringComparer.OrdinalIgnoreCase) && d.Driver is not null))
+            bool restart = false;
+            if (AmdPart.Of(option) is { } part)
             {
-                return UndoEntry(history, entry, InstallResult.Failed, "nothing to undo, a later driver install already brought it back");
+                if (!scan.Any(d => d.HardwareIds.Contains(part.HardwareId, StringComparer.OrdinalIgnoreCase) && d.Driver is not null))
+                {
+                    restart = calls.AddPart(part, applied.BackupFolder ?? throw new IOException("this entry has no saved copy"));
+                }
+            }
+            else if (GpuSetting.Of(option) is { } setting)
+            {
+                // WHY each value on its own: one that failed or was changed must not keep the others from going back.
+                var still = Own(setting, applied).Where(c => calls.Read(setting, ValueOf(setting, c), device) == c.New).ToList();
+                if (still.Count > 0)
+                {
+                    WriteAll(setting, device, still, c => c.Old, calls);
+                    restart = NeedsRestart(setting, device, restartPending, calls);
+                }
             }
 
-            calls.AddPart(part, entry.BackupFolder ?? throw new IOException("this entry has no saved copy"));
-            return UndoEntry(history, entry, InstallResult.RolledBack, null);
+            return UndoEntry(history, applied, InstallResult.RolledBack, restart ? Updater.RestartReason : null);
         }
-
-        if (GpuSetting.Of(option) is not { } setting)
+        catch (Exception ex) when (IsExpected(ex))
         {
-            return UndoEntry(history, entry, InstallResult.Failed, "this option can't be undone here");
+            return UndoEntry(history, applied, InstallResult.Failed, ex.Message);
         }
-
-        var device = calls.Scan().FirstOrDefault(d => Same(d.InstanceId, entry.DeviceInstanceId));
-
-        // WHY still possible without the device: the value is one for the whole PC, and the card may be gone for good.
-        if (device is null && setting.Place == GpuSettingPlace.Machine)
-        {
-            device = new Device { InstanceId = entry.DeviceInstanceId };
-        }
-
-        return device is null ? UndoEntry(history, entry, InstallResult.Failed, "the device is not present")
-            : IsStillSet(setting, entry, device, calls) ? UndoSetting(setting, entry, device, restartPending: false, history, calls)
-            : UndoEntry(history, entry, InstallResult.Failed, "nothing to undo, the setting was changed outside DYDUŚ or by a later driver install");
     }
 
-    private static void Apply(
-        GpuSetting setting,
-        Device device,
-        string source,
-        bool restartPending,
-        HistoryFile history,
-        RestorePointHandle? point,
-        GpuOptionCalls calls,
-        IProgress<UpdateEvent>? progress,
-        Action<HistoryEntry> record)
+    /// <summary>Null when nothing had to change.</summary>
+    private static HistoryEntry? Apply(GpuSetting setting, Device device, string source, bool restartPending, HistoryFile history, RestorePointHandle? point, GpuOptionCalls calls)
     {
-        var changes = setting.Values
-            .Select(v => new HistoryValue(v.Name, calls.Read(setting, v, device), v.Value))
-            .Where(c => c.Old != c.New)
-            .ToList();
+        HistoryEntry Failed(string message) => Entry(history, device, setting.Option, [], source, InstallResult.Failed, message, point);
+        if (restartPending && setting.Place == GpuSettingPlace.NvidiaTool)
+        {
+            // WHY not with the tool that is there: it belongs to the driver that is on its way out.
+            return Failed("the new driver works only after a restart, so this was left for the next driver install");
+        }
+
+        List<HistoryValue> changes;
+        try
+        {
+            changes = [.. setting.Values.Select(v => new HistoryValue(v.Name, calls.Read(setting, v, device), v.Value)).Where(c => c.Old != c.New)];
+        }
+        catch (Exception ex) when (IsExpected(ex))
+        {
+            return Failed(ex.Message);
+        }
+
         if (changes.Count == 0)
         {
-            progress?.Report(new GpuOptionNote(setting.Option, "already set"));
-            return;
+            return null;
         }
 
         try
@@ -251,18 +311,15 @@ public static class GpuOptionRun
         }
         catch (Exception ex) when (IsExpected(ex))
         {
-            record(Entry(history, device, setting.Option, [], source, InstallResult.Failed, ex.Message + PutBack(setting, device, changes, calls), point));
-            return;
+            return Failed(ex.Message + PutBack(setting, device, changes, calls));
         }
 
+        // WHY the earlier change's other values too: only the newest entry can be undone, and they are still DYDUŚ's.
+        var kept = LastChange(history.Current, setting.Option, device.InstanceId) is { } earlier
+            ? Own(setting, earlier).Where(o => !changes.Any(c => c.Name == o.Name))
+            : [];
         bool restart = NeedsRestart(setting, device, restartPending, calls);
-        record(Entry(history, device, setting.Option, changes, source, restart ? InstallResult.RebootRequired : InstallResult.Installed, restart ? Updater.RestartReason : null, point));
-    }
-
-    private static HistoryEntry UndoSetting(GpuSetting setting, HistoryEntry applied, Device device, bool restartPending, HistoryFile history, GpuOptionCalls calls)
-    {
-        WriteAll(setting, device, Own(setting, applied), c => c.Old, calls);
-        return UndoEntry(history, applied, InstallResult.RolledBack, NeedsRestart(setting, device, restartPending, calls) ? Updater.RestartReason : null);
+        return Entry(history, device, setting.Option, [.. changes, .. kept], source, restart ? InstallResult.RebootRequired : InstallResult.Installed, restart ? Updater.RestartReason : null, point);
     }
 
     /// <summary>Writes the values and reads them back. WHY: only a value that is really there may be called done.</summary>
@@ -270,7 +327,7 @@ public static class GpuOptionRun
     {
         foreach (var change in changes)
         {
-            var value = setting.Values.First(v => v.Name == change.Name);
+            var value = ValueOf(setting, change);
             calls.Write(setting, value, device, data(change));
             if (calls.Read(setting, value, device) != data(change))
             {
@@ -304,11 +361,7 @@ public static class GpuOptionRun
         return restartPending || calls.RestartDevice(device.InstanceId) is not { Succeeded: true, RebootRequired: false };
     }
 
-    private static bool IsStillSet(GpuSetting setting, HistoryEntry applied, Device device, GpuOptionCalls calls)
-    {
-        var own = Own(setting, applied);
-        return own.Count > 0 && own.All(c => calls.Read(setting, setting.Values.First(v => v.Name == c.Name), device) == c.New);
-    }
+    private static GpuSettingValue ValueOf(GpuSetting setting, HistoryValue change) => setting.Values.First(v => v.Name == change.Name);
 
     /// <summary>The entry's values that belong to the option. WHY: the history file never decides which value is written.</summary>
     private static List<HistoryValue> Own(GpuSetting setting, HistoryEntry applied) =>
@@ -319,9 +372,11 @@ public static class GpuOptionRun
     {
         // WHY any device for a setting of the whole PC: another card's update may have written it.
         bool everywhere = GpuSetting.Of(option)?.Place == GpuSettingPlace.Machine;
+
+        // WHY a failed removal of a part counts: its device can be gone already, and the saved copy is the way back.
         var last = history.Entries.LastOrDefault(e => OptionOf(e) == option
             && (everywhere || Same(e.DeviceInstanceId, deviceId))
-            && e.Result is InstallResult.Installed or InstallResult.RebootRequired or InstallResult.RolledBack);
+            && (e.Result is InstallResult.Installed or InstallResult.RebootRequired or InstallResult.RolledBack || e.BackupFolder is not null));
         return last is { Result: not InstallResult.RolledBack } ? last : null;
     }
 

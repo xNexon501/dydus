@@ -158,10 +158,6 @@ public sealed record AppSettings(
         }
     }
 
-    /// <summary>These settings without a tick for <paramref name="option"/> on any card, for one that was undone.</summary>
-    public AppSettings WithoutOption(GpuOption option) =>
-        WithOption(GpuVendor.Nvidia, option, chosen: false).WithOption(GpuVendor.Amd, option, chosen: false);
-
     public string Serialize() => JsonSerializer.Serialize(this, _context.AppSettings);
 
     public static AppSettings Deserialize(string json)

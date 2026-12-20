@@ -68,20 +68,6 @@ public class GpuOptionsTests
     }
 
     [Fact]
-    public void Untick_EverywhereItIsTicked()
-    {
-        var settings = AppSettings.Default
-            .WithOption(GpuVendor.Nvidia, GpuOption.AudioSleepOff, chosen: true)
-            .WithOption(GpuVendor.Amd, GpuOption.AudioSleepOff, chosen: true)
-            .WithOption(GpuVendor.Amd, GpuOption.CrashDefenderOff, chosen: true);
-
-        var next = settings.WithoutOption(GpuOption.AudioSleepOff);
-
-        Assert.Empty(next.OptionsFor(GpuVendor.Nvidia));
-        Assert.Equal([GpuOption.CrashDefenderOff], next.OptionsFor(GpuVendor.Amd));
-    }
-
-    [Fact]
     public void SettingsFile_WithoutOptions_IsRead_WithAnUnknownOne_IsNot()
     {
         string json = AppSettings.Default.Serialize();
