@@ -64,6 +64,15 @@ public static class GpuSettingStore
         }
     }
 
+    /// <summary>The start type of a service (2 automatic, 3 manual, 4 disabled), or null when it is not there.</summary>
+    public static int? ServiceStart(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+        using var key = machine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{name}");
+        return key?.GetValue("Start") is int start ? start : null;
+    }
+
     /// <param name="kind">Null when the value is not there.</param>
     internal static uint? Decode(GpuSettingValue value, object? data, RegistryValueKind? kind) => (kind, data) switch
     {

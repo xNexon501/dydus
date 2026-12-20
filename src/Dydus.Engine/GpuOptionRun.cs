@@ -31,6 +31,7 @@ internal sealed record LeftOutPart(AmdPart Part, string InfPath);
 /// <param name="Save">Copies a part of the package into the backup folder of the history entry with this ID.</param>
 /// <param name="RemovePart">Takes an installed part out of Windows; true when a restart finishes it. Nothing to do when it is not there.</param>
 /// <param name="AddPart">Checks a saved part and gives it back to Windows; true when a restart finishes it.</param>
+/// <param name="ServiceStart">The start type of a service; null when it is not there. Null: no service is ever disabled.</param>
 internal sealed record GpuOptionCalls(
     Func<IReadOnlyList<Device>> Scan,
     Func<GpuSetting, GpuSettingValue, Device, uint?> Read,
@@ -39,7 +40,8 @@ internal sealed record GpuOptionCalls(
     Func<AmdPart, string?> FindPart,
     Action<string, string> Save,
     Func<AmdPart, bool> RemovePart,
-    Func<AmdPart, string, bool> AddPart)
+    Func<AmdPart, string, bool> AddPart,
+    Func<string, int?>? ServiceStart = null)
 {
     public static readonly GpuOptionCalls Windows = new(
         DeviceScanner.Scan,
@@ -49,7 +51,8 @@ internal sealed record GpuOptionCalls(
         AmdParts.Find,
         DriverBackup.Save,
         AmdParts.Remove,
-        AmdParts.Add);
+        AmdParts.Add,
+        GpuSettingStore.ServiceStart);
 }
 
 /// <summary>
@@ -68,7 +71,7 @@ public static class GpuOptionRun
     private static readonly HistoryDriver _noDriver = new(null, null, null, null);
 
     /// <summary>What an option can fail with; each one becomes the entry's message.</summary>
-    private static bool IsExpected(Exception ex) => ex is IOException or InvalidDataException or UnauthorizedAccessException
+    internal static bool IsExpected(Exception ex) => ex is IOException or InvalidDataException or UnauthorizedAccessException
         or System.Security.SecurityException or System.ComponentModel.Win32Exception or PackageVerificationException or InfFormatException;
 
     /// <summary>
@@ -486,7 +489,7 @@ public static class GpuOptionRun
         scan.Any(d => d.HardwareIds.Contains(part.HardwareId, StringComparer.OrdinalIgnoreCase) && d.Driver is not null) && calls.FindPart(part) is not null;
 
     /// <summary>The devices a setting is written for: the card, or its HDMI audio devices.</summary>
-    private static IReadOnlyList<Device> DevicesOf(GpuSetting? setting, GpuDevice card, Device now, IReadOnlyList<Device> scan) =>
+    internal static IReadOnlyList<Device> DevicesOf(GpuSetting? setting, GpuDevice card, Device now, IReadOnlyList<Device> scan) =>
         setting?.Place == GpuSettingPlace.AudioDriver ? GpuPackageComponents.AudioOf(card with { Device = now }, scan) : [now];
 
     /// <summary>A value is not as the option sets it. WHY also true when it can't be read: the run then says why it failed.</summary>
@@ -599,11 +602,11 @@ public static class GpuOptionRun
     private static GpuSettingValue ValueOf(GpuSetting setting, HistoryValue change) => setting.Values.First(v => v.Name == change.Name);
 
     /// <summary>The entry's values that belong to the option. WHY: the history file never decides which value is written.</summary>
-    private static List<HistoryValue> Own(GpuSetting setting, HistoryEntry applied) =>
+    internal static List<HistoryValue> Own(GpuSetting setting, HistoryEntry applied) =>
         [.. (applied.Option?.Values ?? []).Where(c => setting.Values.Any(v => v.Name == c.Name))];
 
     /// <summary>The entry of the option's newest change when it is in effect, or null when it was never applied or was undone.</summary>
-    private static HistoryEntry? LastChange(InstallHistory history, GpuOption option, string deviceId)
+    internal static HistoryEntry? LastChange(InstallHistory history, GpuOption option, string deviceId)
     {
         // WHY any device for a setting of the whole PC: another card's update may have written it. AMD's parts are there once
         // for all its cards too.
@@ -654,5 +657,5 @@ public static class GpuOptionRun
         Run = null,
     };
 
-    private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+    internal static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 }

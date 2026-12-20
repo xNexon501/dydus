@@ -7,13 +7,18 @@ namespace Dydus.Core.Gpu;
 /// </summary>
 /// <param name="InfName">The part's INF; its folder in the package has the same name without the extension.</param>
 /// <param name="HardwareId">The hardware ID of the device the part makes.</param>
-public sealed record AmdPart(GpuOption Option, string InfName, string HardwareId)
+/// <param name="Service">
+/// The service whose start type 4 (disabled) means the part is off although it is installed, or null when the part has
+/// none. WHY this one of the INF's services: it is the one that runs (Crash Defender's user mode service, the controller's
+/// function driver); the other tools disable that one.
+/// </param>
+public sealed record AmdPart(GpuOption Option, string InfName, string HardwareId, string? Service)
 {
     public static IReadOnlyList<AmdPart> All { get; } =
     [
-        new(GpuOption.CrashDefenderOff, "amdfendr.inf", @"ROOT\AMDLOG"),
-        new(GpuOption.ControllerEmulationOff, "amdxe.inf", @"ROOT\AMDXE"),
-        new(GpuOption.NoiseSuppressionOff, "amdfdans.inf", @"SWC\AMDFDANS-1.0.0"),
+        new(GpuOption.CrashDefenderOff, "amdfendr.inf", @"ROOT\AMDLOG", "AMD Crash Defender Service"),
+        new(GpuOption.ControllerEmulationOff, "amdxe.inf", @"ROOT\AMDXE", "AMDXE"),
+        new(GpuOption.NoiseSuppressionOff, "amdfdans.inf", @"SWC\AMDFDANS-1.0.0", null),
     ];
 
     /// <summary>Null for an option that leaves no part out.</summary>

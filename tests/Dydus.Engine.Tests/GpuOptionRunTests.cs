@@ -31,6 +31,9 @@ public sealed class GpuOptionRunTests : IDisposable
     private string? _saveError;
     private Func<AmdPart, string?>? _find;
 
+    /// <summary>The made-up start types of services.</summary>
+    private readonly Dictionary<string, int> _services = [];
+
     public GpuOptionRunTests()
     {
         _history = HistoryFile.OpenUnchecked(Path.Combine(_dir, "history.json"));
@@ -97,7 +100,8 @@ public sealed class GpuOptionRunTests : IDisposable
         {
             _calls.Add($"add {part.InfName} from {backup}");
             return _addNeedsRestart;
-        });
+        },
+        name => _services.TryGetValue(name, out int start) ? start : null);
 
     private void Apply(params GpuOption[] chosen) => Apply(restartPending: false, GpuVendor.Amd, chosen);
 
@@ -693,5 +697,123 @@ public sealed class GpuOptionRunTests : IDisposable
 
         Assert.Empty(GpuOptionRun.Changes(card, [GpuOption.OverlaysOff], _history.Current, Calls()));
         Assert.Equal([new(GpuOption.OverlaysOff, false)], GpuOptionRun.Changes(card, [], _history.Current, Calls()));
+    }
+
+    private GpuOptionStatus State(GpuOption option) =>
+        GpuOptionStates.Read(GpuDevices.From(_devices[0])!, _history.Current, Calls()).Single(s => s.Option == option);
+
+    private void AllPartsInstalled()
+    {
+        foreach (var part in AmdPart.All)
+        {
+            _parts[part.Option] = Path.Combine(_dir, Path.GetFileNameWithoutExtension(part.InfName));
+        }
+    }
+
+    [Fact]
+    public void States_AsAmdShipsIt_AreAllOff()
+    {
+        AllPartsInstalled();
+
+        var states = GpuOptionStates.Read(GpuDevices.From(_devices[0])!, _history.Current, Calls());
+
+        Assert.Equal(GpuOptions.For(GpuVendor.Amd), states.Select(s => s.Option));
+        Assert.All(states, s => Assert.Equal(new GpuOptionStatus(s.Option, GpuOptionState.Off, false), s));
+    }
+
+    [Fact]
+    public void State_SetOutsideDydus_IsOn_NotByDydus_AndAfterApply_ByDydus()
+    {
+        AllPartsInstalled();
+        (_values[$"{AudioId}|ConservationIdleTime"], _values[$"{AudioId}|PerformanceIdleTime"]) = (0, 0);
+        Assert.Equal(new GpuOptionStatus(GpuOption.AudioSleepOff, GpuOptionState.On, false), State(GpuOption.AudioSleepOff));
+
+        ResetAudio();
+        Apply(GpuOption.AudioSleepOff);
+
+        Assert.Equal(new GpuOptionStatus(GpuOption.AudioSleepOff, GpuOptionState.On, true), State(GpuOption.AudioSleepOff));
+    }
+
+    [Fact]
+    public void State_HalfSet_IsOther()
+    {
+        _values[$"{AudioId}|PerformanceIdleTime"] = 0;
+
+        Assert.Equal(new GpuOptionStatus(GpuOption.AudioSleepOff, GpuOptionState.Other, false, GpuOptionStateNote.OtherValue), State(GpuOption.AudioSleepOff));
+    }
+
+    [Fact]
+    public void State_NoAudioDevice_IsUnknown()
+    {
+        _devices.RemoveAt(2);
+
+        Assert.Equal(GpuOptionStateNote.NoAudioDevice, State(GpuOption.AudioSleepOff).Note);
+    }
+
+    [Theory]
+    [InlineData(5u, null, GpuOptionState.On, GpuOptionStateNote.None)]
+    [InlineData(3u, null, GpuOptionState.Other, GpuOptionStateNote.OtherValue)]
+    [InlineData(null, 1u, GpuOptionState.Other, GpuOptionStateNote.OverlaysDisabledOtherWay)]
+    [InlineData(null, 0u, GpuOptionState.Off, GpuOptionStateNote.None)]
+    [InlineData(null, null, GpuOptionState.Off, GpuOptionStateNote.None)]
+    public void State_Mpo_ReadsBothValues(uint? testMode, uint? disableOverlays, GpuOptionState state, GpuOptionStateNote note)
+    {
+        if (testMode is { } mode)
+        {
+            _values["PC|OverlayTestMode"] = mode;
+        }
+
+        if (disableOverlays is { } disable)
+        {
+            _values["PC|DisableOverlays"] = disable;
+        }
+
+        Assert.Equal(new GpuOptionStatus(GpuOption.OverlaysOff, state, false, note), State(GpuOption.OverlaysOff));
+    }
+
+    [Fact]
+    public void State_PartGone_IsOn_ItsServiceDisabled_IsOnWithANote()
+    {
+        AllPartsInstalled();
+        _parts.Remove(GpuOption.ControllerEmulationOff);
+        _services["AMD Crash Defender Service"] = 4;
+        _services["AMDXE"] = 4;
+
+        Assert.Equal(new GpuOptionStatus(GpuOption.ControllerEmulationOff, GpuOptionState.On, false), State(GpuOption.ControllerEmulationOff));
+        Assert.Equal(new GpuOptionStatus(GpuOption.CrashDefenderOff, GpuOptionState.On, false, GpuOptionStateNote.ServiceDisabled), State(GpuOption.CrashDefenderOff));
+
+        _services["AMD Crash Defender Service"] = 2;
+        Assert.Equal(GpuOptionState.Off, State(GpuOption.CrashDefenderOff).State);
+    }
+
+    [Fact]
+    public void State_PartRemovedByDydus_IsOnByDydus()
+    {
+        AllPartsInstalled();
+        RemoveParts(GpuOption.CrashDefenderOff);
+
+        Assert.Equal(new GpuOptionStatus(GpuOption.CrashDefenderOff, GpuOptionState.On, true), State(GpuOption.CrashDefenderOff));
+    }
+
+    [Fact]
+    public void State_DriverStoreUnreadable_IsUnknown()
+    {
+        _find = _ => throw new IOException("the driver store could not be read");
+
+        Assert.Equal(new GpuOptionStatus(GpuOption.NoiseSuppressionOff, GpuOptionState.Unknown, false, GpuOptionStateNote.CannotRead), State(GpuOption.NoiseSuppressionOff));
+    }
+
+    [Theory]
+    [InlineData(GpuOption.DlssIndicator, 0x400u, GpuOptionState.On)]
+    [InlineData(GpuOption.DlssIndicator, 1u, GpuOptionState.Other)]
+    [InlineData(GpuOption.DlssIndicator, null, GpuOptionState.Off)]
+    [InlineData(GpuOption.AnselOff, 0u, GpuOptionState.On)]
+    [InlineData(GpuOption.AnselOff, 1u, GpuOptionState.Off)]
+    [InlineData(GpuOption.AudioSleepOff, 4u, GpuOptionState.Off)]
+    public void Classify_KnowsTheMakersValues(GpuOption option, uint? data, GpuOptionState expected)
+    {
+        var setting = GpuSetting.Of(option)!;
+
+        Assert.Equal(expected, GpuOptionStates.Classify(setting, [.. setting.Values.Select(v => (v, data))]));
     }
 }
