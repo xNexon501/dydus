@@ -57,6 +57,12 @@ internal sealed record EngineCalls
 
     public Func<RollbackPlan, HistoryFile, RollbackOutcome> RollBack { get; init; } = Rollback.Run;
 
+    /// <summary>What "Apply" has to change so that a card is as its ticks say.</summary>
+    public Func<GpuDevice, IReadOnlyList<GpuOption>, InstallHistory, IReadOnlyList<GpuOptionChange>> FindOptionChanges { get; init; } = GpuOptionRun.Changes;
+
+    /// <summary>Changes advanced options of a graphics card without a driver install.</summary>
+    public Func<GpuDevice, IReadOnlyList<GpuOptionChange>, HistoryFile, UpdateOptions, IProgress<UpdateEvent>, CancellationToken, Task<UpdateOutcome>> ApplyOptions { get; init; } = GpuOptionRun.RunAsync;
+
     /// <summary>Undoes an advanced option of a graphics card.</summary>
     public Func<HistoryFile, HistoryEntry, RollbackOutcome> UndoOption { get; init; } = GpuOptionRun.Undo;
 

@@ -84,6 +84,8 @@ internal static partial class Preview
             PrepareRollback = PrepareRollback,
             RollBack = RollBack,
             UndoOption = UndoOption,
+            FindOptionChanges = FindOptionChanges,
+            ApplyOptions = ApplyOptionsAsync,
             OpenHistory = OpenHistory,
             TakeRunLock = TakeRunLock,
             ReadBackground = () => _background,
@@ -532,6 +534,54 @@ internal static partial class Preview
             Message = message,
             Option = new HistoryOption(option.ToString(), [.. (GpuSetting.Of(option)?.Values ?? []).Select(v => new HistoryValue(v.Name, null, v.Value))]),
         };
+    }
+
+    /// <summary>WHY from the history alone: the preview PC has no settings to read.</summary>
+    private static IReadOnlyList<GpuOptionChange> FindOptionChanges(GpuDevice card, IReadOnlyList<GpuOption> chosen, InstallHistory history)
+    {
+        Pause(1);
+        return [.. GpuOptions.For(card.Vendor)
+            .Where(o => o != GpuOption.PhysX && chosen.Contains(o) != history.Entries.Any(e => GpuOptionRun.OptionOf(e) == o && GpuOptionRun.CanUndo(history, e)))
+            .Select(o => new GpuOptionChange(o, chosen.Contains(o)))];
+    }
+
+    private static async Task<UpdateOutcome> ApplyOptionsAsync(GpuDevice card, IReadOnlyList<GpuOptionChange> changes, HistoryFile history, UpdateOptions options, IProgress<UpdateEvent> progress, CancellationToken ct)
+    {
+        try
+        {
+            if (!await MakeRestorePointAsync(options, progress, ct).ConfigureAwait(false))
+            {
+                return new UpdateOutcome([], UpdateStop.Cancelled);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return new UpdateOutcome([], UpdateStop.Cancelled);
+        }
+
+        progress.Report(new GpuOptionsStarted());
+        var none = new HistoryDriver(null, null, null, null);
+        var entries = new List<HistoryEntry>();
+        foreach (var change in changes)
+        {
+            Pause(1);
+            HistoryEntry entry;
+            if (change.Apply)
+            {
+                var on = new HistoryEntry(history.Current.NewId(DateTimeOffset.Now), DateTimeOffset.Now, card.Device.InstanceId, card.Device.DisplayName, card.Device.HardwareIds[0], none, none, null, "Advanced options", InstallResult.Installed, null, 41);
+                entry = OptionEntry(on, change.Option);
+                history.Add(entry);
+            }
+            else
+            {
+                entry = UndoOption(history, history.Current.Entries.Last(e => GpuOptionRun.OptionOf(e) == change.Option)).Entry;
+            }
+
+            entries.Add(entry);
+            progress.Report(new EntryRecorded(entries.Count - 1, entry));
+        }
+
+        return new UpdateOutcome(entries, UpdateStop.Completed);
     }
 
     private static RollbackOutcome UndoOption(HistoryFile history, HistoryEntry entry)

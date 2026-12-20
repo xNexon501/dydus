@@ -2528,4 +2528,67 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   <data name="Undo_DoneBody" xml:space="preserve">
     <value>Opcja "{0}" nie jest już zaznaczona w opcjach zaawansowanych.</value>
   </data>
+  <data name="Options_Apply.Content" xml:space="preserve">
+    <value>Zastosuj</value>
+  </data>
+  <data name="Options_ApplyNote" xml:space="preserve">
+    <value>Zmienia tylko te opcje, sterownik zostaje bez zmian.</value>
+  </data>
+  <data name="Options_NothingToApply" xml:space="preserve">
+    <value>Nie ma nic do zmiany, wszystko jest już tak ustawione.</value>
+  </data>
+  <data name="Options_RestartFirst" xml:space="preserve">
+    <value>Sterownik czeka na ponowne uruchomienie Windows. Opcje zmienisz po nim.</value>
+  </data>
+  <data name="Options_ReadFailed" xml:space="preserve">
+    <value>Nie udało się odczytać obecnego stanu: {0}</value>
+  </data>
+  <data name="Options_WithInstallOnly" xml:space="preserve">
+    <value>{0}. Tylko razem z instalacją sterownika.</value>
+  </data>
+  <data name="Options_ConfirmTitle" xml:space="preserve">
+    <value>Zmienić te opcje?</value>
+  </data>
+  <data name="Options_ConfirmApply" xml:space="preserve">
+    <value>Do zmiany:</value>
+  </data>
+  <data name="Options_ConfirmTakeBack" xml:space="preserve">
+    <value>Do cofnięcia:</value>
+  </data>
+  <data name="Options_ConfirmBody" xml:space="preserve">
+    <value>Sam sterownik się nie zmienia. Najpierw powstaje punkt przywracania.</value>
+  </data>
+  <data name="Options_ConfirmAudio" xml:space="preserve">
+    <value>Dźwięk przez HDMI na chwilę zniknie.</value>
+  </data>
+  <data name="Options_PhysXLater" xml:space="preserve">
+    <value>PhysX jest pominięty: instaluje się tylko razem ze sterownikiem.</value>
+  </data>
+  <data name="Options_RunTitle" xml:space="preserve">
+    <value>Zmiana opcji</value>
+  </data>
+  <data name="Options_Running" xml:space="preserve">
+    <value>Teraz nie można tego przerwać.</value>
+  </data>
+  <data name="Options_RunFailed" xml:space="preserve">
+    <value>Zmiana opcji została przerwana przez błąd</value>
+  </data>
+  <data name="Options_DoneTitle" xml:space="preserve">
+    <value>Zmieniono opcje</value>
+  </data>
+  <data name="Options_SomeFailed" xml:space="preserve">
+    <value>Nie udało się zmienić wszystkich opcji</value>
+  </data>
+  <data name="Options_NothingChanged" xml:space="preserve">
+    <value>Nic nie zmieniono</value>
+  </data>
+  <data name="Option_NotChanged" xml:space="preserve">
+    <value>Nie zmieniono</value>
+  </data>
+  <data name="History_RunOptions" xml:space="preserve">
+    <value>opcje karty graficznej</value>
+  </data>
+  <data name="Log_GraphicsOptions" xml:space="preserve">
+    <value>Opcje karty graficznej</value>
+  </data>
 </root>

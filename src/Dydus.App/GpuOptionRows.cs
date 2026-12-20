@@ -23,15 +23,21 @@ public sealed partial class GpuOptionItem : INotifyPropertyChanged
 
     public string Name => Strings.Get($"Option_{Option}");
 
-    public string What => Strings.Get($"Option_{Option}_What");
+    public string What => IsAvailable ? Strings.Get($"Option_{Option}_What") : Strings.Format("Options_WithInstallOnly", Strings.Get($"Option_{Option}_What"));
 
     public bool IsChosen { get; private set; }
 
+    /// <summary>False for a part that only a driver install brings, while the card has none waiting.</summary>
+    public bool IsAvailable { get; private set; } = true;
+
     /// <summary>Shows what the settings say. WHY raised also when nothing changed: a click that could not be saved is taken back.</summary>
-    internal void Show(AppSettings settings)
+    internal void Show(AppSettings settings, bool canInstall)
     {
         IsChosen = settings.OptionsFor(Vendor).Contains(Option);
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsChosen)));
+        IsAvailable = canInstall || Option != GpuOption.PhysX;
+
+        // An empty name: every property.
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(""));
     }
 }
 

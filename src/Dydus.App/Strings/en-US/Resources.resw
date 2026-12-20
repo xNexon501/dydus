@@ -2526,4 +2526,67 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   <data name="Undo_DoneBody" xml:space="preserve">
     <value>"{0}" is no longer ticked in the advanced options.</value>
   </data>
+  <data name="Options_Apply.Content" xml:space="preserve">
+    <value>Apply</value>
+  </data>
+  <data name="Options_ApplyNote" xml:space="preserve">
+    <value>Changes only these options, the driver stays as it is.</value>
+  </data>
+  <data name="Options_NothingToApply" xml:space="preserve">
+    <value>Nothing to change, everything is already set this way.</value>
+  </data>
+  <data name="Options_RestartFirst" xml:space="preserve">
+    <value>The driver waits for a restart of Windows. You can change the options after it.</value>
+  </data>
+  <data name="Options_ReadFailed" xml:space="preserve">
+    <value>The current state could not be read: {0}</value>
+  </data>
+  <data name="Options_WithInstallOnly" xml:space="preserve">
+    <value>{0}. Comes only with a driver install.</value>
+  </data>
+  <data name="Options_ConfirmTitle" xml:space="preserve">
+    <value>Change these options?</value>
+  </data>
+  <data name="Options_ConfirmApply" xml:space="preserve">
+    <value>Will be changed:</value>
+  </data>
+  <data name="Options_ConfirmTakeBack" xml:space="preserve">
+    <value>Will be undone:</value>
+  </data>
+  <data name="Options_ConfirmBody" xml:space="preserve">
+    <value>The driver itself stays as it is. A restore point is created first.</value>
+  </data>
+  <data name="Options_ConfirmAudio" xml:space="preserve">
+    <value>The sound over HDMI stops for a moment.</value>
+  </data>
+  <data name="Options_PhysXLater" xml:space="preserve">
+    <value>PhysX is left out: it comes only with a driver install.</value>
+  </data>
+  <data name="Options_RunTitle" xml:space="preserve">
+    <value>Changing the options</value>
+  </data>
+  <data name="Options_Running" xml:space="preserve">
+    <value>This can't be stopped now.</value>
+  </data>
+  <data name="Options_RunFailed" xml:space="preserve">
+    <value>Changing the options stopped because of an error</value>
+  </data>
+  <data name="Options_DoneTitle" xml:space="preserve">
+    <value>Options changed</value>
+  </data>
+  <data name="Options_SomeFailed" xml:space="preserve">
+    <value>Not every option could be changed</value>
+  </data>
+  <data name="Options_NothingChanged" xml:space="preserve">
+    <value>Nothing was changed</value>
+  </data>
+  <data name="Option_NotChanged" xml:space="preserve">
+    <value>Not changed</value>
+  </data>
+  <data name="History_RunOptions" xml:space="preserve">
+    <value>graphics card options</value>
+  </data>
+  <data name="Log_GraphicsOptions" xml:space="preserve">
+    <value>Graphics card options</value>
+  </data>
 </root>

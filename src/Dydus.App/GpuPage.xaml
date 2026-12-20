@@ -9,11 +9,11 @@
     <Page.Resources>
         <!-- A tick and, under its name, what it does. -->
         <DataTemplate x:Key="OptionTemplate" x:DataType="local:GpuOptionItem">
-            <CheckBox IsChecked="{x:Bind IsChosen, Mode=OneWay}" Click="OnOptionClick" Padding="10,5,0,5" HorizontalAlignment="Stretch"
-                      AutomationProperties.Name="{x:Bind Name}" AutomationProperties.HelpText="{x:Bind What}">
+            <CheckBox IsChecked="{x:Bind IsChosen, Mode=OneWay}" IsEnabled="{x:Bind IsAvailable, Mode=OneWay}" Click="OnOptionClick" Padding="10,5,0,5" HorizontalAlignment="Stretch"
+                      AutomationProperties.Name="{x:Bind Name}" AutomationProperties.HelpText="{x:Bind What, Mode=OneWay}">
                 <StackPanel>
                     <TextBlock Text="{x:Bind Name}" TextWrapping="Wrap" />
-                    <TextBlock Text="{x:Bind What}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Text="{x:Bind What, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
             </CheckBox>
         </DataTemplate>
@@ -128,15 +128,27 @@
                         <TextBlock x:Uid="Options_Title" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="36,0,0,0" />
                     </Expander.Header>
                     <StackPanel>
-                        <StackPanel Style="{StaticResource OptionBox}" Margin="0,0,0,8">
+                        <StackPanel Style="{StaticResource OptionBox}" Margin="0,0,0,8" Visibility="{x:Bind InstallPartsVisibility, Mode=OneWay}">
                             <TextBlock x:Uid="Options_Always" Style="{StaticResource OptionHeading}" />
                             <TextBlock x:Uid="Options_AlwaysWhat" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
-                        <ItemsControl ItemsSource="{x:Bind OptionGroups}" ItemTemplate="{StaticResource OptionGroupTemplate}" IsTabStop="False" />
-                        <Border BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}" BorderThickness="2,0,0,0" Padding="10,2,0,2" Margin="0,0,0,8">
+                        <ItemsControl ItemsSource="{x:Bind OptionGroups}" IsEnabled="{x:Bind CanTick, Mode=OneWay}" ItemTemplate="{StaticResource OptionGroupTemplate}" IsTabStop="False" />
+                        <Border BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}" BorderThickness="2,0,0,0" Padding="10,2,0,2" Margin="0,0,0,8"
+                                Visibility="{x:Bind InstallPartsVisibility, Mode=OneWay}">
                             <TextBlock Text="{x:Bind OptionsLeftOut}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </Border>
                         <TextBlock x:Uid="Options_Remembered" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <Grid ColumnSpacing="12" Margin="0,10,0,0" Visibility="{x:Bind ApplyVisibility, Mode=OneWay}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{x:Bind ApplyNote, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <ProgressRing Grid.Column="1" Width="16" Height="16" MinWidth="16" MinHeight="16" IsActive="{x:Bind IsReadingOptions, Mode=OneWay}" />
+                            <Button x:Uid="Options_Apply" Grid.Column="2" VerticalAlignment="Center" IsEnabled="{x:Bind CanApply, Mode=OneWay}"
+                                    Click="OnApplyClick" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" />
+                        </Grid>
                     </StackPanel>
                 </Expander>
             </StackPanel>

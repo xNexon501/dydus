@@ -41,6 +41,7 @@ public sealed class HistoryHeading : HistoryItem
         Text = run switch
         {
             { IsRollback: true } => Strings.Get(run.Shown.Concat(run.Folded).All(e => e.Option is not null) ? "History_RunUndo" : "History_RunRollback"),
+            _ when run.Shown.Concat(run.Folded).All(e => e.Option is not null) => Strings.Get("History_RunOptions"),
             _ when run.Shown.Concat(run.Folded).Any(e => HistoryRuns.CardVendor(e) is not null) => Strings.Get("History_RunCard"),
             { Installed: 0, Stopped: true } => Strings.Get("History_RunNothingStopped"),
             { Installed: 0 } => Strings.Get("History_RunNothing"),

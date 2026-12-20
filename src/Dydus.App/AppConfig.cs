@@ -162,8 +162,8 @@ internal static class Activity
     /// </summary>
     public static bool RestartDue { get; set; }
 
-    /// <summary>When Windows was started. A shutdown with fast startup does not count, and it does not finish a driver install either.</summary>
-    public static DateTimeOffset WindowsStarted => DateTimeOffset.Now - TimeSpan.FromMilliseconds(Environment.TickCount64);
+    /// <inheritdoc cref="PendingRestart.WindowsStarted"/>
+    public static DateTimeOffset WindowsStarted => PendingRestart.WindowsStarted;
 
     /// <summary>Takes over a restart an earlier start of the app still waits for.</summary>
     public static void ReadRestartDue(InstallHistory? history) => RestartDue |= history is not null && PendingRestart.IsDue(history, WindowsStarted);

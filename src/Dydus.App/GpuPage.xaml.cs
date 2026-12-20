@@ -32,6 +32,12 @@ public sealed partial class GpuPage : Page
     private bool _restorePointSettled;
     private bool _laptop;
 
+    /// <summary>The makers whose driver waits for a restart of Windows.</summary>
+    private IReadOnlyList<GpuVendor> _restartFirst = [];
+
+    /// <summary>The options of a run without a driver that have no result yet, by their rows.</summary>
+    private readonly Dictionary<GpuOption, UpdateItem> _waitingOptions = [];
+
     public GpuPage()
     {
         InitializeComponent();
@@ -178,18 +184,21 @@ public sealed partial class GpuPage : Page
         try
         {
             // WHY Task.Run: the scan and the vendor lookups block; the window must stay responsive.
-            var (checks, laptop) = await Task.Run(
+            var (checks, laptop, restartFirst) = await Task.Run(
                 async () =>
                 {
                     // WHY the history: a release an earlier attempt showed is no update for a card isn't offered
                     // again. Without it (unreadable) the check still works, it just can't know that.
                     var history = EngineCalls.Current.OpenHistory(out _)?.Current;
-                    return await EngineCalls.Current.CheckGraphics(devices, channels, history, runLog.Line, cancel.Token).ConfigureAwait(false);
+                    var found = await EngineCalls.Current.CheckGraphics(devices, channels, history, runLog.Line, cancel.Token).ConfigureAwait(false);
+                    return (found.Checks, found.Laptop, RestartFirst(history));
                 },
                 cancel.Token);
             LogChecks(runLog, checks, save: scanLog is null);
             if (_checkCancel == cancel && !IsRunning)
             {
+                _restartFirst = restartFirst;
+
                 // WHY the focus stays after a changed channel: it is on the list the user picked from.
                 ShowChecks(checks, laptop, moveFocus: !inCards);
             }
@@ -305,7 +314,7 @@ public sealed partial class GpuPage : Page
 
         foreach (var (row, check) in _rows.Zip(checks))
         {
-            row.Update(check, isChecking: checking && check.NotChecked);
+            row.Update(check, isChecking: checking && check.NotChecked, _restartFirst.Contains(check.Gpu.Vendor));
         }
     }
 
@@ -342,24 +351,6 @@ public sealed partial class GpuPage : Page
             : c).ToList();
         _ = CheckAsync(null, inCards: true);
         Changed?.Invoke(this, EventArgs.Empty);
-    }
-
-    private void ShowOptions()
-    {
-        foreach (var row in _rows)
-        {
-            row.ShowOptions();
-        }
-    }
-
-    private void OnOptionClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is CheckBox { DataContext: GpuOptionItem item } box
-            && !AppConfig.TrySave(AppConfig.Settings.WithOption(item.Vendor, item.Option, box.IsChecked == true), out string? error))
-        {
-            ShowError(Strings.Format("Error_SaveSettings", error ?? ""));
-            ShowOptions();
-        }
     }
 
     /// <summary>Puts the link at the end of a card's footer under the rest when it doesn't fit next to it.</summary>
@@ -403,6 +394,39 @@ public sealed partial class GpuPage : Page
             return;
         }
 
+        if (TakeRun() is not var (runLock, history))
+        {
+            return;
+        }
+
+        using var _ = runLock;
+        StartRunView(
+            Strings.Format("Gpu_RunTitle", check.Offer!.Name),
+            Strings.Get("Update_Starting"),
+            [new UpdateItem { Name = GpuRow.CardName(check.Gpu), Versions = GpuRow.VersionsOf(check), Status = Strings.Get("Item_Queued") }]);
+        var runLog = new RunLog(LogKind.GraphicsUpdate, DateTimeOffset.UtcNow);
+        RunLogView.Attach(runLog);
+        runLog.Line($"Planned: {check.Gpu.Device.DisplayName}: {check.Gpu.Device.Driver?.Version ?? "no driver"} -> {check.Offer!.Name} ({check.Offer.Vendor}, {check.Channel})");
+        runLog.Line($"Advanced options: {(chosen.Count == 0 ? "none" : string.Join(", ", chosen.Select(GpuOptions.Name)))}");
+        if (await RunAsync(runLog, chosen, "Gpu_RunFailed", (options, progress, ct) => EngineCalls.Current.UpdateGraphics(check, history, options, progress, ct)) is not { } outcome)
+        {
+            return;
+        }
+
+        _restartFirst = RestartFirst(history.Current);
+        await UpdateCheckAsync(check, outcome.Entries[0]);
+        ShowSummary(check, outcome);
+        if (autoRestart && outcome.RebootRequired && !Activity.CloseWhenDone)
+        {
+            // WHY released here: the restart is refused while a run holds the lock, and this run has ended.
+            runLock.Dispose();
+            await RunDialogs.CountdownRestartAsync(this, ShowError);
+        }
+    }
+
+    /// <summary>Takes the run lock and opens the history for a run. Null when one of them is refused; the page says why.</summary>
+    private (FileStream Lock, HistoryFile History)? TakeRun()
+    {
         ErrorBar.IsOpen = false;
         FileStream? runLock;
         try
@@ -413,31 +437,37 @@ public sealed partial class GpuPage : Page
         {
             // WHY catch: the work folder is refused when it can't be trusted, and an exception here would end the app.
             ShowError(ex.Message);
-            return;
+            return null;
         }
 
-        using var _ = runLock;
         if (runLock is null)
         {
             ShowError(Strings.Get("Error_LockHeld"));
-            return;
+            return null;
         }
 
         if (EngineCalls.Current.OpenHistory(out string? historyError) is not { } history)
         {
+            runLock.Dispose();
             ShowError(Strings.Format("Error_History", historyError ?? ""));
-            return;
+            return null;
         }
 
         // WHY: a check that still runs would replace the run view when it ends; the run checks the card again itself. WHY
         // only here: refused above, the page must still show that check's result.
         _checkCancel?.Cancel();
         _checkCancel = null;
-        StartRunView(check);
-        var runLog = new RunLog(LogKind.GraphicsUpdate, DateTimeOffset.UtcNow);
-        RunLogView.Attach(runLog);
-        runLog.Line($"Planned: {check.Gpu.Device.DisplayName}: {check.Gpu.Device.Driver?.Version ?? "no driver"} -> {check.Offer!.Name} ({check.Offer.Vendor}, {check.Channel})");
-        runLog.Line($"Advanced options: {(chosen.Count == 0 ? "none" : string.Join(", ", chosen.Select(GpuOptions.Name)))}");
+        return (runLock, history);
+    }
+
+    /// <summary>Runs an install or a change of options in the run view and saves its log. Null when it broke off; the view says so.</summary>
+    /// <param name="failedTitle">The view's title then.</param>
+    private async Task<UpdateOutcome?> RunAsync(
+        RunLog runLog,
+        IReadOnlyList<GpuOption> chosen,
+        string failedTitle,
+        Func<UpdateOptions, IProgress<UpdateEvent>, CancellationToken, Task<UpdateOutcome>> run)
+    {
         using var cancel = new CancellationTokenSource();
         _runCancel = cancel;
         UpdateOutcome outcome;
@@ -456,7 +486,7 @@ public sealed partial class GpuPage : Page
 
                 OnUpdateEvent(e);
             });
-            outcome = await Task.Run(() => EngineCalls.Current.UpdateGraphics(check, history, options, progress, cancel.Token), CancellationToken.None);
+            outcome = await Task.Run(() => run(options, progress, cancel.Token), CancellationToken.None);
         }
         catch (Exception ex)
         {
@@ -466,7 +496,7 @@ public sealed partial class GpuPage : Page
             Changed?.Invoke(this, EventArgs.Empty);
             ShowError(ex.Message);
             _runItems[0].IsBusy = false;
-            RunTitle.Text = Strings.Get("Gpu_RunFailed");
+            RunTitle.Text = Strings.Get(failedTitle);
             RunStatus.Text = "";
             if (!_restorePointSettled)
             {
@@ -474,7 +504,7 @@ public sealed partial class GpuPage : Page
             }
 
             ShowSummaryButtons(rebootRequired: false, ended: false);
-            return;
+            return null;
         }
         finally
         {
@@ -488,14 +518,7 @@ public sealed partial class GpuPage : Page
 
         // Before the Drivers tab shows the card again.
         Activity.RestartDue |= outcome.RebootRequired;
-        await UpdateCheckAsync(check, outcome.Entries[0]);
-        ShowSummary(check, outcome);
-        if (autoRestart && outcome.RebootRequired && !Activity.CloseWhenDone)
-        {
-            // WHY released here: the restart is refused while a run holds the lock, and this run has ended.
-            runLock.Dispose();
-            await RunDialogs.CountdownRestartAsync(this, ShowError);
-        }
+        return outcome;
     }
 
     /// <summary>The confirm dialog. Null when the user cancelled, otherwise whether to restart automatically.</summary>
@@ -532,17 +555,17 @@ public sealed partial class GpuPage : Page
         return await Dialogs.ShowAsync(dialog) == ContentDialogResult.Primary ? restart.IsChecked == true : null;
     }
 
-    private void StartRunView(GpuCheck check)
+    private void StartRunView(string title, string status, IReadOnlyList<UpdateItem> items)
     {
+        _waitingOptions.Clear();
         _runItems.Clear();
-        _runItems.Add(new UpdateItem
+        foreach (var item in items)
         {
-            Name = GpuRow.CardName(check.Gpu),
-            Versions = GpuRow.VersionsOf(check),
-            Status = Strings.Get("Item_Queued"),
-        });
-        RunTitle.Text = Strings.Format("Gpu_RunTitle", check.Offer!.Name);
-        RunStatus.Text = Strings.Get("Update_Starting");
+            _runItems.Add(item);
+        }
+
+        RunTitle.Text = title;
+        RunStatus.Text = status;
         RestorePointText.Text = "";
         RunNotes.Text = "";
         RunNotes.Visibility = Visibility.Collapsed;
@@ -598,10 +621,14 @@ public sealed partial class GpuPage : Page
     }
 
     /// <summary>"Done": the cards again, with what the run changed.</summary>
-    private void OnDoneClick(object sender, RoutedEventArgs e)
+    private void OnDoneClick(object sender, RoutedEventArgs e) => BackToCards();
+
+    private void BackToCards()
     {
         if (Checks is not { } checks)
         {
+            // A rollback on the History tab has made the results out of date.
+            Show(StartPanel);
             return;
         }
 
@@ -651,17 +678,21 @@ public sealed partial class GpuPage : Page
                 ShowInstallTime();
                 _installTimer.Start();
                 break;
+            case GpuOptionsStarted:
+                StopButton.IsEnabled = false;
+                RunStatus.Text = Strings.Get("Options_Running");
+                break;
+            case GpuOptionNote n when _waitingOptions.Remove(n.Option, out var noted):
+                noted.Status = Strings.Get("Option_Applied");
+                break;
+            case EntryRecorded { Entry.Option: not null } r:
+                ShowOption(r.Entry);
+                break;
             case EntryRecorded r:
                 if (r.Index == 0)
                 {
                     _installTimer.Stop();
                     card.Done(r.Entry);
-                }
-                else if (r.Entry.Option is not null)
-                {
-                    var option = new UpdateItem { Name = OptionText.Name(r.Entry), Versions = "" };
-                    option.Done(r.Entry);
-                    _runItems.Add(option);
                 }
                 else
                 {
@@ -701,6 +732,11 @@ public sealed partial class GpuPage : Page
         RunStatus.Text = !installed ? next
             : Strings.Format("Gpu_HasNow", check.Offer!.Version) + (next.Length > 0 ? " " + next : "");
 
+        EndRunView(outcome);
+    }
+
+    private void EndRunView(UpdateOutcome outcome)
+    {
         if (!_restorePointSettled)
         {
             // The run ended before a restore point was made (cancelled, refused package, System Restore unavailable).

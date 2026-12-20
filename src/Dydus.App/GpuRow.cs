@@ -85,8 +85,31 @@ public sealed partial class GpuRow : INotifyPropertyChanged
     /// <summary>"Advanced options", in groups; empty for Intel.</summary>
     public IReadOnlyList<GpuOptionGroup> OptionGroups { get; }
 
-    /// <summary>WHY only with a driver to install: the options are applied with it.</summary>
-    public Visibility OptionsVisibility => Show(OptionGroups.Count > 0 && Check.HasUpdate && !IsChecking);
+    public Visibility OptionsVisibility => Show(OptionGroups.Count > 0 && (Check.HasUpdate || RunsVendorDriver) && !IsChecking);
+
+    /// <summary>What an install brings and leaves out. WHY only with a driver to install: nobody knows what the current one came with.</summary>
+    public Visibility InstallPartsVisibility => Show(Check.HasUpdate);
+
+    /// <summary>"Apply": only on the maker's own driver, the options are parts and settings of that one.</summary>
+    public Visibility ApplyVisibility => Show(RunsVendorDriver);
+
+    public bool CanApply => RunsVendorDriver && !RestartFirst && !IsReadingOptions;
+
+    /// <summary>Windows is being read for what "Apply" has to change.</summary>
+    public bool IsReadingOptions { get; private set; }
+
+    /// <summary>WHY not while Windows is being read: a tick made then would not be in the question that follows.</summary>
+    public bool CanTick => !IsReadingOptions;
+
+    public string ApplyNote => RestartFirst ? Strings.Get("Options_RestartFirst") : _applyResult ?? Strings.Get("Options_ApplyNote");
+
+    /// <summary>A driver of this card's maker waits for a restart of Windows.</summary>
+    internal bool RestartFirst { get; private set; }
+
+    private bool RunsVendorDriver => OptionGroups.Count > 0 && GpuUpdateRule.RunsVendorDriver(Check.Gpu);
+
+    /// <summary>What came of the last click on "Apply" when nothing was changed; gone with the next tick.</summary>
+    private string? _applyResult;
 
     public string OptionsLeftOut => OptionGroups.Count > 0 ? Strings.Get($"Options_LeftOut_{Check.Gpu.Vendor}") : "";
 
@@ -103,16 +126,30 @@ public sealed partial class GpuRow : INotifyPropertyChanged
     {
         foreach (var option in OptionGroups.SelectMany(g => g.Options))
         {
-            option.Show(AppConfig.Settings);
+            option.Show(AppConfig.Settings, Check.HasUpdate);
+        }
+
+        // WHY the reading stays: a tick or a new check doesn't end it.
+        ShowApply(IsReadingOptions, result: null);
+    }
+
+    internal void ShowApply(bool reading, string? result)
+    {
+        (IsReadingOptions, _applyResult) = (reading, result);
+        foreach (string name in (string[])[nameof(IsReadingOptions), nameof(CanTick), nameof(CanApply), nameof(ApplyNote)])
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
         }
     }
 
     /// <summary>Shows the same card's new check.</summary>
-    internal void Update(GpuCheck check, bool isChecking)
+    internal void Update(GpuCheck check, bool isChecking, bool restartFirst)
     {
         ArgumentNullException.ThrowIfNull(check);
         Check = check;
         IsChecking = isChecking;
+        RestartFirst = restartFirst;
+        ShowOptions();
 
         // An empty name: every property.
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(""));

@@ -24,6 +24,7 @@ public sealed class LogRow(LogFile file)
         LogKind.Fix => "Log_Fix",
         LogKind.OfflineDownload => "Log_OfflineDownload",
         LogKind.Backup => "Log_Backup",
+        LogKind.GraphicsOptions => "Log_GraphicsOptions",
         _ => file.FromNotifier ? "Log_CrashNotifier" : "Log_Crash",
     });
 
