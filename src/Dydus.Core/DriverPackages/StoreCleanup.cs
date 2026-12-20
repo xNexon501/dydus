@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Dydus.Core.Drivers;
 using Dydus.Core.Hardware;
 using Dydus.Core.Inf;
@@ -71,7 +72,7 @@ public sealed record CleanupCandidate(
 /// packages is in the Windows project. Only packages Windows will not miss are listed: an older version no device
 /// uses, and (when asked for) a package used only by devices that are not connected.
 /// </summary>
-public static class StoreCleanup
+public static partial class StoreCleanup
 {
     /// <summary>Class GUID of extension INFs (Microsoft Learn, "Using an Extension INF File").</summary>
     public static readonly Guid ExtensionClass = new("e2f84ce7-8efa-411c-aa69-97454ca4cb57");
@@ -187,7 +188,7 @@ public static class StoreCleanup
     }
 
     /// <summary>
-    /// The newest other package with the same original INF name, provider and class that is newer than
+    /// The newest other package with the same original INF name (see <see cref="SameDriverName"/>), provider and class that is newer than
     /// <paramref name="package"/> (version first, then date) and supports all of its hardware, or null. WHY the
     /// name, provider and class: two vendors can ship an INF with the same file name, and only the same vendor's newer
     /// package replaces the old one. WHY all of its hardware: a newer version can drop old devices (e.g. a graphics
@@ -203,7 +204,7 @@ public static class StoreCleanup
         var olderIds = ModelIds(package.Inf, platform);
         return packages
             .Where(p => p.Inf.ExtensionId is null
-                && string.Equals(p.OriginalName, package.OriginalName, StringComparison.OrdinalIgnoreCase)
+                && SameDriverName(p.OriginalName, package.OriginalName)
                 && string.Equals(p.Inf.Provider?.Trim(), package.Inf.Provider.Trim(), StringComparison.OrdinalIgnoreCase)
                 && SameClass(p.Inf, package.Inf)
                 && CompareVersionThenDate(p.Inf, package.Inf) > 0
@@ -252,6 +253,27 @@ public static class StoreCleanup
             .ThenByDescending(p => p.Inf.DriverVersion)
             .First();
     }
+
+    /// <summary>
+    /// Whether two INF names are one driver across releases: the same name, or AMD's graphics INFs, which carry the
+    /// release number in the name (<c>u0206089.inf</c> then <c>u0206915.inf</c>, <c>amdwin-u0206089.inf</c> then
+    /// <c>amdwin-u0206915.inf</c>). WHY only these two shapes: with the same name for every release an old AMD display
+    /// package (about 1.2 GB) was never listed. Provider, class and "covers all its hardware" still have to match.
+    /// </summary>
+    internal static bool SameDriverName(string a, string b)
+    {
+        if (string.Equals(a, b, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var ma = AmdReleaseInf().Match(a);
+        var mb = AmdReleaseInf().Match(b);
+        return ma.Success && mb.Success && string.Equals(ma.Groups["prefix"].Value, mb.Groups["prefix"].Value, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [GeneratedRegex(@"^(?<prefix>amdwin-)?u\d{7}\.inf$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AmdReleaseInf();
 
     /// <summary>The hardware and compatible IDs of the models sections Windows would use on this platform.</summary>
     private static HashSet<string> ModelIds(DriverInf inf, TargetPlatform platform) =>

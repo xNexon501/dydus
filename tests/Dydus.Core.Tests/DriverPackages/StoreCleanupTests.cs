@@ -153,6 +153,43 @@ public class StoreCleanupTests
     }
 
     [Fact]
+    public void AmdGraphicsInfs_RenamedEachRelease_AreOneDriver()
+    {
+        const string amd = "Advanced Micro Devices, Inc.";
+        var candidates = Find(
+            [
+                Package("oem76.inf", "32.0.21045.29003", "11/17/2026", "amdwin-u0206089.inf", amd, "SoftwareComponent", null),
+                Package("oem42.inf", "32.0.21045.35002", "12/10/2026", "amdwin-u0206915.inf", amd, "SoftwareComponent", null),
+                Package("oem7.inf", "32.0.21045.29003", "11/17/2026", "u0206089.inf", amd, "Display", null),
+                Package("oem8.inf", "32.0.21045.35002", "12/10/2026", "u0206915.inf", amd, "Display", null),
+            ],
+            present: [DeviceUsing("oem8.inf")]);
+
+        Assert.Equal(
+            [("oem76.inf", "oem42.inf"), ("oem7.inf", "oem8.inf")],
+            candidates.Select(c => (c.Package.PublishedName, c.Newer!.PublishedName)));
+    }
+
+    [Theory]
+    [InlineData("u0206089.inf", "u0206915.inf", true)]
+    [InlineData("AMDWIN-U0206089.INF", "amdwin-u0206915.inf", true)]
+    [InlineData("u0206089.inf", "amdwin-u0206915.inf", false)]
+    [InlineData("u020608.inf", "u0206915.inf", false)]
+    [InlineData("xu0206089.inf", "xu0206915.inf", false)]
+    [InlineData("contoso.inf", "CONTOSO.INF", true)]
+    public void SameDriverName_OnlyAmdsReleaseNumbers(string a, string b, bool same) =>
+        Assert.Equal(same, StoreCleanup.SameDriverName(a, b));
+
+    [Fact]
+    public void AmdRenamedInfs_FromAnotherProvider_AreNotOneDriver()
+    {
+        Assert.Empty(Find([
+            Package("oem1.inf", "1.0.0.0", original: "u0206089.inf", provider: "Contoso"),
+            Package("oem2.inf", "2.0.0.0", original: "u0206915.inf", provider: "Fabrikam"),
+        ]));
+    }
+
+    [Fact]
     public void NewerPackage_MustSupportAllHardwareOfTheOlder()
     {
         // The newer version dropped the second device: the older package is the only driver for it.
