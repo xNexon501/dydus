@@ -1,6 +1,7 @@
 using Dydus.Core.Gpu;
 using Dydus.Core.Hardware;
 using Dydus.Core.History;
+using Dydus.Core.Logging;
 using Dydus.Windows;
 
 namespace Dydus.Engine.Tests;
@@ -12,7 +13,7 @@ public sealed class GpuOptionRunTests : IDisposable
     private const string AudioId = @"HDAUDIO\FUNC_01&VEN_1002&DEV_AA01\7&1";
 
     private readonly string _dir = Directory.CreateTempSubdirectory("dydus-test-").FullName;
-    private readonly HistoryFile _history;
+    private HistoryFile _history;
 
     /// <summary>The made-up registry: "device|value".</summary>
     private readonly Dictionary<string, uint> _values = [];
@@ -24,6 +25,11 @@ public sealed class GpuOptionRunTests : IDisposable
     private Func<string, bool> _ignoresWrite = _ => false;
     private Func<AmdPart, bool> _remove = _ => false;
     private bool _addNeedsRestart;
+
+    /// <summary>The made-up driver store: the folders of AMD's parts.</summary>
+    private readonly Dictionary<GpuOption, string> _parts = [];
+    private string? _saveError;
+    private Func<AmdPart, string?>? _find;
 
     public GpuOptionRunTests()
     {
@@ -70,11 +76,22 @@ public sealed class GpuOptionRunTests : IDisposable
             _calls.Add($"restart {id}");
             return _restart;
         },
-        (folder, id) => _calls.Add($"save {Path.GetFileName(folder)} {id == _history.Current.NewId(DateTimeOffset.Now)}"),
+        part => _find is null ? _parts.GetValueOrDefault(part.Option) : _find(part),
+        (folder, id) =>
+        {
+            if (_saveError is not null)
+            {
+                throw new IOException(_saveError);
+            }
+
+            _calls.Add($"save {Path.GetFileName(folder)} {id == _history.Current.NewId(DateTimeOffset.Now)}");
+        },
         part =>
         {
             _calls.Add($"remove {part.InfName}");
-            return _remove(part);
+            bool restart = _remove(part);
+            _parts.Remove(part.Option);
+            return restart;
         },
         (part, backup) =>
         {
@@ -284,7 +301,7 @@ public sealed class GpuOptionRunTests : IDisposable
         Assert.Equal(InstallResult.Failed, _recorded[0].Result);
     }
 
-    private RollbackOutcome Undo(HistoryEntry entry) => GpuOptionRun.Undo(_history, entry, Calls());
+    private RollbackOutcome Undo(HistoryEntry entry) => GpuOptionRun.Undo(_history, entry, Calls(), DateTimeOffset.Now.AddHours(-1));
 
     [Fact]
     public void Undo_PutsTheOldValuesBack_Once()
@@ -347,6 +364,13 @@ public sealed class GpuOptionRunTests : IDisposable
         Assert.Contains("SomethingNew", LogLines.Entry(entry), StringComparison.Ordinal);
     }
 
+    /// <summary>Crash Defender as a driver install leaves it: its device works and its package is in the store.</summary>
+    private void InstallPart()
+    {
+        _devices.Add(new Device { InstanceId = @"ROOT\AMDLOG\0000", HardwareIds = [@"ROOT\AMDLOG"], Driver = new InstalledDriver { Version = "1" } });
+        _parts[GpuOption.CrashDefenderOff] = Path.Combine("C:", "store", "amdfendr.inf_1");
+    }
+
     private static LeftOutPart Part(GpuOption option) => new(AmdPart.Of(option)!, Path.Combine("C:", "x", "part", AmdPart.Of(option)!.InfName));
 
     private void RemoveParts(params GpuOption[] options) =>
@@ -372,7 +396,7 @@ public sealed class GpuOptionRunTests : IDisposable
     {
         RemoveParts(GpuOption.CrashDefenderOff);
         var applied = _recorded[0];
-        _devices.Add(new Device { InstanceId = @"ROOT\AMDLOG\0000", HardwareIds = [@"ROOT\AMDLOG"], Driver = new InstalledDriver { Version = "1" } });
+        InstallPart();
 
         Apply();
 
@@ -396,7 +420,7 @@ public sealed class GpuOptionRunTests : IDisposable
     {
         RemoveParts(GpuOption.CrashDefenderOff);
         _calls.Clear();
-        _devices.Add(new Device { InstanceId = @"ROOT\AMDLOG\0000", HardwareIds = [@"ROOT\AMDLOG"], Driver = new InstalledDriver { Version = "1" } });
+        InstallPart();
         Assert.True(Undo(_recorded[0]).Succeeded);
         Assert.Empty(_calls);
 
@@ -421,6 +445,181 @@ public sealed class GpuOptionRunTests : IDisposable
         var run = Assert.Single(HistoryRuns.From(_history.Current));
         Assert.Equal((1, 1, 6, 0), (run.Planned, run.Installed, run.Shown.Count, run.Folded.Count));
         Assert.Equal("1 installed, 0 kept the current driver, 0 not installed, options: 5 changed, 0 failed, restart needed", LogLines.Outcome(new UpdateOutcome(_history.Current.Entries, UpdateStop.Completed)).Summary);
+    }
+
+    private IReadOnlyList<GpuOptionChange> Changes(params GpuOption[] chosen) => GpuOptionRun.Changes(GpuDevices.From(_devices[0])!, chosen, _history.Current, Calls());
+
+    private Task<UpdateOutcome> RunAsync(IReadOnlyList<GpuOptionChange> changes, RestorePointResult point = RestorePointResult.Created, bool cancelled = false)
+    {
+        _calls.Clear();
+        _events.Clear();
+
+        // As the app does for each run.
+        _history = HistoryFile.OpenUnchecked(_history.Path);
+        var restore = new RestorePointCalls(
+            _ => (point, point == RestorePointResult.Created ? new RestorePointHandle(7, true) : null, null),
+            () => "refused",
+            _ =>
+            {
+                _calls.Add("point closed");
+                return true;
+            },
+            TimeSpan.Zero);
+        return GpuOptionRun.RunAsync(GpuDevices.From(_devices[0])!, changes, _history, new UpdateOptions(), new Updater.InlineProgress<UpdateEvent>(_events.Add), Calls(), restore, new CancellationToken(cancelled));
+    }
+
+    [Fact]
+    public async Task WithoutDriver_ChangesOnlyWhatDiffers_ThenNothingIsLeft()
+    {
+        InstallPart();
+        GpuOption[] chosen = [GpuOption.AudioSleepOff, GpuOption.CrashDefenderOff, GpuOption.NoiseSuppressionOff, GpuOption.OverlaysOff];
+        _values["PC|OverlayTestMode"] = 5;
+
+        var changes = Changes(chosen);
+        Assert.Equal([new(GpuOption.AudioSleepOff, true), new(GpuOption.CrashDefenderOff, true)], changes);
+        Assert.Empty(_calls);
+
+        var outcome = await RunAsync(changes);
+
+        Assert.Equal(["save amdfendr.inf_1 True", "remove amdfendr.inf", $"{AudioId}|ConservationIdleTime=0", $"{AudioId}|PerformanceIdleTime=0", $"restart {AudioId}", "point closed"], _calls);
+        Assert.Equal(["CrashDefenderOff", "AudioSleepOff"], outcome.Entries.Select(e => e.Option!.Option));
+        Assert.All(outcome.Entries, e => Assert.Equal((7L, InstallResult.Installed), (e.RestorePoint, e.Result)));
+        Assert.Single(_events.OfType<GpuOptionsStarted>());
+        Assert.Equal((LogResult.Succeeded, "options: 2 changed, 0 failed"), LogLines.Outcome(outcome));
+        Assert.Empty(Changes(chosen));
+    }
+
+    [Fact]
+    public async Task WithoutDriver_Unticked_PutsBackOnlyOwnChanges_AsARunOfItsOwn()
+    {
+        InstallPart();
+        await RunAsync(Changes(GpuOption.AudioSleepOff, GpuOption.CrashDefenderOff, GpuOption.OverlaysOff));
+        _values["PC|OverlayTestMode"] = 3;
+
+        // WHY still listed as a device: Windows keeps a removed one until the restart.
+        var changes = Changes(GpuOption.AudioSleepOff);
+        Assert.Equal([new(GpuOption.CrashDefenderOff, false)], changes);
+        var outcome = await RunAsync(changes);
+
+        Assert.StartsWith("add amdfendr.inf from", _calls[0], StringComparison.Ordinal);
+        Assert.Equal(["CrashDefenderOff"], outcome.Entries.Select(e => e.Option!.Option));
+        Assert.Equal(0u, _values[$"{AudioId}|ConservationIdleTime"]);
+        Assert.Equal(3u, _values["PC|OverlayTestMode"]);
+        var runs = HistoryRuns.From(_history.Current);
+        Assert.Equal([1, 3], runs.Select(r => r.Shown.Count));
+        Assert.True(runs[0].IsRollback);
+    }
+
+    [Fact]
+    public async Task WithoutDriver_PartThatCantBeSaved_Stays()
+    {
+        InstallPart();
+        _saveError = "disk full";
+
+        var outcome = await RunAsync(Changes(GpuOption.CrashDefenderOff));
+
+        Assert.Equal(["point closed"], _calls);
+        var entry = Assert.Single(outcome.Entries);
+        Assert.Equal((InstallResult.Failed, "disk full", null), (entry.Result, entry.Message, entry.BackupFolder));
+        Assert.False(GpuOptionRun.CanUndo(_history.Current, entry));
+        Assert.Equal(LogResult.Failed, LogLines.Outcome(outcome).Result);
+    }
+
+    [Theory]
+    [InlineData(RestorePointResult.Failed, false, UpdateStop.NoRestorePoint)]
+    [InlineData(RestorePointResult.Disabled, false, UpdateStop.NoRestorePoint)]
+    [InlineData(RestorePointResult.Created, true, UpdateStop.Cancelled)]
+    public async Task WithoutDriver_NoRestorePointOrCancelled_ChangesNothing(RestorePointResult point, bool cancelled, UpdateStop stop)
+    {
+        var outcome = await RunAsync([new(GpuOption.OverlaysOff, true)], point, cancelled);
+
+        Assert.Equal(stop, outcome.Stop);
+        Assert.Empty(outcome.Entries);
+        Assert.Empty(_history.Current.Entries);
+        Assert.DoesNotContain(_calls, c => c.StartsWith("PC|", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task WithoutDriver_PartThatCantBeLookedUp_DoesNotStopTheOthers()
+    {
+        _find = _ => throw new System.ComponentModel.Win32Exception("no scan");
+
+        var changes = Changes(GpuOption.CrashDefenderOff, GpuOption.OverlaysOff);
+        Assert.Equal([new(GpuOption.CrashDefenderOff, true), new(GpuOption.OverlaysOff, true)], changes);
+        var outcome = await RunAsync(changes);
+
+        Assert.Equal([InstallResult.Failed, InstallResult.RebootRequired], outcome.Entries.Select(e => e.Result));
+        Assert.Equal((LogResult.Partly, "options: 1 changed, 1 failed, restart needed"), LogLines.Outcome(outcome));
+    }
+
+    [Fact]
+    public async Task WithoutDriver_TakeBackWithoutItsDevice_IsAFailure_AndCanBeTriedAgain()
+    {
+        await RunAsync(Changes(GpuOption.AudioSleepOff));
+        var applied = _history.Current.Entries[^1];
+        var audio = _devices[2];
+        var changes = Changes();
+        _devices.RemoveAt(2);
+
+        var outcome = await RunAsync(changes);
+
+        var entry = Assert.Single(outcome.Entries);
+        Assert.Equal((InstallResult.Failed, "the card has no HDMI audio device"), (entry.Result, entry.Message));
+        Assert.True(HistoryRuns.IsRollback(entry));
+        _devices.Insert(2, audio);
+        Assert.True(GpuOptionRun.CanUndo(_history.Current, applied));
+    }
+
+    [Theory]
+    [InlineData(GpuOption.AudioSleepOff, false)]
+    [InlineData(GpuOption.OverlaysOff, true)]
+    public void Undo_OfADriversSetting_WaitsForTheRestart(GpuOption option, bool succeeds)
+    {
+        Apply(option);
+        var applied = _recorded[0];
+        _history.Add(new HistoryEntry("d", DateTimeOffset.Now, CardId, "Card", @"PCI\VEN_1002&DEV_73BF", new("1.0", null, null, null), new("2.0", null, null, null), null, "Driver 1", InstallResult.RebootRequired, null, null));
+
+        Assert.Equal(succeeds, Undo(applied).Succeeded);
+        Assert.Equal(!succeeds, GpuOptionRun.CanUndo(_history.Current, applied));
+    }
+
+    [Fact]
+    public async Task WithoutDriver_NothingToDo_NoRestorePoint()
+    {
+        await RunAsync([]);
+        Assert.Empty(_calls);
+        Assert.Empty(_events);
+    }
+
+    [Fact]
+    public void Part_RemovedWithOneCard_IsPutBackFromAnother()
+    {
+        InstallPart();
+        RemoveParts(GpuOption.CrashDefenderOff);
+        _parts.Clear();
+        var other = _devices[0] with { InstanceId = @"PCI\VEN_1002&DEV_164E\7&1&0" };
+        _devices.Add(other);
+        Assert.Equal([new(GpuOption.CrashDefenderOff, false)], GpuOptionRun.Changes(GpuDevices.From(other)!, [], _history.Current, Calls()));
+    }
+
+    [Theory]
+    [InlineData(InstallResult.RebootRequired, GpuVendor.Amd, -1, true)]
+    [InlineData(InstallResult.RebootRequired, GpuVendor.Amd, 1, false)]
+    [InlineData(InstallResult.RebootRequired, GpuVendor.Nvidia, -1, false)]
+    [InlineData(InstallResult.Installed, GpuVendor.Amd, -1, false)]
+    public void DriverWaitsForRestart_OnlyThisMakersDriver_AndOnlyUntilTheRestart(InstallResult result, GpuVendor vendor, int startedHours, bool expected)
+    {
+        var now = DateTimeOffset.Now;
+        _history.Add(new HistoryEntry("d", now, CardId, "Card", @"PCI\VEN_1002&DEV_73BF", new("1.0", null, null, null), new("2.0", null, null, null), null, "Driver 1", result, null, null));
+        Assert.Equal(expected, GpuOptionRun.DriverWaitsForRestart(_history.Current, vendor, now.AddHours(startedHours)));
+    }
+
+    [Fact]
+    public void DriverWaitsForRestart_NotForAnOption()
+    {
+        Apply(GpuOption.OverlaysOff);
+        Assert.Equal(InstallResult.RebootRequired, _recorded[0].Result);
+        Assert.False(GpuOptionRun.DriverWaitsForRestart(_history.Current, GpuVendor.Amd, DateTimeOffset.Now.AddHours(-1)));
     }
 
     [Fact]

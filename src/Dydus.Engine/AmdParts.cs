@@ -13,6 +13,23 @@ namespace Dydus.Engine;
 internal static class AmdParts
 {
     /// <summary>
+    /// The driver store folder of the installed part, or null when Windows does not have its package. With several versions
+    /// the one its device uses, else the one added last.
+    /// </summary>
+    public static string? Find(AmdPart part)
+    {
+        var packages = DriverStore.Find(part.InfName);
+        if (packages.Count == 0)
+        {
+            return null;
+        }
+
+        var device = DeviceScanner.Scan().FirstOrDefault(d => d.HardwareIds.Contains(part.HardwareId, StringComparer.OrdinalIgnoreCase));
+        return packages.FirstOrDefault(p => device?.UsesInf(p.PublishedName) == true).Folder
+            ?? packages.MaxBy(p => Directory.GetCreationTimeUtc(p.Folder)).Folder;
+    }
+
+    /// <summary>
     /// Uninstalls the part's devices, then removes its packages from the driver store. WHY the device first: Windows would
     /// uninstall it with the package anyway, but without saying whether it needs a restart. Seen in a VM (26.12.1): the
     /// part's services stop and go away with the package.

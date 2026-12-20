@@ -20,6 +20,9 @@ public enum LogKind
 
     /// <summary>The PC's drivers saved into a folder before a Windows reinstall.</summary>
     Backup,
+
+    /// <summary>Advanced options of a graphics card, changed without a driver install.</summary>
+    GraphicsOptions,
 }
 
 /// <summary>How an operation ended.</summary>

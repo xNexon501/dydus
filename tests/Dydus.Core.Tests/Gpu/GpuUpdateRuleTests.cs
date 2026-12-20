@@ -130,4 +130,15 @@ public class GpuUpdateRuleTests
     [InlineData("Acer Incorporated", false)]
     public void HasNoVendorDriver_OnlyWithoutOneOrWithWindowsOwn(string? provider, bool expected) =>
         Assert.Equal(expected, GpuUpdateRule.HasNoVendorDriver(Gpu(provider, "10.0.26100.1", "2006-06-21")));
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("Microsoft", false)]
+    [InlineData("NVIDIA", true)]
+    [InlineData("Acer Incorporated", false)]
+    public void RunsVendorDriver_OnlyTheMakersOwn(string? provider, bool expected)
+    {
+        var device = Gpu(provider, "32.0.16.2147", "2026-11-01") with { ClassName = "Display", HardwareIds = [@"PCI\VEN_10DE&DEV_2786"] };
+        Assert.Equal(expected, GpuUpdateRule.RunsVendorDriver(GpuDevices.From(device)!));
+    }
 }

@@ -84,6 +84,16 @@ public static class GpuUpdateRule
     }
 
     /// <summary>
+    /// The GPU runs its own maker's driver, in step with the options of that driver. False without a driver, with Windows'
+    /// own, and with another provider's (a laptop maker's).
+    /// </summary>
+    public static bool RunsVendorDriver(GpuDevice gpu)
+    {
+        ArgumentNullException.ThrowIfNull(gpu);
+        return gpu.Device.Driver is { } driver && IsVendorDriver(gpu.Vendor, driver.Provider);
+    }
+
+    /// <summary>
     /// Windows' basic display driver (provider "Microsoft"). WHY exact: a vendor driver that came through Windows
     /// Update still names its vendor as provider; anything else unknown stays "not offered".
     /// </summary>

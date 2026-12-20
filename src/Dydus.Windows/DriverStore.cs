@@ -57,6 +57,32 @@ public static partial class DriverStore
     }
 
     /// <summary>
+    /// The published names and DriverStore folders of the packages whose own INF is called <paramref name="originalName"/>.
+    /// WHY not <see cref="ReadPackages"/>: that reads every INF, and here only the names count.
+    /// </summary>
+    public static IReadOnlyList<(string PublishedName, string Folder)> Find(string originalName)
+    {
+        var found = new List<(string, string)>();
+        foreach (string name in Directory.EnumerateFiles(InfFolder, "oem*.inf").Select(Path.GetFileName).OfType<string>().Where(IsPublishedName).Take(MaxPackages))
+        {
+            try
+            {
+                string storeInf = DriverBackup.DriverStoreInf(name);
+                if (string.Equals(Path.GetFileName(storeInf), originalName, StringComparison.OrdinalIgnoreCase))
+                {
+                    found.Add((name, Path.GetDirectoryName(storeInf)!));
+                }
+            }
+            catch (Win32Exception)
+            {
+                // A published INF without its package: nothing to find there.
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
     /// Removes one third-party package with <c>SetupUninstallOEMInfW</c>, flags 0. True when its published INF is gone
     /// afterwards. WHY no <c>SUOI_FORCEDELETE</c>: without it, Microsoft Learn says the INF is not removed when a
     /// device, present or not, was installed with it. Do not rely on that: on Windows 11 the call removed a package

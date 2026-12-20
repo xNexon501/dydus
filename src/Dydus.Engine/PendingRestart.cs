@@ -5,6 +5,9 @@ namespace Dydus.Engine;
 /// <summary>Which drivers in the history still wait for Windows to be restarted.</summary>
 public static class PendingRestart
 {
+    /// <summary>When Windows was started. A shutdown with fast startup does not count, and it does not finish a driver install either.</summary>
+    public static DateTimeOffset WindowsStarted => DateTimeOffset.Now - TimeSpan.FromMilliseconds(Environment.TickCount64);
+
     /// <param name="windowsStarted">When Windows was started. An older entry has had its restart.</param>
     public static bool IsDue(HistoryEntry entry, DateTimeOffset windowsStarted)
     {

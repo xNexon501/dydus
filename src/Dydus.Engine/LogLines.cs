@@ -37,6 +37,7 @@ public static class LogLines
         GpuPackageExtracting => "Unpacking and checking the drivers...",
         GpuPartSkipped p => $"{p.Device.DisplayName} is left as it is: {p.Reason}",
         GpuOptionNote n => $"Option {GpuOptions.Name(n.Option)}: {n.Reason}",
+        GpuOptionsStarted => "Changing the options...",
         GpuInstallStarted s => $"Installing {s.Version} on {s.Device.DisplayName}...",
         PackageRemovalStarted s => $"Removing {s.Candidate.Package.PublishedName} ({s.Candidate.Package.OriginalName})...",
         CopyStarted c => $"[{c.Index + 1}/{c.Count}] Copying the package for {c.Device.DisplayName} from the folder...",
@@ -104,14 +105,15 @@ public static class LogLines
         int kept = drivers.Count(e => e.Result == InstallResult.KeptCurrent);
         int failed = drivers.Count - installed - kept;
         int failedOptions = options.Count(e => e.Result == InstallResult.Failed);
-        string counts = $"{installed} installed, {kept} kept the current driver, {failed} not installed"
-            + (options.Count > 0 ? $", options: {options.Count - failedOptions} changed, {failedOptions} failed" : "")
+        string driverCounts = $"{installed} installed, {kept} kept the current driver, {failed} not installed";
+        string optionCounts = $"options: {options.Count - failedOptions} changed, {failedOptions} failed";
+        string counts = (options.Count == 0 ? driverCounts : drivers.Count == 0 ? optionCounts : $"{driverCounts}, {optionCounts}")
             + (outcome.RebootRequired ? ", restart needed" : "");
         return outcome.Stop switch
         {
             UpdateStop.NoRestorePoint => (LogResult.Failed, NoRestorePoint(outcome.RestorePointError)),
             UpdateStop.Cancelled => (LogResult.Cancelled, "cancelled: " + counts),
-            _ => (outcome.AllSucceeded ? LogResult.Succeeded : installed + kept > 0 ? LogResult.Partly : LogResult.Failed, counts),
+            _ => (outcome.AllSucceeded ? LogResult.Succeeded : installed + kept + options.Count - failedOptions > 0 ? LogResult.Partly : LogResult.Failed, counts),
         };
     }
 

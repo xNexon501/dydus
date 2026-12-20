@@ -51,6 +51,7 @@ public static class LogFiles
         LogKind.Crash => "crash",
         LogKind.OfflineDownload => "offline-download",
         LogKind.Backup => "backup",
+        LogKind.GraphicsOptions => "gpu-options",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -285,7 +286,7 @@ public static class LogFiles
 
         // WHY a second more: the header has the end without its fraction.
         return logs
-            .Where(l => l.Kind is LogKind.Update or LogKind.GraphicsUpdate or LogKind.Rollback
+            .Where(l => l.Kind is LogKind.Update or LogKind.GraphicsUpdate or LogKind.GraphicsOptions or LogKind.Rollback
                 && l.Time <= time
                 && l.Finished is { } finished && time < finished.AddSeconds(1))
             .MaxBy(l => l.Time);
