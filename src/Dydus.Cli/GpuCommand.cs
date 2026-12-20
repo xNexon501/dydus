@@ -180,6 +180,21 @@ internal static class GpuCommand
             Console.WriteLine($"package itself brings, but no {offer.Vendor} apps. The screen may go dark for a moment during the install.");
             Console.WriteLine("A rollback later puts back the previous drivers, not those helper components.");
         }
+
+        // WHY the app's choice: an install takes back what is not chosen, so without it the command line would undo the app's ticks.
+        var settings = SettingsFile.Load(out string? settingsError);
+        if (settingsError is not null && GpuOptions.For(offer.Vendor).Count > 0)
+        {
+            Console.Error.WriteLine($"Error: the settings can't be read, so the advanced options chosen in the app are not known: {settingsError}");
+            return 2;
+        }
+
+        var chosenOptions = settings.OptionsFor(offer.Vendor);
+        if (chosenOptions.Count > 0)
+        {
+            Console.WriteLine($"Advanced options, as chosen in the app: {string.Join(", ", chosenOptions.Select(GpuOptions.Name))}.");
+        }
+
         Console.WriteLine();
         if (!yes && !UpdateCommand.Confirm("Install the graphics driver?"))
         {
@@ -187,7 +202,7 @@ internal static class GpuCommand
             return 0;
         }
 
-        var outcome = await GpuUpdater.RunAsync(chosen, history, new UpdateOptions(skipRestorePoint), new SyncProgress<UpdateEvent>(PrintProgress), ct).ConfigureAwait(false);
+        var outcome = await GpuUpdater.RunAsync(chosen, history, new UpdateOptions(skipRestorePoint) { GraphicsOptions = chosenOptions }, new SyncProgress<UpdateEvent>(PrintProgress), ct).ConfigureAwait(false);
         switch (outcome.Stop)
         {
             case UpdateStop.NoRestorePoint:
@@ -200,7 +215,7 @@ internal static class GpuCommand
                 Console.Error.WriteLine("Cancelled. Nothing was installed.");
                 return 130;
             default:
-                return UpdateCommand.Finish(outcome.Entries, json: false, outcome.AllSucceeded ? 0 : 3);
+                return UpdateCommand.Finish(outcome.Entries, json: false, outcome.AllSucceeded ? 0 : 3, outcome.RebootRequired);
         }
     }
 
@@ -241,7 +256,7 @@ internal static class GpuCommand
             case VerifyStarted:
                 Console.Error.WriteLine("Checking the signature...");
                 break;
-            case DownloadFinished or PackageVerified or GpuPackageExtracting or GpuPartSkipped or RestorePointStarted or RestorePointReused or RestorePointNotClosed or WorkFolderNotDeleted:
+            case DownloadFinished or PackageVerified or GpuPackageExtracting or GpuPartSkipped or GpuOptionNote or RestorePointStarted or RestorePointReused or RestorePointNotClosed or WorkFolderNotDeleted:
                 Console.Error.WriteLine(LogLines.Event(e));
                 break;
             case GpuInstallStarted s:

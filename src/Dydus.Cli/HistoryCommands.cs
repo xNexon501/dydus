@@ -1,4 +1,5 @@
 using System.Globalization;
+using Dydus.Core.History;
 using Dydus.Engine;
 
 namespace Dydus.Cli;
@@ -116,6 +117,11 @@ internal static class HistoryCommands
             return 2;
         }
 
+        if (history.Current.Entries.FirstOrDefault(e => e.Id == id) is { } chosen && GpuOptionRun.CanUndo(history.Current, chosen))
+        {
+            return UndoOption(history, chosen, yes);
+        }
+
         if (Engine.Rollback.Prepare(history.Current, id, out var problem) is not { } plan)
         {
             Console.Error.WriteLine($"Error: {problem!.Message}");
@@ -144,6 +150,22 @@ internal static class HistoryCommands
             Console.Error.WriteLine($"Warning: {warning}");
         }
 
+        return outcome.Succeeded ? 0 : 3;
+    }
+
+    private static int UndoOption(HistoryFile history, HistoryEntry entry, bool yes)
+    {
+        Console.WriteLine($"Undo {LogLines.Versions(entry)} ({entry.DeviceName})");
+        if (!yes && !Confirm())
+        {
+            Console.WriteLine("Nothing changed.");
+            return 0;
+        }
+
+        var outcome = GpuOptionRun.Undo(history, entry);
+        Console.WriteLine(outcome.Succeeded
+            ? "Undone." + (outcome.RebootRequired ? " Restart Windows to finish." : "") + " An option still ticked in the app is applied again with the next driver."
+            : $"Undo FAILED: {outcome.Entry.Message}");
         return outcome.Succeeded ? 0 : 3;
     }
 

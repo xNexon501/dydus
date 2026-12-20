@@ -140,6 +140,12 @@ public sealed partial class HistoryPage : Page
             return;
         }
 
+        if (entry.Option is not null)
+        {
+            await UndoOptionAsync(entry);
+            return;
+        }
+
         IReadOnlyList<IgnoredUpdate>? rules;
         _asking = true;
         try
@@ -221,6 +227,94 @@ public sealed partial class HistoryPage : Page
             SetBusy(false, "");
 
             // From memory: the lock is still held here, so Reload would not get it.
+            ShowList(history.Current);
+        }
+    }
+
+    /// <summary>"Undo" on an advanced option of a graphics card: asks, puts back what was there and takes the tick away.</summary>
+    private async Task UndoOptionAsync(HistoryEntry entry)
+    {
+        if (GpuOptionRun.OptionOf(entry) is not { } option)
+        {
+            return;
+        }
+
+        string name = Strings.Get($"Option_{option}");
+        var dialog = Dialogs.Create(
+            XamlRoot,
+            Strings.Get("Undo_Title"),
+            Dialogs.Text(Strings.Format(AmdPart.Of(option) is null ? "Undo_Body" : "Undo_BodyPart", name)),
+            primary: Strings.Get("History_Undo"),
+            secondary: null,
+            close: Strings.Get("Dialog_Cancel"));
+        dialog.DefaultButton = ContentDialogButton.Primary;
+        _asking = true;
+        try
+        {
+            if (await Dialogs.ShowAsync(dialog) != ContentDialogResult.Primary)
+            {
+                return;
+            }
+        }
+        finally
+        {
+            _asking = false;
+        }
+
+        ResultBar.IsOpen = false;
+        using var runLock = TakeLock(out bool lockError);
+        if (runLock is null)
+        {
+            if (!lockError)
+            {
+                ShowResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Get("Error_LockHeld"));
+            }
+
+            return;
+        }
+
+        if (EngineCalls.Current.OpenHistory(out string? historyError) is not { } history)
+        {
+            ShowResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Format("History_LoadError", historyError ?? ""));
+            return;
+        }
+
+        SetBusy(true, Strings.Format("Undo_Busy", name));
+        var runLog = new RunLog(LogKind.Rollback, DateTimeOffset.UtcNow);
+        runLog.Line($"Undo: {LogLines.Entry(entry)}, history entry {entry.Id}");
+        try
+        {
+            var outcome = await Task.Run(() => EngineCalls.Current.UndoOption(history, entry));
+            runLog.Line(LogLines.Entry(outcome.Entry));
+            string? log = AppLogs.Save(runLog, outcome.Succeeded ? LogResult.Succeeded : LogResult.Failed, LogLines.Entry(outcome.Entry));
+            if (!outcome.Succeeded)
+            {
+                ShowResult(InfoBarSeverity.Error, Strings.Get("Option_NotUndone"), outcome.Entry.Message ?? "", log: log);
+                return;
+            }
+
+            Activity.RestartDue |= outcome.RebootRequired;
+
+            // WHY: the tick would apply it again with the next driver.
+            var settings = GpuOptionRun.VendorOf(entry) is { } vendor ? AppConfig.Settings.WithOption(vendor, option, chosen: false) : AppConfig.Settings;
+            string body = AppConfig.TrySave(settings, out string? error)
+                ? Strings.Format("Undo_DoneBody", name)
+                : Strings.Format("Error_SaveSettings", error ?? "");
+            ShowResult(
+                outcome.RebootRequired || error is not null ? InfoBarSeverity.Warning : InfoBarSeverity.Success,
+                Strings.Get(outcome.RebootRequired ? "Restore_Restart" : "Undo_Done"),
+                body,
+                outcome.RebootRequired,
+                log);
+        }
+        catch (Exception ex)
+        {
+            // WHY every exception: this runs from a click handler nobody awaits, so anything escaping it ends the app.
+            ShowResult(InfoBarSeverity.Error, Strings.Get("Option_NotUndone"), ex.Message, log: AppLogs.SaveFailure(runLog, ex.Message));
+        }
+        finally
+        {
+            SetBusy(false, "");
             ShowList(history.Current);
         }
     }

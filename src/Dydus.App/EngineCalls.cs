@@ -57,6 +57,9 @@ internal sealed record EngineCalls
 
     public Func<RollbackPlan, HistoryFile, RollbackOutcome> RollBack { get; init; } = Rollback.Run;
 
+    /// <summary>Undoes an advanced option of a graphics card.</summary>
+    public Func<HistoryFile, HistoryEntry, RollbackOutcome> UndoOption { get; init; } = GpuOptionRun.Undo;
+
     public HistoryOpener OpenHistory { get; init; } = HistoryFile.TryOpen;
 
     public Func<FileStream?> TakeRunLock { get; init; } = RunLock.TryTake;

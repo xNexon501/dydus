@@ -7,6 +7,46 @@
     Background="Transparent">
 
     <Page.Resources>
+        <!-- A tick and, under its name, what it does. -->
+        <DataTemplate x:Key="OptionTemplate" x:DataType="local:GpuOptionItem">
+            <CheckBox IsChecked="{x:Bind IsChosen, Mode=OneWay}" Click="OnOptionClick" Padding="10,5,0,5" HorizontalAlignment="Stretch"
+                      AutomationProperties.Name="{x:Bind Name}" AutomationProperties.HelpText="{x:Bind What}">
+                <StackPanel>
+                    <TextBlock Text="{x:Bind Name}" TextWrapping="Wrap" />
+                    <TextBlock Text="{x:Bind What}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+            </CheckBox>
+        </DataTemplate>
+
+        <Style x:Key="OptionBox" TargetType="StackPanel">
+            <Setter Property="Padding" Value="14,10,14,8" />
+            <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+            <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+
+        <!-- WHY in the accent color: the heading says what a tick does, so it must stand out from the options. -->
+        <Style x:Key="OptionHeading" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+            <Setter Property="AutomationProperties.HeadingLevel" Value="Level3" />
+        </Style>
+
+        <DataTemplate x:Key="OptionGroupTemplate" x:DataType="local:GpuOptionGroup">
+            <StackPanel Style="{StaticResource OptionBox}" Margin="0,0,0,8">
+                <Grid ColumnSpacing="10" Margin="0,0,0,2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{x:Bind Title}" Style="{StaticResource OptionHeading}" />
+                    <TextBlock Grid.Column="1" Text="{x:Bind Note}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" VerticalAlignment="Bottom" Margin="0,0,0,1"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </Grid>
+                <ItemsControl ItemsSource="{x:Bind Options}" ItemTemplate="{StaticResource OptionTemplate}" IsTabStop="False" />
+            </StackPanel>
+        </DataTemplate>
+
         <!-- Laid out like a row of the results on the Drivers tab; under it, quieter, the choice of the driver version. -->
         <DataTemplate x:Key="GpuTemplate" x:DataType="local:GpuRow">
             <StackPanel Margin="0,0,0,8" CornerRadius="{StaticResource ControlCornerRadius}"
@@ -64,6 +104,41 @@
                                          Click="OnIntelPageClick" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" />
                     </StackPanel>
                 </Grid>
+                <!-- A part of the card and not a box in it, so the Expander's own frame and background are off. -->
+                <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" MinHeight="40" Padding="52,0,16,14"
+                          Visibility="{x:Bind OptionsVisibility, Mode=OneWay}" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}">
+                    <Expander.Resources>
+                        <ResourceDictionary>
+                            <ResourceDictionary.ThemeDictionaries>
+                                <ResourceDictionary x:Key="Default">
+                                    <StaticResource x:Key="ExpanderHeaderBackground" ResourceKey="SubtleFillColorTransparentBrush" />
+                                    <StaticResource x:Key="ExpanderContentBackground" ResourceKey="SubtleFillColorTransparentBrush" />
+                                </ResourceDictionary>
+                                <ResourceDictionary x:Key="Light">
+                                    <StaticResource x:Key="ExpanderHeaderBackground" ResourceKey="SubtleFillColorTransparentBrush" />
+                                    <StaticResource x:Key="ExpanderContentBackground" ResourceKey="SubtleFillColorTransparentBrush" />
+                                </ResourceDictionary>
+                                <ResourceDictionary x:Key="HighContrast" />
+                            </ResourceDictionary.ThemeDictionaries>
+                            <Thickness x:Key="ExpanderHeaderBorderThickness">0,1,0,0</Thickness>
+                            <Thickness x:Key="ExpanderContentDownBorderThickness">0</Thickness>
+                        </ResourceDictionary>
+                    </Expander.Resources>
+                    <Expander.Header>
+                        <TextBlock x:Uid="Options_Title" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="36,0,0,0" />
+                    </Expander.Header>
+                    <StackPanel>
+                        <StackPanel Style="{StaticResource OptionBox}" Margin="0,0,0,8">
+                            <TextBlock x:Uid="Options_Always" Style="{StaticResource OptionHeading}" />
+                            <TextBlock x:Uid="Options_AlwaysWhat" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                        <ItemsControl ItemsSource="{x:Bind OptionGroups}" ItemTemplate="{StaticResource OptionGroupTemplate}" IsTabStop="False" />
+                        <Border BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}" BorderThickness="2,0,0,0" Padding="10,2,0,2" Margin="0,0,0,8">
+                            <TextBlock Text="{x:Bind OptionsLeftOut}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </Border>
+                        <TextBlock x:Uid="Options_Remembered" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </Expander>
             </StackPanel>
         </DataTemplate>
     </Page.Resources>

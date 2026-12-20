@@ -265,9 +265,6 @@
   <data name="History_Refresh.Content" xml:space="preserve">
     <value>Refresh</value>
   </data>
-  <data name="History_Restore.Content" xml:space="preserve">
-    <value>Restore previous</value>
-  </data>
   <data name="History_Empty.Text" xml:space="preserve">
     <value>No driver changes yet.</value>
   </data>
@@ -2378,5 +2375,155 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   </data>
   <data name="History_RunAll_Many" xml:space="preserve">
     <value>{0} drivers installed</value>
+  </data>
+  <data name="History_Restore" xml:space="preserve">
+    <value>Restore previous</value>
+  </data>
+  <data name="History_Undo" xml:space="preserve">
+    <value>Undo</value>
+  </data>
+  <data name="History_RunUndo" xml:space="preserve">
+    <value>option undone</value>
+  </data>
+  <data name="Options_Title.Text" xml:space="preserve">
+    <value>Advanced options</value>
+  </data>
+  <data name="Options_Always.Text" xml:space="preserve">
+    <value>Always installed</value>
+  </data>
+  <data name="Options_AlwaysWhat.Text" xml:space="preserve">
+    <value>The display driver and the sound over HDMI and DisplayPort</value>
+  </data>
+  <data name="Options_Remembered.Text" xml:space="preserve">
+    <value>DYDUŚ remembers this choice. You can undo the changed settings in History.</value>
+  </data>
+  <data name="Options_LeftOut_Nvidia" xml:space="preserve">
+    <value>Not installed: the NVIDIA App, telemetry, recording (ShadowPlay), FrameView and the virtual sound card.</value>
+  </data>
+  <data name="Options_LeftOut_Amd" xml:space="preserve">
+    <value>Not installed: the AMD User Experience Program (telemetry), recording and the VR add-on.</value>
+  </data>
+  <data name="OptionGroup_Add" xml:space="preserve">
+    <value>Add to the driver</value>
+  </data>
+  <data name="OptionGroup_Add_Note" xml:space="preserve">
+    <value>By default nothing on this list is installed</value>
+  </data>
+  <data name="OptionGroup_Disable" xml:space="preserve">
+    <value>Disable in the driver</value>
+  </data>
+  <data name="OptionGroup_Disable_Note" xml:space="preserve">
+    <value>By default nothing on this list is disabled</value>
+  </data>
+  <data name="OptionGroup_More" xml:space="preserve">
+    <value>More</value>
+  </data>
+  <data name="Option_PhysX" xml:space="preserve">
+    <value>Install PhysX</value>
+  </data>
+  <data name="Option_PhysX_What" xml:space="preserve">
+    <value>Needed only by some older games</value>
+  </data>
+  <data name="Option_AudioSleepOff" xml:space="preserve">
+    <value>Disable HDMI audio sleep</value>
+  </data>
+  <data name="Option_AudioSleepOff_What" xml:space="preserve">
+    <value>The sleep cuts off the start of a sound after a moment of silence</value>
+  </data>
+  <data name="Option_AudioSleepOff_Done" xml:space="preserve">
+    <value>HDMI audio sleep disabled</value>
+  </data>
+  <data name="Option_AnselOff" xml:space="preserve">
+    <value>Disable Ansel</value>
+  </data>
+  <data name="Option_AnselOff_What" xml:space="preserve">
+    <value>Pictures and filters in games</value>
+  </data>
+  <data name="Option_AnselOff_Done" xml:space="preserve">
+    <value>Ansel disabled</value>
+  </data>
+  <data name="Option_CrashDefenderOff" xml:space="preserve">
+    <value>Disable AMD Crash Defender</value>
+  </data>
+  <data name="Option_CrashDefenderOff_What" xml:space="preserve">
+    <value>A background service that saves data after the driver crashes</value>
+  </data>
+  <data name="Option_CrashDefenderOff_Done" xml:space="preserve">
+    <value>AMD Crash Defender disabled</value>
+  </data>
+  <data name="Option_ControllerEmulationOff" xml:space="preserve">
+    <value>Disable controller emulation</value>
+  </data>
+  <data name="Option_ControllerEmulationOff_What" xml:space="preserve">
+    <value>A virtual gamepad for AMD Link</value>
+  </data>
+  <data name="Option_ControllerEmulationOff_Done" xml:space="preserve">
+    <value>Controller emulation disabled</value>
+  </data>
+  <data name="Option_NoiseSuppressionOff" xml:space="preserve">
+    <value>Disable noise suppression</value>
+  </data>
+  <data name="Option_NoiseSuppressionOff_What" xml:space="preserve">
+    <value>Cleans up the sound of the microphone</value>
+  </data>
+  <data name="Option_NoiseSuppressionOff_Done" xml:space="preserve">
+    <value>Noise suppression disabled</value>
+  </data>
+  <data name="Option_OverlaysOff" xml:space="preserve">
+    <value>Disable MPO overlays</value>
+  </data>
+  <data name="Option_OverlaysOff_What" xml:space="preserve">
+    <value>Helps when the screen flickers or goes black. May have no effect on newer versions of Windows.</value>
+  </data>
+  <data name="Option_OverlaysOff_Done" xml:space="preserve">
+    <value>MPO overlays disabled</value>
+  </data>
+  <data name="Option_DlssIndicator" xml:space="preserve">
+    <value>Show the DLSS indicator</value>
+  </data>
+  <data name="Option_DlssIndicator_What" xml:space="preserve">
+    <value>A text in the corner of the game with the DLSS version</value>
+  </data>
+  <data name="Option_DlssIndicator_Done" xml:space="preserve">
+    <value>DLSS indicator shown</value>
+  </data>
+  <data name="Option_Applied" xml:space="preserve">
+    <value>Done</value>
+  </data>
+  <data name="Option_Undone" xml:space="preserve">
+    <value>Undone.</value>
+  </data>
+  <data name="Option_Failed" xml:space="preserve">
+    <value>This did not work, the log says why.</value>
+  </data>
+  <data name="Option_NotUndone" xml:space="preserve">
+    <value>Not undone</value>
+  </data>
+  <data name="Versions_Option" xml:space="preserve">
+    <value>Option: {0}</value>
+  </data>
+  <data name="Details_Option" xml:space="preserve">
+    <value>Option</value>
+  </data>
+  <data name="Gpu_ConfirmOptions" xml:space="preserve">
+    <value>Advanced options you chose:</value>
+  </data>
+  <data name="Undo_Title" xml:space="preserve">
+    <value>Undo this change?</value>
+  </data>
+  <data name="Undo_Body" xml:space="preserve">
+    <value>"{0}": the setting goes back to what it was before.</value>
+  </data>
+  <data name="Undo_BodyPart" xml:space="preserve">
+    <value>"{0}": this part of the driver is installed again from the saved copy.</value>
+  </data>
+  <data name="Undo_Busy" xml:space="preserve">
+    <value>Undoing "{0}"...</value>
+  </data>
+  <data name="Undo_Done" xml:space="preserve">
+    <value>Change undone</value>
+  </data>
+  <data name="Undo_DoneBody" xml:space="preserve">
+    <value>"{0}" is no longer ticked in the advanced options.</value>
   </data>
 </root>

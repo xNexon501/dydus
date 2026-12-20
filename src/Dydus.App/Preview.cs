@@ -83,6 +83,7 @@ internal static partial class Preview
             Scan = Devices,
             PrepareRollback = PrepareRollback,
             RollBack = RollBack,
+            UndoOption = UndoOption,
             OpenHistory = OpenHistory,
             TakeRunLock = TakeRunLock,
             ReadBackground = () => _background,
@@ -449,7 +450,17 @@ internal static partial class Preview
             var entry = EntryFor(history, check.Gpu.Device, candidate, check.Gpu.Device.HardwareIds[0], result, message);
             history.Add(entry);
             progress.Report(new EntryRecorded(0, entry));
-            return new UpdateOutcome([entry], stop);
+            List<HistoryEntry> entries = [entry];
+            bool installed = result is InstallResult.Installed or InstallResult.RebootRequired;
+            foreach (var option in options.GraphicsOptions.Where(o => installed && o != GpuOption.PhysX))
+            {
+                var applied = OptionEntry(entry, option) with { Id = history.Current.NewId(DateTimeOffset.Now) };
+                history.Add(applied);
+                entries.Add(applied);
+                progress.Report(new EntryRecorded(entries.Count - 1, applied));
+            }
+
+            return new UpdateOutcome(entries, stop);
         }
 
         try
@@ -500,6 +511,43 @@ internal static partial class Preview
         };
         history.Add(rollback);
         return new RollbackOutcome(rollback, RebootRequired: false);
+    }
+
+    /// <summary>One of each ending: a restart, a failure, done.</summary>
+    private static HistoryEntry OptionEntry(HistoryEntry driver, GpuOption option)
+    {
+        var none = new HistoryDriver(null, null, null, null);
+        var (result, message) = option switch
+        {
+            GpuOption.OverlaysOff => (InstallResult.RebootRequired, Updater.RestartReason),
+            GpuOption.AnselOff => (InstallResult.Failed, "Ansel did not change"),
+            _ => (InstallResult.Installed, (string?)null),
+        };
+        return driver with
+        {
+            Old = none,
+            New = none,
+            BackupFolder = null,
+            Result = result,
+            Message = message,
+            Option = new HistoryOption(option.ToString(), [.. (GpuSetting.Of(option)?.Values ?? []).Select(v => new HistoryValue(v.Name, null, v.Value))]),
+        };
+    }
+
+    private static RollbackOutcome UndoOption(HistoryFile history, HistoryEntry entry)
+    {
+        Pause(2);
+        bool restart = GpuOptionRun.OptionOf(entry) == GpuOption.OverlaysOff;
+        var undone = entry with
+        {
+            Id = history.Current.NewId(DateTimeOffset.Now),
+            Time = DateTimeOffset.Now,
+            Source = Rollback.SourcePrefix + entry.Id,
+            Result = InstallResult.RolledBack,
+            Message = restart ? Updater.RestartReason : null,
+        };
+        history.Add(undone);
+        return new RollbackOutcome(undone, restart);
     }
 
     private static DateOnly Day(string text) => DateOnly.ParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture);

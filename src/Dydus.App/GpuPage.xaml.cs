@@ -39,6 +39,9 @@ public sealed partial class GpuPage : Page
         _installTimer = DispatcherQueue.CreateTimer();
         _installTimer.Interval = TimeSpan.FromSeconds(1);
         _installTimer.Tick += (_, _) => ShowInstallTime();
+
+        // An option ticked on one card can belong to the others too, and an undo in the history takes a tick away.
+        AppConfig.Changed += (_, _) => ShowOptions();
     }
 
     /// <summary>The cards of the last check, as they are now; null before the first one.</summary>
@@ -341,6 +344,24 @@ public sealed partial class GpuPage : Page
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    private void ShowOptions()
+    {
+        foreach (var row in _rows)
+        {
+            row.ShowOptions();
+        }
+    }
+
+    private void OnOptionClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox { DataContext: GpuOptionItem item } box
+            && !AppConfig.TrySave(AppConfig.Settings.WithOption(item.Vendor, item.Option, box.IsChecked == true), out string? error))
+        {
+            ShowError(Strings.Format("Error_SaveSettings", error ?? ""));
+            ShowOptions();
+        }
+    }
+
     /// <summary>Puts the link at the end of a card's footer under the rest when it doesn't fit next to it.</summary>
     private void OnFooterSizeChanged(object sender, SizeChangedEventArgs e)
     {
@@ -375,7 +396,9 @@ public sealed partial class GpuPage : Page
             return;
         }
 
-        if (await ConfirmAsync(check) is not { } autoRestart)
+        // WHY read once: what the question shows is what gets installed.
+        var chosen = AppConfig.Settings.OptionsFor(check.Gpu.Vendor);
+        if (await ConfirmAsync(check, chosen) is not { } autoRestart)
         {
             return;
         }
@@ -414,6 +437,7 @@ public sealed partial class GpuPage : Page
         var runLog = new RunLog(LogKind.GraphicsUpdate, DateTimeOffset.UtcNow);
         RunLogView.Attach(runLog);
         runLog.Line($"Planned: {check.Gpu.Device.DisplayName}: {check.Gpu.Device.Driver?.Version ?? "no driver"} -> {check.Offer!.Name} ({check.Offer.Vendor}, {check.Channel})");
+        runLog.Line($"Advanced options: {(chosen.Count == 0 ? "none" : string.Join(", ", chosen.Select(GpuOptions.Name)))}");
         using var cancel = new CancellationTokenSource();
         _runCancel = cancel;
         UpdateOutcome outcome;
@@ -422,7 +446,7 @@ public sealed partial class GpuPage : Page
         Changed?.Invoke(this, EventArgs.Empty);
         try
         {
-            var options = new UpdateOptions(AskWhenRestoreOff: (byPolicy, ct) => RunDialogs.AskRestoreOffAsync(this, text => RestorePointText.Text = text, byPolicy, ct));
+            var options = new UpdateOptions(AskWhenRestoreOff: (byPolicy, ct) => RunDialogs.AskRestoreOffAsync(this, text => RestorePointText.Text = text, byPolicy, ct)) { GraphicsOptions = chosen };
             var progress = new Progress<UpdateEvent>(e =>
             {
                 if (LogLines.Event(e) is { } line)
@@ -475,7 +499,7 @@ public sealed partial class GpuPage : Page
     }
 
     /// <summary>The confirm dialog. Null when the user cancelled, otherwise whether to restart automatically.</summary>
-    private async Task<bool?> ConfirmAsync(GpuCheck check)
+    private async Task<bool?> ConfirmAsync(GpuCheck check, IReadOnlyList<GpuOption> chosen)
     {
         var offer = check.Offer!;
         var content = new StackPanel { Spacing = 12, MaxWidth = 520 };
@@ -488,6 +512,11 @@ public sealed partial class GpuPage : Page
             GpuRow.Size(offer.SizeBytes),
             offer.DownloadFrom)));
         content.Children.Add(Dialogs.Text(offer.Vendor == GpuVendor.Intel ? Strings.Get("Gpu_ConfirmBodyIntel") : Strings.Format("Gpu_ConfirmBody", GpuRow.VendorName(offer.Vendor))));
+
+        if (chosen.Count > 0)
+        {
+            content.Children.Add(Dialogs.Text(Strings.Get("Gpu_ConfirmOptions") + string.Concat(chosen.Select(o => "\n- " + Strings.Get($"Option_{o}")))));
+        }
 
         // WHY only for NVIDIA/AMD: their packages are the ones a laptop maker's own driver can rank above.
         if (_laptop && offer.Vendor is GpuVendor.Nvidia or GpuVendor.Amd)
@@ -627,6 +656,12 @@ public sealed partial class GpuPage : Page
                 {
                     _installTimer.Stop();
                     card.Done(r.Entry);
+                }
+                else if (r.Entry.Option is not null)
+                {
+                    var option = new UpdateItem { Name = OptionText.Name(r.Entry), Versions = "" };
+                    option.Done(r.Entry);
+                    _runItems.Add(option);
                 }
                 else
                 {

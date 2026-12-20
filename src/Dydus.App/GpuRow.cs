@@ -25,6 +25,8 @@ public sealed partial class GpuRow : INotifyPropertyChanged
             _ => [],
         };
         ChannelNames = [.. Channels.Select(ChannelName)];
+        OptionGroups = GpuOptionGroup.For(check.Gpu.Vendor);
+        ShowOptions();
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -80,12 +82,29 @@ public sealed partial class GpuRow : INotifyPropertyChanged
 
     public Visibility IntelPageVisibility => Show(IntelPage is not null);
 
+    /// <summary>"Advanced options", in groups; empty for Intel.</summary>
+    public IReadOnlyList<GpuOptionGroup> OptionGroups { get; }
+
+    /// <summary>WHY only with a driver to install: the options are applied with it.</summary>
+    public Visibility OptionsVisibility => Show(OptionGroups.Count > 0 && Check.HasUpdate && !IsChecking);
+
+    public string OptionsLeftOut => OptionGroups.Count > 0 ? Strings.Get($"Options_LeftOut_{Check.Gpu.Vendor}") : "";
+
     public Visibility FooterVisibility => Show(HasChannelChoice(Check) || ReleaseNotes is not null || IntelPage is not null);
 
     internal static GpuRow From(GpuCheck check)
     {
         ArgumentNullException.ThrowIfNull(check);
         return new GpuRow(check);
+    }
+
+    /// <summary>Shows the saved ticks.</summary>
+    internal void ShowOptions()
+    {
+        foreach (var option in OptionGroups.SelectMany(g => g.Options))
+        {
+            option.Show(AppConfig.Settings);
+        }
     }
 
     /// <summary>Shows the same card's new check.</summary>

@@ -40,7 +40,7 @@ public sealed class HistoryHeading : HistoryItem
         When = WhenOf(run.Time.ToLocalTime());
         Text = run switch
         {
-            { IsRollback: true } => Strings.Get("History_RunRollback"),
+            { IsRollback: true } => Strings.Get(run.Shown.Concat(run.Folded).All(e => e.Option is not null) ? "History_RunUndo" : "History_RunRollback"),
             _ when run.Shown.Concat(run.Folded).Any(e => HistoryRuns.CardVendor(e) is not null) => Strings.Get("History_RunCard"),
             { Installed: 0, Stopped: true } => Strings.Get("History_RunNothingStopped"),
             { Installed: 0 } => Strings.Get("History_RunNothing"),
@@ -101,6 +101,8 @@ public sealed partial class HistoryRow : HistoryItem
 
     public bool CanRestore { get; init; }
 
+    public string RestoreText => Strings.Get(Entry.Option is null ? "History_Restore" : "History_Undo");
+
     public Visibility RestoreVisibility => CanRestore ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>The log of a driver that was not installed, while it is kept.</summary>
@@ -141,13 +143,14 @@ public sealed partial class HistoryRow : HistoryItem
 
         return items;
 
-        HistoryRow Row(HistoryEntry e) => From(e, Rollback.CanRollBack(history, e), RunMarks.Of(e) == RunMark.Failed ? LogFiles.OfRun(logs, e.Time)?.Path : null);
+        HistoryRow Row(HistoryEntry e) => From(e, Rollback.CanRollBack(history, e) || GpuOptionRun.CanUndo(history, e), RunMarks.Of(e) == RunMark.Failed ? LogFiles.OfRun(logs, e.Time)?.Path : null);
     }
 
     private static HistoryRow From(HistoryEntry e, bool canRestore, string? logPath) => new(e)
     {
         Name = NameOf(e),
-        Versions = e.Result is InstallResult.Failed or InstallResult.KeptCurrent ? ""
+        Versions = e.Option is not null ? Strings.Format("Versions_Option", e.DeviceName)
+            : e.Result is InstallResult.Failed or InstallResult.KeptCurrent ? ""
             : e.Addon is { } addon ? Strings.Format("Versions_Addon", addon)
             : VersionsOf(e),
         Text = TextOf(e),
@@ -158,6 +161,11 @@ public sealed partial class HistoryRow : HistoryItem
 
     private static string TextOf(HistoryEntry e)
     {
+        if (e.Option is not null)
+        {
+            return OptionText.Result(e, PendingRestart.IsDue(e, Activity.WindowsStarted));
+        }
+
         // WHY the engine's message as is for a rollback: there are no plain words for those; for an install it is in the details.
         if (HistoryRuns.IsRollback(e))
         {
@@ -181,7 +189,8 @@ public sealed partial class HistoryRow : HistoryItem
 
     /// <summary>WHY not always the device's own name: without a driver it has only its bus's, or that of Windows' basic driver.</summary>
     internal static string NameOf(HistoryEntry e) =>
-        HistoryRuns.CardVendor(e) is { } vendor && (e.Old.Version is null || HistoryRuns.HadBasicDriver(e)) ? Strings.Format("Card_Nameless", GpuRow.VendorName(vendor))
+        e.Option is not null ? OptionText.Name(e)
+        : HistoryRuns.CardVendor(e) is { } vendor && (e.Old.Version is null || HistoryRuns.HadBasicDriver(e)) ? Strings.Format("Card_Nameless", GpuRow.VendorName(vendor))
         : e.Old.Version is null && Enum.TryParse<DeviceKind>(e.Kind, out var kind) && Enum.IsDefined(kind) && kind != DeviceKind.Other ? DeviceText.KindName(kind, PackageNames.ShortMaker(e.New.Provider))
         : e.DeviceName;
 
@@ -206,12 +215,22 @@ public sealed partial class HistoryRow : HistoryItem
     private static string DetailsOf(HistoryEntry e) => string.Join('\n',
         $"{Strings.Get("Details_Device")}: {e.DeviceInstanceId}",
         $"{Strings.Get("Details_MatchedId")}: {e.MatchedId}",
-        $"{Strings.Get("Details_OldDriver")}: {Driver(e.Old)}",
-        $"{Strings.Get("Details_NewDriver")}: {Driver(e.New)}",
+        Changes(e),
         $"{Strings.Get("Details_Source")}: {e.Source}",
         $"{Strings.Get("Details_Backup")}: {e.BackupFolder ?? Strings.Get(e.Old.InfName is null ? "Details_None" : "Details_NoBackup")}",
         $"{Strings.Get("Details_RestorePoint")}: {e.RestorePoint?.ToString(CultureInfo.InvariantCulture) ?? Strings.Get("Details_None")}",
         $"{Strings.Get("Details_Entry")}: {e.Id}") + (e.Message is { Length: > 0 } message ? $"\n{Strings.Get("Details_Message")}: {message}" : "");
+
+    private static string Changes(HistoryEntry e)
+    {
+        if (e.Option is not { } option)
+        {
+            return $"{Strings.Get("Details_OldDriver")}: {Driver(e.Old)}\n{Strings.Get("Details_NewDriver")}: {Driver(e.New)}";
+        }
+
+        string Number(uint? value) => value?.ToString(CultureInfo.InvariantCulture) ?? Strings.Get("Details_None");
+        return string.Join('\n', option.Values.Select(v => $"{v.Name}: {Number(v.Old)} -> {Number(v.New)}").Prepend($"{Strings.Get("Details_Option")}: {option.Option}"));
+    }
 
     private static string Driver(HistoryDriver d) => d.Version is null && d.InfName is null && d.Release is null
         ? Strings.Get("Row_NoDriver")

@@ -264,9 +264,6 @@
   <data name="History_Refresh.Content" xml:space="preserve">
     <value>Odśwież</value>
   </data>
-  <data name="History_Restore.Content" xml:space="preserve">
-    <value>Przywróć poprzedni</value>
-  </data>
   <data name="History_Empty.Text" xml:space="preserve">
     <value>Brak zmian sterowników.</value>
   </data>
@@ -2380,5 +2377,155 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   </data>
   <data name="History_RunAll_Many" xml:space="preserve">
     <value>zainstalowano {0} sterowników</value>
+  </data>
+  <data name="History_Restore" xml:space="preserve">
+    <value>Przywróć poprzedni</value>
+  </data>
+  <data name="History_Undo" xml:space="preserve">
+    <value>Cofnij</value>
+  </data>
+  <data name="History_RunUndo" xml:space="preserve">
+    <value>cofnięcie opcji</value>
+  </data>
+  <data name="Options_Title.Text" xml:space="preserve">
+    <value>Opcje zaawansowane</value>
+  </data>
+  <data name="Options_Always.Text" xml:space="preserve">
+    <value>Zawsze instalowane</value>
+  </data>
+  <data name="Options_AlwaysWhat.Text" xml:space="preserve">
+    <value>Sterownik ekranu oraz dźwięk przez HDMI i DisplayPort</value>
+  </data>
+  <data name="Options_Remembered.Text" xml:space="preserve">
+    <value>DYDUŚ zapamięta ten wybór. Zmiany ustawień cofniesz w Historii.</value>
+  </data>
+  <data name="Options_LeftOut_Nvidia" xml:space="preserve">
+    <value>Nie instalujemy: NVIDIA App, telemetrii, nagrywania (ShadowPlay), FrameView i wirtualnej karty dźwiękowej.</value>
+  </data>
+  <data name="Options_LeftOut_Amd" xml:space="preserve">
+    <value>Nie instalujemy: AMD User Experience Program (telemetria), nagrywania ani dodatku VR.</value>
+  </data>
+  <data name="OptionGroup_Add" xml:space="preserve">
+    <value>Dodaj do sterownika</value>
+  </data>
+  <data name="OptionGroup_Add_Note" xml:space="preserve">
+    <value>Domyślnie nic z tej listy się nie instaluje</value>
+  </data>
+  <data name="OptionGroup_Disable" xml:space="preserve">
+    <value>Wyłącz w sterowniku</value>
+  </data>
+  <data name="OptionGroup_Disable_Note" xml:space="preserve">
+    <value>Domyślnie nic z tej listy nie jest wyłączone</value>
+  </data>
+  <data name="OptionGroup_More" xml:space="preserve">
+    <value>Dodatkowo</value>
+  </data>
+  <data name="Option_PhysX" xml:space="preserve">
+    <value>Zainstaluj PhysX</value>
+  </data>
+  <data name="Option_PhysX_What" xml:space="preserve">
+    <value>Potrzebny tylko niektórym starszym grom</value>
+  </data>
+  <data name="Option_AudioSleepOff" xml:space="preserve">
+    <value>Wyłącz usypianie dźwięku HDMI</value>
+  </data>
+  <data name="Option_AudioSleepOff_What" xml:space="preserve">
+    <value>Usypianie ucina początek dźwięku po chwili ciszy</value>
+  </data>
+  <data name="Option_AudioSleepOff_Done" xml:space="preserve">
+    <value>Wyłączono usypianie dźwięku HDMI</value>
+  </data>
+  <data name="Option_AnselOff" xml:space="preserve">
+    <value>Wyłącz Ansel</value>
+  </data>
+  <data name="Option_AnselOff_What" xml:space="preserve">
+    <value>Zdjęcia i filtry w grach</value>
+  </data>
+  <data name="Option_AnselOff_Done" xml:space="preserve">
+    <value>Wyłączono Ansel</value>
+  </data>
+  <data name="Option_CrashDefenderOff" xml:space="preserve">
+    <value>Wyłącz AMD Crash Defender</value>
+  </data>
+  <data name="Option_CrashDefenderOff_What" xml:space="preserve">
+    <value>Usługa w tle, która zapisuje dane po awarii sterownika</value>
+  </data>
+  <data name="Option_CrashDefenderOff_Done" xml:space="preserve">
+    <value>Wyłączono AMD Crash Defender</value>
+  </data>
+  <data name="Option_ControllerEmulationOff" xml:space="preserve">
+    <value>Wyłącz emulację kontrolera</value>
+  </data>
+  <data name="Option_ControllerEmulationOff_What" xml:space="preserve">
+    <value>Wirtualny pad dla AMD Link</value>
+  </data>
+  <data name="Option_ControllerEmulationOff_Done" xml:space="preserve">
+    <value>Wyłączono emulację kontrolera</value>
+  </data>
+  <data name="Option_NoiseSuppressionOff" xml:space="preserve">
+    <value>Wyłącz tłumienie szumów</value>
+  </data>
+  <data name="Option_NoiseSuppressionOff_What" xml:space="preserve">
+    <value>Czyszczenie dźwięku mikrofonu</value>
+  </data>
+  <data name="Option_NoiseSuppressionOff_Done" xml:space="preserve">
+    <value>Wyłączono tłumienie szumów</value>
+  </data>
+  <data name="Option_OverlaysOff" xml:space="preserve">
+    <value>Wyłącz nakładki MPO</value>
+  </data>
+  <data name="Option_OverlaysOff_What" xml:space="preserve">
+    <value>Pomaga, gdy ekran miga lub czernieje. Na nowszych Windowsach może nie zadziałać.</value>
+  </data>
+  <data name="Option_OverlaysOff_Done" xml:space="preserve">
+    <value>Wyłączono nakładki MPO</value>
+  </data>
+  <data name="Option_DlssIndicator" xml:space="preserve">
+    <value>Pokaż wskaźnik DLSS</value>
+  </data>
+  <data name="Option_DlssIndicator_What" xml:space="preserve">
+    <value>Napis w rogu gry z wersją DLSS</value>
+  </data>
+  <data name="Option_DlssIndicator_Done" xml:space="preserve">
+    <value>Włączono wskaźnik DLSS</value>
+  </data>
+  <data name="Option_Applied" xml:space="preserve">
+    <value>Gotowe</value>
+  </data>
+  <data name="Option_Undone" xml:space="preserve">
+    <value>Cofnięto.</value>
+  </data>
+  <data name="Option_Failed" xml:space="preserve">
+    <value>Nie udało się, w logu jest powód.</value>
+  </data>
+  <data name="Option_NotUndone" xml:space="preserve">
+    <value>Nie cofnięto</value>
+  </data>
+  <data name="Versions_Option" xml:space="preserve">
+    <value>Opcja: {0}</value>
+  </data>
+  <data name="Details_Option" xml:space="preserve">
+    <value>Opcja</value>
+  </data>
+  <data name="Gpu_ConfirmOptions" xml:space="preserve">
+    <value>Wybrane opcje zaawansowane:</value>
+  </data>
+  <data name="Undo_Title" xml:space="preserve">
+    <value>Cofnąć tę zmianę?</value>
+  </data>
+  <data name="Undo_Body" xml:space="preserve">
+    <value>"{0}": ustawienie wróci do tego, co było wcześniej.</value>
+  </data>
+  <data name="Undo_BodyPart" xml:space="preserve">
+    <value>"{0}": ta część sterownika zostanie znów zainstalowana z zapisanej kopii.</value>
+  </data>
+  <data name="Undo_Busy" xml:space="preserve">
+    <value>Cofanie "{0}"...</value>
+  </data>
+  <data name="Undo_Done" xml:space="preserve">
+    <value>Zmiana cofnięta</value>
+  </data>
+  <data name="Undo_DoneBody" xml:space="preserve">
+    <value>Opcja "{0}" nie jest już zaznaczona w opcjach zaawansowanych.</value>
   </data>
 </root>

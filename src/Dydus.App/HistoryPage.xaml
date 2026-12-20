@@ -31,7 +31,7 @@
                             <TextBlock Text="{x:Bind Text}" Visibility="{x:Bind local:ScreenText.WhenAny(Text)}" Style="{StaticResource CaptionTextBlockStyle}"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                         </StackPanel>
-                        <Button Grid.Column="2" x:Uid="History_Restore" VerticalAlignment="Center" Visibility="{x:Bind RestoreVisibility}"
+                        <Button Grid.Column="2" Content="{x:Bind RestoreText}" VerticalAlignment="Center" Visibility="{x:Bind RestoreVisibility}"
                                 Click="OnRestoreClick" AutomationProperties.HelpText="{x:Bind Name}" />
                         <Button Grid.Column="2" x:Uid="Log_Show" VerticalAlignment="Center" Visibility="{x:Bind LogVisibility}"
                                 Click="OnShowLogClick" AutomationProperties.HelpText="{x:Bind Name}" />

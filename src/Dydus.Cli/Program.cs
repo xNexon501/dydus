@@ -83,10 +83,12 @@ static int PrintUsage(TextWriter writer, int exitCode)
     writer.WriteLine("  dydus gpu update [--device <instance-id>] [--channel <name>]... [--yes] [--skip-restore-point]");
     writer.WriteLine("      Install the vendor's driver package on one graphics card, silently (administrator");
     writer.WriteLine("      terminal). Creates a restore point and backs up the current display driver.");
+    writer.WriteLine("      The advanced options ticked in the app are applied too.");
     writer.WriteLine("  dydus history [--json]");
     writer.WriteLine("      List past installs with their IDs (administrator terminal).");
     writer.WriteLine("  dydus rollback <id> [--yes]");
-    writer.WriteLine("      Put back the driver an update replaced, on that one device (administrator terminal).");
+    writer.WriteLine("      Put back the driver an update replaced, on that one device, or undo an advanced");
+    writer.WriteLine("      option of a graphics card (administrator terminal).");
     writer.WriteLine("  dydus fix");
     writer.WriteLine("      List the devices that report a problem (a Device Manager error code) and the fixes for each.");
     writer.WriteLine("  dydus fix <instance-id> restart|reinstall|enable [--yes]");

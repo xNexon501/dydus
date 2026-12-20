@@ -124,6 +124,12 @@ public sealed partial class UpdateItem : INotifyPropertyChanged
     /// <summary>The result in a few words, with the reason when there is one.</summary>
     internal static string StatusOf(HistoryEntry entry)
     {
+        if (entry.Option is not null)
+        {
+            bool restart = entry.Result == InstallResult.RebootRequired || entry.Message == Updater.RestartReason;
+            return OptionText.Result(entry, restart) is { Length: > 0 } text ? text : Strings.Get("Option_Applied");
+        }
+
         var reason = InstallReasons.Of(entry);
 
         // WHY alone: these texts already say that it was or was not installed.
