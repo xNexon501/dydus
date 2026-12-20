@@ -642,4 +642,56 @@ public sealed class GpuOptionRunTests : IDisposable
         Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(parts[0].InfPath)!, "amdfendr.sys")));
         Assert.Equal(GpuOption.NoiseSuppressionOff, Assert.IsType<GpuOptionNote>(Assert.Single(_events)).Option);
     }
+
+    /// <summary>A second card of the same model in another slot, with its own HDMI audio (same IDs, other parent).</summary>
+    private (Device Card, Device Audio) AddSecondCard()
+    {
+        var card = _devices[0] with { InstanceId = @"PCI\VEN_1002&DEV_73BF\6&2&0", ParentInstanceId = "PCI\\BUS2" };
+        var bus = _devices[1] with { InstanceId = @"PCI\VEN_1002&DEV_AB28\6&2&1", ParentInstanceId = "PCI\\BUS2" };
+        var audio = _devices[2] with { InstanceId = @"HDAUDIO\FUNC_01&VEN_1002&DEV_AA01\7&2", ParentInstanceId = bus.InstanceId };
+        _devices.AddRange([card, bus, audio]);
+        (_values[$"{audio.InstanceId}|ConservationIdleTime"], _values[$"{audio.InstanceId}|PerformanceIdleTime"]) = (10, 10);
+        return (card, audio);
+    }
+
+    [Fact]
+    public void TwoEqualCards_AudioSleep_OfOneCard_LeavesTheOtherAlone()
+    {
+        var (second, secondAudio) = AddSecondCard();
+
+        Apply(GpuOption.AudioSleepOff);
+
+        Assert.DoesNotContain(_calls, c => c.Contains(secondAudio.InstanceId, StringComparison.Ordinal));
+        Assert.Equal(AudioId, Assert.Single(_recorded).DeviceInstanceId);
+        Assert.Equal((10u, 10u), (_values[$"{secondAudio.InstanceId}|ConservationIdleTime"], _values[$"{secondAudio.InstanceId}|PerformanceIdleTime"]));
+        Assert.Empty(Changes(GpuOption.AudioSleepOff));
+        Assert.Equal([new(GpuOption.AudioSleepOff, true)], GpuOptionRun.Changes(GpuDevices.From(second)!, [GpuOption.AudioSleepOff], _history.Current, Calls()));
+    }
+
+    [Fact]
+    public void TwoEqualCards_UndoOfOneCard_PutsBackOnlyItsOwnAudio()
+    {
+        var (second, secondAudio) = AddSecondCard();
+        Apply(GpuOption.AudioSleepOff);
+        var first = _recorded[0];
+        GpuOptionRun.ApplySettings(GpuDevices.From(second)!, [GpuOption.AudioSleepOff], "Driver 1", false, _history, null, Calls(), null, Record);
+        Assert.Equal(secondAudio.InstanceId, _recorded[^1].DeviceInstanceId);
+
+        Assert.True(Undo(first).Succeeded);
+
+        Assert.Equal((10u, 0u), (_values[$"{AudioId}|ConservationIdleTime"], _values[$"{secondAudio.InstanceId}|ConservationIdleTime"]));
+        Assert.True(GpuOptionRun.CanUndo(_history.Current, _recorded[^1]));
+    }
+
+    [Fact]
+    public void AmdAndNvidia_TheSettingOfThePc_IsOneChange_AndEitherCardTakesItBack()
+    {
+        Apply(GpuOption.OverlaysOff);
+        var nvidia = new Device { InstanceId = @"PCI\VEN_10DE&DEV_2786\4&9&0", FriendlyName = "NVIDIA GeForce RTX 4070", ClassName = "Display", ParentInstanceId = "PCI\\BUS3", Address = 0, HardwareIds = [@"PCI\VEN_10DE&DEV_2786"] };
+        _devices.Add(nvidia);
+        var card = GpuDevices.From(nvidia)!;
+
+        Assert.Empty(GpuOptionRun.Changes(card, [GpuOption.OverlaysOff], _history.Current, Calls()));
+        Assert.Equal([new(GpuOption.OverlaysOff, false)], GpuOptionRun.Changes(card, [], _history.Current, Calls()));
+    }
 }
