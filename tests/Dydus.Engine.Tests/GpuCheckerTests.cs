@@ -161,4 +161,60 @@ public class GpuCheckerTests
     {
         Assert.False(GpuChecker.PointsToIntel(Check(Gpu(NvidiaHwId), null, null)));
     }
+
+    private static GpuDevice Card(string hardwareId, string instance, string provider) =>
+        GpuDevices.From(new Device
+        {
+            InstanceId = hardwareId + instance,
+            FriendlyName = "GPU",
+            ClassName = "Display",
+            HardwareIds = [hardwareId],
+            Driver = new InstalledDriver { Provider = provider, Version = "32.0.21025.1024", Date = new DateOnly(2026, 8, 1) },
+        })!;
+
+    private static GpuDriverOffer Amd() => new()
+    {
+        Vendor = GpuVendor.Amd,
+        Channel = GpuChannel.Recommended,
+        Title = "AMD Software",
+        Version = "26.12.1",
+        Date = new DateOnly(2026, 12, 1),
+        DownloadUrl = new Uri("https://drivers.amd.com/x.exe"),
+    };
+
+    [Fact]
+    public void TwoAmdCardsOfOneModel_AreNotOffered_EvenFromTwoBrands()
+    {
+        var one = Card(@"PCI\VEN_1002&DEV_73BF&SUBSYS_52011849&REV_C1", @"\6&1&0&0008", "Advanced Micro Devices, Inc.");
+        var other = Card(@"PCI\VEN_1002&DEV_73BF&SUBSYS_0E3A1002&REV_C1", @"\6&2&0&0010", "Advanced Micro Devices, Inc.");
+        var check = new GpuCheck(one, GpuChannel.Recommended, Amd(), GpuUpdateState.UpdateAvailable, null, null);
+
+        var refused = GpuChecker.TwinsRefused(check, [one, other]);
+
+        Assert.Equal(GpuUpdateState.IdenticalCards, refused.State);
+        Assert.False(refused.HasUpdate);
+        Assert.Contains("two identical cards", string.Join(" ", LogLines.Gpu(refused)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AmdCardsOfTwoModels_OrOneCard_StayOffered()
+    {
+        var one = Card(@"PCI\VEN_1002&DEV_73BF&SUBSYS_52011849&REV_C1", @"\6&1&0&0008", "Advanced Micro Devices, Inc.");
+        var other = Card(@"PCI\VEN_1002&DEV_744C&SUBSYS_52011849&REV_C8", @"\6&2&0&0010", "Advanced Micro Devices, Inc.");
+        var check = new GpuCheck(one, GpuChannel.Recommended, Amd(), GpuUpdateState.UpdateAvailable, null, null);
+
+        Assert.Equal(GpuUpdateState.UpdateAvailable, GpuChecker.TwinsRefused(check, [one, other]).State);
+        Assert.Equal(GpuUpdateState.UpdateAvailable, GpuChecker.TwinsRefused(check, [one]).State);
+    }
+
+    [Fact]
+    public void TwoNvidiaCardsOfOneModel_StayOffered()
+    {
+        // NVIDIA's own setup updates every NVIDIA card, so the rule is AMD's only.
+        var one = Card(NvidiaHwId, @"\4&1&0&0008", "NVIDIA");
+        var other = Card(NvidiaHwId, @"\4&2&0&0010", "NVIDIA");
+        var check = new GpuCheck(one, GpuChannel.GameReady, Nvidia("566.36"), GpuUpdateState.UpdateAvailable, null, null);
+
+        Assert.Equal(GpuUpdateState.UpdateAvailable, GpuChecker.TwinsRefused(check, [one, other]).State);
+    }
 }

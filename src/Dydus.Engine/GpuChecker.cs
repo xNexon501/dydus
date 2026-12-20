@@ -85,7 +85,7 @@ public static class GpuChecker
                 IGpuDriverSource source = gpu.Vendor == GpuVendor.Nvidia ? nvidia : amd;
                 var check = await CheckOneAsync(source, gpu, channels.For(gpu.Vendor), history, ct).ConfigureAwait(false);
                 checks.Add(gpu.Vendor == GpuVendor.Amd
-                    ? check with { AmdVersion = AmdVersionOf(gpu.Device) }
+                    ? TwinsRefused(check, gpus) with { AmdVersion = AmdVersionOf(gpu.Device) }
                     : check);
             }
 
@@ -171,6 +171,16 @@ public static class GpuChecker
             ? new GpuCheck(gpu, channel, offer, state, release, null)
             : new GpuCheck(gpu, channel, offer, GpuUpdateState.NotAnUpdateForThisCard, release, null, earlier);
     }
+
+    /// <summary>
+    /// An AMD offer for a card that has a twin in the PC is not offered (<see cref="GpuUpdateState.IdenticalCards"/>).
+    /// WHY only AMD: NVIDIA's own setup updates every NVIDIA card at once; AMD's driver goes in through Windows, which
+    /// refuses to leave the twin without a backup only after the whole package is downloaded and unpacked.
+    /// </summary>
+    internal static GpuCheck TwinsRefused(GpuCheck check, IEnumerable<GpuDevice> gpus) =>
+        check.Gpu.Vendor == GpuVendor.Amd && check.HasUpdate && GpuDevices.HasTwin(check.Gpu, gpus)
+            ? check with { State = GpuUpdateState.IdenticalCards, EarlierAttempt = null }
+            : check;
 
     private static async Task<GpuCheck> CheckOneAsync(IGpuDriverSource source, GpuDevice gpu, GpuChannel channel, InstallHistory? history, CancellationToken ct)
     {

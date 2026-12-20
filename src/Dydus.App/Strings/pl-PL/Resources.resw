@@ -528,6 +528,9 @@
   <data name="Gpu_RunFailed" xml:space="preserve">
     <value>Instalacja przerwana z powodu błędu</value>
   </data>
+  <data name="Gpu_IdenticalCards" xml:space="preserve">
+    <value>{0} nie jest oferowany: ten komputer ma dwie identyczne karty AMD, a DYDUŚ jeszcze tego nie obsługuje. Windows wgrałby sterownik na obie, a kopię zapasową miałaby tylko jedna. Nic nie zostało pobrane.</value>
+  </data>
   <data name="Gpu_CardSpecific" xml:space="preserve">
     <value>DYDUŚ zostawia obecny sterownik, bo jest przygotowany dla tej konkretnej karty, a {0} jest ogólny. Nowszego szukaj na stronie wsparcia producenta komputera.</value>
   </data>

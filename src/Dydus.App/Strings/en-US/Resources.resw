@@ -529,6 +529,9 @@
   <data name="Gpu_RunFailed" xml:space="preserve">
     <value>The install stopped because of an error</value>
   </data>
+  <data name="Gpu_IdenticalCards" xml:space="preserve">
+    <value>{0} is not offered: this PC has two identical AMD cards, and DYDUŚ does not support that yet. Windows would put the driver on both, and only one would get a backup. Nothing was downloaded.</value>
+  </data>
   <data name="Gpu_CardSpecific" xml:space="preserve">
     <value>DYDUŚ leaves the current driver as it is, because it was made for this exact card and {0} is a generic one. Look for a newer one on the PC maker's support page.</value>
   </data>

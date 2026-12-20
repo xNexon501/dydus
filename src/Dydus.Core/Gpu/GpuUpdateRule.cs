@@ -35,6 +35,12 @@ public enum GpuUpdateState
     /// customized Intel driver), so it would replace a card-specific driver with a generic one. Not offered.
     /// </summary>
     CardSpecificDriver,
+
+    /// <summary>
+    /// AMD: another AMD card of the same model is in the PC. Not offered: Windows would put the driver on both, and only
+    /// one of them would get a backup. WHY found before the download: the package is about 1 GB and only refuses then.
+    /// </summary>
+    IdenticalCards,
 }
 
 /// <summary>Whether a vendor package is an update for a GPU. Never a downgrade: an offer that isn't newer is not one.</summary>
