@@ -430,6 +430,12 @@
   <data name="Gpu_CheckAgain.Content" xml:space="preserve">
     <value>Check again</value>
   </data>
+  <data name="Battery_PlugIn" xml:space="preserve">
+    <value>This PC runs on battery. Plug in the charger first: if it turns off during the install, a device can be left without a working driver.</value>
+  </data>
+  <data name="Battery_TooLow" xml:space="preserve">
+    <value>The battery is at {0} %. Plug in the charger to install: if the PC turns off during the install, a device can be left without a working driver.</value>
+  </data>
   <data name="Gpu_ConfirmLaptop" xml:space="preserve">
     <value>This is a laptop, its maker may have its own graphics driver on its support page. If this one turns out not to fit, DYDUŚ says so and doesn't offer it again.</value>
   </data>

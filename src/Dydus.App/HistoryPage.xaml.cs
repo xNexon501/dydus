@@ -422,7 +422,7 @@ public sealed partial class HistoryPage : Page
         RunDialogs.Restart(error => ShowResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), error, showRestart: true));
 
     /// <summary>The run lock, or null when another run holds it or the work folder can't be trusted (shown in the bar).</summary>
-    private FileStream? TakeLock(out bool error)
+    private IDisposable? TakeLock(out bool error)
     {
         try
         {

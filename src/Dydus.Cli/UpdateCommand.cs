@@ -1,3 +1,4 @@
+using Dydus.Core;
 using Dydus.Core.Drivers;
 using Dydus.Core.Hardware;
 using Dydus.Core.History;
@@ -19,6 +20,27 @@ namespace Dydus.Cli;
 internal static class UpdateCommand
 {
     public const string LockHeldMessage = "Error: another 'dydus update' or 'dydus rollback' is running.";
+
+    /// <summary>
+    /// False, after saying why, when the PC runs on battery with too little charge for an install; on battery with more
+    /// a warning only. WHY: a laptop that turns off during a driver install can be left without a working driver.
+    /// </summary>
+    internal static bool BatteryAllows()
+    {
+        var (advice, percent) = PowerInfo.Battery();
+        if (advice == BatteryAdvice.TooLow)
+        {
+            Console.Error.WriteLine($"Error: the battery is at {percent ?? 0} %. Plug in the charger and run it again.");
+            return false;
+        }
+
+        if (advice == BatteryAdvice.OnBattery)
+        {
+            Console.Error.WriteLine("Warning: this PC runs on battery. Plug in the charger: if it turns off during the install, a device can be left without a working driver.");
+        }
+
+        return true;
+    }
 
     /// <param name="acerPack"><c>dydus acer</c>: the offers come from Acer's driver pack for this model instead of the check.</param>
     public static async Task<int> RunAsync(string[] options, bool acerPack = false)
@@ -62,6 +84,11 @@ internal static class UpdateCommand
         if (!RestorePoint.InitializeComSecurity())
         {
             Console.Error.WriteLine("Warning: COM security was already set; creating a restore point may fail.");
+        }
+
+        if (!BatteryAllows())
+        {
+            return 2;
         }
 
         using var runLock = RunLock.TryTake();
@@ -226,6 +253,11 @@ internal static class UpdateCommand
         if (!RestorePoint.InitializeComSecurity())
         {
             Console.Error.WriteLine("Warning: COM security was already set; creating a restore point may fail.");
+        }
+
+        if (!BatteryAllows())
+        {
+            return 2;
         }
 
         using var runLock = RunLock.TryTake();

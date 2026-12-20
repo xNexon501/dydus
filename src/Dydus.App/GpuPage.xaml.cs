@@ -425,10 +425,10 @@ public sealed partial class GpuPage : Page
     }
 
     /// <summary>Takes the run lock and opens the history for a run. Null when one of them is refused; the page says why.</summary>
-    private (FileStream Lock, HistoryFile History)? TakeRun()
+    private (IDisposable Lock, HistoryFile History)? TakeRun()
     {
         ErrorBar.IsOpen = false;
-        FileStream? runLock;
+        IDisposable? runLock;
         try
         {
             runLock = EngineCalls.Current.TakeRunLock();
@@ -552,6 +552,7 @@ public sealed partial class GpuPage : Page
 
         var dialog = Dialogs.Create(XamlRoot, Strings.Get("Gpu_ConfirmTitle"), content, primary: Strings.Get("Confirm_Install"), secondary: null, close: Strings.Get("Dialog_Cancel"));
         dialog.DefaultButton = ContentDialogButton.Primary;
+        Dialogs.AddBattery(dialog);
         return await Dialogs.ShowAsync(dialog) == ContentDialogResult.Primary ? restart.IsChecked == true : null;
     }
 

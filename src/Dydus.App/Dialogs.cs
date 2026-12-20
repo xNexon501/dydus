@@ -1,3 +1,5 @@
+using Dydus.Core;
+using Dydus.Windows;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -71,6 +73,30 @@ internal static class Dialogs
         }
 
         return dialog;
+    }
+
+    /// <summary>
+    /// For the question before a download or install: on battery a warning at the top; at
+    /// <see cref="BatteryRule.MinPercent"/> % or less it says to plug in the charger and the primary button is off.
+    /// </summary>
+    public static void AddBattery(ContentDialog dialog)
+    {
+        ArgumentNullException.ThrowIfNull(dialog);
+        var (advice, percent) = PowerInfo.Battery();
+        if (advice == BatteryAdvice.None || dialog.Content is not Panel panel)
+        {
+            return;
+        }
+
+        bool low = advice == BatteryAdvice.TooLow;
+        panel.Children.Insert(0, new InfoBar
+        {
+            Severity = low ? InfoBarSeverity.Error : InfoBarSeverity.Warning,
+            IsOpen = true,
+            IsClosable = false,
+            Message = low ? Strings.Format("Battery_TooLow", percent ?? 0) : Strings.Get("Battery_PlugIn"),
+        });
+        dialog.IsPrimaryButtonEnabled = !low;
     }
 
     public static TextBlock Text(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap };

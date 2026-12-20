@@ -61,7 +61,7 @@ public sealed partial class DriversPage
         }
 
         CloseOldMessages();
-        FileStream? runLock;
+        IDisposable? runLock;
         try
         {
             runLock = EngineCalls.Current.TakeRunLock();
@@ -221,6 +221,7 @@ public sealed partial class DriversPage
             secondary: null,
             close: Strings.Get("Dialog_Cancel"));
         dialog.DefaultButton = ContentDialogButton.Primary;
+        Dialogs.AddBattery(dialog);
         return await Dialogs.ShowAsync(dialog) == ContentDialogResult.Primary ? restart.IsChecked == true : null;
     }
 

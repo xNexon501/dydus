@@ -10,20 +10,33 @@ namespace Dydus.Engine;
 public static class RunLock
 {
     /// <summary>
-    /// An exclusively opened lock file in the admin-only work folder, or null when another run holds it.
+    /// An exclusively opened lock file in the admin-only work folder, or null when another run holds it. While it is
+    /// held Windows does not go to sleep (<see cref="KeepAwake"/>): every download and install runs under it.
     /// A lock file and not a Mutex: a Mutex must be released by the thread that took it, and a run continues on
     /// other threads after each await.
     /// </summary>
-    public static FileStream? TryTake()
+    public static IDisposable? TryTake()
     {
         string path = Path.Combine(SecureDirectory.Ensure("work").FullName, "update.lock");
+        FileStream file;
         try
         {
-            return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+            file = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
         }
         catch (IOException)
         {
             return null;
+        }
+
+        return new Held(file, KeepAwake.Start("DYDUŚ is installing or changing drivers"));
+    }
+
+    private sealed class Held(FileStream file, KeepAwake? awake) : IDisposable
+    {
+        public void Dispose()
+        {
+            awake?.Dispose();
+            file.Dispose();
         }
     }
 }

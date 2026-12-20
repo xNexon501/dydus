@@ -200,7 +200,7 @@ public sealed partial class ToolsPage : Page
     /// The run lock, or null after showing why not with <paramref name="show"/> (another run holds it, or the work
     /// folder can't be trusted).
     /// </summary>
-    private static FileStream? TakeLock(Action<InfoBarSeverity, string, string> show)
+    private static IDisposable? TakeLock(Action<InfoBarSeverity, string, string> show)
     {
         try
         {

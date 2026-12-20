@@ -68,7 +68,7 @@ internal sealed record EngineCalls
 
     public HistoryOpener OpenHistory { get; init; } = HistoryFile.TryOpen;
 
-    public Func<FileStream?> TakeRunLock { get; init; } = RunLock.TryTake;
+    public Func<IDisposable?> TakeRunLock { get; init; } = RunLock.TryTake;
 
     public Func<BackgroundStatus?> ReadBackground { get; init; } = BackgroundSchedule.Read;
 

@@ -429,6 +429,12 @@
   <data name="Gpu_CheckAgain.Content" xml:space="preserve">
     <value>Sprawdź ponownie</value>
   </data>
+  <data name="Battery_PlugIn" xml:space="preserve">
+    <value>Komputer działa na baterii. Najpierw podłącz ładowarkę: jeśli wyłączy się w trakcie instalacji, urządzenie może zostać bez działającego sterownika.</value>
+  </data>
+  <data name="Battery_TooLow" xml:space="preserve">
+    <value>Bateria ma {0} %. Podłącz ładowarkę, żeby zainstalować: jeśli komputer wyłączy się w trakcie instalacji, urządzenie może zostać bez działającego sterownika.</value>
+  </data>
   <data name="Gpu_ConfirmLaptop" xml:space="preserve">
     <value>To jest laptop, jego producent może mieć własny sterownik grafiki na swojej stronie wsparcia. Jeśli ten okaże się niepasujący, DYDUŚ to pokaże i nie zaproponuje go ponownie.</value>
   </data>

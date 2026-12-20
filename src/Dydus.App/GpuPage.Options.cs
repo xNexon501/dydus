@@ -152,6 +152,7 @@ public sealed partial class GpuPage
         content.Children.Add(Dialogs.Text($"{body} {physX}".TrimEnd()));
         var dialog = Dialogs.Create(XamlRoot, Strings.Get("Options_ConfirmTitle"), content, primary: Strings.Get("Options_Apply/Content"), secondary: null, close: Strings.Get("Dialog_Cancel"));
         dialog.DefaultButton = ContentDialogButton.Primary;
+        Dialogs.AddBattery(dialog);
         return await Dialogs.ShowAsync(dialog) == ContentDialogResult.Primary;
     }
 

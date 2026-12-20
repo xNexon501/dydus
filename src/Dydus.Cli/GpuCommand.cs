@@ -119,6 +119,11 @@ internal static class GpuCommand
             Console.Error.WriteLine("Warning: COM security was already set; creating a restore point may fail.");
         }
 
+        if (!UpdateCommand.BatteryAllows())
+        {
+            return 2;
+        }
+
         using var runLock = RunLock.TryTake();
         if (runLock is null)
         {
