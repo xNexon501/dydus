@@ -19,7 +19,8 @@ public sealed record GpuPartSkipped(Device Device, string Reason) : UpdateEvent;
 internal sealed record AmdTarget(Device Device, VerifiedPackage Package);
 
 /// <param name="Audio">The card's HDMI/DP audio devices the package updates; may be empty.</param>
-internal sealed record AmdPlan(AmdTarget Display, IReadOnlyList<AmdTarget> Audio);
+/// <param name="LeftOut">The parts the user does not want, already taken out of the package.</param>
+internal sealed record AmdPlan(AmdTarget Display, IReadOnlyList<AmdTarget> Audio, IReadOnlyList<LeftOutPart> LeftOut);
 
 /// <summary>
 /// Installs the display and HDMI audio drivers from an AMD Software (Adrenalin) installer without running it: the
@@ -36,16 +37,19 @@ internal static class AmdDriverInstall
     /// is now (no INF lists it, or every INF that does ranks lower than the installed driver).
     /// </summary>
     /// <param name="installer">The installer, verified and held open so it can't change.</param>
+    /// <param name="packageDirectory">A new, empty, admin-only folder. The parts that are left out go into one next to it.</param>
+    /// <param name="chosen">The advanced options; a part whose option is among them is left out.</param>
     /// <exception cref="PackageVerificationException">The package can't be used; the message says why.</exception>
     /// <exception cref="IOException">Unpacking failed for a local reason (e.g. the disk is full).</exception>
     /// <exception cref="UnauthorizedAccessException">Writing the unpacked files was denied.</exception>
     /// <exception cref="System.ComponentModel.Win32Exception">The device scan failed.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled.</exception>
-    public static AmdPlan? Prepare(FileStream installer, string packageDirectory, GpuDevice gpu, GpuDriverOffer offer, IProgress<UpdateEvent>? progress, CancellationToken ct, out string? notAnUpdate)
+    public static AmdPlan? Prepare(FileStream installer, string packageDirectory, GpuDevice gpu, GpuDriverOffer offer, IReadOnlyCollection<GpuOption> chosen, IProgress<UpdateEvent>? progress, CancellationToken ct, out string? notAnUpdate)
     {
         var platform = TargetPlatform.FromSystemInfo(SystemInfoReader.Read())
             ?? throw new PackageVerificationException("This system's architecture is not supported.");
         var files = SelfExtractingArchive.ExtractFolders(installer, AmdDriverPackage.Folders, packageDirectory, ct);
+        var leftOut = TakeOut(chosen, packageDirectory, ref files, progress);
         var infs = PackageVerifier.ReadInfs(packageDirectory, files, platform, out var unreadable);
 
         var template = new DriverCandidate
@@ -103,13 +107,39 @@ internal static class AmdDriverInstall
             }
         }
 
-        return new AmdPlan(new AmdTarget(device, Verified(display, packageDirectory)), audio);
+        return new AmdPlan(new AmdTarget(device, Verified(display, packageDirectory)), audio, leftOut);
+    }
+
+    /// <summary>
+    /// Moves the parts the user does not want out of the unpacked package, before anything reads it. WHY moved and not
+    /// deleted: an undo needs them.
+    /// </summary>
+    /// <param name="files">The package's files; the moved ones are taken off the list.</param>
+    internal static IReadOnlyList<LeftOutPart> TakeOut(IReadOnlyCollection<GpuOption> chosen, string packageDirectory, ref IReadOnlyList<string> files, IProgress<UpdateEvent>? progress)
+    {
+        var parts = new List<LeftOutPart>();
+        foreach (var part in AmdPart.All.Where(p => chosen.Contains(p.Option)))
+        {
+            if (part.FindInf(files) is not { } inf)
+            {
+                progress?.Report(new GpuOptionNote(part.Option, "this release does not have that part"));
+                continue;
+            }
+
+            string folder = Path.GetDirectoryName(inf.Replace('/', '\\'))!;
+            string target = Path.Combine(Directory.CreateDirectory(packageDirectory + "-left-out").FullName, Path.GetFileNameWithoutExtension(part.InfName));
+            Directory.Move(Path.Combine(packageDirectory, folder), target);
+            files = [.. files.Where(f => !f.Replace('/', '\\').StartsWith(folder + "\\", StringComparison.OrdinalIgnoreCase))];
+            parts.Add(new LeftOutPart(part, Path.Combine(target, part.InfName)));
+        }
+
+        return parts;
     }
 
     /// <summary>
     /// Installs the display driver, then, only if it went in, the audio drivers; one history entry per device.
     /// WHY audio only after the display driver: both come from the same release, and a new audio driver next to the
-    /// old display driver would mix two releases.
+    /// old display driver would mix two releases. The same goes for the parts that are left out.
     /// </summary>
     public static void Install(AmdPlan plan, GpuDriverOffer offer, HistoryFile history, RestorePointHandle? point, IProgress<UpdateEvent>? progress, Action<HistoryEntry> record)
     {
@@ -128,6 +158,11 @@ internal static class AmdDriverInstall
                 InstallResult.KeptCurrent => Updater.Entry(history, audio.Device, audio.Package.Offer, offer.Name, null, InstallResult.KeptCurrent, "not installed, because Windows kept the current display driver", point),
                 _ => Updater.Entry(history, audio.Device, audio.Package.Offer, offer.Name, null, InstallResult.Failed, "not installed, because the display driver was not installed", point),
             });
+        }
+
+        if (display.Result is InstallResult.Installed or InstallResult.RebootRequired)
+        {
+            GpuOptionRun.RemoveParts(plan.Display.Device, plan.LeftOut, offer.Name, history, point, GpuOptionCalls.Windows, record);
         }
     }
 

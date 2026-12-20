@@ -105,7 +105,11 @@ public enum RestorePointChoice
 public sealed record UpdateOptions(
     bool SkipRestorePoint = false,
     Func<bool, CancellationToken, Task<RestorePointChoice>>? AskWhenRestoreOff = null,
-    int MaxParallelDownloads = 3);
+    int MaxParallelDownloads = 3)
+{
+    /// <summary>The advanced options chosen for the graphics card, see <see cref="GpuOptions"/>. Only a graphics driver's install reads them.</summary>
+    public IReadOnlyList<GpuOption> GraphicsOptions { get; init; } = [];
+}
 
 /// <param name="Entries">This run's history entries, in plan order.</param>
 /// <param name="RestorePointResult">Set when <see cref="UpdateStop.NoRestorePoint"/>.</param>
@@ -115,9 +119,10 @@ public sealed record UpdateOutcome(
     RestorePointResult? RestorePointResult = null,
     string? RestorePointError = null)
 {
-    public bool AllSucceeded => Entries.All(e => e.Result is InstallResult.Installed or InstallResult.RebootRequired or InstallResult.KeptCurrent);
+    public bool AllSucceeded => Entries.All(e => e.Result is InstallResult.Installed or InstallResult.RebootRequired or InstallResult.KeptCurrent or InstallResult.RolledBack);
 
-    public bool RebootRequired => Entries.Any(e => e is { Result: InstallResult.RebootRequired } or { RestartNeeded: true });
+    public bool RebootRequired => Entries.Any(e => e is { Result: InstallResult.RebootRequired } or { RestartNeeded: true }
+        or { Result: InstallResult.RolledBack, Message: Updater.RestartReason });
 }
 
 /// <summary>

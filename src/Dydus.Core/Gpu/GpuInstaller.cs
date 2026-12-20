@@ -31,10 +31,11 @@ public static class GpuInstaller
     /// are all a driver update needs. The outer self-extractor hands the arguments to its <c>setup.exe</c> unchanged
     /// (seen in a VM with the 621.40 package). Clean install switches are never passed: they remove settings the user
     /// didn't ask to lose.
+    /// PhysX only next to these two: on its own it took the HDMI audio driver away (seen in a VM with 621.47).
     /// </summary>
-    public static IReadOnlyList<string> Arguments(GpuVendor vendor) => vendor switch
+    public static IReadOnlyList<string> Arguments(GpuVendor vendor, IReadOnlyCollection<GpuOption>? chosen = null) => vendor switch
     {
-        GpuVendor.Nvidia => ["-s", "-n", "Display.Driver", "HDAudio.Driver"],
+        GpuVendor.Nvidia => ["-s", "-n", "Display.Driver", "HDAudio.Driver", .. chosen?.Contains(GpuOption.PhysX) == true ? ["Display.PhysX"] : Array.Empty<string>()],
         _ => throw new ArgumentException($"No silent install for {vendor}.", nameof(vendor)),
     };
 

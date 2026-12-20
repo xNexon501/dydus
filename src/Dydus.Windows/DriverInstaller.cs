@@ -146,6 +146,17 @@ public static unsafe class DriverInstaller
         return InstallPackage(infPath);
     }
 
+    /// <summary>
+    /// Adds a verified package to the driver store and installs it on the devices it fits, if any. No such device is no
+    /// error here: the package may only make one.
+    /// </summary>
+    public static InstallAttempt AddPackage(string infPath)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(infPath);
+        RequireX64();
+        return Stage(infPath) is { } error ? new InstallAttempt(InstallOutcome.Failed, false, error) : InstallPackage(infPath);
+    }
+
     private static InstallAttempt InstallPackage(string infPath)
     {
         // WHY: same as INSTALLFLAG_NONINTERACTIVE, which DiInstallDriverW doesn't have.

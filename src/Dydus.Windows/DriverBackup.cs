@@ -30,8 +30,17 @@ public static unsafe class DriverBackup
             return null;
         }
 
-        string storeInf = DriverStoreInf(inf);
-        string source = Path.GetDirectoryName(storeInf)!;
+        Save(Path.GetDirectoryName(DriverStoreInf(inf))!, entryId);
+        return entryId;
+    }
+
+    /// <summary>Copies a driver package's folder into <c>backup\<paramref name="entryId"/></c>.</summary>
+    /// <exception cref="IOException">The backup folder is not empty, or the copy failed.</exception>
+    /// <exception cref="UnauthorizedAccessException">The folder can't be trusted.</exception>
+    public static void Save(string source, string entryId)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(source);
+        ArgumentException.ThrowIfNullOrEmpty(entryId);
         var target = SecureDirectory.Ensure(Path.Combine(BackupFolder, entryId));
         if (Directory.EnumerateFileSystemEntries(target.FullName).Any())
         {
@@ -39,7 +48,6 @@ public static unsafe class DriverBackup
         }
 
         CopyTree(source, target.FullName);
-        return entryId;
     }
 
     /// <summary>The DriverStore copy of a published INF (<c>oem23.inf</c> -> <c>...\FileRepository\dal.inf_amd64_...\dal.inf</c>).</summary>

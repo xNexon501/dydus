@@ -5,7 +5,7 @@ using Microsoft.Win32;
 
 namespace Dydus.Windows;
 
-/// <summary>Read-only access to a device's driver (software) key, where vendor drivers keep their own values.</summary>
+/// <summary>A device's driver (software) key, where vendor drivers keep their own values.</summary>
 public static class DriverKey
 {
     /// <summary>Values longer than this are not a version string and are ignored.</summary>
@@ -15,10 +15,19 @@ public static class DriverKey
     /// A string value from the driver key of the present device <paramref name="instanceId"/>, e.g. AMD's
     /// <c>ReleaseVersion</c>. Null when the device, the key or the value isn't there, or the value isn't a string.
     /// </summary>
-    public static unsafe string? ReadString(string instanceId, string valueName)
+    public static string? ReadString(string instanceId, string valueName)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(valueName);
+        using var key = Open(instanceId, writable: false);
+        return key?.GetValue(valueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string { Length: > 0 and <= MaxValueLength } value
+            ? value.Trim()
+            : null;
+    }
+
+    /// <summary>The driver key of the present device <paramref name="instanceId"/>, or null when there is none.</summary>
+    internal static unsafe RegistryKey? Open(string instanceId, bool writable)
     {
         ArgumentException.ThrowIfNullOrEmpty(instanceId);
-        ArgumentException.ThrowIfNullOrEmpty(valueName);
 
         CONFIGRET located;
         uint devInst;
@@ -33,25 +42,20 @@ public static class DriverKey
             return null;
         }
 
-        // WHY OpenExisting and KEY_READ: OpenAlways would create a missing key, and nothing here writes.
+        // WHY OpenExisting: OpenAlways would create a missing key, and a device without one has no driver.
         var opened = PInvoke.CM_Open_DevNode_Key(
             devInst,
-            (uint)REG_SAM_FLAGS.KEY_READ,
+            (uint)(writable ? REG_SAM_FLAGS.KEY_READ | REG_SAM_FLAGS.KEY_WRITE : REG_SAM_FLAGS.KEY_READ),
             0,
             PInvoke.RegDisposition_OpenExisting,
             out var handle,
             PInvoke.CM_REGISTRY_SOFTWARE);
-        using (handle)
+        if (opened != CONFIGRET.CR_SUCCESS || handle.IsInvalid)
         {
-            if (opened != CONFIGRET.CR_SUCCESS || handle.IsInvalid)
-            {
-                return null;
-            }
-
-            using var key = RegistryKey.FromHandle(handle);
-            return key.GetValue(valueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string { Length: > 0 and <= MaxValueLength } value
-                ? value.Trim()
-                : null;
+            handle.Dispose();
+            return null;
         }
+
+        return RegistryKey.FromHandle(handle);
     }
 }

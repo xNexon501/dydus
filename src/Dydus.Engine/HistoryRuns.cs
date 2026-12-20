@@ -108,14 +108,15 @@ public static class HistoryRuns
         var kept = tried.Where(e => e.Result == InstallResult.KeptCurrent);
 
         // WHY one more than the limit still fits: "and 1 more" would take the same room as the driver itself.
-        int shown = results.Count <= ShownEntries + 1 ? results.Count : ShownEntries;
+        // WHY everything with a graphics card's options: there are few, and each has its own "Undo".
+        int shown = results.Count <= ShownEntries + 1 || results.Any(e => e.Option is not null) ? results.Count : ShownEntries;
         return new HistoryRun(
             entries[0].Id,
             entries[0].Time,
             results[..shown],
             [.. results[shown..], .. kept],
-            entries.Count,
-            entries.Count(e => e.Result is InstallResult.Installed or InstallResult.RebootRequired),
+            entries.Count(e => e.Option is null),
+            entries.Count(e => e.Option is null && e.Result is InstallResult.Installed or InstallResult.RebootRequired),
             tried.Count < entries.Count);
     }
 

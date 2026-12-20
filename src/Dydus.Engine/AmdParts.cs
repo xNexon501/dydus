@@ -1,0 +1,92 @@
+using Dydus.Core.DriverPackages;
+using Dydus.Core.Gpu;
+using Dydus.Core.Inf;
+using Dydus.Windows;
+using Dydus.Windows.Trust;
+
+namespace Dydus.Engine;
+
+/// <summary>
+/// Takes a part of AMD's package out of Windows, or gives it back. WHY removed and not only left out of the install: a part
+/// an earlier install put in stays with its own device and service.
+/// </summary>
+internal static class AmdParts
+{
+    /// <summary>
+    /// Uninstalls the part's devices, then removes its packages from the driver store. WHY the device first: Windows would
+    /// uninstall it with the package anyway, but without saying whether it needs a restart. Seen in a VM (26.12.1): the
+    /// part's services stop and go away with the package.
+    /// </summary>
+    /// <returns>Whether Windows has to restart to finish it.</returns>
+    /// <exception cref="IOException">Something is left of it; the message says what.</exception>
+    public static bool Remove(AmdPart part)
+    {
+        // Only published third-party packages whose own INF has the part's name. The hardware ID alone is not enough.
+        var packages = DriverStore.ReadPackages(out _)
+            .Where(p => string.Equals(p.OriginalName, part.InfName, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (packages.Count == 0)
+        {
+            return false;
+        }
+
+        bool restart = false;
+        var (present, notPresent) = DeviceScanner.ScanWithNotPresent();
+        foreach (var device in present.Concat(notPresent).Where(d =>
+            d.HardwareIds.Contains(part.HardwareId, StringComparer.OrdinalIgnoreCase) && packages.Any(p => d.UsesInf(p.PublishedName))))
+        {
+            var uninstalled = DeviceActions.Uninstall(device.InstanceId);
+            if (!uninstalled.Succeeded)
+            {
+                throw new IOException($"{device.DisplayName} could not be uninstalled: {uninstalled.Error}");
+            }
+
+            restart |= uninstalled.RebootRequired;
+        }
+
+        // WHY looked at again: removing a package also uninstalls any device that still uses it, and nobody asked for another.
+        // One that waits for the restart is still listed.
+        var (now, _) = DeviceScanner.ScanWithNotPresent();
+        foreach (var package in packages)
+        {
+            if (now.FirstOrDefault(d => d.UsesInf(package.PublishedName) && !d.HardwareIds.Contains(part.HardwareId, StringComparer.OrdinalIgnoreCase)) is { } user)
+            {
+                throw new IOException($"{package.PublishedName} stays, {user.DisplayName} uses it");
+            }
+
+            if (!DriverStore.Remove(package.PublishedName, out string? error))
+            {
+                throw new IOException($"{package.PublishedName} ({package.OriginalName}) could not be removed: {error ?? "Windows kept it"}");
+            }
+        }
+
+        return restart;
+    }
+
+    /// <summary>
+    /// Adds the saved part to the driver store. That is enough: its INF creates the part's device itself (seen in a VM), and
+    /// for a software component of the card <c>DiInstallDriverW</c> installs it on the device that waits for it.
+    /// </summary>
+    /// <exception cref="PackageVerificationException">The saved copy failed its signature check.</exception>
+    /// <exception cref="IOException">The copy is gone, or Windows refused it.</exception>
+    public static void Add(AmdPart part, string backupFolder)
+    {
+        var folder = DriverBackup.OpenEntry(backupFolder) ?? throw new IOException("the saved copy is gone");
+        var platform = TargetPlatform.FromSystemInfo(SystemInfoReader.Read())
+            ?? throw new PackageVerificationException("This system's architecture is not supported.");
+        string path = Path.Combine(folder.FullName, part.InfName);
+        if (!File.Exists(path))
+        {
+            throw new IOException($"the saved copy has no {part.InfName}");
+        }
+
+        // WHY checked like a new package, though only admins can write there: it goes into Windows with admin rights. WHY
+        // without a connection too: as for a rollback.
+        var inf = PackageInf.Read(part.InfName, DriverInf.Load(path), platform);
+        PackageVerifier.VerifyCoverage(folder.FullName, inf, ExpectedSigner.MicrosoftWhql, acceptRevocationOffline: true);
+        if (DriverInstaller.AddPackage(path) is { Error: { } error })
+        {
+            throw new IOException(error);
+        }
+    }
+}

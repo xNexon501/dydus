@@ -54,7 +54,7 @@ public static class RunAftermath
     {
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentNullException.ThrowIfNull(before);
-        bool changed = entry is { Addon: null, Result: InstallResult.Installed or InstallResult.RebootRequired or InstallResult.RolledBack };
+        bool changed = entry is { IsDriver: true, Result: InstallResult.Installed or InstallResult.RebootRequired or InstallResult.RolledBack };
         return changed && (now is null || entry.Result == InstallResult.RebootRequired)
             ? (now ?? before) with
             {

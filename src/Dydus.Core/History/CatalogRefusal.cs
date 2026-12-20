@@ -33,7 +33,7 @@ public static class CatalogRefusal
         string version = candidate.Version.ToString();
         return entries.LastOrDefault(e =>
             e.Result == InstallResult.KeptCurrent
-            && e.Addon is null
+            && e.IsDriver
             && string.Equals(e.DeviceInstanceId, device.InstanceId, StringComparison.OrdinalIgnoreCase)
             && e.Source.StartsWith(CatalogPrefix, StringComparison.Ordinal)
             && string.Equals(e.OfferedVersion ?? e.New.Version, version, StringComparison.Ordinal)

@@ -36,6 +36,7 @@ public static class LogLines
         WorkFolderNotDeleted w => $"Warning: could not delete {w.Path}: {w.Error}",
         GpuPackageExtracting => "Unpacking and checking the drivers...",
         GpuPartSkipped p => $"{p.Device.DisplayName} is left as it is: {p.Reason}",
+        GpuOptionNote n => $"Option {GpuOptions.Name(n.Option)}: {n.Reason}",
         GpuInstallStarted s => $"Installing {s.Version} on {s.Device.DisplayName}...",
         PackageRemovalStarted s => $"Removing {s.Candidate.Package.PublishedName} ({s.Candidate.Package.OriginalName})...",
         CopyStarted c => $"[{c.Index + 1}/{c.Count}] Copying the package for {c.Device.DisplayName} from the folder...",
@@ -97,10 +98,15 @@ public static class LogLines
     public static (LogResult Result, string Summary) Outcome(UpdateOutcome outcome)
     {
         ArgumentNullException.ThrowIfNull(outcome);
-        int installed = outcome.Entries.Count(e => e.Result is InstallResult.Installed or InstallResult.RebootRequired);
-        int kept = outcome.Entries.Count(e => e.Result == InstallResult.KeptCurrent);
-        int failed = outcome.Entries.Count - installed - kept;
-        string counts = $"{installed} installed, {kept} kept the current driver, {failed} not installed" + (outcome.RebootRequired ? ", restart needed" : "");
+        var drivers = outcome.Entries.Where(e => e.Option is null).ToList();
+        var options = outcome.Entries.Where(e => e.Option is not null).ToList();
+        int installed = drivers.Count(e => e.Result is InstallResult.Installed or InstallResult.RebootRequired);
+        int kept = drivers.Count(e => e.Result == InstallResult.KeptCurrent);
+        int failed = drivers.Count - installed - kept;
+        int failedOptions = options.Count(e => e.Result == InstallResult.Failed);
+        string counts = $"{installed} installed, {kept} kept the current driver, {failed} not installed"
+            + (options.Count > 0 ? $", options: {options.Count - failedOptions} changed, {failedOptions} failed" : "")
+            + (outcome.RebootRequired ? ", restart needed" : "");
         return outcome.Stop switch
         {
             UpdateStop.NoRestorePoint => (LogResult.Failed, NoRestorePoint(outcome.RestorePointError)),
@@ -127,14 +133,23 @@ public static class LogLines
     public static string Result(HistoryEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        return entry is { Addon: not null, Result: InstallResult.KeptCurrent } ? "not installed, the add-on is already there" : Result(entry.Result);
+        return entry.Option is not null ? entry.Result switch
+        {
+            InstallResult.Installed => "done",
+            InstallResult.RebootRequired => "done, restart needed",
+            InstallResult.RolledBack => "undone",
+            _ => Result(entry.Result),
+        }
+        : entry is { Addon: not null, Result: InstallResult.KeptCurrent } ? "not installed, the add-on is already there" : Result(entry.Result);
     }
 
     /// <summary>What a history entry changed: the driver's versions, or the add-ons installed on top of it.</summary>
     public static string Versions(HistoryEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        return entry.Addon is { } addon
+        return entry.Option is { } option
+            ? $"option {(GpuOptionRun.OptionOf(entry) is { } known ? GpuOptions.Name(known) : option.Option)}"
+            : entry.Addon is { } addon
             ? $"add-on {addon}"
             : $"{entry.Old.Version ?? "no driver"} -> {entry.New.Version ?? "(after restart)"}";
     }

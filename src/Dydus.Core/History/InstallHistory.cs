@@ -29,6 +29,17 @@ public enum InstallResult
 /// </param>
 public sealed record HistoryDriver(string? Version, DateOnly? Date, string? Provider, string? InfName, string? Release = null);
 
+/// <param name="Old">What it was before; null when there was no such value, so an undo deletes it.</param>
+public sealed record HistoryValue(string Name, uint? Old, uint New);
+
+/// <summary>An advanced option of a graphics card that was applied, or undone.</summary>
+/// <param name="Option">
+/// The <see cref="Gpu.GpuOption"/>. WHY text and not the enum: an option added later must not make the file unreadable for
+/// an older version.
+/// </param>
+/// <param name="Values">The values that changed; empty for a part of the driver that was taken out.</param>
+public sealed record HistoryOption(string Option, IReadOnlyList<HistoryValue> Values);
+
 /// <summary>One install (or rollback) on one device.</summary>
 /// <param name="Id">Short unique ID, also the backup folder name.</param>
 /// <param name="BackupFolder">Folder under the backup root with a copy of the old package; null for inbox drivers (they stay in Windows).</param>
@@ -54,6 +65,10 @@ public sealed record HistoryDriver(string? Version, DateOnly? Date, string? Prov
 /// True when an add-on that was installed works only after a restart, but <paramref name="Result"/> can't say it: another
 /// add-on failed, or Windows kept the driver. Missing otherwise, and in files written before it existed.
 /// </param>
+/// <param name="Option">
+/// Set when the entry is about an advanced option of a graphics card: the driver itself did not change, and
+/// <paramref name="Old"/> and <paramref name="New"/> say nothing. Missing in files written before it existed.
+/// </param>
 public sealed record HistoryEntry(
     string Id,
     DateTimeOffset Time,
@@ -71,7 +86,13 @@ public sealed record HistoryEntry(
     string? OfferedVersion = null,
     string? Run = null,
     string? Kind = null,
-    bool? RestartNeeded = null);
+    bool? RestartNeeded = null,
+    HistoryOption? Option = null)
+{
+    /// <summary>The entry is about the device's driver, not about an add-on or an option next to it.</summary>
+    [JsonIgnore]
+    public bool IsDriver => Addon is null && Option is null;
+}
 
 /// <summary>The install history file: every entry ever written, oldest first.</summary>
 public sealed record InstallHistory(int SchemaVersion, IReadOnlyList<HistoryEntry> Entries)

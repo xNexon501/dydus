@@ -63,7 +63,7 @@ public static class Rollback
         foreach (var e in history.Entries)
         {
             if (after
-                && e.Addon is null
+                && e.IsDriver
                 && string.Equals(e.DeviceInstanceId, entry.DeviceInstanceId, StringComparison.OrdinalIgnoreCase)
                 && e.Result is InstallResult.Installed or InstallResult.RebootRequired or InstallResult.RolledBack)
             {
@@ -123,7 +123,7 @@ public static class Rollback
     {
         ArgumentNullException.ThrowIfNull(history);
         ArgumentNullException.ThrowIfNull(device);
-        var last = history.Entries.LastOrDefault(e => e.Addon is null
+        var last = history.Entries.LastOrDefault(e => e.IsDriver
             && string.Equals(e.DeviceInstanceId, device.InstanceId, StringComparison.OrdinalIgnoreCase)
             && e.Result is InstallResult.Installed or InstallResult.RebootRequired or InstallResult.RolledBack);
         return last is { Result: not InstallResult.RolledBack } && DeviceStateProblem(last, present: true, device.Driver?.Version) is null ? last : null;
@@ -151,7 +151,7 @@ public static class Rollback
     }
 
     private static bool ReplacedOlderDriver(HistoryEntry entry) =>
-        entry is { Result: InstallResult.Installed or InstallResult.RebootRequired, Old.InfName: not null, Addon: null }
+        entry is { Result: InstallResult.Installed or InstallResult.RebootRequired, Old.InfName: not null, IsDriver: true }
         && DriverVersion.ParseOrNull(entry.Old.Version) is not null;
 
     public static RollbackPlan? Prepare(InstallHistory history, string id, out RollbackProblem? problem)
@@ -162,6 +162,12 @@ public static class Rollback
         if (entry is not { Result: InstallResult.Installed or InstallResult.RebootRequired })
         {
             problem = new RollbackProblem(entry is null ? $"no history entry '{id}'." : $"entry '{id}' did not install anything ({entry.Result}).", true);
+            return null;
+        }
+
+        if (entry.Option is not null)
+        {
+            problem = new RollbackProblem("this entry is an option, not a driver.", true);
             return null;
         }
 

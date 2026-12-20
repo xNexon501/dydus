@@ -128,9 +128,26 @@ public static unsafe class DeviceActions
             return DeviceActionResult.Fail("the device is connected now");
         }
 
+        return Uninstall(hdi, &device);
+    }
+
+    /// <summary>
+    /// Uninstalls a device, present or not, and does not look for it again. Only for one that a driver package made itself
+    /// and that goes away with it: a real one would stay without a driver until the next start. Done when it is already gone.
+    /// </summary>
+    public static DeviceActionResult Uninstall(string instanceId)
+    {
+        using var opened = Open(instanceId, out var hdi, out var device, out var failure);
+        return opened is not null ? Uninstall(hdi, &device)
+            : ReferenceEquals(failure, _notThere) ? DeviceActionResult.Done(false)
+            : failure!;
+    }
+
+    private static DeviceActionResult Uninstall(HDEVINFO hdi, SP_DEVINFO_DATA* device)
+    {
         // WHY a NeedReboot pointer: with a null pointer DiUninstallDevice shows Windows' own restart dialog.
         BOOL reboot = false;
-        return PInvoke.DiUninstallDevice(HWND.Null, hdi, &device, 0, &reboot)
+        return PInvoke.DiUninstallDevice(HWND.Null, hdi, device, 0, &reboot)
             ? DeviceActionResult.Done(reboot)
             : LastError("DiUninstallDevice");
     }

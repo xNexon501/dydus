@@ -19,6 +19,7 @@ public sealed record GpuInstallStarted(Device Device, string Version) : UpdateEv
 /// signature and version, begins a restore point, backs up the current drivers and installs the display driver and
 /// the card's HDMI audio driver only. NVIDIA: the installer runs silently with just those two components. AMD: the
 /// installer is not run; its driver INFs are unpacked and installed the PnP way (<see cref="AmdDriverInstall"/>).
+/// The advanced options the user chose come last (<see cref="GpuOptionRun"/>).
 /// Needs an elevated process, <see cref="RestorePoint.InitializeComSecurity"/> called before any COM use, and the
 /// <see cref="RunLock"/> held by the caller.
 /// </summary>
@@ -74,6 +75,24 @@ public static class GpuUpdater
             return new UpdateOutcome(entries, stop, step?.Result, step?.Error);
         }
 
+        // WHY only once the driver is in: without it the settings would be for the driver the user is leaving.
+        void ApplyOptions(RestorePointHandle? point)
+        {
+            if (entries[0].Result is InstallResult.Installed or InstallResult.RebootRequired)
+            {
+                GpuOptionRun.ApplySettings(
+                    check.Gpu,
+                    options.GraphicsOptions,
+                    offer.Name,
+                    entries.Any(e => e.Result == InstallResult.RebootRequired),
+                    history,
+                    point,
+                    GpuOptionCalls.Windows,
+                    progress,
+                    Record);
+            }
+        }
+
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var firstVerified = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var restore = RunRestorePoint.BeginAsync(options, "graphics driver update", firstVerified.Task, progress, stop.Token);
@@ -125,7 +144,7 @@ public static class GpuUpdater
                 try
                 {
                     string packageDir = Directory.CreateDirectory(Path.Combine(run.FullName, "package")).FullName;
-                    amd = AmdDriverInstall.Prepare(pin, packageDir, check.Gpu with { Device = device }, offer, progress, ct, out string? notAnUpdate);
+                    amd = AmdDriverInstall.Prepare(pin, packageDir, check.Gpu with { Device = device }, offer, options.GraphicsOptions, progress, ct, out string? notAnUpdate);
                     if (amd is null)
                     {
                         // WHY KeptCurrent, not Failed: nothing went wrong, the card keeps a driver that ranks at least
@@ -176,6 +195,7 @@ public static class GpuUpdater
             if (amd is not null)
             {
                 AmdDriverInstall.Install(amd, offer, history, point, progress, Record);
+                ApplyOptions(point);
                 return new UpdateOutcome(entries, UpdateStop.Completed);
             }
 
@@ -195,7 +215,7 @@ public static class GpuUpdater
             try
             {
                 string temp = Directory.CreateDirectory(Path.Combine(run.FullName, "temp")).FullName;
-                ran = await InstallerProcess.RunAsync(installer, GpuInstaller.Arguments(offer.Vendor), temp, InstallTimeout).ConfigureAwait(false);
+                ran = await InstallerProcess.RunAsync(installer, GpuInstaller.Arguments(offer.Vendor, options.GraphicsOptions), temp, InstallTimeout).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -244,7 +264,9 @@ public static class GpuUpdater
                 message = message is null ? problem : $"{message}; {problem}";
             }
 
-            return Finish(device, result, message, point, backup: backup, id: entryId, after: after);
+            var outcome = Finish(device, result, message, point, backup: backup, id: entryId, after: after);
+            ApplyOptions(point);
+            return outcome;
         }
         finally
         {

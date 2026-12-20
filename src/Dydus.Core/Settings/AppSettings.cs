@@ -86,6 +86,8 @@ public sealed record IgnoredUpdate(string DeviceInstanceId, string DeviceName, s
 /// <paramref name="BackgroundOfferAnswered"/>: both forms share this file, and declining the install must not hide the
 /// installed app's background check offer later.
 /// </param>
+/// <param name="NvidiaOptions">What is ticked under "Advanced options" of NVIDIA cards. Missing = nothing.</param>
+/// <param name="AmdOptions">The same for AMD cards.</param>
 public sealed record AppSettings(
     int SchemaVersion,
     UiLanguage Language,
@@ -94,7 +96,9 @@ public sealed record AppSettings(
     GpuChannel NvidiaChannel = GpuChannel.GameReady,
     GpuChannel AmdChannel = GpuChannel.Recommended,
     bool BackgroundOfferAnswered = false,
-    bool InstallOfferAnswered = false)
+    bool InstallOfferAnswered = false,
+    IReadOnlyList<GpuOption>? NvidiaOptions = null,
+    IReadOnlyList<GpuOption>? AmdOptions = null)
 {
     public const int CurrentSchemaVersion = 1;
 
@@ -129,6 +133,35 @@ public sealed record AppSettings(
 
     public AppSettings StopIgnoring(IgnoredUpdate rule) => this with { Ignored = IgnoredUpdate.Remove(Ignored, rule) };
 
+    /// <summary>The advanced options chosen for <paramref name="vendor"/>'s graphics cards.</summary>
+    public IReadOnlyList<GpuOption> OptionsFor(GpuVendor vendor) =>
+        GpuOptions.Chosen(vendor, vendor == GpuVendor.Nvidia ? NvidiaOptions : AmdOptions);
+
+    /// <summary>
+    /// These settings with <paramref name="option"/> ticked or not for <paramref name="vendor"/>'s graphics cards. A setting
+    /// of the whole PC is one tick for all of them. WHY: an update takes back what is not ticked, so the other card's would.
+    /// </summary>
+    public AppSettings WithOption(GpuVendor vendor, GpuOption option, bool chosen)
+    {
+        bool everywhere = GpuOptions.For(GpuVendor.Nvidia).Contains(option) && GpuOptions.For(GpuVendor.Amd).Contains(option)
+            && GpuSetting.Of(option)?.Place == GpuSettingPlace.Machine;
+        return this with
+        {
+            NvidiaOptions = everywhere || vendor == GpuVendor.Nvidia ? Next(GpuVendor.Nvidia) : NvidiaOptions,
+            AmdOptions = everywhere || vendor == GpuVendor.Amd ? Next(GpuVendor.Amd) : AmdOptions,
+        };
+
+        IReadOnlyList<GpuOption> Next(GpuVendor v)
+        {
+            var others = OptionsFor(v).Where(o => o != option);
+            return GpuOptions.Chosen(v, chosen ? others.Append(option) : others);
+        }
+    }
+
+    /// <summary>These settings without a tick for <paramref name="option"/> on any card, for one that was undone.</summary>
+    public AppSettings WithoutOption(GpuOption option) =>
+        WithOption(GpuVendor.Nvidia, option, chosen: false).WithOption(GpuVendor.Amd, option, chosen: false);
+
     public string Serialize() => JsonSerializer.Serialize(this, _context.AppSettings);
 
     public static AppSettings Deserialize(string json)
@@ -142,6 +175,7 @@ public sealed record AppSettings(
         if (!Enum.IsDefined(settings.Language)
             || settings.NvidiaChannel is not (GpuChannel.GameReady or GpuChannel.Studio)
             || settings.AmdChannel is not (GpuChannel.Recommended or GpuChannel.Optional)
+            || (settings.NvidiaOptions ?? []).Concat(settings.AmdOptions ?? []).Any(o => !Enum.IsDefined(o))
             || settings.Ignored is null
             || settings.Ignored.Any(r => string.IsNullOrEmpty(r?.DeviceInstanceId)))
         {

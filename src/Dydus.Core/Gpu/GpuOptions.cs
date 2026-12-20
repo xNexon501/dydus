@@ -1,0 +1,64 @@
+namespace Dydus.Core.Gpu;
+
+/// <summary>
+/// One choice under "Advanced options" of a graphics card. All are off by default: the plain install is the display driver
+/// and the HDMI audio driver as their maker ships them. The names are stored in the settings and the history files.
+/// </summary>
+public enum GpuOption
+{
+    /// <summary>NVIDIA: PhysX goes in with the driver.</summary>
+    PhysX,
+
+    /// <summary>The card's HDMI audio device no longer sleeps after a few seconds of silence.</summary>
+    AudioSleepOff,
+
+    /// <summary>NVIDIA: pictures and filters in games.</summary>
+    AnselOff,
+
+    /// <summary>AMD: the service that saves data after a driver crash.</summary>
+    CrashDefenderOff,
+
+    /// <summary>AMD: the virtual controller for AMD Link.</summary>
+    ControllerEmulationOff,
+
+    /// <summary>AMD: cleans up the microphone's sound.</summary>
+    NoiseSuppressionOff,
+
+    /// <summary>Multiplane overlays, for every card in the PC.</summary>
+    OverlaysOff,
+
+    /// <summary>NVIDIA: a text in the corner of a game that names its DLSS version.</summary>
+    DlssIndicator,
+}
+
+public static class GpuOptions
+{
+    /// <summary>The options for a vendor's cards, in the order they are shown. None for Intel: its driver comes from the catalog as it is.</summary>
+    public static IReadOnlyList<GpuOption> For(GpuVendor vendor) => vendor switch
+    {
+        GpuVendor.Nvidia => [GpuOption.PhysX, GpuOption.AudioSleepOff, GpuOption.AnselOff, GpuOption.OverlaysOff, GpuOption.DlssIndicator],
+        GpuVendor.Amd => [GpuOption.AudioSleepOff, GpuOption.CrashDefenderOff, GpuOption.ControllerEmulationOff, GpuOption.NoiseSuppressionOff, GpuOption.OverlaysOff],
+        _ => [],
+    };
+
+    /// <summary>The chosen options that exist for <paramref name="vendor"/>'s cards, each once, in the order of <see cref="For"/>.</summary>
+    public static IReadOnlyList<GpuOption> Chosen(GpuVendor vendor, IEnumerable<GpuOption>? saved)
+    {
+        var chosen = (saved ?? []).ToHashSet();
+        return [.. For(vendor).Where(chosen.Contains)];
+    }
+
+    /// <summary>The option as the logs and the command line name it.</summary>
+    public static string Name(GpuOption option) => option switch
+    {
+        GpuOption.PhysX => "PhysX",
+        GpuOption.AudioSleepOff => "HDMI audio sleep disabled",
+        GpuOption.AnselOff => "Ansel disabled",
+        GpuOption.CrashDefenderOff => "AMD Crash Defender disabled",
+        GpuOption.ControllerEmulationOff => "controller emulation disabled",
+        GpuOption.NoiseSuppressionOff => "noise suppression disabled",
+        GpuOption.OverlaysOff => "MPO overlays disabled",
+        GpuOption.DlssIndicator => "DLSS indicator shown",
+        _ => option.ToString(),
+    };
+}
