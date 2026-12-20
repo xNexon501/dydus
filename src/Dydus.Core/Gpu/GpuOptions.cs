@@ -48,17 +48,17 @@ public static class GpuOptions
         return [.. For(vendor).Where(chosen.Contains)];
     }
 
-    /// <summary>The option as the logs and the command line name it.</summary>
+    /// <summary>The option as the logs and the command line name it: what it does, with its verb.</summary>
     public static string Name(GpuOption option) => option switch
     {
-        GpuOption.PhysX => "PhysX",
-        GpuOption.AudioSleepOff => "HDMI audio sleep disabled",
-        GpuOption.AnselOff => "Ansel disabled",
-        GpuOption.CrashDefenderOff => "AMD Crash Defender disabled",
-        GpuOption.ControllerEmulationOff => "controller emulation disabled",
-        GpuOption.NoiseSuppressionOff => "noise suppression disabled",
-        GpuOption.OverlaysOff => "MPO overlays disabled",
-        GpuOption.DlssIndicator => "DLSS indicator shown",
+        GpuOption.PhysX => "Install PhysX",
+        GpuOption.AudioSleepOff => "Disable HDMI audio sleep",
+        GpuOption.AnselOff => "Disable Ansel",
+        GpuOption.CrashDefenderOff => "Disable AMD Crash Defender",
+        GpuOption.ControllerEmulationOff => "Disable controller emulation",
+        GpuOption.NoiseSuppressionOff => "Disable noise suppression",
+        GpuOption.OverlaysOff => "Disable MPO overlays",
+        GpuOption.DlssIndicator => "Show the DLSS indicator",
         _ => option.ToString(),
     };
 }

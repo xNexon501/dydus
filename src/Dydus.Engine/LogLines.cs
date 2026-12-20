@@ -36,7 +36,7 @@ public static class LogLines
         WorkFolderNotDeleted w => $"Warning: could not delete {w.Path}: {w.Error}",
         GpuPackageExtracting => "Unpacking and checking the drivers...",
         GpuPartSkipped p => $"{p.Device.DisplayName} is left as it is: {p.Reason}",
-        GpuOptionNote n => $"Option {GpuOptions.Name(n.Option)}: {n.Reason}",
+        GpuOptionNote n => $"{GpuOptions.Name(n.Option)}: {n.Reason}",
         GpuOptionsStarted => "Changing the options...",
         GpuInstallStarted s => $"Installing {s.Version} on {s.Device.DisplayName}...",
         PackageRemovalStarted s => $"Removing {s.Candidate.Package.PublishedName} ({s.Candidate.Package.OriginalName})...",
@@ -150,7 +150,7 @@ public static class LogLines
     {
         ArgumentNullException.ThrowIfNull(entry);
         return entry.Option is { } option
-            ? $"option {(GpuOptionRun.OptionOf(entry) is { } known ? GpuOptions.Name(known) : option.Option)}"
+            ? GpuOptionRun.OptionOf(entry) is { } known ? GpuOptions.Name(known) : $"option {option.Option}"
             : entry.Addon is { } addon
             ? $"add-on {addon}"
             : $"{entry.Old.Version ?? "no driver"} -> {entry.New.Version ?? "(after restart)"}";
@@ -160,7 +160,8 @@ public static class LogLines
     public static string Entry(HistoryEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        string line = $"{entry.DeviceName}: {Versions(entry)}  {Result(entry)}";
+        // WHY a colon for an option: its name is a verb ("Disable Ansel"), and "Disable Ansel  done" reads like a list.
+        string line = $"{entry.DeviceName}: {Versions(entry)}{(entry.Option is null ? "  " : ": ")}{Result(entry)}";
         return Message(entry) is { } message ? $"{line} ({message})" : line;
     }
 

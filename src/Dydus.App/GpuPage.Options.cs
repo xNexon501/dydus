@@ -104,7 +104,7 @@ public sealed partial class GpuPage
         runLog.Line($"Advanced options of {card.Device.DisplayName}, without a driver install");
         foreach (var change in changes)
         {
-            runLog.Line($"Planned: {(change.Apply ? "apply" : "undo")}: {GpuOptions.Name(change.Option)}");
+            runLog.Line($"Planned: {(change.Apply ? "" : "undo ")}{GpuOptions.Name(change.Option)}");
         }
 
         if (await RunAsync(runLog, chosen, "Options_RunFailed", (options, progress, ct) => EngineCalls.Current.ApplyOptions(card, changes, history, options, progress, ct)) is not { } outcome)
