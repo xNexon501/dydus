@@ -28,11 +28,13 @@ public static class GpuOptionStates
     /// <exception cref="System.ComponentModel.Win32Exception">The devices could not be read.</exception>
     public static IReadOnlyList<GpuOptionStatus> Read(GpuDevice card, InstallHistory history) => Read(card, history, GpuOptionCalls.Windows);
 
-    internal static IReadOnlyList<GpuOptionStatus> Read(GpuDevice card, InstallHistory history, GpuOptionCalls calls)
+    internal static IReadOnlyList<GpuOptionStatus> Read(GpuDevice card, InstallHistory history, GpuOptionCalls calls) => Read(card, history, calls, calls.Scan());
+
+    /// <param name="scan">The present devices, read once by the caller.</param>
+    internal static IReadOnlyList<GpuOptionStatus> Read(GpuDevice card, InstallHistory history, GpuOptionCalls calls, IReadOnlyList<Device> scan)
     {
         ArgumentNullException.ThrowIfNull(card);
         ArgumentNullException.ThrowIfNull(history);
-        var scan = calls.Scan();
         var now = scan.FirstOrDefault(d => GpuOptionRun.Same(d.InstanceId, card.Device.InstanceId)) ?? card.Device;
         var states = new List<GpuOptionStatus>();
         foreach (var option in GpuOptions.For(card.Vendor))

@@ -29,6 +29,39 @@ public static class GpuSettingStore
         return Decode(value, key?.GetValue(value.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames), key?.GetValueNames().Contains(value.Name, StringComparer.OrdinalIgnoreCase) == true ? key.GetValueKind(value.Name) : null);
     }
 
+    /// <summary>
+    /// What the driver's maker has for the value, to put back a change made outside DYDUŚ: no value for a PC-wide setting
+    /// (MPO, the DLSS indicator), on for NVIDIA's tool (Ansel), and for HDMI audio what the device's own INF writes.
+    /// </summary>
+    /// <exception cref="IOException">The audio device has no driver, or its INF can't be read.</exception>
+    /// <exception cref="InvalidDataException">The INF sets the value in a form not read, or to more than one value.</exception>
+    public static uint? MakerValue(GpuSetting setting, GpuSettingValue value, Device device)
+    {
+        ArgumentNullException.ThrowIfNull(setting);
+        ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(device);
+        switch (setting.Place)
+        {
+            case GpuSettingPlace.Machine:
+                return null;
+            case GpuSettingPlace.NvidiaTool:
+                return 1;
+        }
+
+        // WHY only the file name: Windows keeps the INFs of installed drivers in its INF folder, and a path from elsewhere
+        // must not decide which file is read.
+        string name = Path.GetFileName(device.Driver?.InfPath ?? throw new IOException("the HDMI audio device has no driver"));
+        string path = Path.Combine(DriverStore.InfFolder, name);
+        try
+        {
+            return MakerValues.PowerSetting(Dydus.Core.Inf.InfFile.Load(path), value.Name);
+        }
+        catch (Dydus.Core.Inf.InfFormatException ex)
+        {
+            throw new InvalidDataException($"the audio driver's INF {name} can't be read: {ex.Message}", ex);
+        }
+    }
+
     /// <summary>Writes the value, or deletes it when <paramref name="data"/> is null.</summary>
     /// <exception cref="IOException">See <see cref="Read"/>.</exception>
     /// <exception cref="UnauthorizedAccessException">The process may not write there.</exception>

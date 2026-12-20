@@ -108,4 +108,31 @@ internal static class AmdParts
         var added = DriverInstaller.AddPackage(path);
         return added.Error is { } error ? throw new IOException(error) : added.RebootRequired;
     }
+
+    /// <summary>
+    /// Gives the part's service the start type its INF in the driver store gives it, after another program disabled it
+    /// (Radeon Software Slimmer does so). A driver service's devices are restarted, so that it loads now. True when a
+    /// restart of Windows finishes it.
+    /// </summary>
+    /// <param name="folder">The part's driver store folder (<see cref="Find"/>).</param>
+    public static bool RestoreService(AmdPart part, string folder)
+    {
+        string service = part.Service ?? throw new InvalidOperationException($"{part.InfName} has no service to give back.");
+        int start = MakerValues.StartType(InfFile.Load(Path.Combine(folder, part.InfName)), service);
+        bool restart = ServiceConfig.SetStart(service, start);
+        if (start == AutoStart)
+        {
+            return restart;
+        }
+
+        foreach (var device in DeviceScanner.Scan().Where(d => d.HardwareIds.Contains(part.HardwareId, StringComparer.OrdinalIgnoreCase)))
+        {
+            var result = DeviceActions.Restart(device.InstanceId);
+            restart |= !result.Succeeded || result.RebootRequired;
+        }
+
+        return restart;
+    }
+
+    private const int AutoStart = 2;
 }

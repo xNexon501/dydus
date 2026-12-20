@@ -44,6 +44,9 @@ public sealed class GpuOptionRunTests : IDisposable
             new() { InstanceId = AudioId, FriendlyName = "AMD High Definition Audio Device", ClassName = "MEDIA", ParentInstanceId = @"PCI\VEN_1002&DEV_AB28\6&1&1", HardwareIds = [@"HDAUDIO\FUNC_01&VEN_1002&DEV_AA01"] },
         ];
         ResetAudio();
+
+        // WHY all three: a part whose package is gone counts as disabled, so a PC as AMD ships it has all of them.
+        AllPartsInstalled();
     }
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
@@ -101,7 +104,22 @@ public sealed class GpuOptionRunTests : IDisposable
             _calls.Add($"add {part.InfName} from {backup}");
             return _addNeedsRestart;
         },
-        name => _services.TryGetValue(name, out int start) ? start : null);
+        name => _services.TryGetValue(name, out int start) ? start : null,
+        (s, v, d) => _maker(s, v, d),
+        (part, folder) =>
+        {
+            _calls.Add($"service {part.Service} from {Path.GetFileName(folder)}");
+            _services[part.Service!] = 2;
+            return false;
+        });
+
+    /// <summary>The made-up maker's values: AMD's audio INF writes 10 s, a PC-wide value has none, Ansel is on.</summary>
+    private Func<GpuSetting, GpuSettingValue, Device, uint?> _maker = (s, _, _) => s.Place switch
+    {
+        GpuSettingPlace.AudioDriver => 10,
+        GpuSettingPlace.NvidiaTool => 1,
+        _ => null,
+    };
 
     private void Apply(params GpuOption[] chosen) => Apply(restartPending: false, GpuVendor.Amd, chosen);
 
@@ -476,6 +494,7 @@ public sealed class GpuOptionRunTests : IDisposable
     public async Task WithoutDriver_ChangesOnlyWhatDiffers_ThenNothingIsLeft()
     {
         InstallPart();
+        _parts.Remove(GpuOption.NoiseSuppressionOff);
         GpuOption[] chosen = [GpuOption.AudioSleepOff, GpuOption.CrashDefenderOff, GpuOption.NoiseSuppressionOff, GpuOption.OverlaysOff];
         _values["PC|OverlayTestMode"] = 5;
 
@@ -600,7 +619,6 @@ public sealed class GpuOptionRunTests : IDisposable
     {
         InstallPart();
         RemoveParts(GpuOption.CrashDefenderOff);
-        _parts.Clear();
         var other = _devices[0] with { InstanceId = @"PCI\VEN_1002&DEV_164E\7&1&0" };
         _devices.Add(other);
         Assert.Equal([new(GpuOption.CrashDefenderOff, false)], GpuOptionRun.Changes(GpuDevices.From(other)!, [], _history.Current, Calls()));
@@ -815,5 +833,88 @@ public sealed class GpuOptionRunTests : IDisposable
         var setting = GpuSetting.Of(option)!;
 
         Assert.Equal(expected, GpuOptionStates.Classify(setting, [.. setting.Values.Select(v => (v, data))]));
+    }
+
+    [Fact]
+    public async Task Unticked_SetOutsideDydus_IsPutBackToTheMakersValue_OnceAndAsAnUndo()
+    {
+        _values["PC|OverlayTestMode"] = 5;
+        Assert.Equal(new GpuOptionStatus(GpuOption.OverlaysOff, GpuOptionState.On, false), State(GpuOption.OverlaysOff));
+        Assert.Empty(Changes(GpuOption.OverlaysOff));
+
+        var changes = Changes();
+        Assert.Equal([new(GpuOption.OverlaysOff, false)], changes);
+        var outcome = await RunAsync(changes);
+
+        Assert.Equal(["PC|OverlayTestMode=deleted", "point closed"], _calls);
+        var entry = Assert.Single(outcome.Entries);
+        Assert.Equal((InstallResult.RolledBack, GpuOptionRun.OutsideSource, Updater.RestartReason), (entry.Result, entry.Source, entry.Message));
+        Assert.True(HistoryRuns.IsRollback(entry));
+        Assert.False(GpuOptionRun.CanUndo(_history.Current, entry));
+        Assert.Empty(Changes());
+    }
+
+    [Fact]
+    public async Task Unticked_AudioSleepOffOutsideDydus_GetsTheTimesOfTheDriversInf()
+    {
+        (_values[$"{AudioId}|ConservationIdleTime"], _values[$"{AudioId}|PerformanceIdleTime"]) = (0, 0);
+
+        var outcome = await RunAsync(Changes());
+
+        Assert.Equal([$"{AudioId}|ConservationIdleTime=10", $"{AudioId}|PerformanceIdleTime=10", $"restart {AudioId}", "point closed"], _calls);
+        Assert.Equal(InstallResult.RolledBack, Assert.Single(outcome.Entries).Result);
+    }
+
+    [Fact]
+    public async Task Unticked_MakersValueUnknown_IsAFailure_AndNothingIsWritten()
+    {
+        (_values[$"{AudioId}|ConservationIdleTime"], _values[$"{AudioId}|PerformanceIdleTime"]) = (0, 0);
+        _maker = (_, _, _) => throw new InvalidDataException("the driver's INF sets ConservationIdleTime to more than one value");
+
+        var outcome = await RunAsync(Changes());
+
+        Assert.Equal(["point closed"], _calls);
+        var entry = Assert.Single(outcome.Entries);
+        Assert.Equal((InstallResult.Failed, "the driver's INF sets ConservationIdleTime to more than one value"), (entry.Result, entry.Message));
+        Assert.True(HistoryRuns.IsRollback(entry));
+        Assert.Equal([new(GpuOption.AudioSleepOff, false)], Changes());
+    }
+
+    [Fact]
+    public void AnotherProgramsValue_IsLeftAloneUnticked_AndChangedOnlyWhenTicked()
+    {
+        _values["PC|OverlayTestMode"] = 3;
+
+        Assert.Empty(Changes());
+        Assert.Equal([new(GpuOption.OverlaysOff, true)], Changes(GpuOption.OverlaysOff));
+    }
+
+    [Fact]
+    public async Task PartWithItsServiceDisabledOutsideDydus_StaysTicked_AndUntickedGetsItsStartTypeBack()
+    {
+        _services["AMD Crash Defender Service"] = 4;
+
+        Assert.Empty(Changes(GpuOption.CrashDefenderOff));
+        var changes = Changes();
+        Assert.Equal([new(GpuOption.CrashDefenderOff, false)], changes);
+        var outcome = await RunAsync(changes);
+
+        Assert.Equal(["service AMD Crash Defender Service from amdfendr", "point closed"], _calls);
+        var entry = Assert.Single(outcome.Entries);
+        Assert.Equal((InstallResult.RolledBack, GpuOptionRun.OutsideSource, null), (entry.Result, entry.Source, entry.Message));
+        Assert.Empty(Changes());
+    }
+
+    [Fact]
+    public async Task PartGoneOutsideDydus_WithoutACopy_IsAFailureThatSaysWhen()
+    {
+        _parts.Remove(GpuOption.ControllerEmulationOff);
+
+        var outcome = await RunAsync(Changes());
+
+        var entry = Assert.Single(outcome.Entries);
+        Assert.Equal(InstallResult.Failed, entry.Result);
+        Assert.Contains("next AMD driver install", entry.Message, StringComparison.Ordinal);
+        Assert.Equal([new(GpuOption.ControllerEmulationOff, false)], Changes());
     }
 }

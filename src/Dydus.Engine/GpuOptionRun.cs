@@ -32,6 +32,8 @@ internal sealed record LeftOutPart(AmdPart Part, string InfPath);
 /// <param name="RemovePart">Takes an installed part out of Windows; true when a restart finishes it. Nothing to do when it is not there.</param>
 /// <param name="AddPart">Checks a saved part and gives it back to Windows; true when a restart finishes it.</param>
 /// <param name="ServiceStart">The start type of a service; null when it is not there. Null: no service is ever disabled.</param>
+/// <param name="MakerValue">The maker's value of a setting, for putting back a change made outside DYDUŚ; null deletes it.</param>
+/// <param name="RestoreService">Gives a part's disabled service its INF's start type back; true when a restart finishes it.</param>
 internal sealed record GpuOptionCalls(
     Func<IReadOnlyList<Device>> Scan,
     Func<GpuSetting, GpuSettingValue, Device, uint?> Read,
@@ -41,7 +43,9 @@ internal sealed record GpuOptionCalls(
     Action<string, string> Save,
     Func<AmdPart, bool> RemovePart,
     Func<AmdPart, string, bool> AddPart,
-    Func<string, int?>? ServiceStart = null)
+    Func<string, int?>? ServiceStart = null,
+    Func<GpuSetting, GpuSettingValue, Device, uint?>? MakerValue = null,
+    Func<AmdPart, string, bool>? RestoreService = null)
 {
     public static readonly GpuOptionCalls Windows = new(
         DeviceScanner.Scan,
@@ -52,7 +56,9 @@ internal sealed record GpuOptionCalls(
         DriverBackup.Save,
         AmdParts.Remove,
         AmdParts.Add,
-        GpuSettingStore.ServiceStart);
+        GpuSettingStore.ServiceStart,
+        GpuSettingStore.MakerValue,
+        AmdParts.RestoreService);
 }
 
 /// <summary>
@@ -91,35 +97,21 @@ public static class GpuOptionRun
         var scan = calls.Scan();
         var now = scan.FirstOrDefault(d => Same(d.InstanceId, card.Device.InstanceId)) ?? card.Device;
         var changes = new List<GpuOptionChange>();
-        foreach (var option in GpuOptions.For(card.Vendor))
+        foreach (var status in GpuOptionStates.Read(card, history, calls, scan))
         {
+            var option = status.Option;
             bool apply = chosen.Contains(option);
-            bool differs;
-            if (AmdPart.Of(option) is { } part)
-            {
-                var own = LastChange(history, option, now.InstanceId);
-                try
-                {
-                    differs = apply ? calls.FindPart(part) is not null : own is not null && !IsInstalled(part, scan, calls);
-                }
-                catch (Exception ex) when (IsExpected(ex))
-                {
-                    // As for a setting that can't be read: the run says why it failed.
-                    differs = true;
-                }
-            }
-            else if (GpuSetting.Of(option) is { } setting)
-            {
-                var devices = DevicesOf(setting, card, now, scan);
-                differs = apply
-                    ? devices.Count == 0 || devices.Any(d => Differs(setting, d, calls))
-                    : devices.Any(d => LastChange(history, option, d.InstanceId) is { } own && IsInEffect(setting, own, d, calls));
-            }
-            else
-            {
-                continue;
-            }
 
+            // WHY Other is left alone when unticked: a value another program chose is never overwritten silently. Ticked, it
+            // is in the question, so the user agrees to it.
+            bool differs = status.State switch
+            {
+                GpuOptionState.On => !apply,
+                GpuOptionState.Off or GpuOptionState.Other => apply,
+
+                // Can't be read: the run says why it failed. Unticked, only a change of DYDUŚ's own is tried.
+                _ => apply || DevicesOf(GpuSetting.Of(option), card, now, scan).Any(d => LastChange(history, option, d.InstanceId) is not null),
+            };
             if (differs)
             {
                 changes.Add(new GpuOptionChange(option, apply));
@@ -297,6 +289,17 @@ public static class GpuOptionRun
                 // WHY only for a take-back the user asked for: it must not end without a word. After a driver install nobody did.
                 if (!tried && takeBack is not null)
                 {
+                    var restored = RestoreOutside(option, devices, now, scan, history, restartPending, calls);
+                    foreach (var entry in restored)
+                    {
+                        record(entry);
+                    }
+
+                    if (restored.Count > 0)
+                    {
+                        continue;
+                    }
+
                     if (devices.Count == 0 && history.Current.Entries.LastOrDefault(e => OptionOf(e) == option && !HistoryRuns.IsRollback(e)) is { } change)
                     {
                         record(UndoEntry(history, change, InstallResult.Failed, scanError ?? NoAudioDevice));
@@ -484,6 +487,73 @@ public static class GpuOptionRun
         }
     }
 
+    /// <summary>The source of an entry that put back what another program (or the user) disabled outside DYDUŚ.</summary>
+    internal const string OutsideSource = Rollback.SourcePrefix + "a change made outside DYDUŚ";
+
+    /// <summary>
+    /// Puts back what was disabled outside DYDUŚ, so that an unticked option is as the maker ships it: a setting gets the
+    /// maker's value (<see cref="GpuOptionCalls.MakerValue"/>), a part's disabled service its INF's start type. Each change
+    /// gets an entry like an undo. Empty when nothing of the option is in effect.
+    /// </summary>
+    private static List<HistoryEntry> RestoreOutside(GpuOption option, IReadOnlyList<Device> devices, Device card, IReadOnlyList<Device> scan, HistoryFile history, bool restartPending, GpuOptionCalls calls)
+    {
+        HistoryEntry Done(Device device, IReadOnlyList<HistoryValue> values, InstallResult result, string? message) =>
+            Entry(history, device, option, values, OutsideSource, result, message, null);
+        var entries = new List<HistoryEntry>();
+        if (AmdPart.Of(option) is { } part)
+        {
+            try
+            {
+                if (calls.FindPart(part) is not { } folder)
+                {
+                    entries.Add(Done(card, [], InstallResult.Failed, "the part's package is not in Windows and DYDUŚ has no copy of it; it comes back with the next AMD driver install"));
+                }
+                else if (part.Service is { } service && calls.ServiceStart?.Invoke(service) == ServiceDisabled)
+                {
+                    bool restart = (calls.RestoreService ?? throw new IOException("its service can't be changed here"))(part, folder);
+                    entries.Add(Done(card, [], InstallResult.RolledBack, restart ? Updater.RestartReason : null));
+                }
+            }
+            catch (Exception ex) when (IsExpected(ex))
+            {
+                entries.Add(Done(card, [], InstallResult.Failed, ex.Message));
+            }
+
+            return entries;
+        }
+
+        if (GpuSetting.Of(option) is not { } setting)
+        {
+            return entries;
+        }
+
+        foreach (var device in devices)
+        {
+            try
+            {
+                if (setting.Values.Any(v => calls.Read(setting, v, device) != v.Value))
+                {
+                    continue;
+                }
+
+                var maker = calls.MakerValue ?? throw new IOException("the maker's value is not known here");
+                var values = setting.Values.Select(v => new HistoryValue(v.Name, maker(setting, v, device), v.Value)).ToList();
+
+                // WHY through TakeBack: the same checks and restarts as an undo of DYDUŚ's own change.
+                var outside = Done(device, values, InstallResult.Installed, null);
+                entries.Add(TakeBack(history, outside, option, device, scan, restartPending, calls) with { Source = OutsideSource });
+            }
+            catch (Exception ex) when (IsExpected(ex))
+            {
+                entries.Add(Done(device, [], InstallResult.Failed, ex.Message) with { Source = OutsideSource });
+            }
+        }
+
+        return entries;
+    }
+
+    private const int ServiceDisabled = 4;
+
     /// <summary>The part is there and works. WHY the package too: a removed part's device can stay listed until the restart.</summary>
     private static bool IsInstalled(AmdPart part, IReadOnlyList<Device> scan, GpuOptionCalls calls) =>
         scan.Any(d => d.HardwareIds.Contains(part.HardwareId, StringComparer.OrdinalIgnoreCase) && d.Driver is not null) && calls.FindPart(part) is not null;
@@ -491,32 +561,6 @@ public static class GpuOptionRun
     /// <summary>The devices a setting is written for: the card, or its HDMI audio devices.</summary>
     internal static IReadOnlyList<Device> DevicesOf(GpuSetting? setting, GpuDevice card, Device now, IReadOnlyList<Device> scan) =>
         setting?.Place == GpuSettingPlace.AudioDriver ? GpuPackageComponents.AudioOf(card with { Device = now }, scan) : [now];
-
-    /// <summary>A value is not as the option sets it. WHY also true when it can't be read: the run then says why it failed.</summary>
-    private static bool Differs(GpuSetting setting, Device device, GpuOptionCalls calls)
-    {
-        try
-        {
-            return setting.Values.Any(v => calls.Read(setting, v, device) != v.Value);
-        }
-        catch (Exception ex) when (IsExpected(ex))
-        {
-            return true;
-        }
-    }
-
-    /// <summary>Something an option changed is still as it left it. True when it can't be read, as in <see cref="Differs"/>.</summary>
-    private static bool IsInEffect(GpuSetting setting, HistoryEntry applied, Device device, GpuOptionCalls calls)
-    {
-        try
-        {
-            return Own(setting, applied).Any(c => calls.Read(setting, ValueOf(setting, c), device) == c.New);
-        }
-        catch (Exception ex) when (IsExpected(ex))
-        {
-            return true;
-        }
-    }
 
     /// <summary>Null when nothing had to change.</summary>
     private static HistoryEntry? Apply(GpuSetting setting, Device device, string source, bool restartPending, HistoryFile history, RestorePointHandle? point, GpuOptionCalls calls)
