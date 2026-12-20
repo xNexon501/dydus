@@ -26,6 +26,8 @@ Updating your drivers matters. New ones fix bugs and security holes, and make yo
 
 DYDUŚ asks Windows Update, the Microsoft Update Catalog, your PC maker and your graphics card maker for something newer, shows you what it found, and installs what you tick. If a new driver misbehaves, one click brings the old one back.
 
+It also does for NVIDIA **and AMD** cards what people use NVCleanstall for: a graphics driver without the maker's apps, with the parts you don't want left out or switched off. It's open source, and the driver keeps its original signature the whole time. [How that works](#a-clean-graphics-driver-nvidia-and-amd).
+
 ![DYDUŚ Drivers tab after a check: driver updates from the Microsoft Update Catalog with installed and new versions](.github/readme/drivers.png)
 
 ## How to install
@@ -41,6 +43,44 @@ You need Windows 10 (1809 or newer) or Windows 11, 64-bit.
 To remove it, go to Windows Settings, Apps, Installed apps, DYDUŚ, Uninstall. Restore points, driver backups and logs stay on the PC (the last two in `C:\ProgramData\Dydus`).
 
 There's also a portable version, `Dydus-<version>-portable.exe`. It's a single file that runs without installing. The first start takes a few seconds longer because it unpacks itself. It can do everything except the background check, and Settings offers to install the full version.
+
+## A clean graphics driver, NVIDIA and AMD
+
+The normal graphics driver package brings a lot more than a driver: an app, an overlay, recording, telemetry, background services. DYDUŚ finds the newest driver for your card, downloads it from NVIDIA or AMD, and installs the display driver and the sound over HDMI and DisplayPort. That's it. The NVIDIA App, ShadowPlay, FrameView and AMD's User Experience Program are not installed.
+
+Under "Advanced options" on the Graphics card tab you decide about the rest:
+
+| Option | NVIDIA | AMD |
+|---|:---:|:---:|
+| Install PhysX (only some older games need it) | Yes | - |
+| Disable HDMI audio sleep, which cuts off the start of a sound after a moment of silence | Yes | Yes |
+| Disable MPO overlays, for a screen that flickers or goes black | Yes | Yes |
+| Disable Ansel | Yes | - |
+| Show the DLSS indicator | Yes | - |
+| Disable AMD Crash Defender | - | Yes |
+| Disable controller emulation (a virtual gamepad for AMD Link) | - | Yes |
+| Disable noise suppression | - | Yes |
+
+Everything is off until you tick it. **You don't have to reinstall the driver either:** "Apply" changes the options on the driver you already have, even if something other than DYDUŚ installed it. DYDUŚ makes a restore point first, and every option has its own "Undo" in the History.
+
+**The driver stays signed.** DYDUŚ never edits a driver file, so the signature from Microsoft and the maker stays valid. AMD ships parts like Crash Defender as separate signed packages, so DYDUŚ leaves the whole package out. The other options are settings written after a normal, signed install. Nothing gets re-signed with a homemade certificate, and there's no "unsigned driver" warning to click away.
+
+How that compares with the two best-known tools for this:
+
+| | DYDUŚ | NVCleanstall | Radeon Software Slimmer |
+|---|---|---|---|
+| NVIDIA cards | Yes | Yes | No |
+| AMD cards | Yes | No | Yes |
+| Finds and downloads the driver for you | Yes | Yes | No, you download AMD's installer yourself |
+| Driver signature | Always the original one | Some tweaks edit the driver, which then has to be signed again with a certificate made on your PC | The original one |
+| Updates your other drivers too | Yes | No | No |
+| Open source | Yes, GPL-3.0 | No | Yes, GPL-3.0 |
+
+As far as I know, DYDUŚ is the first app that does all of this for both NVIDIA and AMD. If you know another one, tell me and I'll correct this.
+
+NVCleanstall still does a few things DYDUŚ doesn't: it can install an older driver version, build an installer for another PC, and apply tweaks that need a modified driver, like adding unsupported cards. Those last ones are left out on purpose, because they would cost you the signature.
+
+One honest note: I have an AMD card. The NVIDIA side was tried in a virtual machine, and disabling Ansel hasn't been tested on a real NVIDIA card yet. If you have one, I'd love to [hear how it went](https://github.com/xNexon501/dydus/issues).
 
 ## Why I made it
 
@@ -73,6 +113,7 @@ After that, every few months, or whenever a device acts up or a new game wants a
 
 - Checks every device in one go. Updates that are safe to install are ticked for you, anything else you can tick yourself.
 - Finds the newest NVIDIA, AMD or Intel graphics driver for your card and installs it silently. For NVIDIA you can choose Game Ready or Studio.
+- Leaves out or switches off the parts of the NVIDIA or AMD driver you don't want, without touching its signature ([more](#a-clean-graphics-driver-nvidia-and-amd)).
 - Keeps a history of every install. Rollback puts back the driver an update replaced.
 - Fixes devices that report a problem (restart, reinstall, enable) and removes old driver packages no device uses any more.
 - Saves the drivers you have before you reinstall Windows and puts them back afterwards, without internet too.
@@ -156,6 +197,14 @@ Not for drivers. DYDUŚ reads your PC maker's own driver catalog for your model 
 **Why didn't DYDUŚ find a driver for my device?**
 
 Most often the installed driver is already the newest one. DYDUŚ only offers a driver when an official source has one that matches the device and is newer. Some makers don't publish their drivers to Windows Update or the Microsoft Update Catalog, and PC maker catalogs are only read for Dell, HP, Lenovo and Acer. "Check details" in the "..." menu of the results opens the check's log: which sources answered, which offers were skipped and why, and which devices weren't checked.
+
+**Is this an NVCleanstall alternative? Does it work for AMD?**
+
+Yes to both. You get the graphics driver without the maker's apps, plus options for the parts inside it, on NVIDIA and AMD cards. Unlike NVCleanstall, DYDUŚ is open source and never modifies the driver, so there is nothing to re-sign. [Here's the full comparison](#a-clean-graphics-driver-nvidia-and-amd), including what NVCleanstall can do and DYDUŚ can't.
+
+**Will disabling these things give me more FPS?**
+
+Don't count on it. What you get is fewer services and devices in the background, and a fix for annoyances like cut-off HDMI sound. Anyone promising you big FPS gains from this is guessing.
 
 **Does DYDUŚ send anything about me?**
 
