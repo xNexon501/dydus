@@ -61,7 +61,15 @@ Under "Advanced options" on the Graphics card tab you decide about the rest:
 | Disable controller emulation (a virtual gamepad for AMD Link) | - | Yes |
 | Disable noise suppression | - | Yes |
 
-Everything is off until you tick it. **You don't have to reinstall the driver either:** "Apply" changes the options on the driver you already have, even if something other than DYDUŚ installed it. DYDUŚ makes a restore point first, and every option has its own "Undo" in the History.
+Everything is off until you tick it.
+
+### No driver reinstall needed
+
+You can change these options on the driver you already have, even if something other than DYDUŚ installed it. Tick what you want, click "Apply", and only those things change. Nothing is downloaded, and the driver itself stays as it is. On my RX 6800 XT, taking out Crash Defender, controller emulation and noise suppression took 7 seconds.
+
+- **The parts are really removed**, not just switched off: their driver package, device and service go away. Only PhysX has to be installed together with the driver.
+- **You can go back.** DYDUŚ offers a restore point first, saves a copy of each AMD part before removing it, and gives every option its own "Undo" in the History.
+- **Your choice is remembered**, so the next driver update goes in the same way.
 
 **The driver stays signed.** DYDUŚ never edits a driver file, so the signature from Microsoft and the maker stays valid. AMD ships parts like Crash Defender as separate signed packages, so DYDUŚ leaves the whole package out. The other options are settings written after a normal, signed install. Nothing gets re-signed with a homemade certificate, and there's no "unsigned driver" warning to click away.
 
