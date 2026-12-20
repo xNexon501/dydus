@@ -33,9 +33,15 @@ public static class GpuInstaller
     /// didn't ask to lose.
     /// PhysX only next to these two: on its own it took the HDMI audio driver away (seen in a VM with 621.47).
     /// </summary>
-    public static IReadOnlyList<string> Arguments(GpuVendor vendor, IReadOnlyCollection<GpuOption>? chosen = null) => vendor switch
+    /// <param name="pcf">Also name <see cref="NvidiaPcf.Component"/>, as <see cref="NvidiaPcf.Decide"/> said.</param>
+    public static IReadOnlyList<string> Arguments(GpuVendor vendor, IReadOnlyCollection<GpuOption>? chosen = null, bool pcf = false) => vendor switch
     {
-        GpuVendor.Nvidia => ["-s", "-n", "Display.Driver", "HDAudio.Driver", .. chosen?.Contains(GpuOption.PhysX) == true ? ["Display.PhysX"] : Array.Empty<string>()],
+        GpuVendor.Nvidia =>
+        [
+            "-s", "-n", "Display.Driver", "HDAudio.Driver",
+            .. chosen?.Contains(GpuOption.PhysX) == true ? ["Display.PhysX"] : Array.Empty<string>(),
+            .. pcf ? [NvidiaPcf.Component] : Array.Empty<string>(),
+        ],
         _ => throw new ArgumentException($"No silent install for {vendor}.", nameof(vendor)),
     };
 

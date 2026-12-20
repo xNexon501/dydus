@@ -36,6 +36,8 @@ public static class LogLines
         WorkFolderNotDeleted w => $"Warning: could not delete {w.Path}: {w.Error}",
         GpuPackageExtracting => "Unpacking and checking the drivers...",
         GpuPartSkipped p => $"{p.Device.DisplayName} is left as it is: {p.Reason}",
+        NvidiaPcfDecided { Decision.Pass: true } d => $"NVIDIA platform controller (NVPCF) is installed too: {d.Decision.Reason}",
+        NvidiaPcfDecided d => $"NVIDIA platform controller (NVPCF) is not installed: {d.Decision.Reason}",
         GpuOptionNote n => $"{GpuOptions.Name(n.Option)}: {n.Reason}",
         GpuOptionsStarted => "Changing the options...",
         GpuInstallStarted s => $"Installing {s.Version} on {s.Device.DisplayName}...",

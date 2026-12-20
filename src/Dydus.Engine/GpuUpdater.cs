@@ -14,6 +14,9 @@ namespace Dydus.Engine;
 /// <summary>The vendor installer is running; it can't be stopped from here.</summary>
 public sealed record GpuInstallStarted(Device Device, string Version) : UpdateEvent;
 
+/// <summary>Whether NVIDIA's setup gets the laptop platform controller's driver too (<see cref="NvidiaPcf"/>).</summary>
+public sealed record NvidiaPcfDecided(NvidiaPcfDecision Decision) : UpdateEvent;
+
 /// <summary>
 /// Updates one GPU from its vendor's package: downloads the installer into an admin-only work folder, checks its
 /// signature and version, begins a restore point, backs up the current drivers and installs the display driver and
@@ -137,6 +140,20 @@ public static class GpuUpdater
                 return Finish(device, InstallResult.Failed, ex.Message, null);
             }
 
+            bool pcf = false;
+            try
+            {
+                if (offer.Vendor == GpuVendor.Nvidia && DecidePcf(pin, device, run.FullName, progress, ct) is { } decision)
+                {
+                    progress?.Report(new NvidiaPcfDecided(decision));
+                    pcf = decision.Pass;
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                return Finish(device, InstallResult.Failed, Updater.CancelledReason, null, UpdateStop.Cancelled);
+            }
+
             AmdPlan? amd = null;
             if (offer.Vendor == GpuVendor.Amd)
             {
@@ -215,7 +232,7 @@ public static class GpuUpdater
             try
             {
                 string temp = Directory.CreateDirectory(Path.Combine(run.FullName, "temp")).FullName;
-                ran = await InstallerProcess.RunAsync(installer, GpuInstaller.Arguments(offer.Vendor, options.GraphicsOptions), temp, InstallTimeout).ConfigureAwait(false);
+                ran = await InstallerProcess.RunAsync(installer, GpuInstaller.Arguments(offer.Vendor, options.GraphicsOptions, pcf), temp, InstallTimeout).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -384,6 +401,41 @@ public static class GpuUpdater
         return GpuCheck.Offered(state)
             ? null
             : new($"the package is no longer an update for the graphics card ({state})", now.Device);
+    }
+
+    /// <summary>
+    /// Null when the PC has no NVIDIA platform controller (desktops): nothing is read then. Otherwise the display INFs
+    /// come out of the checked package (about 13 s for 621.47) and decide. WHY a failure only says "no": without the
+    /// name the install goes on as it always did, the platform controller just keeps the driver it has.
+    /// </summary>
+    private static NvidiaPcfDecision? DecidePcf(FileStream pin, Device card, string run, IProgress<UpdateEvent>? progress, CancellationToken ct)
+    {
+        try
+        {
+            if (!NvidiaPcf.PcHasDevice(DeviceScanner.Scan()))
+            {
+                return null;
+            }
+
+            progress?.Report(new GpuPackageExtracting(card));
+            if (TargetPlatform.FromSystemInfo(SystemInfoReader.Read()) is not { } platform)
+            {
+                return new(false, "the Windows architecture is not known");
+            }
+
+            string folder = Directory.CreateDirectory(Path.Combine(run, "pcf")).FullName;
+            var files = SelfExtractingArchive.ExtractFiles(pin, NvidiaPcf.InfFolder, ".inf", folder, ct);
+            var infs = files.Select(f => (Path.GetFileName(f), DriverInf.Load(Path.Combine(folder, f)))).ToList();
+            return NvidiaPcf.Decide(card, infs, platform);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return new(false, $"the package's display INFs could not be read: {ex.Message}");
+        }
     }
 
     /// <summary>The GPU as a fresh scan sees it, or null when it is gone.</summary>

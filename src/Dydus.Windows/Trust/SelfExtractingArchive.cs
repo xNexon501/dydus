@@ -63,6 +63,42 @@ public static class SelfExtractingArchive
     }
 
     /// <summary>
+    /// Extracts the files with the given extension that lie directly in one archive folder (not in its subfolders),
+    /// e.g. the display INFs in NVIDIA's <c>Display.Driver</c>. Same checks, limits and return value as
+    /// <see cref="ExtractFolders"/>. WHY not the whole folder: NVIDIA's display folder unpacks to 3.1 GB, its INFs
+    /// to 53 MB.
+    /// </summary>
+    /// <exception cref="PackageVerificationException">Not an archive we accept, a bad name, a limit exceeded, or the data is broken.</exception>
+    /// <exception cref="IOException">Writing the output failed (e.g. the disk is full): a local problem, not the package's.</exception>
+    /// <exception cref="UnauthorizedAccessException">Writing the output was denied.</exception>
+    public static IReadOnlyList<string> ExtractFiles(FileStream installer, string folder, string extension, string targetDirectory, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(installer);
+        ArgumentNullException.ThrowIfNull(folder);
+        ArgumentNullException.ThrowIfNull(extension);
+        string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(targetDirectory)) + Path.DirectorySeparatorChar;
+        if (Directory.EnumerateFileSystemEntries(root).Any())
+        {
+            throw new PackageVerificationException($"Extraction folder is not empty: {root}");
+        }
+
+        string prefix = folder.Replace('\\', '/').Trim('/') + "/";
+        return Run(installer, root, () =>
+        {
+            var (start, length) = Locate(installer.SafeFileHandle);
+            return ExtractSevenZip(
+                installer.SafeFileHandle,
+                start,
+                length,
+                key => key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                    && key.IndexOf('/', prefix.Length) < 0
+                    && key.EndsWith(extension, StringComparison.OrdinalIgnoreCase),
+                root,
+                ct);
+        });
+    }
+
+    /// <summary>
     /// Extracts the whole archive of a signed self-extracting package into <paramref name="targetDirectory"/>, an
     /// existing empty folder: a 7z archive (current Dell Update Packages, HP SoftPaqs) or a ZIP archive (older Dell
     /// Update Packages) right after the last section. Same checks, limits and return value as <see cref="ExtractFolders"/>.
@@ -122,9 +158,13 @@ public static class SelfExtractingArchive
             throw new PackageVerificationException($"The package unpacks to more than {MaxArchiveBytes} bytes.");
         }
 
+        // WHY stop after the last selected file: in a solid archive every file after it would still be decoded just
+        // to be skipped (NVIDIA's 53 MB of INFs come out in 13 s, the whole package takes minutes). The header lists
+        // the files in the order they are stored, so the count is known before reading.
+        int wanted = archive.Entries.Count(e => !e.IsDirectory && selected((e.Key ?? "").Replace('\\', '/')));
         using var reader = archive.ExtractAllEntries();
         var output = new Output(root);
-        while (reader.MoveToNextEntry())
+        while (output.Files.Count < wanted && reader.MoveToNextEntry())
         {
             ct.ThrowIfCancellationRequested();
             var entry = reader.Entry;
