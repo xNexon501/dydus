@@ -370,24 +370,32 @@ public static class GpuUpdater
     /// <summary>Who must have signed the vendor's installer: the check and the log line name the same signer.</summary>
     private static ExpectedSigner InstallerSigner(GpuVendor vendor) => vendor == GpuVendor.Nvidia ? ExpectedSigner.Nvidia : ExpectedSigner.Amd;
 
-    /// <summary>Null when the installer may run on the GPU as it is now; otherwise why not.</summary>
-    private static VerifyProblem? Verify(string installer, GpuDriverOffer offer, GpuDevice gpu, GpuChannel channel, InstallHistory history)
+    /// <summary>Null when the file is the vendor's own installer of the offered version; otherwise why not.</summary>
+    internal static string? InstallerProblem(string installer, GpuDriverOffer offer)
     {
         var signature = SignatureVerifier.VerifyFile(installer);
         if (!signature.IsTrusted)
         {
-            return new($"the installer's signature is {signature.Describe()}", gpu.Device);
+            return $"the installer's signature is {signature.Describe()}";
         }
 
         if (InstallerSigner(offer.Vendor).Mismatch(signature.Chain) is { } mismatch)
         {
-            return new($"the installer is not signed by {offer.Vendor}: {mismatch}", gpu.Device);
+            return $"the installer is not signed by {offer.Vendor}: {mismatch}";
         }
 
         string? fileVersion = FileVersionInfo.GetVersionInfo(installer).FileVersion;
-        if (GpuInstaller.InstallerVersionMatches(offer.Vendor, fileVersion, offer.Version) is false)
+        return GpuInstaller.InstallerVersionMatches(offer.Vendor, fileVersion, offer.Version) is false
+            ? $"the installer is version {fileVersion ?? "(none)"}, not the offered {offer.Version}"
+            : null;
+    }
+
+    /// <summary>Null when the installer may run on the GPU as it is now; otherwise why not.</summary>
+    private static VerifyProblem? Verify(string installer, GpuDriverOffer offer, GpuDevice gpu, GpuChannel channel, InstallHistory history)
+    {
+        if (InstallerProblem(installer, offer) is { } problem)
         {
-            return new($"the installer is version {fileVersion ?? "(none)"}, not the offered {offer.Version}", gpu.Device);
+            return new(problem, gpu.Device);
         }
 
         // WHY again: the driver may have changed since the check (another tool, Windows Update), and the offer must

@@ -955,6 +955,105 @@ public sealed class GpuOptionRunTests : IDisposable
         Assert.Empty(_recorded);
     }
 
+    private Task<UpdateOutcome> BringBackAsync(Func<Task<Func<AmdPart, bool>>> fetch, CancellationToken ct) => GpuOptionRun.RunAsync(
+        GpuDevices.From(_devices[0])!,
+        [new(GpuOption.ControllerEmulationOff, false), new(GpuOption.OverlaysOff, true)],
+        _history,
+        new UpdateOptions(SkipRestorePoint: true),
+        null,
+        Calls(),
+        RestorePointCalls.Windows,
+        ct,
+        fetch);
+
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, Updater.RestartReason)]
+    public async Task Part_RemovedOutside_ComesBackFromTheDownloadedPackage(bool restart, string? message)
+    {
+        _parts.Remove(GpuOption.ControllerEmulationOff);
+        var added = new List<GpuOption>();
+
+        var outcome = await BringBackAsync(
+            () => Task.FromResult<Func<AmdPart, bool>>(part =>
+            {
+                added.Add(part.Option);
+                return restart;
+            }),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal([GpuOption.ControllerEmulationOff], added);
+        var entry = Assert.Single(outcome.Entries, e => GpuOptionRun.OptionOf(e) == GpuOption.ControllerEmulationOff);
+        Assert.Equal((InstallResult.RolledBack, message, GpuOptionRun.OutsideSource), (entry.Result, entry.Message, entry.Source));
+        Assert.False(GpuOptionRun.CanUndo(_history.Current, entry));
+    }
+
+    [Fact]
+    public async Task Part_DownloadFailed_OnlyThePartFails()
+    {
+        _parts.Remove(GpuOption.ControllerEmulationOff);
+
+        var outcome = await BringBackAsync(() => throw new InvalidDataException("not signed by AMD"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            [(GpuOption.ControllerEmulationOff, false, "not signed by AMD"), (GpuOption.OverlaysOff, true, null)],
+            outcome.Entries.OrderBy(e => GpuOptionRun.OptionOf(e)).Select(e => (GpuOptionRun.OptionOf(e)!.Value, e.Result != InstallResult.Failed, e.Result == InstallResult.Failed ? e.Message : null)));
+    }
+
+    [Fact]
+    public async Task Part_DownloadCancelled_ChangesNothing()
+    {
+        _parts.Remove(GpuOption.ControllerEmulationOff);
+        using var cancel = new CancellationTokenSource();
+
+        var outcome = await BringBackAsync(
+            async () =>
+            {
+                await cancel.CancelAsync();
+                throw new OperationCanceledException(cancel.Token);
+            },
+            cancel.Token);
+
+        Assert.Equal(UpdateStop.Cancelled, outcome.Stop);
+        Assert.Empty(outcome.Entries);
+        Assert.Empty(_calls);
+    }
+
+    [Fact]
+    public void Part_NeedsADownload_OnlyWhenItIsGoneAndDydusDidNotRemoveIt()
+    {
+        var card = GpuDevices.From(_devices[0])!;
+        GpuOptionChange[] back = [new(GpuOption.CrashDefenderOff, false), new(GpuOption.ControllerEmulationOff, false), new(GpuOption.NoiseSuppressionOff, true), new(GpuOption.OverlaysOff, false)];
+        IReadOnlyList<GpuOption> Missing() => AmdPartDownload.Missing(card, back, _history.Current, part => _parts.GetValueOrDefault(part.Option));
+        Assert.Empty(Missing());
+
+        RemoveParts(GpuOption.CrashDefenderOff);
+        _parts.Remove(GpuOption.CrashDefenderOff);
+        _parts.Remove(GpuOption.ControllerEmulationOff);
+        _parts.Remove(GpuOption.NoiseSuppressionOff);
+
+        Assert.Equal([GpuOption.ControllerEmulationOff], Missing());
+    }
+
+    [Theory]
+    [InlineData("25.10.45.29-261112a-206089C-AMD-Software-Adrenalin-Edition", true)]
+    [InlineData(" 25.10.45.29-261112A-206089C-AMD-Software-Adrenalin-Edition ", true)]
+    [InlineData("25.10.45.29-261112a-206090C-AMD-Software-Adrenalin-Edition", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void Part_OnlyFromTheInstalledRelease(string? installed, bool same) =>
+        Assert.Equal(same, AmdPartDownload.IsRelease(
+            new GpuDriverOffer
+            {
+                Vendor = GpuVendor.Amd,
+                Channel = GpuChannel.Recommended,
+                Title = "AMD",
+                Version = "26.11.2",
+                Date = new DateOnly(2026, 11, 18),
+                InternalBuild = "25.10.45.29-261112a-206089C-AMD-Software-Adrenalin-Edition",
+            },
+            installed));
+
     [Fact]
     public void AsChoice_TakesWhatWindowsHas_AndKeepsTheChoiceItCantRead()
     {

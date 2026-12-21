@@ -102,18 +102,23 @@ internal static class AmdParts
     public static bool Add(AmdPart part, string backupFolder)
     {
         var folder = DriverBackup.OpenEntry(backupFolder) ?? throw new IOException("the saved copy is gone");
-        var platform = TargetPlatform.FromSystemInfo(SystemInfoReader.Read())
-            ?? throw new PackageVerificationException("This system's architecture is not supported.");
-        string path = Path.Combine(folder.FullName, part.InfName);
-        if (!File.Exists(path))
-        {
-            throw new IOException($"the saved copy has no {part.InfName}");
-        }
+        return File.Exists(Path.Combine(folder.FullName, part.InfName))
+            ? AddFrom(part, folder.FullName)
+            : throw new IOException($"the saved copy has no {part.InfName}");
+    }
+
+    internal static TargetPlatform Platform() => TargetPlatform.FromSystemInfo(SystemInfoReader.Read())
+        ?? throw new PackageVerificationException("This system's architecture is not supported.");
+
+    /// <summary><see cref="Add"/> from an admin-only folder that holds the part's files.</summary>
+    internal static bool AddFrom(AmdPart part, string folder)
+    {
+        string path = Path.Combine(folder, part.InfName);
 
         // WHY checked like a new package, though only admins can write there: it goes into Windows with admin rights. WHY
         // without a connection too: as for a rollback.
-        var inf = PackageInf.Read(part.InfName, DriverInf.Load(path), platform);
-        PackageVerifier.VerifyCoverage(folder.FullName, inf, ExpectedSigner.MicrosoftWhql, acceptRevocationOffline: true);
+        var inf = PackageInf.Read(part.InfName, DriverInf.Load(path), Platform());
+        PackageVerifier.VerifyCoverage(folder, inf, ExpectedSigner.MicrosoftWhql, acceptRevocationOffline: true);
         var added = DriverInstaller.AddPackage(path);
         return added.Error is { } error ? throw new IOException(error) : added.RebootRequired;
     }

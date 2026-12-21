@@ -2592,6 +2592,27 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   <data name="Option_PhysX_Uninstall" xml:space="preserve">
     <value>Uninstall PhysX</value>
   </data>
+  <data name="Options_UndoName" xml:space="preserve">
+    <value>Undo: {0}</value>
+  </data>
+  <data name="Options_PartsDownload" xml:space="preserve">
+    <value>{0}: DYDUŚ has no copy of it, so it downloads AMD's package {1} once more ({2}).</value>
+  </data>
+  <data name="Options_PartsGone" xml:space="preserve">
+    <value>{0}: DYDUŚ has no copy of it, and AMD no longer offers the driver version you have. It comes back with the next driver update.</value>
+  </data>
+  <data name="Options_PartsNotAsked" xml:space="preserve">
+    <value>{0}: DYDUŚ has no copy of it, and AMD could not be asked for the package: {1}</value>
+  </data>
+  <data name="Option_CrashDefenderOff_Part" xml:space="preserve">
+    <value>AMD Crash Defender</value>
+  </data>
+  <data name="Option_ControllerEmulationOff_Part" xml:space="preserve">
+    <value>Controller emulation</value>
+  </data>
+  <data name="Option_NoiseSuppressionOff_Part" xml:space="preserve">
+    <value>Noise suppression</value>
+  </data>
   <data name="Options_ConfirmPhysX" xml:space="preserve">
     <value>PhysX will be uninstalled. Some older games then run slower or without some effects. It can come back only with a driver install.</value>
   </data>

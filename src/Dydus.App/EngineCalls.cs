@@ -63,8 +63,11 @@ internal sealed record EngineCalls
     /// <summary>What "Apply" has to change so that a card is as its ticks say.</summary>
     public Func<GpuDevice, IReadOnlyList<GpuOption>, InstallHistory, IReadOnlyList<GpuOptionChange>> FindOptionChanges { get; init; } = GpuOptionRun.Changes;
 
+    /// <summary>AMD's package for the parts among the changes that nothing on the PC can bring back; null when none needs it.</summary>
+    public Func<GpuDevice, IReadOnlyList<GpuOptionChange>, InstallHistory, CancellationToken, Task<AmdPartOffer?>> FindPartOffer { get; init; } = AmdPartDownload.FindAsync;
+
     /// <summary>Changes advanced options of a graphics card without a driver install.</summary>
-    public Func<GpuDevice, IReadOnlyList<GpuOptionChange>, HistoryFile, UpdateOptions, IProgress<UpdateEvent>, CancellationToken, Task<UpdateOutcome>> ApplyOptions { get; init; } = GpuOptionRun.RunAsync;
+    public Func<GpuDevice, IReadOnlyList<GpuOptionChange>, GpuDriverOffer?, HistoryFile, UpdateOptions, IProgress<UpdateEvent>, CancellationToken, Task<UpdateOutcome>> ApplyOptions { get; init; } = GpuOptionRun.RunAsync;
 
     /// <summary>Undoes an advanced option of a graphics card.</summary>
     public Func<HistoryFile, HistoryEntry, RollbackOutcome> UndoOption { get; init; } = GpuOptionRun.Undo;

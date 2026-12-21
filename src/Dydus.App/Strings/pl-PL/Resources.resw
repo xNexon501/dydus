@@ -2594,6 +2594,27 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   <data name="Option_PhysX_Uninstall" xml:space="preserve">
     <value>Odinstaluj PhysX</value>
   </data>
+  <data name="Options_UndoName" xml:space="preserve">
+    <value>Cofnij: {0}</value>
+  </data>
+  <data name="Options_PartsDownload" xml:space="preserve">
+    <value>{0}: DYDUŚ nie ma kopii, więc pobierze jeszcze raz pakiet AMD {1} ({2}).</value>
+  </data>
+  <data name="Options_PartsGone" xml:space="preserve">
+    <value>{0}: DYDUŚ nie ma kopii, a AMD nie udostępnia już wersji sterownika, którą masz. Wróci z następną aktualizacją sterownika.</value>
+  </data>
+  <data name="Options_PartsNotAsked" xml:space="preserve">
+    <value>{0}: DYDUŚ nie ma kopii, a pakietu nie udało się znaleźć na serwerze AMD: {1}</value>
+  </data>
+  <data name="Option_CrashDefenderOff_Part" xml:space="preserve">
+    <value>AMD Crash Defender</value>
+  </data>
+  <data name="Option_ControllerEmulationOff_Part" xml:space="preserve">
+    <value>Emulacja kontrolera</value>
+  </data>
+  <data name="Option_NoiseSuppressionOff_Part" xml:space="preserve">
+    <value>Tłumienie szumów</value>
+  </data>
   <data name="Options_ConfirmPhysX" xml:space="preserve">
     <value>PhysX zostanie odinstalowany. Niektóre starsze gry będą wtedy działać wolniej albo bez części efektów. Wróci tylko razem z instalacją sterownika.</value>
   </data>

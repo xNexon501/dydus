@@ -141,11 +141,15 @@ public sealed partial class GpuPage
         ErrorBar.IsOpen = false;
         row.ShowApply(reading: true, result: null);
         IReadOnlyList<GpuOptionChange> changes;
+        AmdPartOffer? parts;
         try
         {
-            changes = await Task.Run(() => EngineCalls.Current.OpenHistory(out string? error) is { } file
-                ? EngineCalls.Current.FindOptionChanges(card, chosen, file.Current)
-                : throw new IOException(error));
+            (changes, parts) = await Task.Run(async () =>
+            {
+                var file = EngineCalls.Current.OpenHistory(out string? error) ?? throw new IOException(error);
+                var found = EngineCalls.Current.FindOptionChanges(card, chosen, file.Current);
+                return (found, await EngineCalls.Current.FindPartOffer(card, found, file.Current, CancellationToken.None));
+            });
         }
         catch (Exception ex)
         {
@@ -155,10 +159,17 @@ public sealed partial class GpuPage
             return;
         }
 
-        row.ShowApply(reading: false, changes.Count > 0 ? null : $"{Strings.Get("Options_NothingToApply")} {physX}".TrimEnd());
+        string partsText = parts is null ? "" : PartsText(parts);
+        if (parts is { Offer: null })
+        {
+            // WHY left out: it could only fail, and the text says why and when the part comes back.
+            changes = [.. changes.Where(c => !parts.Parts.Contains(c.Option))];
+        }
+
+        row.ShowApply(reading: false, changes.Count > 0 ? null : $"{(partsText.Length > 0 ? partsText : Strings.Get("Options_NothingToApply"))} {physX}".TrimEnd());
 
         // WHY checked again: an install, a new check or another question may have come up while Windows was read.
-        if (changes.Count == 0 || IsRunning || Dialogs.AnyOpen || ResultsPanel.Visibility != Visibility.Visible || !await ConfirmOptionsAsync(changes, physX))
+        if (changes.Count == 0 || IsRunning || Dialogs.AnyOpen || ResultsPanel.Visibility != Visibility.Visible || !await ConfirmOptionsAsync(changes, partsText, physX))
         {
             return;
         }
@@ -178,7 +189,14 @@ public sealed partial class GpuPage
             return;
         }
 
-        var items = changes.Select(c => (c.Option, Item: new UpdateItem { Name = Strings.Get(c.Option == GpuOption.PhysX ? "Option_PhysX_Uninstall" : $"Option_{c.Option}"), Versions = "", Status = Strings.Get("Item_Queued") })).ToList();
+        // WHY "Undo:" before it: "Disable noise suppression" over the download that brings it back says the opposite.
+        static string NameInRun(GpuOptionChange change) =>
+            change.Option == GpuOption.PhysX ? Strings.Get("Option_PhysX_Uninstall")
+            : change.Apply ? Strings.Get($"Option_{change.Option}")
+            : Strings.Format("Options_UndoName", Strings.Get($"Option_{change.Option}"));
+
+        // WHY the parts that are downloaded first: the download shows in the first row.
+        var items = changes.OrderByDescending(c => parts?.Parts.Contains(c.Option) == true).Select(c => (c.Option, Item: new UpdateItem { Name = NameInRun(c), Versions = "", Status = Strings.Get("Item_Queued") })).ToList();
         StartRunView(Strings.Get("Options_RunTitle"), "", [.. items.Select(i => i.Item)]);
         foreach (var (option, item) in items)
         {
@@ -193,7 +211,7 @@ public sealed partial class GpuPage
             runLog.Line($"Planned: {(change.Apply ? "" : "undo ")}{GpuOptions.Name(change.Option)}");
         }
 
-        if (await RunAsync(runLog, chosen, "Options_RunFailed", (options, progress, ct) => EngineCalls.Current.ApplyOptions(card, changes, history, options, progress, ct)) is not { } outcome)
+        if (await RunAsync(runLog, chosen, "Options_RunFailed", (options, progress, ct) => EngineCalls.Current.ApplyOptions(card, changes, parts?.Offer, history, options, progress, ct)) is not { } outcome)
         {
             return;
         }
@@ -214,7 +232,16 @@ public sealed partial class GpuPage
         EndRunView(outcome);
     }
 
-    private async Task<bool> ConfirmOptionsAsync(IReadOnlyList<GpuOptionChange> changes, string physX)
+    /// <summary>What it takes to bring back the parts nobody has a copy of, or why that can't be done now.</summary>
+    private static string PartsText(AmdPartOffer parts)
+    {
+        string names = string.Join(", ", parts.Parts.Select(o => Strings.Get($"Option_{o}_Part")));
+        return parts.Offer is { } offer ? Strings.Format("Options_PartsDownload", names, offer.Version, DeviceText.Size(offer.SizeBytes) is { Length: > 0 } size ? size : "?")
+            : parts.Error is { } error ? Strings.Format("Options_PartsNotAsked", names, error)
+            : Strings.Format("Options_PartsGone", names);
+    }
+
+    private async Task<bool> ConfirmOptionsAsync(IReadOnlyList<GpuOptionChange> changes, string parts, string physX)
     {
         var content = new StackPanel { Spacing = 12, MaxWidth = 520 };
 
@@ -241,6 +268,11 @@ public sealed partial class GpuPage
         if (changes.Any(c => c.Option == GpuOption.PhysX))
         {
             content.Children.Add(Dialogs.Text(Strings.Get("Options_ConfirmPhysX")));
+        }
+
+        if (parts.Length > 0)
+        {
+            content.Children.Add(Dialogs.Text(parts));
         }
 
         content.Children.Add(Dialogs.Text($"{body} {physX}".TrimEnd()));

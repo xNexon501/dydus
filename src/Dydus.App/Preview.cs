@@ -86,6 +86,7 @@ internal static partial class Preview
             UndoOption = UndoOption,
             FindOptionChanges = FindOptionChanges,
             ReadOptionStates = ReadOptionStates,
+            FindPartOffer = FindPartOfferAsync,
             ApplyOptions = ApplyOptionsAsync,
             OpenHistory = OpenHistory,
             TakeRunLock = TakeRunLock,
@@ -540,6 +541,9 @@ internal static partial class Preview
     /// <summary>PhysX is on the preview PC until it is uninstalled.</summary>
     private static bool _physX = true;
 
+    /// <summary>Another program removed AMD's noise suppression on the preview PC, until it is brought back.</summary>
+    private static bool _noiseGone = true;
+
     /// <summary>
     /// From the history, as <see cref="FindOptionChanges"/>, plus one option of each maker as another program could leave it,
     /// so that the notes show: AMD's noise suppression disabled outside DYDUŚ, NVIDIA's Ansel that can't be read.
@@ -550,7 +554,7 @@ internal static partial class Preview
         return [.. GpuOptions.For(card.Vendor).Select(o =>
             o == GpuOption.PhysX ? (_physX ? new GpuOptionStatus(o, GpuOptionState.On, ByDydus: false, GpuOptionStateNote.Installed) : new GpuOptionStatus(o, GpuOptionState.Off, ByDydus: false))
             : history.Entries.Any(e => GpuOptionRun.OptionOf(e) == o && GpuOptionRun.CanUndo(history, e)) ? new GpuOptionStatus(o, GpuOptionState.On, ByDydus: true)
-            : o == GpuOption.NoiseSuppressionOff ? new GpuOptionStatus(o, GpuOptionState.On, ByDydus: false)
+            : o == GpuOption.NoiseSuppressionOff && _noiseGone ? new GpuOptionStatus(o, GpuOptionState.On, ByDydus: false)
             : o == GpuOption.AnselOff ? new GpuOptionStatus(o, GpuOptionState.Unknown, ByDydus: false, GpuOptionStateNote.CannotRead)
             : new GpuOptionStatus(o, GpuOptionState.Off, ByDydus: false))];
     }
@@ -560,14 +564,37 @@ internal static partial class Preview
     {
         Pause(1);
         return [.. GpuOptions.For(card.Vendor)
-            .Where(o => o == GpuOption.PhysX ? _physX && !chosen.Contains(o) : chosen.Contains(o) != history.Entries.Any(e => GpuOptionRun.OptionOf(e) == o && GpuOptionRun.CanUndo(history, e)))
+            .Where(o => o == GpuOption.PhysX ? _physX && !chosen.Contains(o) : o == GpuOption.NoiseSuppressionOff && _noiseGone ? !chosen.Contains(o) : chosen.Contains(o) != history.Entries.Any(e => GpuOptionRun.OptionOf(e) == o && GpuOptionRun.CanUndo(history, e)))
             .Select(o => new GpuOptionChange(o, chosen.Contains(o)))];
     }
 
-    private static async Task<UpdateOutcome> ApplyOptionsAsync(GpuDevice card, IReadOnlyList<GpuOptionChange> changes, HistoryFile history, UpdateOptions options, IProgress<UpdateEvent> progress, CancellationToken ct)
+    /// <summary>AMD still offers the release of the card without an update; the other card's older one is gone.</summary>
+    private static async Task<AmdPartOffer?> FindPartOfferAsync(GpuDevice card, IReadOnlyList<GpuOptionChange> changes, InstallHistory history, CancellationToken ct)
+    {
+        if (!_noiseGone || !changes.Any(c => c is { Option: GpuOption.NoiseSuppressionOff, Apply: false }))
+        {
+            return null;
+        }
+
+        await Wait(1, ct).ConfigureAwait(false);
+        var offer = _pc.Cards.Select(c => c.Offer).FirstOrDefault(o => o?.Vendor == GpuVendor.Amd);
+        return new AmdPartOffer([GpuOption.NoiseSuppressionOff], card.Device.DisplayName.Contains("6800", StringComparison.Ordinal) ? offer : null, null);
+    }
+
+    private static async Task<UpdateOutcome> ApplyOptionsAsync(GpuDevice card, IReadOnlyList<GpuOptionChange> changes, GpuDriverOffer? parts, HistoryFile history, UpdateOptions options, IProgress<UpdateEvent> progress, CancellationToken ct)
     {
         try
         {
+            if (parts is not null)
+            {
+                progress.Report(new DownloadStarted(0, 1, card.Device));
+                await DownloadAsync((parts.SizeBytes ?? 0) >> 20, 8, p => progress.Report(new DownloadProgressed(0, p)), ct).ConfigureAwait(false);
+                progress.Report(new VerifyStarted(0));
+                await Wait(2, ct).ConfigureAwait(false);
+                progress.Report(new GpuPackageExtracting(card.Device));
+                await Wait(2, ct).ConfigureAwait(false);
+            }
+
             if (!await MakeRestorePointAsync(options, progress, ct).ConfigureAwait(false))
             {
                 return new UpdateOutcome([], UpdateStop.Cancelled);
@@ -591,11 +618,11 @@ internal static partial class Preview
                 entry = OptionEntry(on, change.Option);
                 history.Add(entry);
             }
-            else if (change.Option == GpuOption.PhysX)
+            else if (change.Option == GpuOption.PhysX || (change.Option == GpuOption.NoiseSuppressionOff && _noiseGone))
             {
-                _physX = false;
-                var off = new HistoryEntry(history.Current.NewId(DateTimeOffset.Now), DateTimeOffset.Now, card.Device.InstanceId, card.Device.DisplayName, card.Device.HardwareIds[0], none, none, null, GpuOptionRun.PhysXSource, InstallResult.RolledBack, null, 41);
-                entry = OptionEntry(off, change.Option);
+                (_physX, _noiseGone) = (_physX && change.Option != GpuOption.PhysX, _noiseGone && change.Option == GpuOption.PhysX);
+                var off = new HistoryEntry(history.Current.NewId(DateTimeOffset.Now), DateTimeOffset.Now, card.Device.InstanceId, card.Device.DisplayName, card.Device.HardwareIds[0], none, none, null, change.Option == GpuOption.PhysX ? GpuOptionRun.PhysXSource : GpuOptionRun.OutsideSource, InstallResult.RolledBack, null, 41);
+                entry = OptionEntry(off, change.Option) with { Result = InstallResult.RolledBack, Message = null };
                 history.Add(entry);
             }
             else

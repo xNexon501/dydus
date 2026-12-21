@@ -40,6 +40,7 @@ internal sealed record LeftOutPart(AmdPart Part, string InfPath);
 /// <param name="HasBugReportTool">Whether AMD's report window is there.</param>
 /// <param name="RemoveBugReportTool">Moves it into the backup folder of the entry with this ID.</param>
 /// <param name="RestoreBugReportTool">Puts it back from there.</param>
+/// <param name="AddDownloaded">Adds a part from AMD's package that this run downloaded; true when a restart finishes it. Null when it downloaded none.</param>
 internal sealed record GpuOptionCalls(
     Func<IReadOnlyList<Device>> Scan,
     Func<GpuSetting, GpuSettingValue, Device, uint?> Read,
@@ -57,7 +58,8 @@ internal sealed record GpuOptionCalls(
     Func<bool>? RemovePhysX = null,
     Func<bool>? HasBugReportTool = null,
     Action<string>? RemoveBugReportTool = null,
-    Action<string>? RestoreBugReportTool = null)
+    Action<string>? RestoreBugReportTool = null,
+    Func<AmdPart, bool>? AddDownloaded = null)
 {
     public static readonly GpuOptionCalls Windows = new(
         DeviceScanner.Scan,
@@ -146,8 +148,31 @@ public static class GpuOptionRun
     /// held by the caller.
     /// </summary>
     /// <param name="changes">What <see cref="Changes(GpuDevice, IReadOnlyCollection{GpuOption}, InstallHistory)"/> found and the user agreed to.</param>
-    public static Task<UpdateOutcome> RunAsync(GpuDevice card, IReadOnlyList<GpuOptionChange> changes, HistoryFile history, UpdateOptions options, IProgress<UpdateEvent>? progress, CancellationToken ct) =>
-        RunAsync(card, changes, history, options, progress, GpuOptionCalls.Windows, RestorePointCalls.Windows, ct);
+    /// <param name="parts">AMD's package to bring parts back from (<see cref="AmdPartDownload.FindAsync"/>), downloaded first; null when none is needed.</param>
+    public static async Task<UpdateOutcome> RunAsync(GpuDevice card, IReadOnlyList<GpuOptionChange> changes, GpuDriverOffer? parts, HistoryFile history, UpdateOptions options, IProgress<UpdateEvent>? progress, CancellationToken ct)
+    {
+        if (parts is null)
+        {
+            return await RunAsync(card, changes, history, options, progress, GpuOptionCalls.Windows, RestorePointCalls.Windows, ct).ConfigureAwait(false);
+        }
+
+        var work = SecureDirectory.CreateUnique("work");
+        try
+        {
+            return await RunAsync(card, changes, history, options, progress, GpuOptionCalls.Windows, RestorePointCalls.Windows, ct, () => AmdPartDownload.FetchAsync(card, parts, work.FullName, progress, ct)).ConfigureAwait(false);
+        }
+        finally
+        {
+            try
+            {
+                work.Delete(recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                progress?.Report(new WorkFolderNotDeleted(work.FullName, ex.Message));
+            }
+        }
+    }
 
     internal static async Task<UpdateOutcome> RunAsync(
         GpuDevice card,
@@ -157,7 +182,8 @@ public static class GpuOptionRun
         IProgress<UpdateEvent>? progress,
         GpuOptionCalls calls,
         RestorePointCalls restorePoint,
-        CancellationToken ct)
+        CancellationToken ct,
+        Func<Task<Func<AmdPart, bool>>>? fetchParts = null)
     {
         ArgumentNullException.ThrowIfNull(card);
         ArgumentNullException.ThrowIfNull(changes);
@@ -176,7 +202,27 @@ public static class GpuOptionRun
             progress?.Report(new EntryRecorded(entries.Count - 1, entry));
         }
 
-        // WHY Task.CompletedTask: nothing is downloaded first, so the question about a System Restore that is off may come at once.
+        if (fetchParts is not null)
+        {
+            // WHY before the restore point: the download takes minutes, and a cancelled one must leave nothing behind.
+            try
+            {
+                var add = await fetchParts().ConfigureAwait(false);
+                calls = calls with { AddDownloaded = add };
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                return new UpdateOutcome(entries, UpdateStop.Cancelled);
+            }
+            catch (Exception ex)
+            {
+                // WHY every exception, and only the parts fail: the other changes don't need the package.
+                string why = ex is OperationCanceledException ? "the download timed out" : ex.Message;
+                calls = calls with { AddDownloaded = _ => throw new IOException(why) };
+            }
+        }
+
+        // WHY Task.CompletedTask: a download is over by now, so the question about a System Restore that is off may come at once.
         var restore = RunRestorePoint.BeginAsync(restorePoint, options, "graphics card options", Task.CompletedTask, progress, ct);
         try
         {
@@ -591,6 +637,12 @@ public static class GpuOptionRun
             {
                 if (calls.FindPart(part) is not { } folder)
                 {
+                    if (calls.AddDownloaded is { } add)
+                    {
+                        entries.Add(Done(card, [], InstallResult.RolledBack, add(part) ? Updater.RestartReason : null));
+                        return entries;
+                    }
+
                     entries.Add(Done(card, [], InstallResult.Failed, "the part's package is not in Windows and DYDUŚ has no copy of it; it comes back with the next AMD driver install"));
                 }
                 else if (part.Service is { } service && calls.ServiceStart?.Invoke(service) == ServiceDisabled)
