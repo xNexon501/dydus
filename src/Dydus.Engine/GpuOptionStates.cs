@@ -25,7 +25,7 @@ public static class GpuOptionStates
 
     private const int ServiceDisabled = 4;
 
-    /// <summary>The state of each option of the card's vendor, in the order they are shown. PhysX is not in it: its tick is a choice for the next install.</summary>
+    /// <summary>The state of each option of the card's vendor, in the order they are shown.</summary>
     /// <exception cref="System.ComponentModel.Win32Exception">The devices could not be read.</exception>
     public static IReadOnlyList<GpuOptionStatus> Read(GpuDevice card, InstallHistory history) => Read(card, history, GpuOptionCalls.Windows);
 
@@ -40,7 +40,11 @@ public static class GpuOptionStates
         var states = new List<GpuOptionStatus>();
         foreach (var option in GpuOptions.For(card.Vendor))
         {
-            if (AmdPart.Of(option) is { } part)
+            if (option == GpuOption.PhysX)
+            {
+                states.Add(OfPhysX(calls));
+            }
+            else if (AmdPart.Of(option) is { } part)
             {
                 states.Add(OfPart(part, now, history, calls));
             }
@@ -78,6 +82,20 @@ public static class GpuOptionStates
         }
 
         return next;
+    }
+
+    private static GpuOptionStatus OfPhysX(GpuOptionCalls calls)
+    {
+        try
+        {
+            return calls.HasPhysX?.Invoke() == true
+                ? new GpuOptionStatus(GpuOption.PhysX, GpuOptionState.On, ByDydus: false, GpuOptionStateNote.Installed)
+                : new GpuOptionStatus(GpuOption.PhysX, GpuOptionState.Off, ByDydus: false);
+        }
+        catch (Exception ex) when (GpuOptionRun.IsExpected(ex))
+        {
+            return new GpuOptionStatus(GpuOption.PhysX, GpuOptionState.Unknown, ByDydus: false, GpuOptionStateNote.CannotRead);
+        }
     }
 
     private static GpuOptionStatus OfPart(AmdPart part, Device card, InstallHistory history, GpuOptionCalls calls)

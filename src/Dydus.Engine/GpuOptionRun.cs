@@ -34,6 +34,8 @@ internal sealed record LeftOutPart(AmdPart Part, string InfPath);
 /// <param name="ServiceStart">The start type of a service; null when it is not there. Null: no service is ever disabled.</param>
 /// <param name="MakerValue">The maker's value of a setting, for putting back a change made outside DYDUŚ; null deletes it.</param>
 /// <param name="RestoreService">Gives a part's disabled service its INF's start type back; true when a restart finishes it.</param>
+/// <param name="HasPhysX">Whether NVIDIA's PhysX is installed.</param>
+/// <param name="RemovePhysX">Uninstalls it with its own uninstaller; true when a restart finishes it.</param>
 internal sealed record GpuOptionCalls(
     Func<IReadOnlyList<Device>> Scan,
     Func<GpuSetting, GpuSettingValue, Device, uint?> Read,
@@ -45,7 +47,9 @@ internal sealed record GpuOptionCalls(
     Func<AmdPart, string, bool> AddPart,
     Func<string, int?>? ServiceStart = null,
     Func<GpuSetting, GpuSettingValue, Device, uint?>? MakerValue = null,
-    Func<AmdPart, string, bool>? RestoreService = null)
+    Func<AmdPart, string, bool>? RestoreService = null,
+    Func<bool>? HasPhysX = null,
+    Func<bool>? RemovePhysX = null)
 {
     public static readonly GpuOptionCalls Windows = new(
         DeviceScanner.Scan,
@@ -58,7 +62,9 @@ internal sealed record GpuOptionCalls(
         AmdParts.Add,
         GpuSettingStore.ServiceStart,
         GpuSettingStore.MakerValue,
-        AmdParts.RestoreService);
+        AmdParts.RestoreService,
+        PhysX.IsInstalled,
+        PhysX.Uninstall);
 }
 
 /// <summary>
@@ -83,7 +89,7 @@ public static class GpuOptionRun
     /// <summary>
     /// What has to change so that the card is as the ticks say, read from Windows as it is now: the question before
     /// <see cref="RunAsync(GpuDevice, IReadOnlyList{GpuOptionChange}, HistoryFile, UpdateOptions, IProgress{UpdateEvent}?, CancellationToken)"/>
-    /// shows it, and that run does just this. PhysX is never in it: only a driver install brings it.
+    /// shows it, and that run does just this. PhysX is in it only to be uninstalled: only a driver install brings it.
     /// </summary>
     /// <exception cref="System.ComponentModel.Win32Exception">The devices could not be read.</exception>
     public static IReadOnlyList<GpuOptionChange> Changes(GpuDevice card, IReadOnlyCollection<GpuOption> chosen, InstallHistory history) =>
@@ -107,6 +113,7 @@ public static class GpuOptionRun
             bool differs = status.State switch
             {
                 GpuOptionState.On => !apply,
+                _ when option == GpuOption.PhysX => false,
                 GpuOptionState.Off or GpuOptionState.Other => apply,
 
                 // Can't be read: the run says why it failed. Unticked, only a change of DYDUŚ's own is tried.
@@ -490,16 +497,37 @@ public static class GpuOptionRun
     /// <summary>The source of an entry that put back what another program (or the user) disabled outside DYDUŚ.</summary>
     internal const string OutsideSource = Rollback.SourcePrefix + "a change made outside DYDUŚ";
 
+    /// <summary>The source of an entry that uninstalled PhysX. WHY not <see cref="OutsideSource"/>: an install by DYDUŚ may have brought it.</summary>
+    internal const string PhysXSource = Rollback.SourcePrefix + "PhysX that came with a driver";
+
     /// <summary>
     /// Puts back what was disabled outside DYDUŚ, so that an unticked option is as the maker ships it: a setting gets the
     /// maker's value (<see cref="GpuOptionCalls.MakerValue"/>), a part's disabled service its INF's start type. Each change
-    /// gets an entry like an undo. Empty when nothing of the option is in effect.
+    /// gets an entry like an undo. PhysX, which no entry of its own put in, is uninstalled the same way. Empty when nothing of the option is in effect.
     /// </summary>
     private static List<HistoryEntry> RestoreOutside(GpuOption option, IReadOnlyList<Device> devices, Device card, IReadOnlyList<Device> scan, HistoryFile history, bool restartPending, GpuOptionCalls calls)
     {
         HistoryEntry Done(Device device, IReadOnlyList<HistoryValue> values, InstallResult result, string? message) =>
             Entry(history, device, option, values, OutsideSource, result, message, null);
         var entries = new List<HistoryEntry>();
+        if (option == GpuOption.PhysX)
+        {
+            try
+            {
+                if (calls.HasPhysX?.Invoke() == true)
+                {
+                    bool restart = (calls.RemovePhysX ?? throw new IOException("PhysX can't be uninstalled here"))();
+                    entries.Add(Done(card, [], InstallResult.RolledBack, restart ? Updater.RestartReason : null) with { Source = PhysXSource });
+                }
+            }
+            catch (Exception ex) when (IsExpected(ex))
+            {
+                entries.Add(Done(card, [], InstallResult.Failed, ex.Message) with { Source = PhysXSource });
+            }
+
+            return entries;
+        }
+
         if (AmdPart.Of(option) is { } part)
         {
             try

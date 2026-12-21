@@ -2576,6 +2576,18 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   <data name="OptionNote_OtherValue" xml:space="preserve">
     <value>Inny program ustawił tu inną wartość.</value>
   </data>
+  <data name="OptionNote_WithDriver" xml:space="preserve">
+    <value>Zainstaluje się razem z następnym sterownikiem.</value>
+  </data>
+  <data name="OptionNote_Installed" xml:space="preserve">
+    <value>Zainstalowany. Odznacz i kliknij Zastosuj, żeby go odinstalować.</value>
+  </data>
+  <data name="Option_PhysX_Uninstall" xml:space="preserve">
+    <value>Odinstaluj PhysX</value>
+  </data>
+  <data name="Options_ConfirmPhysX" xml:space="preserve">
+    <value>PhysX zostanie odinstalowany. Niektóre starsze gry będą wtedy działać wolniej albo bez części efektów. Wróci tylko razem z instalacją sterownika.</value>
+  </data>
   <data name="Options_ConfirmTitle" xml:space="preserve">
     <value>Zmienić te opcje?</value>
   </data>

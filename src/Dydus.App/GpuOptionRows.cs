@@ -27,7 +27,7 @@ public sealed partial class GpuOptionItem : INotifyPropertyChanged
 
     public bool IsChosen { get; private set; }
 
-    /// <summary>False for a part that only a driver install brings, while the card has none waiting.</summary>
+    /// <summary>False for a part that only a driver install brings, while it is not installed and the card has no driver waiting.</summary>
     public bool IsAvailable { get; private set; } = true;
 
     /// <summary>A short line under what it does: how the tick relates to what Windows has. Empty when there is nothing to say.</summary>
@@ -47,7 +47,7 @@ public sealed partial class GpuOptionItem : INotifyPropertyChanged
     internal void Show(AppSettings settings, bool canInstall, GpuOptionStatus? state)
     {
         IsChosen = settings.OptionsFor(Vendor).Contains(Option);
-        IsAvailable = canInstall || Option != GpuOption.PhysX;
+        IsAvailable = canInstall || Option != GpuOption.PhysX || state?.State == GpuOptionState.On;
         Note = NoteOf(state, IsChosen);
 
         // An empty name: every property.
@@ -60,7 +60,9 @@ public sealed partial class GpuOptionItem : INotifyPropertyChanged
         null => "",
         { State: GpuOptionState.Unknown, Note: GpuOptionStateNote.NoAudioDevice } => Strings.Get("OptionNote_NoAudioDevice"),
         { State: GpuOptionState.Unknown } => Strings.Get("OptionNote_CannotRead"),
+        { State: GpuOptionState.Off, Option: GpuOption.PhysX } when chosen => Strings.Get("OptionNote_WithDriver"),
         _ when chosen != (state.State == GpuOptionState.On) => Strings.Get("OptionNote_AfterApply"),
+        { State: GpuOptionState.On, Note: GpuOptionStateNote.Installed } => Strings.Get("OptionNote_Installed"),
         { State: GpuOptionState.On, ByDydus: false, Note: GpuOptionStateNote.ServiceDisabled } => Strings.Get("OptionNote_ServiceDisabled"),
         { State: GpuOptionState.On, ByDydus: false } => Strings.Get("OptionNote_OutsideDydus"),
         { State: GpuOptionState.Other, Note: GpuOptionStateNote.OverlaysDisabledOtherWay } => Strings.Get("OptionNote_OverlaysOtherWay"),
@@ -105,6 +107,9 @@ internal static class OptionText
     /// <summary>"Ansel disabled" once it is, "Disable Ansel" when that failed or was undone.</summary>
     public static string Name(HistoryEntry entry) =>
         GpuOptionRun.OptionOf(entry) is not { } option ? entry.Option!.Option
+
+        // Every entry about PhysX is an uninstall: it goes in with a driver, which has its own entry.
+        : option == GpuOption.PhysX ? Strings.Get("Option_PhysX_Uninstall")
         : entry.Result is InstallResult.Installed or InstallResult.RebootRequired ? Strings.Get($"Option_{option}_Done")
         : Strings.Get($"Option_{option}");
 
@@ -115,6 +120,7 @@ internal static class OptionText
         return entry.Result switch
         {
             InstallResult.Installed or InstallResult.RebootRequired => restart,
+            InstallResult.RolledBack when GpuOptionRun.OptionOf(entry) == GpuOption.PhysX => $"{Strings.Get("Option_Applied")} {restart}".TrimEnd(),
             InstallResult.RolledBack => $"{Strings.Get("Option_Undone")} {restart}".TrimEnd(),
             _ => Strings.Get(HistoryRuns.IsRollback(entry) ? "Option_NotUndone" : "Option_Failed"),
         };

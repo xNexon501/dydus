@@ -30,6 +30,9 @@ public enum GpuOptionStateNote
     /// <summary>An AMD part is installed, but its service was disabled (Radeon Software Slimmer does it so).</summary>
     ServiceDisabled,
 
+    /// <summary>PhysX is installed. Who brought it is not known: Windows only lists it as a program.</summary>
+    Installed,
+
     /// <summary>The card has no HDMI audio device.</summary>
     NoAudioDevice,
 

@@ -537,6 +537,9 @@ internal static partial class Preview
         };
     }
 
+    /// <summary>PhysX is on the preview PC until it is uninstalled.</summary>
+    private static bool _physX = true;
+
     /// <summary>
     /// From the history, as <see cref="FindOptionChanges"/>, plus one option of each maker as another program could leave it,
     /// so that the notes show: AMD's noise suppression disabled outside DYDUŚ, NVIDIA's Ansel that can't be read.
@@ -544,8 +547,9 @@ internal static partial class Preview
     private static IReadOnlyList<GpuOptionStatus> ReadOptionStates(GpuDevice card, InstallHistory history)
     {
         Pause(0.5);
-        return [.. GpuOptions.For(card.Vendor).Where(o => o != GpuOption.PhysX).Select(o =>
-            history.Entries.Any(e => GpuOptionRun.OptionOf(e) == o && GpuOptionRun.CanUndo(history, e)) ? new GpuOptionStatus(o, GpuOptionState.On, ByDydus: true)
+        return [.. GpuOptions.For(card.Vendor).Select(o =>
+            o == GpuOption.PhysX ? (_physX ? new GpuOptionStatus(o, GpuOptionState.On, ByDydus: false, GpuOptionStateNote.Installed) : new GpuOptionStatus(o, GpuOptionState.Off, ByDydus: false))
+            : history.Entries.Any(e => GpuOptionRun.OptionOf(e) == o && GpuOptionRun.CanUndo(history, e)) ? new GpuOptionStatus(o, GpuOptionState.On, ByDydus: true)
             : o == GpuOption.NoiseSuppressionOff ? new GpuOptionStatus(o, GpuOptionState.On, ByDydus: false)
             : o == GpuOption.AnselOff ? new GpuOptionStatus(o, GpuOptionState.Unknown, ByDydus: false, GpuOptionStateNote.CannotRead)
             : new GpuOptionStatus(o, GpuOptionState.Off, ByDydus: false))];
@@ -556,7 +560,7 @@ internal static partial class Preview
     {
         Pause(1);
         return [.. GpuOptions.For(card.Vendor)
-            .Where(o => o != GpuOption.PhysX && chosen.Contains(o) != history.Entries.Any(e => GpuOptionRun.OptionOf(e) == o && GpuOptionRun.CanUndo(history, e)))
+            .Where(o => o == GpuOption.PhysX ? _physX && !chosen.Contains(o) : chosen.Contains(o) != history.Entries.Any(e => GpuOptionRun.OptionOf(e) == o && GpuOptionRun.CanUndo(history, e)))
             .Select(o => new GpuOptionChange(o, chosen.Contains(o)))];
     }
 
@@ -585,6 +589,13 @@ internal static partial class Preview
             {
                 var on = new HistoryEntry(history.Current.NewId(DateTimeOffset.Now), DateTimeOffset.Now, card.Device.InstanceId, card.Device.DisplayName, card.Device.HardwareIds[0], none, none, null, "Advanced options", InstallResult.Installed, null, 41);
                 entry = OptionEntry(on, change.Option);
+                history.Add(entry);
+            }
+            else if (change.Option == GpuOption.PhysX)
+            {
+                _physX = false;
+                var off = new HistoryEntry(history.Current.NewId(DateTimeOffset.Now), DateTimeOffset.Now, card.Device.InstanceId, card.Device.DisplayName, card.Device.HardwareIds[0], none, none, null, GpuOptionRun.PhysXSource, InstallResult.RolledBack, null, 41);
+                entry = OptionEntry(off, change.Option);
                 history.Add(entry);
             }
             else

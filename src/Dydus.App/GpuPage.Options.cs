@@ -178,7 +178,7 @@ public sealed partial class GpuPage
             return;
         }
 
-        var items = changes.Select(c => (c.Option, Item: new UpdateItem { Name = Strings.Get($"Option_{c.Option}"), Versions = "", Status = Strings.Get("Item_Queued") })).ToList();
+        var items = changes.Select(c => (c.Option, Item: new UpdateItem { Name = Strings.Get(c.Option == GpuOption.PhysX ? "Option_PhysX_Uninstall" : $"Option_{c.Option}"), Versions = "", Status = Strings.Get("Item_Queued") })).ToList();
         StartRunView(Strings.Get("Options_RunTitle"), "", [.. items.Select(i => i.Item)]);
         foreach (var (option, item) in items)
         {
@@ -217,13 +217,16 @@ public sealed partial class GpuPage
     private async Task<bool> ConfirmOptionsAsync(IReadOnlyList<GpuOptionChange> changes, string physX)
     {
         var content = new StackPanel { Spacing = 12, MaxWidth = 520 };
+
+        // PhysX has a sentence of its own below.
+        var listed = changes.Where(c => c.Option != GpuOption.PhysX).ToList();
         void Add(string heading, bool apply)
         {
-            if (changes.Any(c => c.Apply == apply))
+            if (listed.Any(c => c.Apply == apply))
             {
                 // WHY the other name for what is undone: "Disable Ansel" under "Will be undone" could be read both ways.
                 content.Children.Add(Dialogs.Text(Strings.Get(heading) + string.Concat(
-                    changes.Where(c => c.Apply == apply).Select(c => "\n- " + Strings.Get(apply ? $"Option_{c.Option}" : $"Option_{c.Option}_Done")))));
+                    listed.Where(c => c.Apply == apply).Select(c => "\n- " + Strings.Get(apply ? $"Option_{c.Option}" : $"Option_{c.Option}_Done")))));
             }
         }
 
@@ -233,6 +236,11 @@ public sealed partial class GpuPage
         if (changes.Any(c => c.Option == GpuOption.AudioSleepOff))
         {
             body += " " + Strings.Get("Options_ConfirmAudio");
+        }
+
+        if (changes.Any(c => c.Option == GpuOption.PhysX))
+        {
+            content.Children.Add(Dialogs.Text(Strings.Get("Options_ConfirmPhysX")));
         }
 
         content.Children.Add(Dialogs.Text($"{body} {physX}".TrimEnd()));

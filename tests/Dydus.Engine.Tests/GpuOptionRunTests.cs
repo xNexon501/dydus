@@ -26,6 +26,8 @@ public sealed class GpuOptionRunTests : IDisposable
     private Func<string, bool> _ignoresWrite = _ => false;
     private Func<AmdPart, bool> _remove = _ => false;
     private bool _addNeedsRestart;
+    private bool _physX;
+    private string? _physXError;
 
     /// <summary>The made-up driver store: the folders of AMD's parts.</summary>
     private readonly Dictionary<GpuOption, string> _parts = [];
@@ -112,6 +114,13 @@ public sealed class GpuOptionRunTests : IDisposable
             _calls.Add($"service {part.Service} from {Path.GetFileName(folder)}");
             _services[part.Service!] = 2;
             return false;
+        },
+        () => _physX,
+        () =>
+        {
+            _calls.Add("uninstall PhysX");
+            _physX = false;
+            return _physXError is null ? false : throw new IOException(_physXError);
         });
 
     /// <summary>The made-up maker's values: AMD's audio INF writes 10 s, a PC-wide value has none, Ansel is on.</summary>
@@ -834,6 +843,58 @@ public sealed class GpuOptionRunTests : IDisposable
         var setting = GpuSetting.Of(option)!;
 
         Assert.Equal(expected, GpuOptionStates.Classify(setting, [.. setting.Values.Select(v => (v, data))]));
+    }
+
+    private GpuDevice AddNvidia()
+    {
+        _devices.Add(new Device { InstanceId = @"PCI\VEN_10DE&DEV_2786\4&9&0", FriendlyName = "NVIDIA GeForce RTX 4070", ClassName = "Display", ParentInstanceId = "PCI\\BUS3", Address = 0, HardwareIds = [@"PCI\VEN_10DE&DEV_2786"] });
+        return GpuDevices.From(_devices[^1])!;
+    }
+
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, false)]
+
+    // Only a driver install brings it, so "Apply" has nothing to do.
+    [InlineData(false, true, false)]
+    public void PhysX_IsAChangeOnlyWhenItIsInstalledAndUnticked(bool installed, bool ticked, bool change)
+    {
+        var card = AddNvidia();
+        _physX = installed;
+
+        Assert.Equal(installed ? GpuOptionState.On : GpuOptionState.Off, GpuOptionStates.Read(card, _history.Current, Calls()).Single(s => s.Option == GpuOption.PhysX).State);
+        var changes = GpuOptionRun.Changes(card, ticked ? [GpuOption.PhysX] : [], _history.Current, Calls());
+
+        Assert.Equal(change ? [new GpuOptionChange(GpuOption.PhysX, false)] : [], changes);
+    }
+
+    [Theory]
+    [InlineData(null, InstallResult.RolledBack)]
+    [InlineData("NVIDIA did not sign it", InstallResult.Failed)]
+    public async Task PhysX_Unticked_IsUninstalled_WithAnEntryThatHasNoUndo(string? error, InstallResult expected)
+    {
+        var card = AddNvidia();
+        (_physX, _physXError) = (true, error);
+
+        var outcome = await GpuOptionRun.RunAsync(card, [new(GpuOption.PhysX, false)], _history, new UpdateOptions(SkipRestorePoint: true), null, Calls(), RestorePointCalls.Windows, TestContext.Current.CancellationToken);
+
+        var entry = Assert.Single(outcome.Entries);
+        Assert.Equal((expected, error, card.Device.InstanceId), (entry.Result, entry.Message, entry.DeviceInstanceId));
+        Assert.Equal(["uninstall PhysX"], _calls);
+        Assert.False(GpuOptionRun.CanUndo(_history.Current, entry));
+    }
+
+    [Fact]
+    public void PhysX_ADriverInstallWithoutItsTick_LeavesItThere()
+    {
+        var card = AddNvidia();
+        _physX = true;
+
+        GpuOptionRun.ApplySettings(card, [], "Driver 1", false, _history, null, Calls(), null, Record);
+
+        Assert.Empty(_calls);
+        Assert.True(_physX);
     }
 
     [Fact]

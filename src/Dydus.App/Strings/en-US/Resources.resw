@@ -2574,6 +2574,18 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   <data name="OptionNote_OtherValue" xml:space="preserve">
     <value>Another program has set a different value here.</value>
   </data>
+  <data name="OptionNote_WithDriver" xml:space="preserve">
+    <value>Goes in with the next driver install.</value>
+  </data>
+  <data name="OptionNote_Installed" xml:space="preserve">
+    <value>Installed. Untick it and click Apply to uninstall it.</value>
+  </data>
+  <data name="Option_PhysX_Uninstall" xml:space="preserve">
+    <value>Uninstall PhysX</value>
+  </data>
+  <data name="Options_ConfirmPhysX" xml:space="preserve">
+    <value>PhysX will be uninstalled. Some older games then run slower or without some effects. It can come back only with a driver install.</value>
+  </data>
   <data name="Options_ConfirmTitle" xml:space="preserve">
     <value>Change these options?</value>
   </data>
