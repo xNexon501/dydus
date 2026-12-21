@@ -57,6 +57,9 @@ internal sealed record EngineCalls
 
     public Func<RollbackPlan, HistoryFile, RollbackOutcome> RollBack { get; init; } = Rollback.Run;
 
+    /// <summary>What Windows has now for each option of a card, whoever changed it: the ticks show this.</summary>
+    public Func<GpuDevice, InstallHistory, IReadOnlyList<GpuOptionStatus>> ReadOptionStates { get; init; } = GpuOptionStates.Read;
+
     /// <summary>What "Apply" has to change so that a card is as its ticks say.</summary>
     public Func<GpuDevice, IReadOnlyList<GpuOption>, InstallHistory, IReadOnlyList<GpuOptionChange>> FindOptionChanges { get; init; } = GpuOptionRun.Changes;
 

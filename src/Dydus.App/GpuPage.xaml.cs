@@ -114,6 +114,7 @@ public sealed partial class GpuPage : Page
     private void Forget()
     {
         Checks = null;
+        _statesRead = null;
         ShowRows();
         if (ResultsPanel.Visibility == Visibility.Visible)
         {
@@ -299,6 +300,8 @@ public sealed partial class GpuPage : Page
         {
             ScreenFocus.Move(this, CheckAgainButton);
         }
+
+        ReadStates();
     }
 
     /// <summary>Shows <see cref="Checks"/>: in the rows that are there when the cards are the same, else in new ones.</summary>
@@ -385,6 +388,16 @@ public sealed partial class GpuPage : Page
         if (IsRunning || Dialogs.AnyOpen)
         {
             return;
+        }
+
+        if (_statesRead is { } reading)
+        {
+            // WHY: the ticks may still change to what Windows has, and the driver goes in with them.
+            await reading;
+            if (IsRunning || Dialogs.AnyOpen)
+            {
+                return;
+            }
         }
 
         // WHY read once: what the question shows is what gets installed.

@@ -1,6 +1,7 @@
 using Dydus.Core.Gpu;
 using Dydus.Core.Hardware;
 using Dydus.Core.History;
+using Dydus.Core.Settings;
 
 namespace Dydus.Engine;
 
@@ -50,6 +51,33 @@ public static class GpuOptionStates
         }
 
         return states;
+    }
+
+    /// <summary>
+    /// The settings with what Windows has as the choice, so that the next driver goes in with what the PC has now. The same object
+    /// when nothing differs. A state that can't be read keeps the choice, and so do two cards of one maker that differ:
+    /// they share one tick, and either answer would change the other card.
+    /// </summary>
+    public static AppSettings AsChoice(AppSettings settings, IReadOnlyList<(GpuVendor Vendor, IReadOnlyList<GpuOptionStatus> States)> cards)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(cards);
+        var next = settings;
+        foreach (var option in cards.SelectMany(c => c.States.Select(s => (c.Vendor, s.Option, s.State))).GroupBy(s => (s.Vendor, s.Option)))
+        {
+            var ticks = option.Select(s => s.State switch
+            {
+                GpuOptionState.On => true,
+                GpuOptionState.Unknown => (bool?)null,
+                _ => false,
+            }).Distinct().ToList();
+            if (ticks is [{ } tick] && next.OptionsFor(option.Key.Vendor).Contains(option.Key.Option) != tick)
+            {
+                next = next.WithOption(option.Key.Vendor, option.Key.Option, tick);
+            }
+        }
+
+        return next;
     }
 
     private static GpuOptionStatus OfPart(AmdPart part, Device card, InstallHistory history, GpuOptionCalls calls)

@@ -85,6 +85,7 @@ internal static partial class Preview
             RollBack = RollBack,
             UndoOption = UndoOption,
             FindOptionChanges = FindOptionChanges,
+            ReadOptionStates = ReadOptionStates,
             ApplyOptions = ApplyOptionsAsync,
             OpenHistory = OpenHistory,
             TakeRunLock = TakeRunLock,
@@ -534,6 +535,20 @@ internal static partial class Preview
             Message = message,
             Option = new HistoryOption(option.ToString(), [.. (GpuSetting.Of(option)?.Values ?? []).Select(v => new HistoryValue(v.Name, null, v.Value))]),
         };
+    }
+
+    /// <summary>
+    /// From the history, as <see cref="FindOptionChanges"/>, plus one option of each maker as another program could leave it,
+    /// so that the notes show: AMD's noise suppression disabled outside DYDUŚ, NVIDIA's Ansel that can't be read.
+    /// </summary>
+    private static IReadOnlyList<GpuOptionStatus> ReadOptionStates(GpuDevice card, InstallHistory history)
+    {
+        Pause(0.5);
+        return [.. GpuOptions.For(card.Vendor).Where(o => o != GpuOption.PhysX).Select(o =>
+            history.Entries.Any(e => GpuOptionRun.OptionOf(e) == o && GpuOptionRun.CanUndo(history, e)) ? new GpuOptionStatus(o, GpuOptionState.On, ByDydus: true)
+            : o == GpuOption.NoiseSuppressionOff ? new GpuOptionStatus(o, GpuOptionState.On, ByDydus: false)
+            : o == GpuOption.AnselOff ? new GpuOptionStatus(o, GpuOptionState.Unknown, ByDydus: false, GpuOptionStateNote.CannotRead)
+            : new GpuOptionStatus(o, GpuOptionState.Off, ByDydus: false))];
     }
 
     /// <summary>WHY from the history alone: the preview PC has no settings to read.</summary>

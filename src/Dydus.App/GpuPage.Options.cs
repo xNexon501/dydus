@@ -28,6 +28,92 @@ public sealed partial class GpuPage
         }
     }
 
+    /// <summary>The newest reading of what Windows has; an older one that ends later is dropped.</summary>
+    private Task? _statesRead;
+
+    /// <summary>An option was undone on the History tab: Windows has something else now.</summary>
+    internal void OnOptionUndone() => ReadStates();
+
+    private void ReadStates()
+    {
+        // WHY not with settings that could not be read: saving the ticks would replace the user's file without a click.
+        // The page they belong to already says so.
+        var rows = AppConfig.LoadError is null && !IsRunning ? _rows.Where(r => r.CanReadStates).ToList() : [];
+        if (_statesRead is not null)
+        {
+            // The older reading no longer answers for its rows, and they may not be read again now.
+            _statesRead = null;
+            foreach (var row in _rows)
+            {
+                row.ShowApply(reading: false, result: null);
+            }
+        }
+
+        if (rows.Count > 0)
+        {
+            var start = new TaskCompletionSource();
+            _statesRead = start.Task;
+            ReadStatesAsync(rows, start);
+        }
+    }
+
+    /// <summary>Reads what Windows has for each option, saves it as the choice and shows it on the ticks.</summary>
+    private async void ReadStatesAsync(IReadOnlyList<GpuRow> rows, TaskCompletionSource done)
+    {
+        foreach (var row in rows)
+        {
+            row.ShowApply(reading: true, result: null);
+        }
+
+        var cards = rows.Select(r => r.Check.Gpu).ToList();
+        string? problem = null;
+        try
+        {
+            var states = await Task.Run(() => EngineCalls.Current.OpenHistory(out string? error) is { } file
+                ? cards.Select(c => EngineCalls.Current.ReadOptionStates(c, file.Current)).ToList()
+                : throw new IOException(error));
+
+            // WHY dropped during a run: it is changing the options right now, and "Done" reads them again.
+            if (_statesRead == done.Task && !IsRunning)
+            {
+                var settings = AppConfig.Settings;
+                var next = GpuOptionStates.AsChoice(settings, [.. cards.Zip(states, (c, s) => (c.Vendor, s))]);
+                if (ReferenceEquals(next, settings) || AppConfig.TrySave(next, out problem))
+                {
+                    foreach (var (row, state) in rows.Zip(states))
+                    {
+                        row.ShowStates(state);
+                    }
+                }
+                else
+                {
+                    problem = Strings.Format("Error_SaveSettings", problem ?? "");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            // WHY every exception: nobody awaits this, so anything escaping it ends the app.
+            problem = Strings.Format("Options_ReadFailed", ex.Message);
+        }
+
+        if (_statesRead == done.Task)
+        {
+            _statesRead = null;
+            foreach (var row in rows)
+            {
+                row.ShowApply(reading: false, result: null);
+            }
+
+            if (problem is not null)
+            {
+                ShowError(problem);
+            }
+        }
+
+        done.SetResult();
+    }
+
     private static List<GpuVendor> RestartFirst(InstallHistory? history) => history is null
         ? []
         : [.. Enum.GetValues<GpuVendor>().Where(v => GpuOptionRun.DriverWaitsForRestart(history, v, Activity.WindowsStarted))];

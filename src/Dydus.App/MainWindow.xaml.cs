@@ -65,6 +65,7 @@ public sealed partial class MainWindow : Window
             GpuView.OnRolledBack(outcome.Entry);
             DriversView.OnRolledBack(outcome);
         };
+        HistoryView.OptionUndone += (_, _) => GpuView.OnOptionUndone();
         GpuView.OpenHistoryRequested += (_, _) => Navigation.SelectedItem = HistoryItem;
         GpuView.Changed += (_, _) =>
         {

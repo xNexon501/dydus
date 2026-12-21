@@ -121,12 +121,37 @@ public sealed partial class GpuRow : INotifyPropertyChanged
         return new GpuRow(check);
     }
 
+    /// <summary>What Windows had at the last read, per option; empty when it was not read for this card's driver.</summary>
+    private IReadOnlyDictionary<GpuOption, GpuOptionStatus> _states = new Dictionary<GpuOption, GpuOptionStatus>();
+
+    /// <summary>The card whose state <see cref="_states"/> is. WHY: a new driver, or another card in the same row, makes it stale.</summary>
+    private Device? _statesOf;
+
+    /// <summary>
+    /// Whether the ticks can show what Windows has: only on the maker's own driver, the options belong to it. WHY not before a
+    /// due restart: a part the new driver has not brought yet would count as disabled, and the next install would leave it out.
+    /// </summary>
+    internal bool CanReadStates => RunsVendorDriver && !IsChecking && !RestartFirst;
+
+    /// <summary>Keeps what Windows has, and shows the ticks with it.</summary>
+    internal void ShowStates(IReadOnlyList<GpuOptionStatus> states)
+    {
+        _states = states.ToDictionary(s => s.Option);
+        _statesOf = Check.Gpu.Device;
+        ShowOptions();
+    }
+
     /// <summary>Shows the saved ticks.</summary>
     internal void ShowOptions()
     {
+        if (_statesOf is not null && (!string.Equals(_statesOf.InstanceId, Check.Gpu.Device.InstanceId, StringComparison.OrdinalIgnoreCase) || _statesOf.Driver != Check.Gpu.Device.Driver))
+        {
+            (_states, _statesOf) = (new Dictionary<GpuOption, GpuOptionStatus>(), null);
+        }
+
         foreach (var option in OptionGroups.SelectMany(g => g.Options))
         {
-            option.Show(AppConfig.Settings, Check.HasUpdate);
+            option.Show(AppConfig.Settings, Check.HasUpdate, _states.GetValueOrDefault(option.Option));
         }
 
         // WHY the reading stays: a tick or a new check doesn't end it.

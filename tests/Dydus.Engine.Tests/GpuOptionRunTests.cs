@@ -2,6 +2,7 @@ using Dydus.Core.Gpu;
 using Dydus.Core.Hardware;
 using Dydus.Core.History;
 using Dydus.Core.Logging;
+using Dydus.Core.Settings;
 using Dydus.Windows;
 
 namespace Dydus.Engine.Tests;
@@ -833,6 +834,50 @@ public sealed class GpuOptionRunTests : IDisposable
         var setting = GpuSetting.Of(option)!;
 
         Assert.Equal(expected, GpuOptionStates.Classify(setting, [.. setting.Values.Select(v => (v, data))]));
+    }
+
+    [Fact]
+    public void AsChoice_TakesWhatWindowsHas_AndKeepsTheChoiceItCantRead()
+    {
+        var settings = AppSettings.Default
+            .WithOption(GpuVendor.Amd, GpuOption.AudioSleepOff, true)
+            .WithOption(GpuVendor.Amd, GpuOption.CrashDefenderOff, true);
+
+        var next = GpuOptionStates.AsChoice(settings, [(GpuVendor.Amd,
+        [
+            new(GpuOption.AudioSleepOff, GpuOptionState.Unknown, false),
+            new(GpuOption.CrashDefenderOff, GpuOptionState.Other, false),
+            new(GpuOption.OverlaysOff, GpuOptionState.On, false),
+            new(GpuOption.NoiseSuppressionOff, GpuOptionState.Off, false),
+        ])]);
+
+        Assert.Equal(new[] { GpuOption.AudioSleepOff, GpuOption.OverlaysOff }.Order(), next.OptionsFor(GpuVendor.Amd).Order());
+
+        // One setting of the whole PC, so the other maker's tick says the same.
+        Assert.Equal([GpuOption.OverlaysOff], next.OptionsFor(GpuVendor.Nvidia));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AsChoice_TwoCardsOfOneMakerThatDiffer_KeepTheirSharedTick(bool chosen)
+    {
+        var settings = AppSettings.Default.WithOption(GpuVendor.Amd, GpuOption.AudioSleepOff, chosen);
+
+        Assert.Same(settings, GpuOptionStates.AsChoice(settings,
+        [
+            (GpuVendor.Amd, [new(GpuOption.AudioSleepOff, GpuOptionState.On, false)]),
+            (GpuVendor.Amd, [new(GpuOption.AudioSleepOff, GpuOptionState.Off, false)]),
+        ]));
+    }
+
+    [Fact]
+    public void AsChoice_NothingDiffers_IsTheSameObject()
+    {
+        var settings = AppSettings.Default.WithOption(GpuVendor.Nvidia, GpuOption.AnselOff, true);
+
+        Assert.Same(settings, GpuOptionStates.AsChoice(settings, [(GpuVendor.Nvidia,
+            [new(GpuOption.AnselOff, GpuOptionState.On, true), new(GpuOption.DlssIndicator, GpuOptionState.Off, false)])]));
     }
 
     [Fact]

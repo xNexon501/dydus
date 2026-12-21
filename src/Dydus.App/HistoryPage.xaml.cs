@@ -23,6 +23,9 @@ public sealed partial class HistoryPage : Page
     /// <summary>Raised after a previous driver was put back.</summary>
     internal event EventHandler<RollbackOutcome>? RolledBack;
 
+    /// <summary>Raised after an advanced option of a graphics card was undone.</summary>
+    internal event EventHandler? OptionUndone;
+
     /// <summary>From a click on "Restore previous driver" until its question is answered.</summary>
     private bool _asking;
 
@@ -300,6 +303,7 @@ public sealed partial class HistoryPage : Page
             string body = AppConfig.TrySave(settings, out string? error)
                 ? Strings.Format("Undo_DoneBody", name)
                 : Strings.Format("Error_SaveSettings", error ?? "");
+            OptionUndone?.Invoke(this, EventArgs.Empty);
             ShowResult(
                 outcome.RebootRequired || error is not null ? InfoBarSeverity.Warning : InfoBarSeverity.Success,
                 Strings.Get(outcome.RebootRequired ? "Restore_Restart" : "Undo_Done"),

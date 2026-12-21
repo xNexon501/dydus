@@ -2555,6 +2555,27 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   <data name="Options_WithInstallOnly" xml:space="preserve">
     <value>{0}. Tylko razem z instalacją sterownika.</value>
   </data>
+  <data name="OptionNote_NoAudioDevice" xml:space="preserve">
+    <value>Ta karta nie ma teraz urządzenia audio HDMI.</value>
+  </data>
+  <data name="OptionNote_CannotRead" xml:space="preserve">
+    <value>Nie da się teraz odczytać, zaznaczenie pokazuje Twój wybór.</value>
+  </data>
+  <data name="OptionNote_AfterApply" xml:space="preserve">
+    <value>Zmieni się po kliknięciu Zastosuj.</value>
+  </data>
+  <data name="OptionNote_ServiceDisabled" xml:space="preserve">
+    <value>Zainstalowane, ale usługa jest już wyłączona poza programem DYDUŚ.</value>
+  </data>
+  <data name="OptionNote_OutsideDydus" xml:space="preserve">
+    <value>Już ustawione poza programem DYDUŚ.</value>
+  </data>
+  <data name="OptionNote_OverlaysOtherWay" xml:space="preserve">
+    <value>MPO jest już wyłączone przez inny program, w inny sposób.</value>
+  </data>
+  <data name="OptionNote_OtherValue" xml:space="preserve">
+    <value>Inny program ustawił tu inną wartość.</value>
+  </data>
   <data name="Options_ConfirmTitle" xml:space="preserve">
     <value>Zmienić te opcje?</value>
   </data>

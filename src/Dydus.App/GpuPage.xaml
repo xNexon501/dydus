@@ -10,10 +10,12 @@
         <!-- A tick and, under its name, what it does. -->
         <DataTemplate x:Key="OptionTemplate" x:DataType="local:GpuOptionItem">
             <CheckBox IsChecked="{x:Bind IsChosen, Mode=OneWay}" IsEnabled="{x:Bind IsAvailable, Mode=OneWay}" Click="OnOptionClick" Padding="10,5,0,5" HorizontalAlignment="Stretch"
-                      AutomationProperties.Name="{x:Bind Name}" AutomationProperties.HelpText="{x:Bind What, Mode=OneWay}">
+                      AutomationProperties.Name="{x:Bind Name}" AutomationProperties.HelpText="{x:Bind Help, Mode=OneWay}">
                 <StackPanel>
                     <TextBlock Text="{x:Bind Name}" TextWrapping="Wrap" />
                     <TextBlock Text="{x:Bind What, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <!-- WHY the accent color: it says how the tick relates to what Windows has, which the plain text above does not. -->
+                    <TextBlock Text="{x:Bind Note, Mode=OneWay}" Visibility="{x:Bind NoteVisibility, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                 </StackPanel>
             </CheckBox>
         </DataTemplate>

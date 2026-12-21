@@ -2553,6 +2553,27 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   <data name="Options_WithInstallOnly" xml:space="preserve">
     <value>{0}. Comes only with a driver install.</value>
   </data>
+  <data name="OptionNote_NoAudioDevice" xml:space="preserve">
+    <value>This card has no HDMI audio device now.</value>
+  </data>
+  <data name="OptionNote_CannotRead" xml:space="preserve">
+    <value>Can't be read now, the tick shows your choice.</value>
+  </data>
+  <data name="OptionNote_AfterApply" xml:space="preserve">
+    <value>Changes after Apply.</value>
+  </data>
+  <data name="OptionNote_ServiceDisabled" xml:space="preserve">
+    <value>Installed, but its service was already disabled outside DYDUŚ.</value>
+  </data>
+  <data name="OptionNote_OutsideDydus" xml:space="preserve">
+    <value>Already set outside DYDUŚ.</value>
+  </data>
+  <data name="OptionNote_OverlaysOtherWay" xml:space="preserve">
+    <value>MPO is already disabled by another program, in a different way.</value>
+  </data>
+  <data name="OptionNote_OtherValue" xml:space="preserve">
+    <value>Another program has set a different value here.</value>
+  </data>
   <data name="Options_ConfirmTitle" xml:space="preserve">
     <value>Change these options?</value>
   </data>

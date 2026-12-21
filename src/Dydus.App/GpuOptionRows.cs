@@ -30,15 +30,43 @@ public sealed partial class GpuOptionItem : INotifyPropertyChanged
     /// <summary>False for a part that only a driver install brings, while the card has none waiting.</summary>
     public bool IsAvailable { get; private set; } = true;
 
-    /// <summary>Shows what the settings say. WHY raised also when nothing changed: a click that could not be saved is taken back.</summary>
-    internal void Show(AppSettings settings, bool canInstall)
+    /// <summary>A short line under what it does: how the tick relates to what Windows has. Empty when there is nothing to say.</summary>
+    public string Note { get; private set; } = "";
+
+    /// <summary>What a screen reader says after the name.</summary>
+    public string Help => Note.Length > 0 ? $"{What} {Note}" : What;
+
+    public Microsoft.UI.Xaml.Visibility NoteVisibility => Note.Length > 0 ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+
+    /// <summary>
+    /// Shows what the settings say. The settings hold what Windows has since the last read (<see cref="GpuRow.ShowStates"/>), so a
+    /// tick that differs from the state was clicked since. WHY raised also when nothing changed: a click that could not be
+    /// saved is taken back.
+    /// </summary>
+    /// <param name="state">What Windows had at the last read; null when it was not read (no maker's driver yet, or not yet).</param>
+    internal void Show(AppSettings settings, bool canInstall, GpuOptionStatus? state)
     {
         IsChosen = settings.OptionsFor(Vendor).Contains(Option);
         IsAvailable = canInstall || Option != GpuOption.PhysX;
+        Note = NoteOf(state, IsChosen);
 
         // An empty name: every property.
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(""));
     }
+
+    /// <summary>WHY "Changes after Apply" first: what the tick says is then not what Windows has, and that matters most.</summary>
+    internal static string NoteOf(GpuOptionStatus? state, bool chosen) => state switch
+    {
+        null => "",
+        { State: GpuOptionState.Unknown, Note: GpuOptionStateNote.NoAudioDevice } => Strings.Get("OptionNote_NoAudioDevice"),
+        { State: GpuOptionState.Unknown } => Strings.Get("OptionNote_CannotRead"),
+        _ when chosen != (state.State == GpuOptionState.On) => Strings.Get("OptionNote_AfterApply"),
+        { State: GpuOptionState.On, ByDydus: false, Note: GpuOptionStateNote.ServiceDisabled } => Strings.Get("OptionNote_ServiceDisabled"),
+        { State: GpuOptionState.On, ByDydus: false } => Strings.Get("OptionNote_OutsideDydus"),
+        { State: GpuOptionState.Other, Note: GpuOptionStateNote.OverlaysDisabledOtherWay } => Strings.Get("OptionNote_OverlaysOtherWay"),
+        { State: GpuOptionState.Other } => Strings.Get("OptionNote_OtherValue"),
+        _ => "",
+    };
 }
 
 /// <summary>Options whose tick means the same, under a heading that says what it does.</summary>
