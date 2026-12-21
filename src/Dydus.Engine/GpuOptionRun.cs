@@ -37,6 +37,9 @@ internal sealed record LeftOutPart(AmdPart Part, string InfPath);
 /// <param name="RestoreAutostart">Writes a part's autostart entry back from the backup folder.</param>
 /// <param name="HasPhysX">Whether NVIDIA's PhysX is installed.</param>
 /// <param name="RemovePhysX">Uninstalls it with its own uninstaller; true when a restart finishes it.</param>
+/// <param name="HasBugReportTool">Whether AMD's report window is there.</param>
+/// <param name="RemoveBugReportTool">Moves it into the backup folder of the entry with this ID.</param>
+/// <param name="RestoreBugReportTool">Puts it back from there.</param>
 internal sealed record GpuOptionCalls(
     Func<IReadOnlyList<Device>> Scan,
     Func<GpuSetting, GpuSettingValue, Device, uint?> Read,
@@ -51,7 +54,10 @@ internal sealed record GpuOptionCalls(
     Func<AmdPart, string, bool>? RestoreService = null,
     Action<AmdPart, string>? RestoreAutostart = null,
     Func<bool>? HasPhysX = null,
-    Func<bool>? RemovePhysX = null)
+    Func<bool>? RemovePhysX = null,
+    Func<bool>? HasBugReportTool = null,
+    Action<string>? RemoveBugReportTool = null,
+    Action<string>? RestoreBugReportTool = null)
 {
     public static readonly GpuOptionCalls Windows = new(
         DeviceScanner.Scan,
@@ -67,7 +73,10 @@ internal sealed record GpuOptionCalls(
         AmdParts.RestoreService,
         PartAutostart.Restore,
         PhysX.IsInstalled,
-        PhysX.Uninstall);
+        PhysX.Uninstall,
+        AmdBugReportTool.IsInstalled,
+        AmdBugReportTool.Remove,
+        AmdBugReportTool.Restore);
 }
 
 /// <summary>
@@ -261,8 +270,8 @@ public static class GpuOptionRun
     {
         var todo = GpuOptions.For(card.Vendor)
 
-            // Chosen and without a setting: PhysX went in with the driver, AMD's parts were taken out (RemoveParts).
-            .Where(o => chosen.Contains(o) ? GpuSetting.Of(o) is not null : takeBack?.Contains(o) ?? history.Current.Entries.Any(e => OptionOf(e) == o))
+            // Chosen and without a setting or a file of its own: PhysX went in with the driver, AMD's parts were taken out (RemoveParts).
+            .Where(o => chosen.Contains(o) ? GpuSetting.Of(o) is not null || o == GpuOption.BugReportToolOff : takeBack?.Contains(o) ?? history.Current.Entries.Any(e => OptionOf(e) == o))
             .ToList();
         if (todo.Count == 0)
         {
@@ -323,6 +332,20 @@ public static class GpuOptionRun
                 continue;
             }
 
+            if (option == GpuOption.BugReportToolOff)
+            {
+                if (RemoveBugReportTool(now, source, history, point, calls) is { } removed)
+                {
+                    record(removed);
+                }
+                else
+                {
+                    progress?.Report(new GpuOptionNote(option, "it is not installed"));
+                }
+
+                continue;
+            }
+
             if (devices.Count == 0)
             {
                 record(Entry(history, now, option, [], source, InstallResult.Failed, scanError ?? NoAudioDevice, point));
@@ -339,6 +362,27 @@ public static class GpuOptionRun
                     progress?.Report(new GpuOptionNote(option, "already set"));
                 }
             }
+        }
+    }
+
+    /// <summary>Null when it is not there, so there is nothing to do.</summary>
+    private static HistoryEntry? RemoveBugReportTool(Device card, string source, HistoryFile history, RestorePointHandle? point, GpuOptionCalls calls)
+    {
+        if (calls.HasBugReportTool?.Invoke() != true)
+        {
+            return null;
+        }
+
+        string id = history.Current.NewId(DateTimeOffset.Now);
+        try
+        {
+            (calls.RemoveBugReportTool ?? throw new IOException("it can't be removed here"))(id);
+            return Entry(history, card, GpuOption.BugReportToolOff, [], source, InstallResult.Installed, null, point, id, id);
+        }
+        catch (Exception ex) when (IsExpected(ex))
+        {
+            // WHY no backup in the entry: the program itself is deleted last, so after a failure it is still there and nothing has to be undone.
+            return Entry(history, card, GpuOption.BugReportToolOff, [], source, InstallResult.Failed, ex.Message, point, id: id);
         }
     }
 
@@ -483,6 +527,10 @@ public static class GpuOptionRun
                 {
                     calls.RestoreAutostart?.Invoke(part, backup);
                 }
+            }
+            else if (option == GpuOption.BugReportToolOff)
+            {
+                (calls.RestoreBugReportTool ?? throw new IOException("it can't be put back here"))(applied.BackupFolder ?? throw new IOException("this entry has no saved copy"));
             }
             else if (GpuSetting.Of(option) is { } setting)
             {
@@ -690,8 +738,8 @@ public static class GpuOptionRun
     internal static HistoryEntry? LastChange(InstallHistory history, GpuOption option, string deviceId)
     {
         // WHY any device for a setting of the whole PC: another card's update may have written it. AMD's parts are there once
-        // for all its cards too.
-        bool everywhere = GpuSetting.Of(option)?.Place == GpuSettingPlace.Machine || AmdPart.Of(option) is not null;
+        // for all its cards too, and so is its report window.
+        bool everywhere = GpuSetting.Of(option)?.Place == GpuSettingPlace.Machine || AmdPart.Of(option) is not null || option == GpuOption.BugReportToolOff;
 
         // WHY a failed removal of a part counts: its device can be gone already, and the saved copy is the way back.
         var last = history.Entries.LastOrDefault(e => OptionOf(e) == option

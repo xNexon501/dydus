@@ -25,7 +25,10 @@ public static class GpuOptionStates
 
     private const int ServiceDisabled = 4;
 
-    /// <summary>The state of each option of the card's vendor, in the order they are shown.</summary>
+    /// <summary>
+    /// The state of each option of the card's vendor, in the order they are shown. AMD's report window is in it only when it is
+    /// there or DYDUŚ took it away: a PC that never had it has nothing to disable.
+    /// </summary>
     /// <exception cref="System.ComponentModel.Win32Exception">The devices could not be read.</exception>
     public static IReadOnlyList<GpuOptionStatus> Read(GpuDevice card, InstallHistory history) => Read(card, history, GpuOptionCalls.Windows);
 
@@ -43,6 +46,17 @@ public static class GpuOptionStates
             if (option == GpuOption.PhysX)
             {
                 states.Add(OfPhysX(calls));
+            }
+            else if (option == GpuOption.BugReportToolOff)
+            {
+                if (calls.HasBugReportTool?.Invoke() == true)
+                {
+                    states.Add(new GpuOptionStatus(option, GpuOptionState.Off, ByDydus: false));
+                }
+                else if (GpuOptionRun.LastChange(history, option, now.InstanceId) is not null)
+                {
+                    states.Add(new GpuOptionStatus(option, GpuOptionState.On, ByDydus: true));
+                }
             }
             else if (AmdPart.Of(option) is { } part)
             {

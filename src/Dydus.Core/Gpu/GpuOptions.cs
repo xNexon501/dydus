@@ -24,6 +24,9 @@ public enum GpuOption
     /// <summary>AMD: cleans up the microphone's sound.</summary>
     NoiseSuppressionOff,
 
+    /// <summary>AMD: the report window that opens after a driver crash. Only AMD's full installer brings it.</summary>
+    BugReportToolOff,
+
     /// <summary>Multiplane overlays, for every card in the PC.</summary>
     OverlaysOff,
 
@@ -37,7 +40,7 @@ public static class GpuOptions
     public static IReadOnlyList<GpuOption> For(GpuVendor vendor) => vendor switch
     {
         GpuVendor.Nvidia => [GpuOption.PhysX, GpuOption.AudioSleepOff, GpuOption.AnselOff, GpuOption.OverlaysOff, GpuOption.DlssIndicator],
-        GpuVendor.Amd => [GpuOption.AudioSleepOff, GpuOption.CrashDefenderOff, GpuOption.ControllerEmulationOff, GpuOption.NoiseSuppressionOff, GpuOption.OverlaysOff],
+        GpuVendor.Amd => [GpuOption.AudioSleepOff, GpuOption.CrashDefenderOff, GpuOption.ControllerEmulationOff, GpuOption.NoiseSuppressionOff, GpuOption.BugReportToolOff, GpuOption.OverlaysOff],
         _ => [],
     };
 
@@ -57,6 +60,7 @@ public static class GpuOptions
         GpuOption.CrashDefenderOff => "Disable AMD Crash Defender",
         GpuOption.ControllerEmulationOff => "Disable controller emulation",
         GpuOption.NoiseSuppressionOff => "Disable noise suppression",
+        GpuOption.BugReportToolOff => "Disable AMD Bug Report Tool",
         GpuOption.OverlaysOff => "Disable MPO overlays",
         GpuOption.DlssIndicator => "Show the DLSS indicator",
         _ => option.ToString(),

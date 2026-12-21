@@ -30,6 +30,12 @@ public sealed partial class GpuOptionItem : INotifyPropertyChanged
     /// <summary>False for a part that only a driver install brings, while it is not installed and the card has no driver waiting.</summary>
     public bool IsAvailable { get; private set; } = true;
 
+    /// <summary>
+    /// Hidden until a read finds AMD's report window or that DYDUŚ took it away: only AMD's full installer brings it, so most
+    /// PCs have nothing to disable there.
+    /// </summary>
+    public Microsoft.UI.Xaml.Visibility Visibility { get; private set; }
+
     /// <summary>A short line under what it does: how the tick relates to what Windows has. Empty when there is nothing to say.</summary>
     public string Note { get; private set; } = "";
 
@@ -49,6 +55,7 @@ public sealed partial class GpuOptionItem : INotifyPropertyChanged
         IsChosen = settings.OptionsFor(Vendor).Contains(Option);
         IsAvailable = canInstall || Option != GpuOption.PhysX || state?.State == GpuOptionState.On;
         Note = NoteOf(state, IsChosen);
+        Visibility = Option == GpuOption.BugReportToolOff && state is null ? Microsoft.UI.Xaml.Visibility.Collapsed : Microsoft.UI.Xaml.Visibility.Visible;
 
         // An empty name: every property.
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(""));

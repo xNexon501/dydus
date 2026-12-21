@@ -28,6 +28,8 @@ public sealed class GpuOptionRunTests : IDisposable
     private bool _addNeedsRestart;
     private bool _physX;
     private string? _physXError;
+    private bool _bugReportTool;
+    private string? _bugReportToolError;
 
     /// <summary>The made-up driver store: the folders of AMD's parts.</summary>
     private readonly Dictionary<GpuOption, string> _parts = [];
@@ -123,6 +125,17 @@ public sealed class GpuOptionRunTests : IDisposable
             _calls.Add("uninstall PhysX");
             _physX = false;
             return _physXError is null ? false : throw new IOException(_physXError);
+        },
+        () => _bugReportTool,
+        backup =>
+        {
+            _calls.Add($"take report tool to {backup}");
+            _bugReportTool = _bugReportToolError is null ? false : throw new IOException(_bugReportToolError);
+        },
+        backup =>
+        {
+            _calls.Add($"report tool from {backup}");
+            _bugReportTool = true;
         });
 
     /// <summary>The made-up maker's values: AMD's audio INF writes 10 s, a PC-wide value has none, Ansel is on.</summary>
@@ -747,7 +760,7 @@ public sealed class GpuOptionRunTests : IDisposable
 
         var states = GpuOptionStates.Read(GpuDevices.From(_devices[0])!, _history.Current, Calls());
 
-        Assert.Equal(GpuOptions.For(GpuVendor.Amd), states.Select(s => s.Option));
+        Assert.Equal(GpuOptions.For(GpuVendor.Amd).Where(o => o != GpuOption.BugReportToolOff), states.Select(s => s.Option));
         Assert.All(states, s => Assert.Equal(new GpuOptionStatus(s.Option, GpuOptionState.Off, false), s));
     }
 
@@ -897,6 +910,49 @@ public sealed class GpuOptionRunTests : IDisposable
 
         Assert.Empty(_calls);
         Assert.True(_physX);
+    }
+
+    [Fact]
+    public async Task BugReportTool_Ticked_IsTakenAway_AndTheUndoPutsItBack()
+    {
+        _bugReportTool = true;
+        Assert.Equal(new GpuOptionStatus(GpuOption.BugReportToolOff, GpuOptionState.Off, false), State(GpuOption.BugReportToolOff));
+        Assert.Equal([new(GpuOption.BugReportToolOff, true)], Changes(GpuOption.BugReportToolOff));
+
+        var entry = Assert.Single((await RunAsync(Changes(GpuOption.BugReportToolOff))).Entries);
+
+        Assert.Equal((InstallResult.Installed, entry.Id), (entry.Result, entry.BackupFolder));
+        Assert.Equal(new GpuOptionStatus(GpuOption.BugReportToolOff, GpuOptionState.On, true), State(GpuOption.BugReportToolOff));
+        Assert.Empty(Changes(GpuOption.BugReportToolOff));
+        Assert.Equal([new(GpuOption.BugReportToolOff, false)], Changes());
+
+        Assert.Equal(InstallResult.RolledBack, Undo(entry).Entry.Result);
+
+        Assert.Equal([$"take report tool to {entry.Id}", $"report tool from {entry.Id}"], _calls.Where(c => c.Contains("report tool", StringComparison.Ordinal)));
+        Assert.Equal(GpuOptionState.Off, State(GpuOption.BugReportToolOff).State);
+    }
+
+    [Fact]
+    public async Task BugReportTool_ThatStays_HasNoUndo()
+    {
+        (_bugReportTool, _bugReportToolError) = (true, "it is running");
+
+        var entry = Assert.Single((await RunAsync(Changes(GpuOption.BugReportToolOff))).Entries);
+
+        Assert.Equal((InstallResult.Failed, "it is running"), (entry.Result, entry.Message));
+        Assert.False(GpuOptionRun.CanUndo(_history.Current, entry));
+        Assert.Equal(GpuOptionState.Off, State(GpuOption.BugReportToolOff).State);
+    }
+
+    [Fact]
+    public void BugReportTool_NotThere_IsNotOffered_AndADriverInstallSkipsIt()
+    {
+        Assert.DoesNotContain(GpuOptionStates.Read(GpuDevices.From(_devices[0])!, _history.Current, Calls()), s => s.Option == GpuOption.BugReportToolOff);
+        Assert.Empty(Changes(GpuOption.BugReportToolOff));
+
+        Apply(GpuOption.BugReportToolOff);
+
+        Assert.Empty(_recorded);
     }
 
     [Fact]

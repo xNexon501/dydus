@@ -2451,6 +2451,15 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   <data name="Option_AnselOff_Done" xml:space="preserve">
     <value>Ansel disabled</value>
   </data>
+  <data name="Option_BugReportToolOff" xml:space="preserve">
+    <value>Disable AMD Bug Report Tool</value>
+  </data>
+  <data name="Option_BugReportToolOff_What" xml:space="preserve">
+    <value>After a driver crash, AMD's report window no longer opens</value>
+  </data>
+  <data name="Option_BugReportToolOff_Done" xml:space="preserve">
+    <value>AMD Bug Report Tool disabled</value>
+  </data>
   <data name="Option_CrashDefenderOff" xml:space="preserve">
     <value>Disable AMD Crash Defender</value>
   </data>

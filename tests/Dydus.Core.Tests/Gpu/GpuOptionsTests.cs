@@ -35,7 +35,7 @@ public class GpuOptionsTests
     {
         foreach (var option in Enum.GetValues<GpuOption>())
         {
-            int ways = (option == GpuOption.PhysX ? 1 : 0) + (GpuSetting.Of(option) is null ? 0 : 1) + (AmdPart.Of(option) is null ? 0 : 1);
+            int ways = (option is GpuOption.PhysX or GpuOption.BugReportToolOff ? 1 : 0) + (GpuSetting.Of(option) is null ? 0 : 1) + (AmdPart.Of(option) is null ? 0 : 1);
             Assert.Equal((option, 1), (option, ways));
             Assert.NotEqual(option.ToString(), option == GpuOption.PhysX ? "" : GpuOptions.Name(option));
         }

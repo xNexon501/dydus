@@ -9,7 +9,7 @@
     <Page.Resources>
         <!-- A tick and, under its name, what it does. -->
         <DataTemplate x:Key="OptionTemplate" x:DataType="local:GpuOptionItem">
-            <CheckBox IsChecked="{x:Bind IsChosen, Mode=OneWay}" IsEnabled="{x:Bind IsAvailable, Mode=OneWay}" Click="OnOptionClick" Padding="10,5,0,5" HorizontalAlignment="Stretch"
+            <CheckBox IsChecked="{x:Bind IsChosen, Mode=OneWay}" IsEnabled="{x:Bind IsAvailable, Mode=OneWay}" Visibility="{x:Bind Visibility, Mode=OneWay}" Click="OnOptionClick" Padding="10,5,0,5" HorizontalAlignment="Stretch"
                       AutomationProperties.Name="{x:Bind Name}" AutomationProperties.HelpText="{x:Bind Help, Mode=OneWay}">
                 <StackPanel>
                     <TextBlock Text="{x:Bind Name}" TextWrapping="Wrap" />

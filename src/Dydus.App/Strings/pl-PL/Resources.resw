@@ -2453,6 +2453,15 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   <data name="Option_AnselOff_Done" xml:space="preserve">
     <value>Wyłączono Ansel</value>
   </data>
+  <data name="Option_BugReportToolOff" xml:space="preserve">
+    <value>Wyłącz AMD Bug Report Tool</value>
+  </data>
+  <data name="Option_BugReportToolOff_What" xml:space="preserve">
+    <value>Po awarii sterownika nie otworzy się już okno zgłoszenia do AMD</value>
+  </data>
+  <data name="Option_BugReportToolOff_Done" xml:space="preserve">
+    <value>Wyłączono AMD Bug Report Tool</value>
+  </data>
   <data name="Option_CrashDefenderOff" xml:space="preserve">
     <value>Wyłącz AMD Crash Defender</value>
   </data>
