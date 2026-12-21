@@ -65,6 +65,83 @@ public class SecureDirectoryTests
         }
     }
 
+    [Fact]
+    public void AddedAccess_NamesWhoWasAddedToOurFolder()
+    {
+        var security = SecureDirectory.AdminOnly();
+        Assert.Empty(SecureDirectory.AddedAccess(security));
+
+        security.AddAccessRule(new FileSystemAccessRule(_users, FileSystemRights.FullControl, AccessControlType.Allow));
+
+        Assert.Equal([_users], SecureDirectory.AddedAccess(security));
+    }
+
+    [Fact]
+    public void AddedAccess_NotOurFolder_NamesNobody()
+    {
+        var owned = SecureDirectory.AdminOnly();
+        owned.AddAccessRule(new FileSystemAccessRule(_users, FileSystemRights.FullControl, AccessControlType.Allow));
+        owned.SetOwner(_users);
+        Assert.Empty(SecureDirectory.AddedAccess(owned));
+
+        var inheriting = SecureDirectory.AdminOnly();
+        inheriting.AddAccessRule(new FileSystemAccessRule(_users, FileSystemRights.FullControl, AccessControlType.Allow));
+        inheriting.SetAccessRuleProtection(isProtected: false, preserveInheritance: false);
+        Assert.Empty(SecureDirectory.AddedAccess(inheriting));
+    }
+
+    /// <summary>As after Explorer's "Continue", with its window still open on the folder.</summary>
+    [Fact]
+    public void TryRepair_TakesTheAccessFromTheFolderAndItsFiles_WhileTheFolderIsWatched()
+    {
+        Assert.SkipUnless(Environment.IsPrivilegedProcess, "Only an administrator can make a folder that Administrators own.");
+        using var temp = new TempFolder();
+        var dir = MakeWithAddedAccess(Path.Combine(temp.Path, "ours"));
+        string file = Path.Combine(dir.FullName, "log.txt");
+        File.WriteAllText(file, "x");
+        Assert.NotNull(SecureDirectory.Untrusted(new FileInfo(file).GetAccessControl()));
+        using var window = new FileSystemWatcher(dir.FullName) { EnableRaisingEvents = true };
+
+        Assert.True(SecureDirectory.TryRepair(dir));
+
+        Assert.Null(SecureDirectory.Untrusted(dir.GetAccessControl()));
+        Assert.DoesNotContain(
+            new FileInfo(file).GetAccessControl().GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>(),
+            r => r.IdentityReference == _users);
+        Assert.Contains(SecureDirectory.TakeRepairs(), l => l.Contains(dir.FullName, StringComparison.Ordinal));
+        Assert.Equal("x", File.ReadAllText(file));
+    }
+
+    [Fact]
+    public void TryRepair_LeavesALinkAndItsTargetAlone()
+    {
+        Assert.SkipUnless(Environment.IsPrivilegedProcess, "Only an administrator can make a folder that Administrators own.");
+        using var temp = new TempFolder();
+        var target = MakeWithAddedAccess(Path.Combine(temp.Path, "target"));
+        var link = Directory.CreateSymbolicLink(Path.Combine(temp.Path, "link"), target.FullName);
+
+        Assert.False(SecureDirectory.TryRepair((DirectoryInfo)link));
+
+        Assert.NotNull(SecureDirectory.Untrusted(target.GetAccessControl()));
+    }
+
+    private static DirectoryInfo MakeWithAddedAccess(string path)
+    {
+        var security = SecureDirectory.AdminOnly();
+        security.AddAccessRule(new FileSystemAccessRule(
+            _users, FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        var dir = new DirectoryInfo(path);
+        dir.Create(security);
+        return dir;
+    }
+
+    private sealed class TempFolder : IDisposable
+    {
+        public string Path { get; } = Directory.CreateTempSubdirectory("dydus-test-").FullName;
+
+        public void Dispose() => Directory.Delete(Path, recursive: true);
+    }
+
     [Theory]
     [InlineData("..")]
     [InlineData("work\\..\\..")]

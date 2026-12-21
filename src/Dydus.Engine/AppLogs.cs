@@ -24,8 +24,16 @@ public static class AppLogs
 #endif
 
     /// <summary>Saves <paramref name="log"/> (again, when it was saved before). Never throws; null when it could not be saved.</summary>
-    public static string? Save(RunLog log, LogResult result, string summary) =>
-        LogFiles.Write(() => Folder, log, result, summary, DateTimeOffset.UtcNow, ProductInfo.Version, Environment.OSVersion.Version.ToString());
+    public static string? Save(RunLog log, LogResult result, string summary)
+    {
+        ArgumentNullException.ThrowIfNull(log);
+        foreach (string repair in SecureDirectory.TakeRepairs())
+        {
+            log.Line(repair);
+        }
+
+        return LogFiles.Write(() => Folder, log, result, summary, DateTimeOffset.UtcNow, ProductInfo.Version, Environment.OSVersion.Version.ToString());
+    }
 
     /// <summary>Ends an update run's log with how it ended and saves it.</summary>
     public static string? Save(RunLog log, UpdateOutcome outcome)

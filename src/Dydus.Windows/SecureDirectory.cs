@@ -1,5 +1,10 @@
+using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Security.AccessControl;
 using System.Security.Principal;
+using Microsoft.Win32.SafeHandles;
+using Windows.Win32;
+using Windows.Win32.Storage.FileSystem;
 
 namespace Dydus.Windows;
 
@@ -18,6 +23,15 @@ public static class SecureDirectory
     /// <summary>NT SERVICE\TrustedInstaller, owner of many system folders.</summary>
     private static readonly SecurityIdentifier _trustedInstaller = new("S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464");
 
+    /// <summary>
+    /// The one folder under <see cref="Root"/> whose added access is taken away instead of refused, like the root's.
+    /// WHY only these two: nothing in them gets installed or decides what is. In the root itself a folder that a user put in
+    /// place of ours is owned by that user, so its own check refuses it.
+    /// </summary>
+    private const string Logs = "logs";
+
+    private static readonly ConcurrentQueue<string> _repairs = new();
+
     /// <summary><c>%ProgramData%\DYDUŚ</c>.</summary>
     public static string Root =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData, Environment.SpecialFolderOption.DoNotVerify), "Dydus");
@@ -35,10 +49,11 @@ public static class SecureDirectory
             throw new ArgumentException($"Not a plain relative path: {relativePath}", nameof(relativePath));
         }
 
-        var dir = EnsureLevel(new DirectoryInfo(Root));
+        var dir = EnsureLevel(new DirectoryInfo(Root), canRepair: true);
+        bool canRepair = string.Equals(relativePath, Logs, StringComparison.OrdinalIgnoreCase);
         foreach (string part in relativePath.Split('\\', '/'))
         {
-            dir = EnsureLevel(new DirectoryInfo(Path.Combine(dir.FullName, part)));
+            dir = EnsureLevel(new DirectoryInfo(Path.Combine(dir.FullName, part)), canRepair);
         }
 
         return dir;
@@ -57,7 +72,19 @@ public static class SecureDirectory
             throw new IOException($"Folder already exists: {dir.FullName}");
         }
 
-        return EnsureLevel(dir);
+        return EnsureLevel(dir, canRepair: false);
+    }
+
+    /// <summary>What was repaired since the last call, one English line each, for the next log.</summary>
+    public static IReadOnlyList<string> TakeRepairs()
+    {
+        var lines = new List<string>();
+        while (_repairs.TryDequeue(out string? line))
+        {
+            lines.Add(line);
+        }
+
+        return lines;
     }
 
     /// <summary>The ACL every DYDUŚ folder gets: owner Administrators, full control for SYSTEM and Administrators, nothing inherited.</summary>
@@ -99,7 +126,84 @@ public static class SecureDirectory
     internal static bool IsTrustedSid(SecurityIdentifier sid) =>
         sid == _system || sid == _administrators || sid == _trustedInstaller;
 
-    private static DirectoryInfo EnsureLevel(DirectoryInfo dir)
+    /// <summary>
+    /// Whose added access can be taken away so that the folder is as DYDUŚ made it. Empty when there is none, or when more than
+    /// that is different (another owner, inherited rules): then someone else made the folder.
+    /// </summary>
+    internal static IReadOnlyList<SecurityIdentifier> AddedAccess(CommonObjectSecurity security)
+    {
+        ArgumentNullException.ThrowIfNull(security);
+        return security.AreAccessRulesProtected && security.GetOwner(typeof(SecurityIdentifier)) is SecurityIdentifier owner && IsTrustedSid(owner)
+            ? [.. security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
+                .Cast<AuthorizationRule>()
+                .Select(r => r.IdentityReference)
+                .OfType<SecurityIdentifier>()
+                .Where(s => !IsTrustedSid(s))
+                .Distinct()]
+            : [];
+    }
+
+    /// <summary>
+    /// Takes added access away from a folder DYDUŚ made, also from the files that inherited it. WHY: Explorer's "Continue" on a
+    /// folder without access gives the user's account full control for good, so just looking at the logs would lock DYDUŚ out.
+    /// A window that still shows the folder does not block this.
+    /// </summary>
+    /// <returns>False when it is not such a folder, or Windows refused.</returns>
+    internal static bool TryRepair(DirectoryInfo dir)
+    {
+        // WHY by handle and not by path: whoever has the access could put a link in the folder's place between the check
+        // and the change, and the change would hit the link's target.
+        using var handle = PInvoke.CreateFile(
+            dir.FullName,
+            (uint)(FileSystemRights.ReadPermissions | FileSystemRights.ChangePermissions | FileSystemRights.ReadAttributes | FileSystemRights.ListDirectory),
+            FILE_SHARE_MODE.FILE_SHARE_READ | FILE_SHARE_MODE.FILE_SHARE_WRITE | FILE_SHARE_MODE.FILE_SHARE_DELETE,
+            null,
+            FILE_CREATION_DISPOSITION.OPEN_EXISTING,
+            FILE_FLAGS_AND_ATTRIBUTES.FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAGS_AND_ATTRIBUTES.FILE_FLAG_OPEN_REPARSE_POINT,
+            null);
+        if (handle.IsInvalid)
+        {
+            return false;
+        }
+
+        try
+        {
+            if (File.GetAttributes(handle).HasFlag(FileAttributes.ReparsePoint))
+            {
+                return false;
+            }
+
+            var security = new HandleSecurity(handle);
+            var added = AddedAccess(security);
+            if (added.Count == 0)
+            {
+                return false;
+            }
+
+            foreach (var sid in added)
+            {
+                security.PurgeAccessRules(sid);
+            }
+
+            security.Save(handle);
+            _repairs.Enqueue($"Access to {dir.FullName} that was added for {string.Join(", ", added.Select(s => s.Value))} was removed (Explorer adds it on \"Continue\")");
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception or InvalidOperationException)
+        {
+            // The caller checks the folder again and refuses it.
+            return false;
+        }
+    }
+
+    /// <summary>Owner and access rules of an open folder.</summary>
+    private sealed class HandleSecurity(SafeFileHandle folder)
+        : ObjectSecurity<FileSystemRights>(isContainer: true, ResourceType.FileObject, folder, AccessControlSections.Owner | AccessControlSections.Access)
+    {
+        public void Save(SafeFileHandle folder) => Persist(folder, AccessControlSections.Access);
+    }
+
+    private static DirectoryInfo EnsureLevel(DirectoryInfo dir, bool canRepair)
     {
         // Create with the ACL in one step, so the folder never exists with an inherited (user-writable) ACL.
         // An existing folder is left as it is and checked below.
@@ -115,10 +219,16 @@ public static class SecureDirectory
             throw new UnauthorizedAccessException($"Refusing {dir.FullName}: it is a link, not a folder.");
         }
 
-        if (Untrusted(dir.GetAccessControl()) is { } reason)
+        string? reason = Untrusted(dir.GetAccessControl());
+        if (reason is not null && canRepair && Environment.IsPrivilegedProcess && TryRepair(dir))
+        {
+            reason = Untrusted(dir.GetAccessControl());
+        }
+
+        if (reason is not null)
         {
             throw new UnauthorizedAccessException(
-                $"Refusing {dir.FullName}: {reason}. DYDUŚ only uses folders that just SYSTEM and Administrators can change. Delete the folder and run again.");
+                $"Refusing {dir.FullName}: {reason}. DYDUŚ only uses folders that just SYSTEM and Administrators can open. If you opened this folder in Explorer and clicked \"Continue\", remove your account under Properties, Security, Advanced. Deleting the folder also deletes what DYDUŚ keeps in it.");
         }
 
         return dir;
