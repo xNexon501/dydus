@@ -29,11 +29,12 @@ internal sealed record LeftOutPart(AmdPart Part, string InfPath);
 /// <param name="Write">Writes a value, or deletes it when the data is null.</param>
 /// <param name="FindPart">The driver store folder of an installed part; null when Windows does not have it.</param>
 /// <param name="Save">Copies a part of the package into the backup folder of the history entry with this ID.</param>
-/// <param name="RemovePart">Takes an installed part out of Windows; true when a restart finishes it. Nothing to do when it is not there.</param>
+/// <param name="RemovePart">Takes an installed part and what it leaves behind out of Windows; true when a restart finishes it. Nothing to do when it is not there. Its autostart entry is kept in the backup folder of the entry with this ID.</param>
 /// <param name="AddPart">Checks a saved part and gives it back to Windows; true when a restart finishes it.</param>
 /// <param name="ServiceStart">The start type of a service; null when it is not there. Null: no service is ever disabled.</param>
 /// <param name="MakerValue">The maker's value of a setting, for putting back a change made outside DYDUŚ; null deletes it.</param>
 /// <param name="RestoreService">Gives a part's disabled service its INF's start type back; true when a restart finishes it.</param>
+/// <param name="RestoreAutostart">Writes a part's autostart entry back from the backup folder.</param>
 /// <param name="HasPhysX">Whether NVIDIA's PhysX is installed.</param>
 /// <param name="RemovePhysX">Uninstalls it with its own uninstaller; true when a restart finishes it.</param>
 internal sealed record GpuOptionCalls(
@@ -43,11 +44,12 @@ internal sealed record GpuOptionCalls(
     Func<string, DeviceActionResult> RestartDevice,
     Func<AmdPart, string?> FindPart,
     Action<string, string> Save,
-    Func<AmdPart, bool> RemovePart,
+    Func<AmdPart, string, bool> RemovePart,
     Func<AmdPart, string, bool> AddPart,
     Func<string, int?>? ServiceStart = null,
     Func<GpuSetting, GpuSettingValue, Device, uint?>? MakerValue = null,
     Func<AmdPart, string, bool>? RestoreService = null,
+    Action<AmdPart, string>? RestoreAutostart = null,
     Func<bool>? HasPhysX = null,
     Func<bool>? RemovePhysX = null)
 {
@@ -63,6 +65,7 @@ internal sealed record GpuOptionCalls(
         GpuSettingStore.ServiceStart,
         GpuSettingStore.MakerValue,
         AmdParts.RestoreService,
+        PartAutostart.Restore,
         PhysX.IsInstalled,
         PhysX.Uninstall);
 }
@@ -376,7 +379,7 @@ public static class GpuOptionRun
             {
                 calls.Save(Path.GetDirectoryName(infPath)!, id);
                 backup = id;
-                if (calls.RemovePart(part))
+                if (calls.RemovePart(part, id))
                 {
                     (result, message) = (InstallResult.RebootRequired, Updater.RestartReason);
                 }
@@ -473,6 +476,12 @@ public static class GpuOptionRun
                 if (!IsInstalled(part, scan, calls))
                 {
                     restart = calls.AddPart(part, applied.BackupFolder ?? throw new IOException("this entry has no saved copy"));
+                }
+
+                // WHY also for a part that is back already: a driver install brings the part, but not its autostart entry.
+                if (applied.BackupFolder is { } backup)
+                {
+                    calls.RestoreAutostart?.Invoke(part, backup);
                 }
             }
             else if (GpuSetting.Of(option) is { } setting)

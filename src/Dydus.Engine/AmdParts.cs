@@ -34,9 +34,18 @@ internal static class AmdParts
     /// uninstall it with the package anyway, but without saying whether it needs a restart. Seen in a VM (26.12.1): the
     /// part's services stop and go away with the package.
     /// </summary>
+    /// <param name="backupFolder">The part's saved copy; its autostart entry is saved there too.</param>
     /// <returns>Whether Windows has to restart to finish it.</returns>
     /// <exception cref="IOException">Something is left of it; the message says what.</exception>
-    public static bool Remove(AmdPart part)
+    public static bool Remove(AmdPart part, string backupFolder)
+    {
+        PartAutostart.Save(part, backupFolder);
+        bool restart = RemovePackages(part);
+        PartAutostart.RemoveLeftovers(part);
+        return restart;
+    }
+
+    private static bool RemovePackages(AmdPart part)
     {
         // Only published third-party packages whose own INF has the part's name. The hardware ID alone is not enough.
         var packages = DriverStore.ReadPackages(out _)

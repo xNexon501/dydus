@@ -95,8 +95,9 @@ public sealed class GpuOptionRunTests : IDisposable
 
             _calls.Add($"save {Path.GetFileName(folder)} {id == _history.Current.NewId(DateTimeOffset.Now)}");
         },
-        part =>
+        (part, backup) =>
         {
+            Assert.Equal(_history.Current.NewId(DateTimeOffset.Now), backup);
             _calls.Add($"remove {part.InfName}");
             bool restart = _remove(part);
             _parts.Remove(part.Option);
@@ -115,6 +116,7 @@ public sealed class GpuOptionRunTests : IDisposable
             _services[part.Service!] = 2;
             return false;
         },
+        (part, backup) => _calls.Add($"autostart {part.InfName} from {backup}"),
         () => _physX,
         () =>
         {
@@ -432,7 +434,7 @@ public sealed class GpuOptionRunTests : IDisposable
 
         Apply();
 
-        Assert.Empty(_calls);
+        Assert.StartsWith("autostart amdfendr.inf", Assert.Single(_calls), StringComparison.Ordinal);
         Assert.Equal(InstallResult.RolledBack, Assert.Single(_recorded).Result);
         Assert.False(GpuOptionRun.CanUndo(_history.Current, applied));
     }
@@ -454,14 +456,14 @@ public sealed class GpuOptionRunTests : IDisposable
         _calls.Clear();
         InstallPart();
         Assert.True(Undo(_recorded[0]).Succeeded);
-        Assert.Empty(_calls);
+        Assert.StartsWith("autostart amdfendr.inf", Assert.Single(_calls), StringComparison.Ordinal);
 
         _devices.RemoveAt(_devices.Count - 1);
         RemoveParts(GpuOption.CrashDefenderOff);
         _calls.Clear();
         _addNeedsRestart = true;
         Assert.True(Undo(_recorded[^1]) is { Succeeded: true, RebootRequired: true });
-        Assert.Equal([$"add amdfendr.inf from {_recorded[^1].BackupFolder}"], _calls);
+        Assert.Equal([$"add amdfendr.inf from {_recorded[^1].BackupFolder}", $"autostart amdfendr.inf from {_recorded[^1].BackupFolder}"], _calls);
     }
 
     [Fact]
