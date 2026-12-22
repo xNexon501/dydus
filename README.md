@@ -74,16 +74,19 @@ You can change these options on the driver you already have, even if something o
 
 **The driver stays signed.** DYDUŚ never edits a driver file, so the signature from Microsoft and the maker stays valid. AMD ships parts like Crash Defender as separate signed packages, so DYDUŚ leaves the whole package out. The other options are settings written after a normal, signed install. Nothing gets re-signed with a homemade certificate, and there's no "unsigned driver" warning to click away.
 
-How that compares with the two best-known tools for this:
+How that compares with the best-known tools for this:
 
-| | DYDUŚ | NVCleanstall | Radeon Software Slimmer |
-|---|---|---|---|
-| NVIDIA cards | Yes | Yes | No |
-| AMD cards | Yes | No | Yes |
-| Finds and downloads the driver for you | Yes | Yes | No, you download AMD's installer yourself |
-| Driver signature | Always the original one | Some tweaks edit the driver, which then has to be signed again with a certificate made on your PC | The original one |
-| Updates your other drivers too | Yes | No | No |
-| Open source | Yes, GPL-3.0 | No | Yes, GPL-3.0 |
+| | DYDUŚ | NVCleanstall | TinyNvidiaUpdateChecker | Radeon Software Slimmer |
+|---|---|---|---|---|
+| NVIDIA cards | Yes | Yes | Yes | No |
+| AMD cards | Yes | No | No | Yes |
+| Finds and downloads the driver for you | Yes | Yes | Yes | No, you download AMD's installer yourself |
+| Choose the parts of the driver | A short list, each with what it's for | Every component | Every component | Every component |
+| Change them later | Any time, without a driver install, each with its own undo | With a new driver install | With a new driver install | Yes, without a driver install |
+| Driver signature | Always the original one | Some tweaks edit the driver, which then has to be signed again with a certificate made on your PC | The original one | The original one |
+| Older driver versions | No | Yes | Yes | Yes, with any AMD installer you download |
+| Updates your other drivers too | Yes | No | No | No |
+| Open source | Yes, GPL-3.0 | No | Yes, GPL-3.0 | Yes, GPL-3.0 |
 
 As far as I know, DYDUŚ is the first app that does all of this for both NVIDIA and AMD. If you know another one, tell me and I'll correct this.
 
@@ -99,13 +102,16 @@ Before the first release I ran DYDUŚ, IObit Driver Booster and Snappy Driver In
 
 I wanted something that does the useful part of that and none of the rest. DYDUŚ is that: official sources, the signature of every download checked, nothing installed you didn't tick, and a way back.
 
-I'm one person, and DYDUŚ is still young. It has been running on my PC, that friend's PC and a test VM. If you hit something weird, please [open an issue](https://github.com/xNexon501/dydus/issues).
+I'm one person, and DYDUŚ is still young. It has been running on my PC, that friend's PC, a freshly installed laptop and a test VM. If you hit something weird, please [open an issue](https://github.com/xNexon501/dydus/issues).
 
 ## Can I trust it?
 
 Fair question, driver updaters don't have a great track record. Here's what's behind DYDUŚ:
 
-- Drivers come only from the official sources listed below. Every download has to pass a signature check against the publisher it should come from before it gets anywhere near your system.
+- Drivers come only from the official sources listed below. Every download has to pass a signature check against the publisher it should come from before it gets anywhere near your system. A valid signature from someone else isn't enough.
+- What was checked is what gets installed. Downloads, unpacked drivers and backups stay in folders that only administrators can change, so a program without administrator rights can't swap a file between the check and the install.
+- No driver file is ever edited, so the maker's and Microsoft's signatures stay valid, and Windows checks them again at the install.
+- There's a way back: a restore point, a copy of every driver that gets replaced, and an undo for the graphics options. Even an install cut off by a power failure keeps its entry in the History.
 - Over 2,000 automated tests and CodeQL code scanning run on every commit.
 - Driver installs are tried in a Hyper-V virtual machine first, then on real PCs.
 - Every release is built by GitHub Actions straight from this repository, with SHA-256 sums, a build attestation and an SBOM, so you can [check](#checking-a-download) that what you downloaded matches the code.
@@ -181,10 +187,10 @@ To make sure a file is the one GitHub built from this repository:
 
 ```powershell
 # Compare with the file's line in SHA256SUMS from the same release
-Get-FileHash .\Dydus-0.6.1-setup.exe -Algorithm SHA256
+Get-FileHash .\Dydus-0.7.0-setup.exe -Algorithm SHA256
 
 # Or check GitHub's build attestation (needs the GitHub CLI)
-gh attestation verify .\Dydus-0.6.1-setup.exe -R xNexon501/dydus
+gh attestation verify .\Dydus-0.7.0-setup.exe -R xNexon501/dydus
 ```
 
 Every release also includes an SBOM (`.spdx.json`) that lists the components inside.
