@@ -120,7 +120,7 @@ public sealed partial class ToolsPage
             await RunStepAsync(OfflineStatus, Strings.Format("Offline_Checking", PcName(list)), stoppable: true, async ct =>
             {
                 var progress = new Progress<CheckEvent>(OnOfflineCheckEvent);
-                var run = await Task.Run(() => UpdateChecker.CheckAsync(list, platform, fromDump: true, graphicsCheckFollows: false, history: null, progress, LogTo(runLog), ct), ct);
+                var run = await Task.Run(() => UpdateChecker.CheckAsync(list, platform, fromDump: true, history: null, progress, LogTo(runLog), ct), ct);
                 SaveCheckLog(runLog, run);
                 _offline = new SavedList(folder, list, platform, run);
                 ShowOfflineRows(keepSelection: false);
@@ -137,7 +137,7 @@ public sealed partial class ToolsPage
         }
     }
 
-    /// <summary>"Check the rest": the devices the catalog's request limit left out, once it allows requests again.</summary>
+    /// <summary>"Check the rest": the devices left out because the catalog was busy.</summary>
     private async void OnOfflineContinueClick(object sender, RoutedEventArgs e)
     {
         if (FolderBusy || _offline is not { } offline)
@@ -252,7 +252,7 @@ public sealed partial class ToolsPage
             case DownloadProgressed { Progress: { TotalBytes: > 0 and { } total } p } d:
                 rows[d.Index].SetStatus(Strings.Format("Offline_RowDownloading", (int)(p.Bytes * 100 / total)));
                 break;
-            case CatalogQuotaWait q when q.Index >= 0 && q.Index < rows.Count:
+            case CatalogBusyWait q when q.Index >= 0 && q.Index < rows.Count:
                 rows[q.Index].SetStatus(RunText.CatalogWait(q.Wait));
                 break;
             case VerifyStarted v:
@@ -352,7 +352,7 @@ public sealed partial class ToolsPage
         string? text = e switch
         {
             OemCatalogStarted o => Strings.Format("Offline_CheckingOem", o.Source),
-            CatalogDeviceStarted d => Strings.Format("Offline_CheckingCatalog", d.Number, d.Total),
+            CatalogProgressed p => Strings.Format("Offline_CheckingCatalog", p.Done, p.Total),
             _ => null,
         };
         if (text is not null && FolderBusy && !OfflineStatus.IsStopping)

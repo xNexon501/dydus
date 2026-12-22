@@ -211,14 +211,15 @@ public static class OfflineDrivers
 
         var run = SecureDirectory.CreateUnique("work");
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        using var catalog = new MicrosoftUpdateCatalogSource(ResponseCache.Default("microsoft-catalog"), CatalogQuota.Default(), log, (wait, token) =>
+        using var catalog = new MicrosoftUpdateCatalogSource(ResponseCache.Default("microsoft-catalog"), CatalogPace.Shared, log, (wait, token) =>
         {
-            progress?.Report(new CatalogQuotaWait(Updater.CurrentCatalogItem, wait));
+            progress?.Report(new CatalogBusyWait(Updater.CurrentCatalogItem, wait));
             return Task.Delay(wait, token);
         });
         using var downloader = new PackageDownloader(MicrosoftUpdateCatalogSource.DownloadHosts);
         var oemDownloaders = todo.Select(i => plan[i].Best!.Candidate).Where(c => c.Download is not null).Select(c => c.Source).Distinct()
             .ToDictionary(s => s, s => new PackageDownloader(OemCatalogs.Hosts(s)));
+        var files = new RunFiles();
         DownloadRun<Updater.Fetched>? downloads = null;
         bool cancelled = false;
         try
@@ -229,7 +230,7 @@ public static class OfflineDrivers
                 Math.Max(1, maxParallelDownloads),
                 (item, n, token) => Updater.LookupAsync(catalog, item, todo[n], platform, token),
                 (item, n, found, token) => Updater.DownloadAsync(
-                    catalog, found.Offer.Candidate.Download is null ? downloader : oemDownloaders[found.Offer.Candidate.Source], item, todo[n], plan.Count, found, run.FullName, progress, token),
+                    catalog, found.Offer.Candidate.Download is null ? downloader : oemDownloaders[found.Offer.Candidate.Source], item, todo[n], plan.Count, found, files, run.FullName, progress, token),
                 stop.Token);
             for (int n = 0; n < todo.Count; n++)
             {
@@ -312,7 +313,7 @@ public static class OfflineDrivers
         CancellationToken ct)
     {
         progress?.Report(new VerifyStarted(index));
-        string packageDir = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(fetched.Cab)!, "package")).FullName;
+        string packageDir = fetched.CreatePackageFolder();
         OfflinePackageKind kind;
         IReadOnlyList<(string Source, string Relative)> files;
         string infName;

@@ -221,7 +221,7 @@ internal static class CheckCommand
     /// <summary>The engine's check with its progress on stderr, shared by <c>check</c> and <c>update</c>.</summary>
     internal static Task<CheckRun> CheckAsync(
         HardwareDump dump, TargetPlatform platform, bool fromDump, InstallHistory? history, Action<string>? log, CancellationToken ct) =>
-        UpdateChecker.CheckAsync(dump, platform, fromDump, graphicsCheckFollows: false, history, new SyncProgress<CheckEvent>(PrintProgress), log, ct);
+        UpdateChecker.CheckAsync(dump, platform, fromDump, history, new SyncProgress<CheckEvent>(PrintProgress), log, ct);
 
     /// <summary>The AMD download's progress line is open (written with a carriage return, no line break yet).</summary>
     private static bool _amdProgressLine;
@@ -273,7 +273,7 @@ internal static class CheckCommand
                 Console.Error.WriteLine($"Warning: AMD chipset package failed: {f.Message}");
                 break;
             case CatalogStarted s:
-                Console.Error.WriteLine($"Checking up to {s.DeviceCount} devices in the {MicrosoftUpdateCatalogSource.SourceName} ({s.RequestsLeft} requests left in its limit)...");
+                Console.Error.WriteLine($"Looking up {s.DeviceCount} devices in the {MicrosoftUpdateCatalogSource.SourceName}...");
                 break;
             case CatalogProgressed p when !Console.IsErrorRedirected:
                 Console.Error.Write($"\r{p.Done}/{p.Total}");
@@ -377,7 +377,7 @@ internal static class CheckCommand
         Console.WriteLine($"{results.Count} devices: {updates.Count} {(updates.Count == 1 ? "update" : "updates")}{ignoredText}, {upToDate} up to date, {notFound} no update offered, {errors.Count} failed.");
         if (notChecked > 0)
         {
-            Console.WriteLine($"{notChecked} devices were not looked up in the {MicrosoftUpdateCatalogSource.SourceName} this time (it limits requests). Run the check again in 5 minutes to cover more of them.");
+            Console.WriteLine($"{notChecked} devices were not looked up in the {MicrosoftUpdateCatalogSource.SourceName} this time (it was busy). Run the check again in 5 minutes to cover them.");
         }
 
         Console.WriteLine("Read-only check: nothing was downloaded or installed. Details: dydus check --json");

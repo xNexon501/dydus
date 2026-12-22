@@ -157,14 +157,16 @@ internal sealed class CheckSteps
     {
         foreach (var s in Items.TakeWhile(s => s != step).Where(s => s.State == StepState.Running))
         {
-            if (s.TimedDetail is not null)
-            {
-                s.Detail = Strings.Format("Step_Answered", TimeText(s));
-            }
-
-            s.State = StepState.Done;
+            Answered(s);
         }
 
+        Start(step, detail);
+    }
+
+    /// <summary>Starts <paramref name="step"/> next to the ones that still run: the sources of a check are asked at the same time.</summary>
+    /// <param name="detail">See <see cref="Run"/>.</param>
+    public void Start(CheckStep step, string? detail = null)
+    {
         if (detail is not null)
         {
             step.Detail = detail;
@@ -190,6 +192,10 @@ internal sealed class CheckSteps
         var time = TimeSpan.FromMilliseconds(Environment.TickCount64 - step.StartedAt);
         return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{(int)time.TotalMinutes}:{time.Seconds:00}");
     }
+
+    /// <summary>Done; a step that can't be measured says how long it took.</summary>
+    public static void Answered(CheckStep step) =>
+        Done(step, step.TimedDetail is null ? null : Strings.Format("Step_Answered", TimeText(step)));
 
     public static void Done(CheckStep step, string? detail = null)
     {

@@ -166,7 +166,7 @@
     <value>Czeka na pozostałe pobierania (sieć może się rozłączyć podczas tej instalacji)</value>
   </data>
   <data name="Item_WaitingForCatalog" xml:space="preserve">
-    <value>Osiągnięto limit zapytań do Microsoft Update Catalog, dalej o {0}</value>
+    <value>Microsoft Update Catalog jest zajęty, dalej o {0}</value>
   </data>
   <data name="Item_Installing" xml:space="preserve">
     <value>Instalowanie...</value>
@@ -591,8 +591,8 @@
   <data name="Step_Catalog" xml:space="preserve">
     <value>Microsoft Update Catalog</value>
   </data>
-  <data name="Step_CatalogDevice" xml:space="preserve">
-    <value>Teraz: {0}</value>
+  <data name="Step_CatalogProgress" xml:space="preserve">
+    <value>Urządzenia: {0} z {1}</value>
   </data>
   <data name="Step_AcerDownload" xml:space="preserve">
     <value>Pobieranie pakietu sterowników</value>
@@ -1335,7 +1335,7 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
     <value>Lista urządzeń: {0}, zapisana {1}</value>
   </data>
   <data name="Offline_NotChecked" xml:space="preserve">
-    <value>Niesprawdzone urządzenia: {0}. Microsoft Update Catalog pozwala tylko na kilka zapytań co kilka minut. Sprawdź resztę za kilka minut albo pobierz już teraz to, co znaleziono.</value>
+    <value>Niesprawdzone urządzenia: {0}. Microsoft Update Catalog jest teraz zajęty. Sprawdź resztę za kilka minut albo pobierz już teraz to, co znaleziono.</value>
   </data>
   <data name="Offline_NoNetworkDriver" xml:space="preserve">
     <value>Nie znaleziono sterownika dla: {0}. DYDUŚ pobiera sterowniki tylko z oficjalnych źródeł; poszukaj go na stronie wsparcia producenta komputera lub płyty głównej.</value>
@@ -1995,7 +1995,7 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
     <value>Znalezione później: {0}.</value>
   </data>
   <data name="Results_LaterWhy" xml:space="preserve">
-    <value>Microsoft Update Catalog odpowiada tylko na kilka zapytań co 5 minut, dlatego najważniejsze urządzenia są pierwsze. Resztę DYDUŚ sprawdzi sam, gdy to okno jest otwarte.</value>
+    <value>Microsoft Update Catalog jest teraz zajęty. Resztę DYDUŚ sprawdzi sam, gdy to okno jest otwarte.</value>
   </data>
   <data name="Results_NoWindowsUpdate" xml:space="preserve">
     <value>Windows Update nie odpowiedział, brakuje jego sterowników.</value>
@@ -2133,10 +2133,13 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
     <value>Czekam na odpowiedź, zwykle do minuty ({0}).</value>
   </data>
   <data name="Step_Catalog_What" xml:space="preserve">
-    <value>Zbiór podpisanych sterowników Microsoftu, najważniejsze urządzenia najpierw.</value>
+    <value>Zbiór podpisanych sterowników Microsoftu.</value>
   </data>
   <data name="Step_CatalogDone" xml:space="preserve">
     <value>Sprawdzone urządzenia: {0}</value>
+  </data>
+  <data name="Step_CatalogPartly" xml:space="preserve">
+    <value>Sprawdzone urządzenia: {0}. Jeszcze {1} za kilka minut.</value>
   </data>
   <data name="Step_Graphics" xml:space="preserve">
     <value>Karta graficzna</value>

@@ -18,11 +18,12 @@ public static class LogLines
     public static string? Event(UpdateEvent e) => e switch
     {
         DownloadStarted d => $"[{d.Index + 1}/{d.Count}] Downloading {d.Device.DisplayName}...",
+        DownloadFinished { Shared: true } d => $"[{d.Index + 1}] Same file as another driver of this run, downloaded once: {d.Download.FileName} ({Size(d.Bytes)})",
         DownloadFinished d => $"[{d.Index + 1}] Downloaded {d.Download.Url.AbsoluteUri} ({Size(d.Bytes)}), {Hashes(d.Download)}",
         VerifyStarted v => $"[{v.Index + 1}] Checking the signature...",
         PackageVerified v => $"[{v.Index + 1}] Verified: {v.File} is signed by {v.Signer} and fits the device",
         WaitingForDownloads w => $"[{w.Index + 1}] Waiting for the other downloads before the network driver (its install drops the connection)...",
-        CatalogQuotaWait q => $"[{q.Index + 1}] Microsoft Update Catalog request limit reached, waiting {Seconds(q.Wait)} s",
+        CatalogBusyWait q => $"[{q.Index + 1}] Microsoft Update Catalog is busy, waiting {Seconds(q.Wait)} s",
         RestorePointStarted => "Creating a restore point...",
         RestorePointTurningOn => "Turning System Restore on for the system drive...",
         RestorePointOff o => o.ByPolicy ? "System Restore is turned off by a policy" : "System Restore is turned off",

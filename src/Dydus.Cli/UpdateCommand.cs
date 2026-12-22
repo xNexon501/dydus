@@ -369,7 +369,7 @@ internal static class UpdateCommand
     {
         switch (e)
         {
-            case CatalogQuotaWait q:
+            case CatalogBusyWait q:
                 Console.Error.WriteLine($"[{q.Index + 1}] {CatalogWaitText(q.Wait)}");
                 break;
             case DownloadStarted or DownloadFinished or CopyStarted or CopyFinished or PackageVerified or RestorePointStarted or RestorePointReused or RestorePointNotClosed or WaitingForDownloads or AddonStaged or InstallStarted or WorkFolderNotDeleted:
@@ -378,9 +378,9 @@ internal static class UpdateCommand
         }
     }
 
-    /// <summary>The line for a wait on the Microsoft Update Catalog request limit (shared with `gpu update`).</summary>
+    /// <summary>The line for a wait until the Microsoft Update Catalog answers again (shared with `gpu update`).</summary>
     internal static string CatalogWaitText(TimeSpan wait) =>
-        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Microsoft Update Catalog request limit reached, waiting {Math.Ceiling(wait.TotalSeconds):0} s (until {DateTime.Now.Add(wait):HH:mm:ss}; Ctrl+C stops)...");
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Microsoft Update Catalog is busy, waiting {Math.Ceiling(wait.TotalSeconds):0} s (until {DateTime.Now.Add(wait):HH:mm:ss}; Ctrl+C stops)...");
 
     /// <summary>
     /// Tells what the check could not cover, so an empty or short plan doesn't read as "everything is up to date".
@@ -407,7 +407,7 @@ internal static class UpdateCommand
 
         if (notChecked > 0)
         {
-            Console.Error.WriteLine($"Note: {notChecked} device(s) were not checked this time (catalog request limit); run again later.");
+            Console.Error.WriteLine($"Note: {notChecked} device(s) were not checked this time (the catalog was busy); run again later.");
         }
 
         return check.WuaFailed || failed > 0 || notChecked > 0;

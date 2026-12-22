@@ -23,11 +23,6 @@ public sealed partial class DriversPage
 
         public CheckStep Graphics { get; } = graphics;
 
-        /// <summary>The catalog requests that were free when its step started.</summary>
-        public int CatalogBudget { get; set; }
-
-        public int CatalogDone { get; set; }
-
         /// <summary>Added when the PC maker's catalog is read; not every PC has one.</summary>
         public CheckStep? Oem { get; set; }
 
@@ -179,8 +174,12 @@ public sealed partial class DriversPage
             case WindowsUpdateStarted w:
                 // WHY the time: its search can't be measured, and it takes most of a scan.
                 s.WindowsUpdate.TimedDetail = time => Strings.Format("Step_WindowsUpdateRunning", time);
-                s.View.Run(s.WindowsUpdate);
+                s.View.Start(s.WindowsUpdate);
                 s.View.Log($"Windows Update: searching for drivers for {w.DeviceCount} devices");
+                break;
+            case WindowsUpdateFinished w:
+                CheckSteps.Answered(s.WindowsUpdate);
+                s.View.Log($"Windows Update: offers for {w.Offers} devices");
                 break;
             case WindowsUpdateFailed f:
                 CheckSteps.Fail(s.WindowsUpdate);
@@ -189,7 +188,7 @@ public sealed partial class DriversPage
             case OemCatalogStarted o:
                 s.Oem = new CheckStep { Title = Strings.Format("Step_OemCatalog", o.Source), Detail = Strings.Get("Step_OemCatalog_What") };
                 s.View.Items.Insert(s.View.Items.IndexOf(s.Catalog), s.Oem);
-                s.View.Run(s.Oem);
+                s.View.Start(s.Oem);
                 s.View.Log($"{o.Source}: reading the driver catalog for this PC model");
                 break;
             case OemCatalogFinished o when s.Oem is { } oem:
@@ -203,7 +202,7 @@ public sealed partial class DriversPage
             case AmdChipsetStarted:
                 s.Amd = CheckSteps.Step("Step_AmdChipset");
                 s.View.Items.Insert(s.View.Items.IndexOf(s.Catalog), s.Amd);
-                s.View.Run(s.Amd);
+                s.View.Start(s.Amd);
                 s.View.Log("AMD chipset package: reading AMD's support page");
                 break;
             case AmdChipsetDownloadProgressed { Progress: { TotalBytes: > 0 and { } total } p } when s.Amd is { } amd:
@@ -223,24 +222,19 @@ public sealed partial class DriversPage
                 s.View.Log($"AMD chipset package failed: {f.Message}");
                 break;
             case CatalogStarted c:
-                s.View.Run(s.Catalog);
-                s.Catalog.Progress(0, 1);
-                s.CatalogBudget = c.RequestsLeft;
-                s.View.Log($"Microsoft Update Catalog: up to {c.DeviceCount} devices, {c.RequestsLeft} requests left in its limit");
-                break;
-            case CatalogDeviceStarted d:
-                s.Catalog.Detail = Strings.Format("Step_CatalogDevice", d.DeviceName);
-                s.View.Log($"[{d.Number}/{d.Total}] {d.DeviceName}");
+                s.View.Start(s.Catalog);
+                s.Catalog.Progress(0, c.DeviceCount);
+                s.View.Log($"Microsoft Update Catalog: looking up {c.DeviceCount} devices");
                 break;
             case CatalogProgressed p:
-
-                // WHY the requests too: the step ends when they run out, usually long before the last device. Counted in
-                // devices only, the bar stopped far from its end.
-                s.Catalog.Progress(Math.Max((double)p.Done / p.Total, s.CatalogBudget > 0 ? 1 - ((double)p.RequestsLeft / s.CatalogBudget) : 0), 1);
-                s.CatalogDone = p.Done;
+                s.Catalog.Progress(p.Done, p.Total);
+                s.Catalog.Detail = Strings.Format("Step_CatalogProgress", p.Done, p.Total);
+                s.View.Log($"[{p.Done}/{p.Total}] {p.DeviceName}");
                 break;
-            case CatalogFinished:
-                CheckSteps.Done(s.Catalog, Strings.Format("Step_CatalogDone", s.CatalogDone));
+            case CatalogFinished f:
+                CheckSteps.Done(s.Catalog, f.NotChecked == 0
+                    ? Strings.Format("Step_CatalogDone", f.Checked)
+                    : Strings.Format("Step_CatalogPartly", f.Checked, f.NotChecked));
                 break;
         }
     }

@@ -29,7 +29,7 @@ internal static partial class Preview
 
         public bool Storage { get; init; }
 
-        /// <summary>The catalog's budget ran out before it.</summary>
+        /// <summary>The catalog was too busy for it.</summary>
         public bool Pending { get; init; }
 
         public string? Error { get; init; }

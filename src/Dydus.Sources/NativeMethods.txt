@@ -11,3 +11,6 @@ IWindowsDriverUpdateEntryCollection
 ServerSelection
 OperationResultCode
 IWindowsDriverUpdate4
+FDICreate
+FDICopy
+FDIDestroy

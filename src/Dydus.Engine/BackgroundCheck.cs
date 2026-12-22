@@ -22,8 +22,8 @@ public sealed record BackgroundCheckResult(IReadOnlyList<FoundUpdate> Found, App
 /// <summary>
 /// The check the scheduled task runs, as the user without admin rights: the same sources as "Scan my PC", read-only.
 /// What it leaves out: the install history (admin-only, so an update an earlier attempt showed is no update may be
-/// notified; the app's own check leaves it out), the Acer driver pack (a 2 GB download) and catalog requests beyond
-/// the free budget (no waiting for it to refill).
+/// notified; the app's own check leaves it out), the Acer driver pack (a 2 GB download) and devices
+/// the catalog is too busy for (no waiting for it).
 /// </summary>
 public static class BackgroundCheck
 {
@@ -37,7 +37,7 @@ public static class BackgroundCheck
         bool windowsUpdateFailed = false;
         if (TargetPlatform.FromSystemInfo(dump.System) is { } platform)
         {
-            var run = await UpdateChecker.CheckAsync(dump, platform, fromDump: false, graphicsCheckFollows: true, history: null, progress: null, log, ct).ConfigureAwait(false);
+            var run = await UpdateChecker.CheckAsync(dump, platform, fromDump: false, history: null, progress: null, log, ct).ConfigureAwait(false);
             notes.AddRange(run.Notes);
             windowsUpdateFailed = run.WuaFailed;
             found.AddRange(Drivers(run, settings, text));

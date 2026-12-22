@@ -25,6 +25,8 @@ public sealed class ResponseCache
         Ttl = ttl;
     }
 
+    private int _cleaned;
+
     public string Directory { get; }
 
     public TimeSpan Ttl { get; }
@@ -70,6 +72,7 @@ public sealed class ResponseCache
                 string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 File.WriteAllText(temp, value, Encoding.UTF8);
                 File.Move(temp, path, overwrite: true);
+                RemoveExpiredOnce();
             });
         }
         catch (IOException)
@@ -78,6 +81,33 @@ public sealed class ResponseCache
         }
         catch (UnauthorizedAccessException)
         {
+        }
+    }
+
+    /// <summary>
+    /// Deletes this cache's entries nobody can use any more. WHY: an entry is only ever replaced by the same request, and a
+    /// check leaves a few hundred of them, most for driver versions that are never asked about again.
+    /// </summary>
+    private void RemoveExpiredOnce()
+    {
+        if (Interlocked.Exchange(ref _cleaned, 1) != 0)
+        {
+            return;
+        }
+
+        foreach (var file in new DirectoryInfo(Directory).EnumerateFiles())
+        {
+            if (file.Extension is ".html" or ".tmp" && DateTime.UtcNow - file.LastWriteTimeUtc > Ttl)
+            {
+                try
+                {
+                    file.Delete();
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // In use or protected: the next run tries again.
+                }
+            }
         }
     }
 

@@ -82,7 +82,8 @@ public class UpdateCheckerTests
         var catalog = Candidate(pending.InstanceId, "Microsoft Update Catalog", new DriverVersion(1, 5, 0, 0));
         var candidates = new Dictionary<Device, List<DriverCandidate>> { [pending] = [catalog], [stillPending] = [] };
 
-        var merged = UpdateChecker.Merge(previous, _win11, candidates, new Dictionary<Device, string>(), new HashSet<Device> { stillPending });
+        var merged = UpdateChecker.Merge(
+            previous, UpdateChecker.Results([pending, stillPending], _win11, candidates, Catalog((stillPending, new SourceBusyException("busy"))), notCheckedWhenUnreachable: false));
 
         Assert.Same(doneResult, merged.Results[0]);
         Assert.Equal(DeviceStatus.UpdateAvailable, merged.Results[1].Status);
@@ -90,18 +91,6 @@ public class UpdateCheckerTests
         Assert.False(merged.Results[1].NotChecked);
         Assert.Equal(DeviceStatus.NotChecked, merged.Results[2].Status);
         Assert.Equal(["a note"], merged.Notes);
-    }
-
-    [Fact]
-    public void Merge_ErrorReplacesTheCheck()
-    {
-        var device = Dev("TEST_DEV_2", "1.0.0.0");
-        var previous = new CheckRun([new DeviceResult(device, DriverRanker.Check(device, _win11, []), null, NotChecked: true)], [], false, [], []);
-
-        var merged = UpdateChecker.Merge(
-            previous, _win11, new Dictionary<Device, List<DriverCandidate>> { [device] = [] }, new Dictionary<Device, string> { [device] = "boom" }, new HashSet<Device>());
-
-        Assert.Equal(DeviceStatus.Error, Assert.Single(merged.Results).Status);
     }
 
     [Fact]
@@ -147,42 +136,119 @@ public class UpdateCheckerTests
         var audio = NoDriver("AUDIO_1", @"PCI\CC_0403");
         var chipset = Dev("CHIPSET_1", "1.0.0.0");
         var wifi = NoDriver("WIFI_1", @"PCI\CC_0280");
-        var devices = new List<Device> { audio, chipset, wifi };
-        var candidates = devices.ToDictionary(d => d, _ => new List<DriverCandidate>());
 
-        var queue = UpdateChecker.CatalogQueue(devices, candidates, _win11, networkFirst: true);
+        // The rest keeps its order: devices without a driver before the others.
+        Assert.Equal([wifi, audio, chipset], UpdateChecker.CatalogQueue([audio, chipset, wifi], networkFirst: true));
+        Assert.Equal([audio, wifi, chipset], UpdateChecker.CatalogQueue([chipset, audio, wifi], networkFirst: false));
+    }
 
-        // The rest keeps the budget order: devices without a driver before third-party drivers.
-        Assert.Equal([wifi, audio, chipset], queue);
+    private static UpdateChecker.CatalogFindings Catalog(params (Device Device, SourceException Error)[] errors) =>
+        new(new UpdateChecker.Findings(), errors.ToDictionary(e => e.Device, e => e.Error), UpdateChecker.CatalogReach.Asked);
+
+    private static DeviceResult ResultOf(Device device, List<DriverCandidate> candidates, UpdateChecker.CatalogFindings catalog, bool offline = false) =>
+        Assert.Single(UpdateChecker.Results([device], _win11, new Dictionary<Device, List<DriverCandidate>> { [device] = candidates }, catalog, offline));
+
+    [Fact]
+    public void Results_BusyCatalog_LeavesTheDeviceForLaterAndKeepsItsOffer()
+    {
+        var device = Dev("TEST_DEV_1", "1.0.0.0");
+        var busy = Catalog((device, new SourceBusyException("busy")));
+
+        Assert.Equal(DeviceStatus.NotChecked, ResultOf(device, [], busy).Status);
+
+        var offered = ResultOf(device, [Candidate(device.InstanceId, "Dell", new DriverVersion(2, 0, 0, 0))], busy);
+        Assert.Equal(DeviceStatus.UpdateAvailable, offered.Status);
+        Assert.True(offered.CatalogPending);
     }
 
     [Fact]
-    public void CatalogQueue_ThisPc_KeepsTheBudgetOrder()
+    public void Results_FailedLookup_IsAnErrorUnlessThereIsAnOffer()
     {
-        var audio = NoDriver("AUDIO_1", @"PCI\CC_0403");
-        var chipset = Dev("CHIPSET_1", "1.0.0.0");
-        var wifi = NoDriver("WIFI_1", @"PCI\CC_0280");
-        var devices = new List<Device> { chipset, audio, wifi };
-        var candidates = devices.ToDictionary(d => d, _ => new List<DriverCandidate>());
+        var device = Dev("TEST_DEV_1", "1.0.0.0");
+        var failed = Catalog((device, new SourceException("boom")));
 
-        var queue = UpdateChecker.CatalogQueue(devices, candidates, _win11, networkFirst: false);
+        Assert.Equal("boom", ResultOf(device, [], failed).Error);
 
-        Assert.Equal([audio, wifi, chipset], queue);
+        var offered = ResultOf(device, [Candidate(device.InstanceId, "Dell", new DriverVersion(2, 0, 0, 0))], failed);
+        Assert.Equal(DeviceStatus.UpdateAvailable, offered.Status);
+        Assert.False(offered.CatalogPending);
     }
 
     [Fact]
-    public void CatalogQueue_SavedList_NetworkAdapterWithAMakerOfferStillBeforeOthers()
+    public void Results_UnreachableCatalog_IsNotCheckedOnlyWhenWindowsUpdateFailedToo()
     {
-        var audio = NoDriver("AUDIO_1", @"PCI\CC_0403");
-        var wifi = NoDriver("WIFI_1", @"PCI\CC_0280");
-        var devices = new List<Device> { audio, wifi };
-        var candidates = devices.ToDictionary(d => d, _ => new List<DriverCandidate>());
-        var download = new PackageDownload(new Uri("https://downloads.dell.com/a.exe"), "a.exe", new byte[32], null);
-        candidates[wifi].Add(Candidate("WIFI_1", "Dell", new DriverVersion(2, 0, 0, 0)) with { Download = download });
+        var device = Dev("TEST_DEV_1", "1.0.0.0");
+        var unreachable = Catalog((device, new SourceException("no network", new HttpRequestException(HttpRequestError.NameResolutionError))));
 
-        var queue = UpdateChecker.CatalogQueue(devices, candidates, _win11, networkFirst: true);
+        Assert.Equal(DeviceStatus.NotChecked, ResultOf(device, [], unreachable, offline: true).Status);
+        Assert.Equal(DeviceStatus.Error, ResultOf(device, [], unreachable).Status);
+    }
 
-        Assert.Equal([wifi, audio], queue);
+    /// <summary>Runs the replacement of one Windows Update offer (2.0) for a device that has 1.0.</summary>
+    private static async Task<UpdateChecker.Findings> ResolveAsync(
+        Device device, Func<string, DriverVersion, Task<DriverCandidate?>> findExact, UpdateChecker.Findings? catalog = null, InstallHistory? history = null)
+    {
+        var windowsUpdate = new UpdateChecker.Findings();
+        windowsUpdate.Of(device).Add(Candidate(device.InstanceId, DriverCandidate.WindowsUpdateSourceName, new DriverVersion(2, 0, 0, 0)));
+        await UpdateChecker.ResolveWindowsUpdateAsync(windowsUpdate, catalog ?? new UpdateChecker.Findings(), findExact, _win11, history, log: null);
+        return windowsUpdate;
+    }
+
+    private static Task<DriverCandidate?> NotThere(string id, DriverVersion version) => Task.FromResult<DriverCandidate?>(null);
+
+    [Fact]
+    public async Task ResolveWindowsUpdate_OfferTheCatalogHas_BecomesTheCatalogsPackage()
+    {
+        var device = Dev("TEST_DEV_1", "1.0.0.0");
+        var exact = Candidate(device.InstanceId, "Microsoft Update Catalog", new DriverVersion(2, 0, 0, 0));
+
+        var resolved = await ResolveAsync(device, (id, version) =>
+        {
+            Assert.Equal(device.InstanceId, id);
+            Assert.Equal(new DriverVersion(2, 0, 0, 0), version);
+            return Task.FromResult<DriverCandidate?>(exact);
+        });
+
+        Assert.Equal([exact], resolved.Of(device));
+        Assert.Empty(resolved.Notes);
+    }
+
+    [Fact]
+    public async Task ResolveWindowsUpdate_OfferTheDevicesOwnLookupFound_IsNotAskedAbout()
+    {
+        var device = Dev("TEST_DEV_1", "1.0.0.0");
+        var catalog = new UpdateChecker.Findings();
+        catalog.Of(device).Add(Candidate(device.InstanceId, "Microsoft Update Catalog", new DriverVersion(2, 0, 0, 0)));
+
+        var resolved = await ResolveAsync(device, (_, _) => throw new InvalidOperationException("asked"), catalog);
+
+        Assert.Empty(resolved.Of(device));
+        Assert.Empty(resolved.Notes);
+    }
+
+    [Fact]
+    public async Task ResolveWindowsUpdate_OfferNobodyCanDownload_IsTakenOutWithANote()
+    {
+        var device = Dev("TEST_DEV_1", "1.0.0.0");
+
+        var resolved = await ResolveAsync(device, NotThere);
+
+        Assert.Empty(resolved.Of(device));
+        Assert.Contains("only Windows Update itself can install it", Assert.Single(resolved.Notes), StringComparison.Ordinal);
+
+        // Without a working driver it stays: its row says that Windows Update has one.
+        var broken = device with { ProblemCode = 28 };
+        Assert.Single((await ResolveAsync(broken, NotThere)).Of(broken));
+    }
+
+    [Fact]
+    public async Task ResolveWindowsUpdate_CatalogBusy_KeepsTheOffer()
+    {
+        var device = Dev("TEST_DEV_1", "1.0.0.0");
+
+        var resolved = await ResolveAsync(device, (_, _) => throw new SourceBusyException("busy"));
+
+        Assert.Equal(DriverCandidate.WindowsUpdateSourceName, Assert.Single(resolved.Of(device)).Source);
     }
 
     [Fact]
@@ -201,18 +267,6 @@ public class UpdateCheckerTests
         Assert.Equal([refused], UpdateChecker.WithoutRefused(device, [refused], history: null, notes));
 
         Assert.Contains("2.0.0.0 not offered again", Assert.Single(notes), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void IsUnreachable_OnlyWhenNothingAnswered()
-    {
-        static SourceException Failed(Exception? inner) => new("failed", inner!);
-
-        Assert.True(UpdateChecker.IsUnreachable(Failed(new HttpRequestException(HttpRequestError.NameResolutionError))));
-        Assert.True(UpdateChecker.IsUnreachable(Failed(new HttpRequestException(HttpRequestError.ConnectionError))));
-        Assert.False(UpdateChecker.IsUnreachable(Failed(new HttpRequestException(HttpRequestError.SecureConnectionError))));
-        Assert.False(UpdateChecker.IsUnreachable(Failed(new OperationCanceledException())));
-        Assert.False(UpdateChecker.IsUnreachable(Failed(null)));
     }
 
     [Fact]

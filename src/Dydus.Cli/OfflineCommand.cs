@@ -182,7 +182,7 @@ internal static class OfflineCommand
     {
         switch (e)
         {
-            case CatalogQuotaWait q:
+            case CatalogBusyWait q:
                 Console.Error.WriteLine($"[{q.Index + 1}] {UpdateCommand.CatalogWaitText(q.Wait)}");
                 break;
             case DownloadStarted or DownloadFinished or PackageVerified or PackageSaved or PackageNotSaved or WorkFolderNotDeleted:

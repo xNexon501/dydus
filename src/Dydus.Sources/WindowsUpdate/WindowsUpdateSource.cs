@@ -45,6 +45,20 @@ public sealed class WindowsUpdateSource : IDriverSource
         }
     }
 
+    private readonly List<string> _extensionTitles = [];
+
+    /// <summary>Offers for devices asked about so far that are extensions, not drivers (see <see cref="UpdateTitle.IsExtension"/>).</summary>
+    public IReadOnlyList<string> ExtensionTitles
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return [.. _extensionTitles];
+            }
+        }
+    }
+
     /// <summary>Runs the single search. <see cref="FindCandidatesAsync"/> starts it too; awaiting this first just front-loads the wait.</summary>
     public Task SearchAsync(CancellationToken cancellationToken) => UpdatesAsync(cancellationToken);
 
@@ -69,18 +83,19 @@ public sealed class WindowsUpdateSource : IDriverSource
         // and those are not part of the check.
         foreach (var update in updates.Where(u => u.HardwareIds.Any(h => ids.Contains(h, StringComparer.OrdinalIgnoreCase))))
         {
-            if (ToCandidate(update, platform) is { } candidate)
+            bool extension = UpdateTitle.IsExtension(update.Title);
+            if (!extension && ToCandidate(update, platform) is { } candidate)
             {
                 candidates.Add(candidate);
+                continue;
             }
-            else
+
+            lock (_lock)
             {
-                lock (_lock)
+                var skipped = extension ? _extensionTitles : _skippedTitles;
+                if (!skipped.Contains(update.Title))
                 {
-                    if (!_skippedTitles.Contains(update.Title))
-                    {
-                        _skippedTitles.Add(update.Title);
-                    }
+                    skipped.Add(update.Title);
                 }
             }
         }

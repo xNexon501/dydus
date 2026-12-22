@@ -167,7 +167,7 @@
     <value>Waiting for the other downloads (the network may drop during this install)</value>
   </data>
   <data name="Item_WaitingForCatalog" xml:space="preserve">
-    <value>Microsoft Update Catalog request limit reached, continues at {0}</value>
+    <value>The Microsoft Update Catalog is busy, continues at {0}</value>
   </data>
   <data name="Item_Installing" xml:space="preserve">
     <value>Installing...</value>
@@ -592,8 +592,8 @@
   <data name="Step_Catalog" xml:space="preserve">
     <value>Microsoft Update Catalog</value>
   </data>
-  <data name="Step_CatalogDevice" xml:space="preserve">
-    <value>Now: {0}</value>
+  <data name="Step_CatalogProgress" xml:space="preserve">
+    <value>{0} of {1} devices</value>
   </data>
   <data name="Step_AcerDownload" xml:space="preserve">
     <value>Downloading the driver pack</value>
@@ -1336,7 +1336,7 @@ Before anything is removed, a restore point is created, and right before each re
     <value>Device list of {0}, saved {1}</value>
   </data>
   <data name="Offline_NotChecked" xml:space="preserve">
-    <value>{0} device(s) are not checked yet: the Microsoft Update Catalog allows only a few requests every few minutes. Check the rest in a few minutes, or download what was found now.</value>
+    <value>{0} device(s) are not checked yet: the Microsoft Update Catalog is busy. Check the rest in a few minutes, or download what was found now.</value>
   </data>
   <data name="Offline_NoNetworkDriver" xml:space="preserve">
     <value>No driver was found for: {0}. DYDUŚ offers drivers from official sources only; look for one on the support page of the PC or motherboard maker.</value>
@@ -1993,7 +1993,7 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
     <value>Found later: {0}.</value>
   </data>
   <data name="Results_LaterWhy" xml:space="preserve">
-    <value>The Microsoft Update Catalog answers only a few requests every 5 minutes, so the most important devices come first. DYDUŚ checks the rest by itself while this window is open.</value>
+    <value>The Microsoft Update Catalog is busy right now. DYDUŚ checks the rest by itself while this window is open.</value>
   </data>
   <data name="Results_NoWindowsUpdate" xml:space="preserve">
     <value>Windows Update did not answer, so its drivers are missing.</value>
@@ -2131,10 +2131,13 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
     <value>Waiting for the answer, usually up to a minute ({0}).</value>
   </data>
   <data name="Step_Catalog_What" xml:space="preserve">
-    <value>Microsoft's library of signed drivers, the most important devices first.</value>
+    <value>Microsoft's library of signed drivers.</value>
   </data>
   <data name="Step_CatalogDone" xml:space="preserve">
     <value>Devices checked: {0}</value>
+  </data>
+  <data name="Step_CatalogPartly" xml:space="preserve">
+    <value>Devices checked: {0}. {1} more in a few minutes.</value>
   </data>
   <data name="Step_Graphics" xml:space="preserve">
     <value>Graphics card</value>

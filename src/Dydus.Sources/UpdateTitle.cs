@@ -27,6 +27,28 @@ internal static partial class UpdateTitle
         }
     }
 
+    /// <summary>
+    /// True when the title names an extension: an add-on Windows puts on top of a device's driver, never the driver
+    /// itself ("Huawei Device Co., Ltd. - Extension - 27.0.2.20", "SteelSeries ApS Extension Driver Update (1.0.19.0)").
+    /// WHY from the title: neither source has a field for it, the catalog's class says "Other Hardware" (2026-12-22).
+    /// </summary>
+    public static bool IsExtension(string title)
+    {
+        ArgumentNullException.ThrowIfNull(title);
+        try
+        {
+            return TitleExtension().IsMatch(title);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            // The package's own INF is checked again before an install.
+            return false;
+        }
+    }
+
+    [GeneratedRegex(@"\s-\s+Extension\s+-\s|\sExtension\s+Driver\s+Update\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex TitleExtension();
+
     [GeneratedRegex("""(?:\s-\s|\()(?<v>\d+(?:\.\d+){1,3})\)?\s*$""", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex TitleVersion();
 }

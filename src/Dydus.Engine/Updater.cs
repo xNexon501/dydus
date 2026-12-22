@@ -29,7 +29,8 @@ public sealed record DownloadProgressed(int Index, DownloadProgress Progress) : 
 /// The package is downloaded from <paramref name="Download"/>'s URL (<paramref name="Bytes"/> long) and every hash
 /// the source published matched; it waits for its turn to be verified and installed.
 /// </summary>
-public sealed record DownloadFinished(int Index, PackageDownload Download, long Bytes) : UpdateEvent;
+/// <param name="Shared">Another item of the run needs the same file and downloaded it.</param>
+public sealed record DownloadFinished(int Index, PackageDownload Download, long Bytes, bool Shared = false) : UpdateEvent;
 
 public sealed record VerifyStarted(int Index) : UpdateEvent;
 
@@ -43,10 +44,10 @@ public sealed record PackageVerified(int Index, string File, string Signer) : Up
 public sealed record WaitingForDownloads(int Index) : UpdateEvent;
 
 /// <summary>
-/// The Microsoft Update Catalog request budget is used up: the item's lookup or download waits <c>Wait</c> before its
-/// next catalog request.
+/// The Microsoft Update Catalog asked to slow down: the item's lookup or download waits <c>Wait</c> before its next
+/// catalog request.
 /// </summary>
-public sealed record CatalogQuotaWait(int Index, TimeSpan Wait) : UpdateEvent;
+public sealed record CatalogBusyWait(int Index, TimeSpan Wait) : UpdateEvent;
 
 public sealed record RestorePointStarted : UpdateEvent;
 
@@ -145,6 +146,13 @@ public static class Updater
     /// <summary>A downloaded package whose hash matched, not verified yet.</summary>
     internal sealed record Fetched(DriverOffer Offer, string Cab, string Source)
     {
+        /// <summary>The item's own folder in the work folder. WHY not always the file's: items can share one file (<see cref="RunFiles"/>).</summary>
+        public string? Folder { get; init; }
+
+        /// <summary>Creates the folder this item's package is unpacked into.</summary>
+        public string CreatePackageFolder() =>
+            Directory.CreateDirectory(Path.Combine(Folder ?? Path.GetDirectoryName(Cab)!, "package")).FullName;
+
         /// <summary>Add-ons of a driver backup that could not be copied: their position in the backup's list, and why.</summary>
         public IReadOnlyDictionary<int, string> AddonErrors { get; init; } = new Dictionary<int, string>();
     }
@@ -197,8 +205,8 @@ public static class Updater
 
     /// <summary>
     /// The plan index whose lookup or download is running on this async flow. WHY: the catalog source is shared by
-    /// the parallel downloads and its quota wait doesn't know which item asked; each item's work sets this at its
-    /// start, so <see cref="CatalogQuotaWait"/> can name the item.
+    /// the parallel downloads and its wait doesn't know which item asked; each item's work sets this at its
+    /// start, so <see cref="CatalogBusyWait"/> can name the item.
     /// </summary>
     private static readonly AsyncLocal<int> _catalogItem = new();
 
@@ -321,13 +329,11 @@ public static class Updater
         // WHY a linked source: when the installs end early (or throw), the downloads and a pending restore point
         // question must stop too.
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        // WHY wait for the budget here and not in the check: the check runs right before, often spends the whole budget,
-        // and every catalog driver needs at least one more request (the download dialog). Failing those items made an
-        // install right after a check fail; the user asked for this install, so a wait of up to one quota window is
-        // better.
-        using var catalog = new MicrosoftUpdateCatalogSource(ResponseCache.Default("microsoft-catalog"), CatalogQuota.Default(), log, (wait, token) =>
+        // WHY wait here and not in the check: the user asked for this install, so waiting until the catalog answers again
+        // is better than failing the item.
+        using var catalog = new MicrosoftUpdateCatalogSource(ResponseCache.Default("microsoft-catalog"), CatalogPace.Shared, log, (wait, token) =>
         {
-            progress?.Report(new CatalogQuotaWait(_catalogItem.Value, wait));
+            progress?.Report(new CatalogBusyWait(_catalogItem.Value, wait));
             return Task.Delay(wait, token);
         });
 
@@ -342,6 +348,7 @@ public static class Updater
             ? []
             : plan.Select(p => p.Best!.Candidate).Where(c => c.Download is not null).Select(c => c.Source).Distinct()
                 .ToDictionary(s => s, s => new PackageDownloader(OemCatalogs.Hosts(s)));
+        var files = new RunFiles();
         DownloadRun<Fetched>? downloads = null;
         Task<RestorePointStep>? restore = null;
         try
@@ -363,7 +370,7 @@ public static class Updater
                 (item, index, found, token) => folder is not null
                     ? folder.Copy(new FolderItem(item, index, plan.Count, found.Offer, found.Source, run.FullName, progress), token)
                     : pack is null && !AmdChipset.IsFrom(found.Offer.Candidate)
-                    ? DownloadAsync(catalog, found.Offer.Candidate.Download is null ? downloader : oemDownloaders[found.Offer.Candidate.Source], item, index, plan.Count, found, run.FullName, progress, token)
+                    ? DownloadAsync(catalog, found.Offer.Candidate.Download is null ? downloader : oemDownloaders[found.Offer.Candidate.Source], item, index, plan.Count, found, files, run.FullName, progress, token)
                     : Task.FromResult(new Fetched(found.Offer, pack?.Folder ?? "", found.Source)),
                 stop.Token);
             return await InstallAsync(plan, downloads, restore, firstVerified, history, progress, intelGraphics, InstallCalls.Windows(platform, pack, folder), ct).ConfigureAwait(false);
@@ -423,6 +430,7 @@ public static class Updater
         int index,
         int count,
         Lookup found,
+        RunFiles files,
         string runDir,
         IProgress<UpdateEvent>? progress,
         CancellationToken ct)
@@ -431,14 +439,12 @@ public static class Updater
         progress?.Report(new DownloadStarted(index, count, item.Device));
         string dir = Directory.CreateDirectory(Path.Combine(runDir, (index + 1).ToString(CultureInfo.InvariantCulture))).FullName;
 
-        // WHY the dialog here and not in the lookup: its URLs are short-lived, so it is fetched right before the
-        // file. It counts against the catalog budget like the lookup; the catalog client paces and limits requests
-        // across threads, so dialogs of parallel downloads share that budget safely.
+        // WHY asked here and not in the lookup: the address is taken from Microsoft's live answer, right before the file.
         var download = found.Offer.Candidate.Download ?? await catalog.GetDownloadAsync(found.UpdateId, ct).ConfigureAwait(false);
         var bytes = progress is null ? null : new InlineProgress<DownloadProgress>(p => progress.Report(new DownloadProgressed(index, p)));
-        string cab = await downloader.DownloadAsync(download, dir, ct, bytes).ConfigureAwait(false);
-        progress?.Report(new DownloadFinished(index, download, new FileInfo(cab).Length));
-        return new Fetched(found.Offer, cab, found.Source);
+        var (cab, shared) = await files.GetAsync(download, () => downloader.DownloadAsync(download, dir, ct, bytes)).ConfigureAwait(false);
+        progress?.Report(new DownloadFinished(index, download, new FileInfo(cab).Length, shared));
+        return new Fetched(found.Offer, cab, found.Source) { Folder = dir };
     }
 
     /// <summary>
@@ -881,7 +887,7 @@ public static class Updater
         {
             InstallOutcome.Installed when active && !attempt.RebootRequired => (InstallResult.Installed, null),
             InstallOutcome.Installed when attempt.RebootRequired => (InstallResult.RebootRequired, RestartReason),
-            InstallOutcome.Installed => (InstallResult.Failed, $"Windows reported success, but the device still runs {after?.Driver?.Version ?? "no driver"}"),
+            InstallOutcome.Installed => (InstallResult.Failed, $"{HistoryEntry.StillOldDriver} {after?.Driver?.Version ?? "no driver"}"),
             InstallOutcome.NotBetter => (InstallResult.KeptCurrent, "Windows ranked the new driver as not better and kept the current one"),
             InstallOutcome.NoDevice => (InstallResult.Failed, "the device is no longer present"),
             _ => (InstallResult.Failed, attempt.Error),
@@ -906,7 +912,7 @@ public static class Updater
             return (OemPackage.Choose(amd.Folder, amd.Files, amd.Infs, amd.Unreadable, device, fetched.Offer, platform, ct, out notAnUpdate), notAnUpdate);
         }
 
-        string packageDir = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(fetched.Cab)!, "package")).FullName;
+        string packageDir = fetched.CreatePackageFolder();
         if (fetched.Offer.Candidate.Download is null)
         {
             return (PackageVerifier.Verify(fetched.Cab, packageDir, device, fetched.Offer, platform, ExpectedSigner.MicrosoftWhql), null);

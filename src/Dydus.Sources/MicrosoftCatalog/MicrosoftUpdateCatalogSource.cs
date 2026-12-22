@@ -6,138 +6,359 @@ using Dydus.Core.Inf;
 
 namespace Dydus.Sources.MicrosoftCatalog;
 
+/// <summary>What the catalog has for one device.</summary>
+/// <param name="Error">
+/// Set when part of the lookup failed; <see cref="SourceBusyException"/> when the catalog asked to slow down, so the
+/// device has to be asked about again. The candidates are then those of the answers that did come.
+/// </param>
+public sealed record CatalogLookup(IReadOnlyList<DriverCandidate> Candidates, SourceException? Error);
+
 /// <summary>
-/// Microsoft Update Catalog, a supplement to Windows Update with many more driver versions. Searches by hardware ID, sorted newest first,
-/// then reads the details page of the most promising updates for their supported hardware IDs and
-/// architecture. Read-only: nothing is downloaded besides HTML pages.
+/// Microsoft Update Catalog, a supplement to Windows Update with many more driver versions. The catalog's search page
+/// finds the updates for a hardware ID; Microsoft's update sync service then describes them (hardware IDs, architecture,
+/// driver date), up to 50 in one request. When that service doesn't answer, the catalog's own details pages do, one
+/// per update and only for the most promising ones. Read-only: no driver package is downloaded here.
 /// </summary>
 public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
 {
     public const string SourceName = "Microsoft Update Catalog";
 
+    /// <summary>The catalog shows this many rows per page.</summary>
+    internal const int RowsPerPage = 25;
+
     /// <summary>
-    /// Hardware IDs searched per device, most specific first, stopping at the first one with results.
-    /// WHY only 2: the catalog allows ~18 requests per 5 minutes (see <see cref="CatalogQuota"/>), and the
-    /// ID with REV usually finds nothing while the next one (with SUBSYS) does.
+    /// Updates of one device described first. WHY not all at once: they are asked for in the order in which they would
+    /// win, so the first ones nearly always settle it; the rest is read only when none of them fits the device.
     /// </summary>
-    internal const int MaxQueriesPerDevice = 2;
+    internal const int FirstDescriptions = 5;
 
-    /// <summary>Details pages read per device. Each costs one request, so only the most promising row.</summary>
-    internal const int MaxDetailsPerDevice = 1;
-
-    /// <summary>The most catalog requests one device's lookup sends.</summary>
-    public const int MaxRequestsPerDevice = MaxQueriesPerDevice + MaxDetailsPerDevice;
-
-    /// <summary>Driver classes where an outdated OEM driver matters most (by class name, as SetupAPI reports it).</summary>
-    private static readonly HashSet<string> _priorityClasses = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "Net", "Display", "MEDIA", "Bluetooth",
-    };
+    /// <summary>Details pages read per device when the sync service doesn't answer. Each is a request of its own.</summary>
+    internal const int MaxDetailsPages = 3;
 
     /// <summary>
-    /// Hosts the catalog's download dialog may send packages from. Only the one seen live (2026-11-29); another
-    /// host is added only after seeing it in a real answer.
+    /// Hosts driver packages may come from. Only the one seen live (2026-11-29); another host is added only after seeing
+    /// it in a real answer.
     /// </summary>
     public static readonly IReadOnlySet<string> DownloadHosts =
         new HashSet<string>(["catalog.s.download.windowsupdate.com"], StringComparer.OrdinalIgnoreCase);
 
     private readonly CatalogClient _client;
+    private readonly SyncServiceClient _service;
+    private readonly ResponseCache? _cache;
 
     // Within one run, each unique query and update is fetched once even when many devices share it.
     private readonly ConcurrentDictionary<string, Task<IReadOnlyList<CatalogSearchRow>>> _searches = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<Guid, Task<CatalogUpdateDetails?>> _details = new();
+    private readonly ConcurrentDictionary<Guid, DriverMetadata> _descriptions = new();
 
-    /// <param name="quota">Request budget shared across runs (<see cref="CatalogQuota.Default"/>); in memory when null.</param>
+    /// <param name="pace">What is known about the catalog being busy (<see cref="CatalogPace.Shared"/>); in memory when null.</param>
     /// <param name="log">Receives one line per request and per busy page (for --verbose).</param>
-    /// <param name="waitForQuota">
-    /// Null (a check): a request past the budget throws <see cref="SourceQuotaException"/> at once. Set (an install the
-    /// user started): called with how long to wait until a request is free again, then the request is sent. A busy
-    /// answer still throws.
+    /// <param name="waitWhileBlocked">
+    /// Null (a check): while the catalog answers nobody, a request throws <see cref="SourceBusyException"/> at once. Set (an
+    /// install the user started): called with how long to wait, then the request is sent.
     /// </param>
     public MicrosoftUpdateCatalogSource(
         ResponseCache? cache = null,
-        CatalogQuota? quota = null,
+        CatalogPace? pace = null,
         Action<string>? log = null,
-        Func<TimeSpan, CancellationToken, Task>? waitForQuota = null)
-        : this(new CatalogClient(cache: cache, quota: quota, log: log, waitForQuota: waitForQuota))
+        Func<TimeSpan, CancellationToken, Task>? waitWhileBlocked = null)
+        : this(new CatalogClient(cache: cache, pace: pace, log: log, waitWhileBlocked: waitWhileBlocked), new SyncServiceClient(log: log), cache)
     {
     }
 
-    internal MicrosoftUpdateCatalogSource(CatalogClient client)
+    internal MicrosoftUpdateCatalogSource(CatalogClient client, SyncServiceClient service, ResponseCache? cache = null)
     {
         _client = client;
+        _service = service;
+        _cache = cache;
     }
 
     public string Name => SourceName;
 
+    /// <summary>Whether the catalog has answered a request of this instance, so there is a connection. Answers from the cache don't count.</summary>
+    public bool Answered => _client.Answered;
+
+    /// <summary>The devices with something to search for, the most valuable ones first (see <see cref="CatalogQueries.Order"/>).</summary>
+    public static IReadOnlyList<Device> LookupOrder(IEnumerable<Device> devices) => CatalogQueries.Order(devices);
+
     public async Task<IReadOnlyList<DriverCandidate>> FindCandidatesAsync(Device device, TargetPlatform platform, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(device);
-        ArgumentNullException.ThrowIfNull(platform);
-
-        var rows = new Dictionary<Guid, (CatalogSearchRow Row, int? MinBuild)>();
-        string? foundBy = null;
-        foreach (string query in QueryIds(device))
-        {
-            foreach (var row in await SearchAsync(query, cancellationToken).ConfigureAwait(false))
-            {
-                rows.TryAdd(row.UpdateId, (row, CatalogProducts.MinBuild(row.Products)));
-            }
-
-            if (rows.Count > 0)
-            {
-                foundBy = query;
-                break;
-            }
-        }
-
-        var selected = SelectForDetails(rows.Values, device, platform);
-        if (selected.Count == 0)
-        {
-            return foundBy is not null && NotNewerFromSearch(rows.Values, foundBy, device, platform) is { } notNewer ? [notNewer] : [];
-        }
-
-        var details = await Task.WhenAll(selected.Select(r => DetailsAsync(r.Row.UpdateId, cancellationToken))).ConfigureAwait(false);
-
-        var candidates = new List<DriverCandidate>(details.Length);
-        for (int i = 0; i < details.Length; i++)
-        {
-            if (details[i] is { } d && ToCandidate(d, selected[i].Row, selected[i].MinBuild) is { } candidate)
-            {
-                candidates.Add(candidate);
-            }
-        }
-
-        return candidates;
+        var found = (await FindAsync([device], platform, leaveOut: null, searched: null, cancellationToken).ConfigureAwait(false))[device];
+        return found.Error is { } error && found.Candidates.Count == 0 ? throw error : found.Candidates;
     }
 
     /// <summary>
-    /// The package file of a catalog update (<see cref="DriverCandidate.Id"/>), with its hashes. One request from the
-    /// catalog budget. WHY exactly one file: driver updates in the catalog are a single CAB, and an update with
-    /// more files is not something the installer knows how to handle.
+    /// Looks up all <paramref name="devices"/> together. WHY together: their searches run side by side, and one request
+    /// describes the updates of many devices. One device's failure is in its own result and stops nothing.
     /// </summary>
-    /// <exception cref="SourceException">The dialog can't be read, or doesn't describe exactly one allowed file.</exception>
-    public async Task<PackageDownload> GetDownloadAsync(Guid updateId, CancellationToken cancellationToken)
+    /// <param name="leaveOut">
+    /// Drivers the caller will not offer (Windows refused them before). They are in the result, but the search for one that
+    /// fits goes on past them.
+    /// </param>
+    /// <param name="searched">Called after each device's searches are done, on any thread.</param>
+    public async Task<IReadOnlyDictionary<Device, CatalogLookup>> FindAsync(
+        IReadOnlyCollection<Device> devices,
+        TargetPlatform platform,
+        Func<Device, DriverCandidate, bool>? leaveOut,
+        Action<Device>? searched,
+        CancellationToken cancellationToken)
     {
-        string id = updateId.ToString("D", CultureInfo.InvariantCulture);
-        string json = $$"""[{"size":0,"languages":"","uidInfo":"{{id}}","updateID":"{{id}}"}]""";
-        var files = await _client.PostFormAsync(
-            "DownloadDialog.aspx",
-            [new KeyValuePair<string, string>("updateIDs", json)],
-            html => CatalogParser.ParseDownloadDialog(html, updateId),
-            cancellationToken).ConfigureAwait(false);
-        return files.Count == 1
-            ? files[0]
-            : throw new SourceException($"Microsoft Update Catalog update {id} has {files.Count} files; only single-file driver packages are supported.");
+        ArgumentNullException.ThrowIfNull(devices);
+        ArgumentNullException.ThrowIfNull(platform);
+        var lookups = await Task.WhenAll(devices.Distinct().Select(async device =>
+        {
+            var lookup = await SearchAllAsync(new Lookup(device, leaveOut), platform, cancellationToken).ConfigureAwait(false);
+            searched?.Invoke(device);
+            return lookup;
+        })).ConfigureAwait(false);
+
+        var open = lookups.Where(l => l.Promising.Count > 0).ToList();
+        for (int from = 0; open.Count > 0; from = FirstDescriptions)
+        {
+            bool first = from == 0;
+            List<Row> Batch(Lookup l) => first ? [.. l.Promising.Take(FirstDescriptions)] : [.. l.Promising.Skip(FirstDescriptions)];
+            await DescribeAsync(open.SelectMany(Batch), cancellationToken).ConfigureAwait(false);
+            foreach (var lookup in open)
+            {
+                lookup.Candidates.AddRange(Batch(lookup).SelectMany(r => Described(r, platform)));
+            }
+
+            open = [.. open.Where(l => !l.HasUpdate(platform) && first && l.Promising.Count > FirstDescriptions)];
+        }
+
+        // What the sync service could not describe: the catalog's own pages, for the updates most likely to win.
+        await Task.WhenAll(lookups.Select(l => ReadDetailsPagesAsync(l, platform, cancellationToken))).ConfigureAwait(false);
+        return lookups.ToDictionary(l => l.Device, l => new CatalogLookup(l.Candidates, l.Error));
+    }
+
+    /// <summary>A search row that fits this Windows and names a version.</summary>
+    /// <param name="Query">Position of the ID that found it among the device's searched IDs. Lower is more specific.</param>
+    private sealed record Row(CatalogSearchRow Data, int? MinBuild, DriverVersion Version, int Query)
+    {
+        public Guid Id => Data.UpdateId;
+    }
+
+    private sealed class Lookup(Device device, Func<Device, DriverCandidate, bool>? leaveOut)
+    {
+        public Device Device { get; } = device;
+
+        /// <summary>The rows that could be an update, in the order in which they would win.</summary>
+        public List<Row> Promising { get; set; } = [];
+
+        public List<DriverCandidate> Candidates { get; } = [];
+
+        public SourceException? Error { get; set; }
+
+        public bool HasUpdate(TargetPlatform platform) =>
+            DriverRanker.Check(Device, platform, Candidates.Where(c => leaveOut?.Invoke(Device, c) != true)).Status == UpdateStatus.UpdateAvailable;
+    }
+
+    private async Task<Lookup> SearchAllAsync(Lookup lookup, TargetPlatform platform, CancellationToken ct)
+    {
+        var device = lookup.Device;
+        var ids = CatalogQueries.IdsFor(device);
+        var pages = await Task.WhenAll(ids.Select(async id =>
+        {
+            try
+            {
+                return (Rows: await SearchAsync(id, ct).ConfigureAwait(false), Error: (SourceException?)null);
+            }
+            catch (SourceException ex)
+            {
+                return (Rows: [], Error: ex);
+            }
+        })).ConfigureAwait(false);
+
+        // WHY busy first: it means "ask again later", while another failure would be shown as the device's result.
+        lookup.Error = pages.Select(p => p.Error).OfType<SourceException>().OrderBy(e => e is not SourceBusyException).FirstOrDefault();
+        var rows = Fitting(pages.SelectMany((p, i) => p.Rows.Select(r => (Row: r, Query: i))), platform);
+        var installed = DriverVersion.ParseOrNull(device.Driver?.Version);
+
+        // WHY only newer ones: every description costs time, and a version that isn't newer can't win.
+        lookup.Promising = [.. rows.Where(r => device.Driver is null || (installed is { } iv && r.Version > iv))];
+        if (lookup.Promising.Count == 0 && NotNewerFromSearch(rows, ids, device, platform) is { } notNewer)
+        {
+            lookup.Candidates.Add(notNewer);
+        }
+
+        return lookup;
     }
 
     /// <summary>
-    /// The catalog update that carries exactly this driver: found by searching <paramref name="hardwareId"/>, a
-    /// row with <paramref name="version"/>, and a details page that lists that ID for this platform. WHY: Windows
-    /// Update offers drivers without a download URL, so its offers are installed through the same package from
-    /// the catalog. Null when the catalog has no such package (the offer then stays view-only). Up to two
-    /// requests from the catalog budget.
+    /// Rows for this Windows build with a known version, each update once, in the order in which they would win: the more
+    /// specific ID, then the higher version. Extensions are left out, they are never a device's driver.
     /// </summary>
+    private static List<Row> Fitting(IEnumerable<(CatalogSearchRow Row, int Query)> rows, TargetPlatform platform) =>
+    [
+        .. rows
+            .DistinctBy(r => r.Row.UpdateId)
+            .Where(r => !UpdateTitle.IsExtension(r.Row.Title))
+            .Select(r => (r.Row, r.Query, MinBuild: CatalogProducts.MinBuild(r.Row.Products), Version: VersionOf(r.Row.Version, r.Row.Title)))
+            .Where(r => r.MinBuild is { } build && build <= platform.Build && r.Version is not null)
+            .Select(r => new Row(r.Row, r.MinBuild, r.Version!.Value, r.Query))
+            .OrderBy(r => r.Query)
+            .ThenByDescending(r => r.Version)
+            .ThenByDescending(r => r.Data.LastUpdated)
+            .ThenBy(r => r.Id),
+    ];
+
+    /// <summary>
+    /// For a device with a driver when no search row is newer: the newest row for this Windows as a candidate made
+    /// from the search alone, so the ranker reports the device as up to date instead of "nothing found". It names the
+    /// searched ID as its hardware ID and this PC's architecture, which the update's description would have confirmed.
+    /// WHY without the description: most devices are up to date, and it would only tell "up to date" from "not found".
+    /// Such a candidate can never become an offer: its version is not newer than the installed driver, and the ranker
+    /// never offers that. Accepted limits: the search also finds IDs that start with the asked one, so a device the
+    /// catalog has nothing for can show as up to date instead of "no update offered" (neither offers anything). Its
+    /// date is the row's "last updated" date in the catalog, not the driver date.
+    /// </summary>
+    private static DriverCandidate? NotNewerFromSearch(List<Row> rows, IReadOnlyList<string> ids, Device device, TargetPlatform platform)
+    {
+        if (device.Driver is null || rows.MaxBy(r => r.Version) is not { } newest)
+        {
+            return null;
+        }
+
+        return new DriverCandidate
+        {
+            Source = SourceName,
+            Id = newest.Id.ToString("D", CultureInfo.InvariantCulture),
+            Title = newest.Data.Title,
+            Version = newest.Version,
+            Date = newest.Data.LastUpdated ?? DateOnly.MinValue,
+            Architectures = [platform.Architecture],
+            MinOsBuild = newest.MinBuild,
+            HardwareIds = [ids[newest.Query]],
+            SizeBytes = newest.Data.SizeBytes,
+        };
+    }
+
+    /// <summary>The rows of a search: the newest by date, and by version too when the page can't show all of the newest date.</summary>
+    private Task<IReadOnlyList<CatalogSearchRow>> SearchAsync(string query, CancellationToken ct) =>
+        _searches.GetOrAdd(query, q => SearchOnceAsync(q, ct));
+
+    private async Task<IReadOnlyList<CatalogSearchRow>> SearchOnceAsync(string query, CancellationToken ct)
+    {
+        try
+        {
+            // Sorted by date, newest first: the first page has to hold the newest packages, of up to 1000.
+            var rows = await _client.GetAsync(SearchUrl(query), CatalogParser.ParseSearch, ct).ConfigureAwait(false);
+
+            // WHY a second search: rows of the same date come in no fixed order. When the whole page has one date (all of
+            // Intel's chipset packages say 1968-07-18), the newest version may be on a later page, and two checks in a
+            // row could find different ones.
+            if (rows.Count >= RowsPerPage && rows.All(r => r.LastUpdated == rows[0].LastUpdated))
+            {
+                try
+                {
+                    var byVersion = await _client.GetAsync(SearchUrl(query, byVersion: true), CatalogParser.ParseSearch, ct).ConfigureAwait(false);
+                    return [.. rows.Concat(byVersion).DistinctBy(r => r.UpdateId)];
+                }
+                catch (SourceException)
+                {
+                    // Already in the log. The first page is a full answer of its own.
+                }
+            }
+
+            return rows;
+        }
+        catch (CatalogRequestSkippedException)
+        {
+            // WHY no results instead of an error: this query can't be answered for now, and the device's other IDs can.
+            return [];
+        }
+    }
+
+    internal static string SearchUrl(string query, bool byVersion = false) =>
+        $"Search.aspx?q={Uri.EscapeDataString(query)}&scol={(byVersion ? "DriverVerVersion" : "DateComputed")}&sdir=desc";
+
+    /// <summary>Gets the descriptions of the rows' updates that are not known yet, from the cache or the sync service.</summary>
+    private async Task DescribeAsync(IEnumerable<Row> rows, CancellationToken ct)
+    {
+        var wanted = new List<Guid>();
+        foreach (var id in rows.Select(r => r.Id).Distinct().Where(id => !_descriptions.ContainsKey(id)))
+        {
+            if (_cache is not null && _cache.TryGet(CacheKey(id), out string json) && DriverMetadata.FromJson(json, id) is { } saved)
+            {
+                _descriptions[id] = saved;
+            }
+            else
+            {
+                wanted.Add(id);
+            }
+        }
+
+        var (updates, _) = await _service.GetAsync(wanted, ct).ConfigureAwait(false);
+        foreach (var update in updates)
+        {
+            _descriptions[update.Metadata.UpdateId] = update.Metadata;
+            _cache?.Set(CacheKey(update.Metadata.UpdateId), update.Metadata.ToJson());
+        }
+    }
+
+    private static string CacheKey(Guid updateId) => $"https://{SyncServiceClient.Host}/driver/{updateId:D}";
+
+    private IEnumerable<DriverCandidate> Described(Row row, TargetPlatform platform) =>
+        _descriptions.TryGetValue(row.Id, out var description)
+            ? description.For(platform).Select(d => ToCandidate(d, row)).OfType<DriverCandidate>()
+            : [];
+
+    /// <summary>
+    /// The catalog's details pages for the updates the sync service did not describe, one after another until one fits the
+    /// device, at most <see cref="MaxDetailsPages"/>.
+    /// </summary>
+    private async Task ReadDetailsPagesAsync(Lookup lookup, TargetPlatform platform, CancellationToken ct)
+    {
+        // WHY only the first ones: updates of the second batch were asked for only when the first had no answer that fits.
+        foreach (var row in lookup.Promising.Where(r => !_descriptions.ContainsKey(r.Id)).Take(MaxDetailsPages))
+        {
+            if (lookup.HasUpdate(platform))
+            {
+                return;
+            }
+
+            try
+            {
+                if (await DetailsAsync(row.Id, ct).ConfigureAwait(false) is { } details && ToCandidate(details, row) is { } candidate)
+                {
+                    lookup.Candidates.Add(candidate);
+                }
+            }
+            catch (SourceException ex)
+            {
+                lookup.Error ??= ex;
+                return;
+            }
+        }
+    }
+
+    private Task<CatalogUpdateDetails?> DetailsAsync(Guid updateId, CancellationToken ct) =>
+        _details.GetOrAdd(updateId, id => DetailsOrSkipAsync(id, ct));
+
+    /// <summary>Null when the catalog no longer serves the update: that row is just left out.</summary>
+    private async Task<CatalogUpdateDetails?> DetailsOrSkipAsync(Guid updateId, CancellationToken ct)
+    {
+        try
+        {
+            return await _client.GetAsync(
+                $"ScopedViewInline.aspx?updateid={updateId.ToString("D", CultureInfo.InvariantCulture)}",
+                html => CatalogParser.ParseDetails(html, updateId),
+                ct).ConfigureAwait(false);
+        }
+        catch (CatalogRequestSkippedException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The catalog update that carries exactly this driver for this device ID, for this platform. WHY: Windows Update
+    /// offers drivers without a download address, so its offers are installed through the same package from the catalog.
+    /// Null when the catalog has no such package. WHY the version in the search: the catalog finds updates that match every
+    /// word, so an older version is found too, which the newest 25 of the ID alone would not show.
+    /// </summary>
+    /// <exception cref="SourceException">The catalog could not be asked.</exception>
     public async Task<DriverCandidate?> FindExactAsync(
         string hardwareId,
         DriverVersion version,
@@ -151,191 +372,55 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
             return null;
         }
 
-        var row = (await SearchAsync(hardwareId, cancellationToken).ConfigureAwait(false))
-            .Select(r => (Row: r, MinBuild: CatalogProducts.MinBuild(r.Products)))
-            .Where(r => r.MinBuild is { } b && b <= platform.Build && VersionOf(r.Row.Version, r.Row.Title) == version)
-            .OrderByDescending(r => r.Row.LastUpdated)
-            .FirstOrDefault();
-        if (row.Row is null || await DetailsAsync(row.Row.UpdateId, cancellationToken).ConfigureAwait(false) is not { } details)
+        bool Fits(DriverCandidate c) =>
+            c.Version == version
+            && c.HardwareIds.Contains(hardwareId, StringComparer.OrdinalIgnoreCase)
+            && (c.Architectures.Count == 0 || c.Architectures.Contains(platform.Architecture, StringComparer.OrdinalIgnoreCase));
+
+        var found = await SearchAsync($"{hardwareId} {version}", cancellationToken).ConfigureAwait(false);
+        var rows = Fitting(found.Select(r => (r, 0)), platform).Where(r => r.Version == version).ToList();
+        await DescribeAsync(rows, cancellationToken).ConfigureAwait(false);
+        if (rows.SelectMany(r => Described(r, platform)).FirstOrDefault(Fits) is { } described)
         {
-            return null;
+            return described;
         }
 
-        return ToCandidate(details, row.Row, row.MinBuild) is { } candidate
-            && candidate.Version == version
-            && candidate.HardwareIds.Contains(hardwareId, StringComparer.OrdinalIgnoreCase)
-            && (candidate.Architectures.Count == 0 || candidate.Architectures.Contains(platform.Architecture, StringComparer.OrdinalIgnoreCase))
-            ? candidate
-            : null;
+        foreach (var row in rows.Where(r => !_descriptions.ContainsKey(r.Id)).Take(MaxDetailsPages))
+        {
+            if (await DetailsAsync(row.Id, cancellationToken).ConfigureAwait(false) is { } details && ToCandidate(details, row) is { } candidate && Fits(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
-    /// The devices worth spending the catalog's small request budget on, most valuable first: devices
-    /// without a driver or with a problem, then devices with a third-party (<c>oem*.inf</c>) driver in
-    /// network, display, audio and Bluetooth classes, then other third-party drivers. WHY no inbox drivers:
-    /// Windows Update already covers them and a catalog search per device is too expensive. WHY no devices without an ID
-    /// to search for (the Bluetooth services of connected headphones): nothing would be asked about them, so they would
-    /// only stand first in the list of what is being checked.
+    /// The package file of a catalog update (<see cref="DriverCandidate.Id"/>), with its hashes: from the sync service, or
+    /// from the catalog's download dialog when that doesn't answer. Always asked live, never taken from a cache: this
+    /// decides what gets installed. WHY exactly one file: driver updates in the catalog are a single CAB, and an update
+    /// with more files is not something the installer knows how to handle.
     /// </summary>
-    public static IReadOnlyList<Device> BudgetOrder(IEnumerable<Device> devices)
+    /// <exception cref="SourceException">Neither describes exactly one allowed file.</exception>
+    public async Task<PackageDownload> GetDownloadAsync(Guid updateId, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(devices);
-        return devices
-            .Select(d => (Device: d, Tier: BudgetTier(d)))
-            .Where(x => x.Tier is not null && QueryIds(x.Device).Count > 0)
-            .OrderBy(x => x.Tier)
-            .Select(x => x.Device)
-            .ToList();
-    }
-
-    private static int? BudgetTier(Device device)
-    {
-        if (device.Driver is null || device.ProblemCode is > 0)
+        var (updates, _) = await _service.GetAsync([updateId], cancellationToken).ConfigureAwait(false);
+        if (updates.FirstOrDefault(u => u.Metadata.UpdateId == updateId) is { } update)
         {
-            return 0;
+            return SyncServiceParser.ToDownload(update);
         }
 
-        if (device.Driver.InfPath is not { } inf || !inf.StartsWith("oem", StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        return device.ClassName is { } cls && _priorityClasses.Contains(cls) ? 1 : 2;
-    }
-
-    /// <summary>
-    /// The catalog indexes the IDs as written in INF files. With a driver installed, the ID it matched on is
-    /// exactly such an ID, and newer packages of the same driver list it too, so it is searched first; the
-    /// device's most specific ID comes second. Without a known match, the most specific IDs go first (the
-    /// one with REV usually finds nothing, the next one does). IDs less specific than the installed match
-    /// are never searched: anything found only through them would be rejected as a less specific match.
-    /// WHY no IDs with braces (<c>BTHENUM\{guid}...</c>, <c>VMBUS\{guid}</c>): the catalog search answers them
-    /// with the same empty page it uses when rate-limiting, every time (checked 2026-11-29), so they can
-    /// never find anything and would only cost requests.
-    /// </summary>
-    internal static IReadOnlyList<string> QueryIds(Device device)
-    {
-        var ids = DriverRanker.UsableIds(device);
-        IEnumerable<string> ordered = DriverRanker.InstalledMatchIndex(device) is { } installed && installed < ids.Count
-            ? ids.Skip(installed).Take(1).Concat(ids.Take(installed))
-            : ids;
-        return ordered
-            .Where(id => id.IndexOfAny(['{', '}']) < 0)
-            .Take(MaxQueriesPerDevice)
-            .ToList();
-    }
-
-    /// <summary>
-    /// Picks which search rows are worth a details request: only rows that could be an update. WHY pre-filter here when
-    /// the ranker decides anyway: each row costs a request, and rows for another OS or with a version that isn't newer
-    /// can't win. Empty when no row is newer than the installed driver (see <see cref="NotNewerFromSearch"/>).
-    /// </summary>
-    internal static List<(CatalogSearchRow Row, int? MinBuild)> SelectForDetails(
-        IEnumerable<(CatalogSearchRow Row, int? MinBuild)> rows, Device device, TargetPlatform platform)
-    {
-        var installed = DriverVersion.ParseOrNull(device.Driver?.Version);
-        return Fitting(rows, platform)
-            .Where(r => device.Driver is null || (installed is { } iv && r.Version > iv))
-            .Take(MaxDetailsPerDevice)
-            .Select(r => (r.Row, r.MinBuild))
-            .ToList();
-    }
-
-    /// <summary>
-    /// For a device with a driver when no search row is newer: the newest row for this Windows as a candidate made
-    /// from the search alone, so the ranker reports the device as up to date instead of "nothing found". It names the
-    /// searched ID as its hardware ID and this PC's architecture, which the details page would have confirmed.
-    /// WHY without the details page: it would cost one more request from the catalog's small budget (about 18 per 5
-    /// minutes) only to tell "up to date" from "not found", and most devices are up to date. Such a candidate can never
-    /// become an offer: its version is not newer than the installed driver, and the ranker never offers that.
-    /// Accepted limits: the catalog's search is a text search, so the row may belong to another device that shares the
-    /// searched text, and then a device the catalog has nothing for shows as up to date instead of "no update offered"
-    /// (neither offers anything). Its date is the row's "last updated" date in the catalog, not the driver date, which
-    /// only the details page has.
-    /// Null for a device without a driver (every fitting row is read then) or when no row fits this Windows.
-    /// </summary>
-    internal static DriverCandidate? NotNewerFromSearch(
-        IEnumerable<(CatalogSearchRow Row, int? MinBuild)> rows, string searchedId, Device device, TargetPlatform platform)
-    {
-        if (device.Driver is null || Fitting(rows, platform).FirstOrDefault() is not { Version: { } version } newest)
-        {
-            return null;
-        }
-
-        var installed = DriverVersion.ParseOrNull(device.Driver.Version);
-        if (installed is { } iv && version > iv)
-        {
-            // Not reached through FindCandidatesAsync (such a row gets its details page); kept so this can't offer anything.
-            return null;
-        }
-
-        return new DriverCandidate
-        {
-            Source = SourceName,
-            Id = newest.Row.UpdateId.ToString("D", CultureInfo.InvariantCulture),
-            Title = newest.Row.Title,
-            Version = version,
-            Date = newest.Row.LastUpdated ?? DateOnly.MinValue,
-            Architectures = [platform.Architecture],
-            MinOsBuild = newest.MinBuild,
-            HardwareIds = [searchedId],
-            SizeBytes = newest.Row.SizeBytes,
-        };
-    }
-
-    /// <summary>Rows for this Windows build with a known version, newest first.</summary>
-    private static List<(CatalogSearchRow Row, int? MinBuild, DriverVersion? Version)> Fitting(
-        IEnumerable<(CatalogSearchRow Row, int? MinBuild)> rows, TargetPlatform platform) =>
-        rows
-            .Where(r => r.MinBuild is { } b && b <= platform.Build)
-            .Select(r => (r.Row, r.MinBuild, Version: VersionOf(r.Row.Version, r.Row.Title)))
-            .Where(r => r.Version is not null)
-            .OrderByDescending(r => r.Version)
-            .ThenByDescending(r => r.Row.LastUpdated)
-            .ToList();
-
-    private Task<IReadOnlyList<CatalogSearchRow>> SearchAsync(string hardwareId, CancellationToken cancellationToken) =>
-        _searches.GetOrAdd(hardwareId, id => SearchOrSkipAsync(id, cancellationToken));
-
-    private async Task<IReadOnlyList<CatalogSearchRow>> SearchOrSkipAsync(string hardwareId, CancellationToken cancellationToken)
-    {
-        try
-        {
-            // Sorted by date, newest first: the search is fuzzy and capped at 1000 rows, so the first
-            // page (25 rows) has to hold the newest packages.
-            return await _client.GetAsync(
-                SearchUrl(hardwareId),
-                CatalogParser.ParseSearch,
-                cancellationToken).ConfigureAwait(false);
-        }
-        catch (CatalogRequestSkippedException)
-        {
-            // WHY no results instead of an error: this query can't be answered right now, so the device
-            // moves on to its next hardware ID like after an empty search.
-            return [];
-        }
-    }
-
-    internal static string SearchUrl(string hardwareId) =>
-        $"Search.aspx?q={Uri.EscapeDataString(hardwareId)}&scol=DateComputed&sdir=desc";
-
-    private Task<CatalogUpdateDetails?> DetailsAsync(Guid updateId, CancellationToken cancellationToken) =>
-        _details.GetOrAdd(updateId, id => DetailsOrSkipAsync(id, cancellationToken));
-
-    /// <summary>Null when the catalog no longer serves the update: that row is just left out.</summary>
-    private async Task<CatalogUpdateDetails?> DetailsOrSkipAsync(Guid updateId, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await _client.GetAsync(
-                $"ScopedViewInline.aspx?updateid={updateId.ToString("D", CultureInfo.InvariantCulture)}",
-                html => CatalogParser.ParseDetails(html, updateId),
-                cancellationToken).ConfigureAwait(false);
-        }
-        catch (CatalogRequestSkippedException)
-        {
-            return null;
-        }
+        string id = updateId.ToString("D", CultureInfo.InvariantCulture);
+        string json = $$"""[{"size":0,"languages":"","uidInfo":"{{id}}","updateID":"{{id}}"}]""";
+        var files = await _client.PostFormAsync(
+            "DownloadDialog.aspx",
+            [new KeyValuePair<string, string>("updateIDs", json)],
+            html => CatalogParser.ParseDownloadDialog(html, updateId),
+            cancellationToken).ConfigureAwait(false);
+        return files.Count == 1
+            ? files[0]
+            : throw new SourceException($"Microsoft Update Catalog update {id} has {files.Count} files; only single-file driver packages are supported.");
     }
 
     /// <summary>
@@ -346,9 +431,9 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
     internal static DriverVersion? VersionOf(string field, string title) =>
         DriverVersion.ParseOrNull(field) ?? UpdateTitle.Version(title);
 
-    private static DriverCandidate? ToCandidate(CatalogUpdateDetails details, CatalogSearchRow row, int? minBuild)
+    private static DriverCandidate? ToCandidate(CatalogUpdateDetails details, Row row)
     {
-        if ((VersionOf(details.Version, details.Title) ?? UpdateTitle.Version(row.Title)) is not { } version)
+        if ((VersionOf(details.Version, details.Title) ?? UpdateTitle.Version(row.Data.Title)) is not { } version)
         {
             return null;
         }
@@ -364,11 +449,15 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
             Manufacturer = details.Manufacturer,
             Class = details.DriverClass,
             Architectures = details.Architectures,
-            MinOsBuild = minBuild,
+            MinOsBuild = row.MinBuild,
             HardwareIds = details.HardwareIds,
-            SizeBytes = row.SizeBytes,
+            SizeBytes = row.Data.SizeBytes,
         };
     }
 
-    public void Dispose() => _client.Dispose();
+    public void Dispose()
+    {
+        _client.Dispose();
+        _service.Dispose();
+    }
 }

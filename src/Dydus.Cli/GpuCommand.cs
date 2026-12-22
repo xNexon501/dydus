@@ -255,7 +255,7 @@ internal static class GpuCommand
                 }
 
                 break;
-            case CatalogQuotaWait q:
+            case CatalogBusyWait q:
                 Console.Error.WriteLine(UpdateCommand.CatalogWaitText(q.Wait));
                 break;
             case VerifyStarted:

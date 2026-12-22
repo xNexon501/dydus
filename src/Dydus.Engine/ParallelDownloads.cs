@@ -6,9 +6,8 @@ public sealed record DownloadRun<TResult>(IReadOnlyList<Task<TResult>> Items, Ta
 
 /// <summary>
 /// Runs a lookup for each item one at a time, in item order, and the downloads that follow in parallel, at most
-/// <c>maxParallel</c> at once. WHY lookups one at a time: they go to the catalog, which allows only a small number
-/// of requests per few minutes, and a lookup ahead of a free download slot gains nothing; the file downloads go to a
-/// CDN and can run side by side.
+/// <c>maxParallel</c> at once. WHY lookups one at a time: a lookup ahead of a free download slot gains nothing; the
+/// file downloads go to a CDN and can run side by side.
 /// </summary>
 public static class ParallelDownloads
 {
@@ -58,8 +57,7 @@ public static class ParallelDownloads
 
                 try
                 {
-                    // WHY the slot before the lookup: a lookup costs catalog quota, and a run stopped while it waits
-                    // for a slot must not have spent it.
+                    // WHY the slot before the lookup: a run stopped while it waits for a slot must not have asked for nothing.
                     await gate.WaitAsync(ct).ConfigureAwait(false);
                 }
                 catch (Exception ex)

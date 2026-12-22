@@ -6,56 +6,73 @@ using Dydus.Core;
 namespace Dydus.Sources.MicrosoftCatalog;
 
 /// <summary>
-/// HTTP access to the Microsoft Update Catalog: HTTPS only, one allowlisted host, no redirects,
-/// bounded response size, timeouts, and a polite request rate (the catalog rate-limits bursts).
+/// HTTP access to the Microsoft Update Catalog: HTTPS only, one allowlisted host, no redirects, bounded response size,
+/// timeouts, a few requests side by side, and slower as soon as the catalog asks for it.
 /// </summary>
 internal sealed class CatalogClient : IDisposable
 {
     public const string Host = "www.catalog.update.microsoft.com";
+
     /// <summary>
-    /// Strictly one request in flight. The catalog's limit is a request count over time (see
-    /// <see cref="CatalogQuota"/>), so parallel requests would only spend the budget faster.
+    /// WHY six: 51 searches took 8 s with six and 6 s with ten (measured 2026-12-22), so more would only be less polite.
     /// </summary>
-    public const int MaxConcurrentRequests = 1;
+    public const int MaxConcurrentRequests = 6;
+
+    /// <summary>How often one request is sent before it counts as busy for now.</summary>
+    internal const int MaxTries = 4;
+
+    /// <summary>
+    /// Busy answers in a row, to whatever request, after which no server is taken to answer any more. WHY more than the
+    /// tries of two requests: the catalog's servers count on their own, and one that is used up shows in every tenth answer.
+    /// </summary>
+    internal const int BlockAfterBusyAnswers = 12;
+
+    /// <summary>Busy answers in a row from which on requests start one after another instead of all at once.</summary>
+    private const int SlowDownAfterBusyAnswers = 3;
 
     /// <summary>Search and details pages are 40-150 KB; anything much larger is not a catalog page.</summary>
     public const int MaxResponseBytes = 4 * 1024 * 1024;
 
     public static readonly Uri BaseUri = new($"https://{Host}/");
 
-    /// <summary>
-    /// Minimum gap between request starts. Pacing alone doesn't avoid the quota (it counts requests per
-    /// window, measured 2026-11-29), it only keeps a burst from looking like a flood.
-    /// </summary>
-    public static readonly TimeSpan DefaultMinInterval = TimeSpan.FromMilliseconds(500);
+    /// <summary>The wait before a request's third try; the fourth waits twice as long. The second goes out at once, on another connection.</summary>
+    public static readonly TimeSpan DefaultSlowdown = TimeSpan.FromSeconds(2);
 
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(60);
-    private static readonly TimeSpan _minQuotaWait = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan _minBlockWait = TimeSpan.FromSeconds(1);
 
     private readonly HttpClient _http;
     private readonly ResponseCache? _cache;
     private readonly SemaphoreSlim _gate = new(MaxConcurrentRequests);
-    private readonly TimeSpan _minInterval;
-    private readonly CatalogQuota _quota;
+    private readonly TimeSpan _slowdown;
+    private readonly CatalogPace _pace;
     private readonly Action<string>? _log;
-    private readonly Func<TimeSpan, CancellationToken, Task>? _waitForQuota;
-    private readonly Lock _paceLock = new();
+    private readonly Func<TimeSpan, CancellationToken, Task>? _waitWhileBlocked;
+    private readonly Lock _startLock = new();
     private DateTime _nextStartUtc = DateTime.MinValue;
+    private int _busyInARow;
+    private volatile bool _answered;
+    private volatile SourceException? _unreachable;
 
     public CatalogClient(
         HttpMessageHandler? handler = null,
         ResponseCache? cache = null,
-        TimeSpan? minInterval = null,
-        CatalogQuota? quota = null,
+        TimeSpan? slowdown = null,
+        CatalogPace? pace = null,
         Action<string>? log = null,
-        Func<TimeSpan, CancellationToken, Task>? waitForQuota = null)
+        Func<TimeSpan, CancellationToken, Task>? waitWhileBlocked = null)
     {
         // WHY no redirects: a redirect could leave the allowlisted host; the catalog doesn't redirect
         // normal pages, so any 3xx is treated as an error.
+        // WHY a new connection for every request: the address stands for about ten servers that count requests on their
+        // own. A kept connection always talks to the same one, which is busy after about 20 (measured 2026-12-22); with
+        // new ones the requests spread out, and a retry reaches another server.
         handler ??= new SocketsHttpHandler
         {
             AllowAutoRedirect = false,
+            UseCookies = false,
             AutomaticDecompression = DecompressionMethods.All,
+            PooledConnectionLifetime = TimeSpan.Zero,
         };
         _http = new HttpClient(handler, disposeHandler: true)
         {
@@ -65,32 +82,34 @@ internal sealed class CatalogClient : IDisposable
         // A plain product token: no machine, user or contact details (no telemetry).
         _http.DefaultRequestHeaders.UserAgent.ParseAdd($"{ProductInfo.AsciiName}/{ProductInfo.Version}");
         _cache = cache;
-        _minInterval = minInterval ?? DefaultMinInterval;
-        _quota = quota ?? new CatalogQuota();
+        _slowdown = slowdown ?? DefaultSlowdown;
+        _pace = pace ?? new CatalogPace();
         _log = log;
-        _waitForQuota = waitForQuota;
+        _waitWhileBlocked = waitWhileBlocked;
     }
 
     /// <summary>
     /// Fetches <paramref name="relativeUrl"/> (or takes it from the cache) and parses it. The response is
     /// cached only after <paramref name="parse"/> succeeded, so a broken or "busy" page is never served again.
     /// </summary>
-    /// <exception cref="SourceQuotaException">The request budget is used up, or the catalog answered "busy".</exception>
+    /// <exception cref="SourceBusyException">The catalog doesn't answer for now.</exception>
     public Task<T> GetAsync<T>(string relativeUrl, Func<string, T> parse, CancellationToken cancellationToken) =>
         SendAsync(relativeUrl, form: null, parse, cancellationToken);
 
     /// <summary>
     /// Posts a form to <paramref name="relativeUrl"/> and parses the answer. Never cached: the download dialog
     /// decides what gets installed, and the response cache lives in a folder a standard user can write to.
-    /// Counts against the same request budget as pages.
     /// </summary>
-    /// <exception cref="SourceQuotaException">The request budget is used up, or the catalog answered "busy".</exception>
+    /// <exception cref="SourceBusyException">The catalog doesn't answer for now.</exception>
     public Task<T> PostFormAsync<T>(
         string relativeUrl,
         IReadOnlyList<KeyValuePair<string, string>> form,
         Func<string, T> parse,
         CancellationToken cancellationToken) =>
         SendAsync(relativeUrl, form, parse, cancellationToken);
+
+    /// <summary>A request got a real page back.</summary>
+    public bool Answered => _answered;
 
     private async Task<T> SendAsync<T>(
         string relativeUrl,
@@ -120,30 +139,52 @@ internal sealed class CatalogClient : IDisposable
             }
         }
 
-        if (_quota.IsSkipped(key))
+        if (_pace.IsSkipped(key))
         {
-            _log?.Invoke($"skipped for now (busy page twice in a row, or no longer served): {uri}");
-            throw new CatalogRequestSkippedException($"Microsoft Update Catalog request skipped for now (busy page twice in a row, or no longer served): {uri}");
+            _log?.Invoke($"skipped for now (always busy, or no longer served): {uri}");
+            throw new CatalogRequestSkippedException($"Microsoft Update Catalog request skipped for now (always busy, or no longer served): {uri}");
         }
 
-        string html = await FetchAsync(uri, form, cancellationToken).ConfigureAwait(false);
-        if (Read(CatalogParser.IsBusyPage, html, uri))
+        for (int attempt = 1; attempt <= MaxTries; attempt++)
         {
-            // WHY no retry: busy answers count against the quota, so retrying keeps the block alive.
-            bool skipped = _quota.MarkBusy(key);
-            _log?.Invoke(skipped
-                ? $"busy page again for the same request, skipping it for {CatalogQuota.SkipDuration.TotalHours:0} h: {uri}"
-                : $"busy page, no more catalog requests for {CatalogQuota.Window.TotalMinutes:0} min: {uri}");
-            throw new SourceQuotaException("Microsoft Update Catalog asked to slow down (busy page).");
+            if (attempt > 2 && _slowdown > TimeSpan.Zero)
+            {
+                await Task.Delay(_slowdown * (attempt - 2), cancellationToken).ConfigureAwait(false);
+            }
+
+            string? html = await FetchAsync(uri, form, cancellationToken).ConfigureAwait(false);
+            if (html is null || Read(CatalogParser.IsBusyPage, html, uri))
+            {
+                if (Interlocked.Increment(ref _busyInARow) >= BlockAfterBusyAnswers)
+                {
+                    Interlocked.Exchange(ref _busyInARow, 0);
+                    _pace.Block();
+                    _log?.Invoke($"every answer is a busy page, no more catalog requests for {CatalogPace.BlockDuration.TotalMinutes:0} min: {uri}");
+                    throw new SourceBusyException("Microsoft Update Catalog asked to slow down (busy page).");
+                }
+
+                _log?.Invoke($"busy page ({attempt} of {MaxTries}): {uri}");
+                continue;
+            }
+
+            Interlocked.Exchange(ref _busyInARow, 0);
+            _answered = true;
+            T result = Read(parse, html, uri);
+            _pace.MarkAnswered(key);
+            cache?.Set(key, html);
+            return result;
         }
 
-        T result = Read(parse, html, uri);
-        _quota.MarkAnswered(key);
-        cache?.Set(key, html);
-        return result;
+        if (_pace.MarkBusy(key))
+        {
+            _log?.Invoke($"only busy pages again for the same request, skipping it for {CatalogPace.SkipDuration.TotalHours:0} h: {uri}");
+        }
+
+        throw new SourceBusyException("Microsoft Update Catalog is busy for this request.");
     }
 
-    private async Task<string> FetchAsync(Uri uri, IReadOnlyList<KeyValuePair<string, string>>? form, CancellationToken cancellationToken)
+    /// <summary>One request, once it is allowed to go out. Null when the server answered that it is busy (HTTP 429 or 503).</summary>
+    private async Task<string?> FetchAsync(Uri uri, IReadOnlyList<KeyValuePair<string, string>>? form, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -151,24 +192,11 @@ internal sealed class CatalogClient : IDisposable
             // One retry: the catalog sometimes stalls on a single request (seen during research).
             for (int attempt = 1; ; attempt++)
             {
-                await PaceAsync(cancellationToken).ConfigureAwait(false);
-                while (!_quota.TryTake())
+                await WaitForTurnAsync(uri, cancellationToken).ConfigureAwait(false);
+                if (_unreachable is { } down)
                 {
-                    if (_waitForQuota is null)
-                    {
-                        throw new SourceQuotaException("Microsoft Update Catalog request budget used up for now.");
-                    }
-
-                    // WHY at least a second: TryTake and UntilNext read the clock separately, so a zero wait right at
-                    // the window's edge must not spin.
-                    var wait = _quota.UntilNext;
-                    if (wait < _minQuotaWait)
-                    {
-                        wait = _minQuotaWait;
-                    }
-
-                    _log?.Invoke($"request budget used up, waiting {wait.TotalSeconds:0} s: {uri}");
-                    await _waitForQuota(wait, cancellationToken).ConfigureAwait(false);
+                    // WHY not tried again: without a connection every further request fails the same way.
+                    throw new SourceException(down.Message, down.InnerException!);
                 }
 
                 _log?.Invoke($"{(form is null ? "GET" : "POST")} {uri}");
@@ -186,20 +214,17 @@ internal sealed class CatalogClient : IDisposable
                     using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
                     if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
                     {
-                        // WHY like a busy page: both mean "back off", and as per-device errors they would
-                        // spend the whole budget on rows that only say "check failed".
-                        _quota.MarkBusy();
-                        _log?.Invoke($"HTTP {(int)response.StatusCode}, no more catalog requests for {CatalogQuota.Window.TotalMinutes:0} min: {uri}");
-                        throw new SourceQuotaException($"Microsoft Update Catalog asked to slow down (HTTP {(int)response.StatusCode}).");
+                        _log?.Invoke($"HTTP {(int)response.StatusCode}: {uri}");
+                        return null;
                     }
 
                     if (IsErrorPageRedirect(response, uri))
                     {
                         // WHY skip instead of fail: the search still lists some updates whose details page is gone
                         // (seen 2026-11-29 for an old Intel chipset package). That says nothing about the device,
-                        // and asking again on every run would spend budget on the same dead page.
-                        _quota.Skip(uri.AbsoluteUri);
-                        _log?.Invoke($"no longer served (redirect to the error page), skipping it for {CatalogQuota.SkipDuration.TotalHours:0} h: {uri}");
+                        // and asking again on every run would only ask for the same dead page.
+                        _pace.Skip(uri.AbsoluteUri);
+                        _log?.Invoke($"no longer served (redirect to the error page), skipping it for {CatalogPace.SkipDuration.TotalHours:0} h: {uri}");
                         throw new CatalogRequestSkippedException($"Microsoft Update Catalog no longer serves {uri}.");
                     }
 
@@ -208,7 +233,8 @@ internal sealed class CatalogClient : IDisposable
                         throw new SourceException($"Microsoft Update Catalog answered {(int)response.StatusCode} for {uri}");
                     }
 
-                    return await ReadLimitedAsync(response.Content, uri, deadline.Token).ConfigureAwait(false);
+                    using var body = await HttpBody.ReadAsync(response.Content, MaxResponseBytes, $"Microsoft Update Catalog ({uri})", deadline.Token).ConfigureAwait(false);
+                    return CharsetOf(response.Content).GetString(body.GetBuffer(), 0, (int)body.Length);
                 }
                 catch (Exception ex) when (attempt < 2 && IsTransient(ex, cancellationToken))
                 {
@@ -216,7 +242,13 @@ internal sealed class CatalogClient : IDisposable
                 }
                 catch (Exception ex) when (IsTransient(ex, cancellationToken))
                 {
-                    throw new SourceException($"Microsoft Update Catalog request failed: {uri} ({ex.Message})", ex);
+                    var failure = new SourceException($"Microsoft Update Catalog request failed: {uri} ({ex.Message})", ex);
+                    if (failure.IsUnreachable && !_answered)
+                    {
+                        _unreachable = failure;
+                    }
+
+                    throw failure;
                 }
             }
         }
@@ -226,21 +258,39 @@ internal sealed class CatalogClient : IDisposable
         }
     }
 
-    /// <summary>Spaces request starts at least <see cref="_minInterval"/> apart, across all callers.</summary>
-    private async Task PaceAsync(CancellationToken cancellationToken)
+    /// <summary>Waits out a block (or throws, when nobody waits for one), and spaces the starts while the catalog is busy.</summary>
+    private async Task WaitForTurnAsync(Uri uri, CancellationToken cancellationToken)
     {
-        TimeSpan wait;
-        lock (_paceLock)
+        while (_pace.BlockedFor is var blocked && blocked > TimeSpan.Zero)
+        {
+            if (_waitWhileBlocked is null)
+            {
+                throw new SourceBusyException("Microsoft Update Catalog asked to slow down; nothing is sent for now.");
+            }
+
+            // WHY at least a second: a wait of a few milliseconds right at the end of the block must not spin.
+            var wait = blocked < _minBlockWait ? _minBlockWait : blocked;
+            _log?.Invoke($"the catalog is busy, waiting {wait.TotalSeconds:0} s: {uri}");
+            await _waitWhileBlocked(wait, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (Volatile.Read(ref _busyInARow) < SlowDownAfterBusyAnswers || _slowdown <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        TimeSpan pause;
+        lock (_startLock)
         {
             var now = DateTime.UtcNow;
             var start = now > _nextStartUtc ? now : _nextStartUtc;
-            _nextStartUtc = start + _minInterval;
-            wait = start - now;
+            _nextStartUtc = start + (_slowdown / 4);
+            pause = start - now;
         }
 
-        if (wait > TimeSpan.Zero)
+        if (pause > TimeSpan.Zero)
         {
-            await Task.Delay(wait, cancellationToken).ConfigureAwait(false);
+            await Task.Delay(pause, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -271,38 +321,6 @@ internal sealed class CatalogClient : IDisposable
         }
     }
 
-    /// <summary>
-    /// Reads the body up to <see cref="MaxResponseBytes"/>. WHY not HttpClient's buffer limit: it fails with
-    /// an <see cref="HttpRequestException"/>, which looks like a network error and would be retried, spending
-    /// one more request of the budget on a page that will be just as large again.
-    /// </summary>
-    private static async Task<string> ReadLimitedAsync(HttpContent content, Uri uri, CancellationToken cancellationToken)
-    {
-        if (content.Headers.ContentLength > MaxResponseBytes)
-        {
-            throw TooLarge(uri);
-        }
-
-        using var body = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        using var buffer = new MemoryStream();
-        byte[] chunk = new byte[81920];
-        int read;
-        while ((read = await body.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
-        {
-            if (buffer.Length + read > MaxResponseBytes)
-            {
-                throw TooLarge(uri);
-            }
-
-            buffer.Write(chunk, 0, read);
-        }
-
-        return CharsetOf(content).GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
-    }
-
-    private static SourceException TooLarge(Uri uri) =>
-        new($"Microsoft Update Catalog answered with more than {MaxResponseBytes} bytes, which is not a catalog page: {uri}");
-
     /// <summary>The catalog sends UTF-8; a charset .NET doesn't know falls back to it.</summary>
     private static Encoding CharsetOf(HttpContent content)
     {
@@ -322,7 +340,8 @@ internal sealed class CatalogClient : IDisposable
         }
     }
 
-    private static bool IsTransient(Exception ex, CancellationToken cancellationToken) =>
+    /// <summary>A network failure worth one more try, not the caller's own cancel.</summary>
+    internal static bool IsTransient(Exception ex, CancellationToken cancellationToken) =>
         ex is HttpRequestException or HttpIOException
         || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested);
 
@@ -334,8 +353,8 @@ internal sealed class CatalogClient : IDisposable
 }
 
 /// <summary>
-/// The request is left out for now (see <see cref="CatalogQuota.IsSkipped"/>): it got the busy page on two tries in
-/// a row, or the catalog redirected it to its error page. Nothing more is sent for it.
+/// The request is left out for now (see <see cref="CatalogPace.IsSkipped"/>): it got only busy pages in two rounds, or
+/// the catalog redirected it to its error page. Nothing more is sent for it.
 /// </summary>
 internal sealed class CatalogRequestSkippedException : SourceException
 {

@@ -1,0 +1,316 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using Dydus.Sources.MicrosoftCatalog;
+
+namespace Dydus.Sources.Tests.MicrosoftCatalog;
+
+public class CatalogClientTests
+{
+    /// <summary>No waits between tries, so tests stay fast.</summary>
+    private static CatalogClient FastClient(
+        HttpMessageHandler handler, ResponseCache? cache = null, CatalogPace? pace = null, Func<TimeSpan, CancellationToken, Task>? waitWhileBlocked = null) =>
+        new(handler, cache, TimeSpan.Zero, pace, waitWhileBlocked: waitWhileBlocked);
+
+    private static Task<IReadOnlyList<CatalogSearchRow>> Search(CatalogClient client, string query) =>
+        client.GetAsync($"Search.aspx?q={query}", CatalogParser.ParseSearch, TestContext.Current.CancellationToken);
+
+    private static Task<string> Get(CatalogClient client, string query = "x") =>
+        client.GetAsync($"Search.aspx?q={query}", html => html, TestContext.Current.CancellationToken);
+
+    private static async Task WithCacheAsync(Func<ResponseCache, Task> test)
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "Dydus.Tests", Guid.NewGuid().ToString("N"));
+        try
+        {
+            await test(new ResponseCache(dir, TimeSpan.FromHours(1)));
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task BusyServer_IsAskedAgainOnAnotherConnection(HttpStatusCode busy)
+    {
+        int calls = 0;
+        var handler = new FakeHandler(_ => ++calls <= 2
+            ? new HttpResponseMessage(busy) { Content = new StringContent(Fixtures.SearchBusy) }
+            : FakeHandler.Html(Fixtures.SearchAx210));
+        using var client = FastClient(handler);
+
+        Assert.NotEmpty(await Search(client, "x"));
+        Assert.Equal(3, calls);
+        Assert.True(client.Answered);
+    }
+
+    [Fact]
+    public Task AlwaysBusyRequest_FailsAloneAndIsNotCached() => WithCacheAsync(async cache =>
+    {
+        var handler = new FakeHandler(uri => FakeHandler.Html(uri.Query == "?q=x" ? Fixtures.SearchBusy : Fixtures.SearchAx210));
+        using var client = FastClient(handler, cache);
+
+        await Assert.ThrowsAsync<SourceBusyException>(() => Search(client, "x"));
+
+        Assert.Equal(CatalogClient.MaxTries, handler.Requests.Count);
+        Assert.False(cache.TryGet(new Uri(CatalogClient.BaseUri, "Search.aspx?q=x").AbsoluteUri, out _));
+        Assert.NotEmpty(await Search(client, "y"));
+    });
+
+    [Fact]
+    public Task EveryAnswerBusy_StopsSendingButStillServesTheCache() => WithCacheAsync(async cache =>
+    {
+        bool busy = false;
+        var pace = new CatalogPace();
+        var handler = new FakeHandler(_ => FakeHandler.Html(busy ? Fixtures.SearchBusy : Fixtures.SearchAx210));
+        using var client = FastClient(handler, cache, pace);
+        await Search(client, "known");
+        busy = true;
+
+        for (int i = 0; i < 10; i++)
+        {
+            await Assert.ThrowsAsync<SourceBusyException>(() => Search(client, $"{i}"));
+        }
+
+        Assert.Equal(1 + CatalogClient.BlockAfterBusyAnswers, handler.Requests.Count);
+        Assert.Equal(CatalogPace.BlockDuration.TotalMinutes, pace.BlockedFor.TotalMinutes, 0.1);
+
+        // A new check during the block still knows what an earlier one was told.
+        Assert.NotEmpty(await Search(client, "known"));
+    });
+
+    [Fact]
+    public async Task Blocked_WithAWaiter_WaitsAndSendsThen()
+    {
+        var now = new DateTime(2026, 12, 22, 6, 0, 0, DateTimeKind.Utc);
+        var pace = new CatalogPace(utcNow: () => now);
+        pace.Block();
+        var waits = new List<TimeSpan>();
+        var handler = new FakeHandler(_ => FakeHandler.Html("ok"));
+        using var client = FastClient(handler, pace: pace, waitWhileBlocked: (wait, _) =>
+        {
+            waits.Add(wait);
+            now += wait;
+            return Task.CompletedTask;
+        });
+
+        Assert.Equal("ok", await Get(client));
+        Assert.Equal([CatalogPace.BlockDuration], waits);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task Blocked_WaitCanBeCancelled()
+    {
+        var pace = new CatalogPace();
+        pace.Block();
+        using var cancel = new CancellationTokenSource();
+        var handler = new FakeHandler(_ => FakeHandler.Html("ok"));
+        using var client = FastClient(handler, pace: pace, waitWhileBlocked: (_, token) =>
+        {
+            cancel.Cancel();
+            return Task.Delay(Timeout.InfiniteTimeSpan, token);
+        });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.GetAsync("Search.aspx?q=x", html => html, cancel.Token));
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task BusyInTwoRounds_IsSkippedWithoutSending()
+    {
+        var now = new DateTime(2026, 12, 22, 6, 0, 0, DateTimeKind.Utc);
+        var pace = new CatalogPace(utcNow: () => now);
+        var handler = new FakeHandler(_ => FakeHandler.Html(Fixtures.SearchBusy));
+        using var client = FastClient(handler, pace: pace);
+
+        await Assert.ThrowsAsync<SourceBusyException>(() => Search(client, "x"));
+        now += CatalogPace.BlockDuration;
+        await Assert.ThrowsAsync<SourceBusyException>(() => Search(client, "x"));
+
+        await Assert.ThrowsAsync<CatalogRequestSkippedException>(() => Search(client, "x"));
+        Assert.Equal(2 * CatalogClient.MaxTries, handler.Requests.Count);
+    }
+
+    [Fact]
+    public Task CachedAnswer_IsNotAskedForAgain() => WithCacheAsync(async cache =>
+    {
+        var handler = new FakeHandler(_ => FakeHandler.Html("ok"));
+        using var client = FastClient(handler, cache);
+
+        await Get(client);
+        await Get(client);
+
+        Assert.Single(handler.Requests);
+    });
+
+    [Fact]
+    public async Task RequestsRunSideBySideUpToTheLimit()
+    {
+        int inFlight = 0, most = 0;
+        var full = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var client = FastClient(new WaitingHandler(async () =>
+        {
+            int now = Interlocked.Increment(ref inFlight);
+            lock (full)
+            {
+                most = Math.Max(most, now);
+            }
+
+            if (now == CatalogClient.MaxConcurrentRequests)
+            {
+                full.TrySetResult();
+            }
+
+            // All six have to be there at once; a seventh would show in the count.
+            await full.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Task.Delay(20);
+            Interlocked.Decrement(ref inFlight);
+        }));
+
+        await Task.WhenAll(Enumerable.Range(0, 20).Select(i => Get(client, $"{i}")));
+
+        Assert.Equal(CatalogClient.MaxConcurrentRequests, most);
+    }
+
+    private sealed class WaitingHandler(Func<Task> work) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await work();
+            return FakeHandler.Html("ok");
+        }
+    }
+
+    [Fact]
+    public async Task NoConnection_IsFoundOutOnce()
+    {
+        var handler = new FakeHandler(_ => throw new HttpRequestException(HttpRequestError.NameResolutionError));
+        using var client = FastClient(handler);
+
+        var first = await Assert.ThrowsAsync<SourceException>(() => Get(client, "x"));
+        var second = await Assert.ThrowsAsync<SourceException>(() => Get(client, "y"));
+
+        Assert.True(first.IsUnreachable);
+        Assert.True(second.IsUnreachable);
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.False(client.Answered);
+    }
+
+    [Fact]
+    public async Task OneLostConnection_DoesNotStopTheOthers()
+    {
+        var handler = new FakeHandler(uri => uri.Query == "?q=lost" ? throw new HttpRequestException(HttpRequestError.ConnectionError) : FakeHandler.Html("ok"));
+        using var client = FastClient(handler);
+        await Get(client, "a");
+
+        await Assert.ThrowsAsync<SourceException>(() => Get(client, "lost"));
+
+        Assert.Equal("ok", await Get(client, "b"));
+    }
+
+    [Fact]
+    public async Task NetworkError_IsTriedOnceMore()
+    {
+        int calls = 0;
+        using var client = FastClient(new FakeHandler(_ => ++calls == 1 ? throw new HttpRequestException("reset") : FakeHandler.Html("ok")));
+
+        Assert.Equal("ok", await Get(client));
+        Assert.Equal(2, calls);
+    }
+
+    private static HttpResponseMessage RedirectTo(Uri location) => new(HttpStatusCode.Found) { Headers = { Location = location } };
+
+    [Fact]
+    public async Task RedirectToTheErrorPage_IsSkippedFromThenOn()
+    {
+        var handler = new FakeHandler(_ => RedirectTo(new Uri("/Thanks.aspx?id=190", UriKind.Relative)));
+        using var client = FastClient(handler);
+
+        await Assert.ThrowsAsync<CatalogRequestSkippedException>(() => Get(client));
+        await Assert.ThrowsAsync<CatalogRequestSkippedException>(() => Get(client));
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task RedirectElsewhere_IsAnError()
+    {
+        using var client = FastClient(new FakeHandler(_ => RedirectTo(new Uri("https://evil.example/Thanks.aspx"))));
+
+        Assert.IsNotType<CatalogRequestSkippedException>(await Assert.ThrowsAsync<SourceException>(() => Get(client)));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Found)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.NotFound)]
+    public async Task OtherStatus_IsAnError(HttpStatusCode status)
+    {
+        using var client = FastClient(new FakeHandler(_ => new HttpResponseMessage(status)));
+
+        // Exactly SourceException: neither "busy" nor "skipped".
+        await Assert.ThrowsAsync<SourceException>(() => Get(client));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OversizedResponse_FailsWithoutRetry(bool lengthKnown)
+    {
+        byte[] page = new byte[CatalogClient.MaxResponseBytes + 1];
+        var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = lengthKnown ? new ByteArrayContent(page) : new StreamContent(new UnseekableStream(page)),
+        });
+        using var client = FastClient(handler);
+
+        await Assert.ThrowsAsync<SourceException>(() => Get(client));
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task ReadsAPageAtTheSizeLimit()
+    {
+        string page = new('x', CatalogClient.MaxResponseBytes);
+        using var client = FastClient(new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new UnseekableStream(System.Text.Encoding.UTF8.GetBytes(page))),
+        }));
+
+        Assert.Equal(page, await Get(client));
+    }
+
+    /// <summary>A body without a known length, like a chunked response.</summary>
+    private sealed class UnseekableStream(byte[] data) : MemoryStream(data)
+    {
+        public override bool CanSeek => false;
+    }
+
+    [Fact]
+    public async Task ParserTimeout_IsASourceError()
+    {
+        using var client = FastClient(new FakeHandler(_ => FakeHandler.Html("ok")));
+
+        var ex = await Assert.ThrowsAsync<SourceException>(() => client.GetAsync<string>(
+            "Search.aspx?q=x", _ => throw new RegexMatchTimeoutException(), TestContext.Current.CancellationToken));
+        Assert.IsType<RegexMatchTimeoutException>(ex.InnerException);
+    }
+
+    [Theory]
+    [InlineData("https://evil.example/Search.aspx")]
+    [InlineData("http://www.catalog.update.microsoft.com/Search.aspx")]
+    public async Task RefusesUrlsOutsideTheAllowlist(string url)
+    {
+        var handler = new FakeHandler(_ => FakeHandler.Html("x"));
+        using var client = FastClient(handler);
+
+        await Assert.ThrowsAsync<SourceException>(() => client.GetAsync(url, html => html, TestContext.Current.CancellationToken));
+        Assert.Empty(handler.Requests);
+    }
+}

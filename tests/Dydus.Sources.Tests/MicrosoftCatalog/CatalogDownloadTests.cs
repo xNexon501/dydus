@@ -66,13 +66,15 @@ public class CatalogDownloadTests
     }
 
     [Fact]
-    public async Task GetDownloadAsync_PostsTheUpdateIdAndIsNeverCached()
+    public async Task GetDownloadAsync_ServiceDown_PostsTheUpdateIdAndIsNeverCached()
     {
         var handler = new FakeHandler(_ => FakeHandler.Html(Fixtures.DownloadDialogDal));
         string dir = Path.Combine(Path.GetTempPath(), "dydus-test-" + Guid.NewGuid().ToString("N"));
         try
         {
-            using var source = new MicrosoftUpdateCatalogSource(new CatalogClient(handler, new ResponseCache(dir, TimeSpan.FromHours(1)), TimeSpan.Zero));
+            var cache = new ResponseCache(dir, TimeSpan.FromHours(1));
+            using var service = new FakeSyncService { Down = System.Net.HttpStatusCode.ServiceUnavailable };
+            using var source = new MicrosoftUpdateCatalogSource(new CatalogClient(handler, cache, TimeSpan.Zero), new SyncServiceClient(service), cache);
 
             var first = await source.GetDownloadAsync(_dalId, TestContext.Current.CancellationToken);
             var second = await source.GetDownloadAsync(_dalId, TestContext.Current.CancellationToken);
@@ -93,37 +95,5 @@ public class CatalogDownloadTests
                 Directory.Delete(dir, recursive: true);
             }
         }
-    }
-
-    [Fact]
-    public async Task FindExactAsync_FindsThePackageWithThatVersionAndId()
-    {
-        var handler = new FakeHandler(uri => FakeHandler.Html(
-            uri.AbsolutePath.EndsWith("Search.aspx", StringComparison.Ordinal) ? Fixtures.SearchAx210 : Fixtures.DetailsAx210));
-        using var source = new MicrosoftUpdateCatalogSource(new CatalogClient(handler, minInterval: TimeSpan.Zero));
-        var platform = new TargetPlatform("amd64", 10, 0, 26200);
-
-        var found = await source.FindExactAsync(Fixtures.Ax210Subsys, new DriverVersion(24, 40, 0, 4), platform, TestContext.Current.CancellationToken);
-        var otherVersion = await source.FindExactAsync(Fixtures.Ax210Subsys, new DriverVersion(99, 0, 0, 0), platform, TestContext.Current.CancellationToken);
-
-        Assert.NotNull(found);
-        Assert.Equal(Fixtures.Ax210UpdateId, found.Id);
-        Assert.Null(otherVersion);
-    }
-
-    [Fact]
-    public async Task FindExactAsync_IdWithBraces_SendsNothing()
-    {
-        var handler = new FakeHandler(_ => FakeHandler.Html(Fixtures.SearchAx210));
-        using var source = new MicrosoftUpdateCatalogSource(new CatalogClient(handler, minInterval: TimeSpan.Zero));
-
-        var found = await source.FindExactAsync(
-            "BTHENUM\\{0000110a-0000-1000-8000-00805f9b34fb}_VID&0001000f",
-            new DriverVersion(1, 0, 0, 0),
-            new TargetPlatform("amd64", 10, 0, 26200),
-            TestContext.Current.CancellationToken);
-
-        Assert.Null(found);
-        Assert.Empty(handler.Requests);
     }
 }

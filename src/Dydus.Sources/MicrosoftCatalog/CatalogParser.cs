@@ -234,19 +234,24 @@ internal static partial class CatalogParser
             throw new SourceException($"Microsoft Update Catalog download for {updateId} points to a URL that is not allowed: {Field("url")}");
         }
 
-        string fileName = Field("fileName");
-        string lastSegment = Uri.UnescapeDataString(url.Segments[^1]);
+        return ToDownload(url, Field("fileName"), Field("sha256"), fields.GetValueOrDefault("digest"), updateId);
+    }
+
+    /// <summary>
+    /// The checks every download of a catalog update has to pass, whichever of Microsoft's answers named it: a plain file
+    /// name equal to the address's last segment, and a SHA-256.
+    /// </summary>
+    internal static PackageDownload ToDownload(Uri url, string fileName, string? sha256, string? sha1, Guid updateId)
+    {
         if (fileName.Length > 255
             || fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
             || fileName.Trim('.').Length == 0
-            || !string.Equals(fileName, lastSegment, StringComparison.OrdinalIgnoreCase))
+            || !string.Equals(fileName, Uri.UnescapeDataString(url.Segments[^1]), StringComparison.OrdinalIgnoreCase))
         {
             throw new SourceException($"Microsoft Update Catalog download for {updateId} has an unexpected file name: {fileName}");
         }
 
-        byte[] sha256 = Digest(Field("sha256"), 32, updateId);
-        byte[]? sha1 = fields.TryGetValue("digest", out var d) && d.Length > 0 ? Digest(d, 20, updateId) : null;
-        return new PackageDownload(url, fileName, sha256, sha1);
+        return new PackageDownload(url, fileName, Digest(sha256 ?? "", 32, updateId), string.IsNullOrEmpty(sha1) ? null : Digest(sha1, 20, updateId));
     }
 
     private static byte[] Digest(string base64, int length, Guid updateId)

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Dydus.Core.Gpu;
 using Dydus.Core.Hardware;
 using Dydus.Core.Inf;
 using Dydus.Core.Logging;
@@ -12,7 +13,7 @@ namespace Dydus.App;
 /// <summary>Start screen, then the scan and update check, then the results.</summary>
 public sealed partial class DriversPage : Page
 {
-    private readonly DispatcherQueueTimer _quotaTimer;
+    private readonly DispatcherQueueTimer _continueTimer;
 
     /// <summary>What went wrong when the app started; stays shown until the user closes it.</summary>
     private readonly string _startWarning;
@@ -28,9 +29,9 @@ public sealed partial class DriversPage : Page
     public DriversPage()
     {
         InitializeComponent();
-        _quotaTimer = DispatcherQueue.CreateTimer();
-        _quotaTimer.Interval = TimeSpan.FromSeconds(1);
-        _quotaTimer.Tick += (_, _) => OnQuotaTick();
+        _continueTimer = DispatcherQueue.CreateTimer();
+        _continueTimer.Interval = TimeSpan.FromSeconds(1);
+        _continueTimer.Tick += (_, _) => OnContinueTick();
         _stepTimer = DispatcherQueue.CreateTimer();
         _stepTimer.Interval = TimeSpan.FromSeconds(1);
         _stepTimer.Tick += (_, _) => _steps?.Tick();
@@ -104,6 +105,7 @@ public sealed partial class DriversPage : Page
         var steps = ShowScanSteps();
         using var cancel = new CancellationTokenSource();
         _cancel = cancel;
+        Task<bool>? cardCheck = null;
         try
         {
             steps.View.Run(steps.Scan);
@@ -125,16 +127,23 @@ public sealed partial class DriversPage : Page
             var log = LogTo(steps.View);
             var history = await Task.Run(() => EngineCalls.Current.OpenHistory(out _)?.Current, cancel.Token);
             Activity.ReadRestartDue(history);
-            var run = await Task.Run(() => EngineCalls.Current.Check(dump, platform, history, progress, log, cancel.Token), cancel.Token);
-            bool cardFailed = false;
-            if (run.Gpus.Count > 0 && !run.Offline && Graphics is { } graphics)
+            if (Graphics is { } graphics && GpuDevices.Find(dump.Devices) is { Count: > 0 } cards)
             {
-                // WHY part of the scan and last: the results say whether the card waits for a driver, and the driver
-                // check has kept enough catalog requests for an Intel card.
-                steps.View.Run(steps.Graphics, Strings.Format("Step_GraphicsRunning", string.Join(", ", run.Gpus.Select(g => GpuRow.VendorName(g.Vendor)).Distinct())));
+                // WHY part of the scan: the results say whether the card waits for a driver. It is asked about at the same
+                // time as everything else, so it takes no time of its own.
+                steps.View.Start(steps.Graphics, Strings.Format("Step_GraphicsRunning", string.Join(", ", cards.Select(g => GpuRow.VendorName(g.Vendor)).Distinct())));
                 steps.View.Log("Graphics cards: checking the makers' packages");
-                cardFailed = !await graphics.CheckFromScanAsync(dump.Devices, steps.View.RunLog, cancel.Token);
-                cancel.Token.ThrowIfCancellationRequested();
+                cardCheck = CheckCardsAsync(graphics, dump.Devices, steps, cancel.Token);
+            }
+
+            var run = await Task.Run(() => EngineCalls.Current.Check(dump, platform, history, progress, log, cancel.Token), cancel.Token);
+            bool cardFailed = cardCheck is not null && !await cardCheck;
+            cancel.Token.ThrowIfCancellationRequested();
+            if (run.Offline)
+            {
+                // Without internet the card's maker could not answer either, and the results say so for the whole PC.
+                Graphics?.Forget();
+                cardFailed = false;
             }
 
             steps.View.Finish();
@@ -166,9 +175,32 @@ public sealed partial class DriversPage : Page
         }
         finally
         {
+            if (cardCheck is { IsCompleted: false })
+            {
+                // The drivers' check ended early; the card's must not go on behind the next one.
+                await cancel.CancelAsync();
+                await cardCheck;
+            }
+
             _cancel = null;
             _stepTimer.Stop();
         }
+    }
+
+    /// <summary>The Graphics card tab's check as a step of the scan. False when a card could not be checked. Never throws.</summary>
+    private static async Task<bool> CheckCardsAsync(GpuPage graphics, IReadOnlyList<Device> devices, ScanSteps steps, CancellationToken ct)
+    {
+        bool complete = await graphics.CheckFromScanAsync(devices, steps.View.RunLog, ct);
+        if (complete)
+        {
+            CheckSteps.Done(steps.Graphics);
+        }
+        else
+        {
+            CheckSteps.Fail(steps.Graphics);
+        }
+
+        return complete;
     }
 
     /// <summary>

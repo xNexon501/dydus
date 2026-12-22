@@ -1,0 +1,47 @@
+using System.Collections.Concurrent;
+using Dydus.Core.Drivers;
+
+namespace Dydus.Engine;
+
+/// <summary>
+/// The files one run downloads, each only once. WHY: a maker puts the drivers of many devices into one file, and every
+/// device downloaded it again (in a real run 305 of 569 MB were such copies).
+/// </summary>
+internal sealed class RunFiles
+{
+    private readonly ConcurrentDictionary<string, Lazy<Task<string>>> _byHash = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The path of the file, from <paramref name="fetch"/> or from another item of the run that has or gets the same one
+    /// (<c>Shared</c>). WHY by SHA-256: the downloader has checked it, so an equal hash is the same file. Without one
+    /// nothing is shared. When the other item's download fails, this one downloads the file itself.
+    /// </summary>
+    public async Task<(string Path, bool Shared)> GetAsync(PackageDownload download, Func<Task<string>> fetch)
+    {
+        ArgumentNullException.ThrowIfNull(download);
+        ArgumentNullException.ThrowIfNull(fetch);
+        if (download.Sha256 is not { } hash)
+        {
+            return (await fetch().ConfigureAwait(false), false);
+        }
+
+        string key = Convert.ToHexString(hash);
+        var own = new Lazy<Task<string>>(fetch);
+        while (true)
+        {
+            var used = _byHash.GetOrAdd(key, own);
+            try
+            {
+                return (await used.Value.ConfigureAwait(false), used != own);
+            }
+            catch (Exception ex)
+            {
+                _byHash.TryRemove(new KeyValuePair<string, Lazy<Task<string>>>(key, used));
+                if (used == own || ex is OperationCanceledException)
+                {
+                    throw;
+                }
+            }
+        }
+    }
+}

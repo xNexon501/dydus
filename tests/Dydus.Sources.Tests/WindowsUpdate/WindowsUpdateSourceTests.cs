@@ -63,6 +63,26 @@ public class WindowsUpdateSourceTests
         Assert.Equal(UpdateStatus.UpdateAvailable, check.Status);
     }
 
+    /// <summary>Real titles; the last ones name other classes, or the word only as a part of a name.</summary>
+    [Theory]
+    [InlineData("Huawei Device Co., Ltd. - Extension - 27.0.2.20", true)]
+    [InlineData("SteelSeries ApS Extension Driver Update (1.0.19.0)", true)]
+    [InlineData("Intel - SoftwareComponent - 2408.5.4.0", false)]
+    [InlineData("Realtek Driver Update (13.0.6000.1905)", false)]
+    [InlineData("Extension Labs - Net - 1.0.0.0", false)]
+    public void IsExtension_FromTheClassInTheTitle(string title, bool expected) => Assert.Equal(expected, UpdateTitle.IsExtension(title));
+
+    [Fact]
+    public async Task FindCandidates_Extension_IsNoCandidateAndNamed()
+    {
+        const string Title = "SteelSeries ApS Extension Driver Update (99.0.0.0)";
+        var source = new WindowsUpdateSource(_ => Task.FromResult<IReadOnlyList<WuaDriverUpdate>>([Update(Title, Fixtures.Ax210Subsys)]));
+
+        Assert.Empty(await source.FindCandidatesAsync(Fixtures.DevPcAx210(), _win11, TestContext.Current.CancellationToken));
+        Assert.Equal([Title], source.ExtensionTitles);
+        Assert.Empty(source.SkippedTitles);
+    }
+
     [Fact]
     public void ToCandidate_WithoutDate_IsDropped() =>
         Assert.Null(WindowsUpdateSource.ToCandidate(Update("Intel - net - 24.60.0.5", Fixtures.Ax210Subsys) with { Date = null }, _win11));

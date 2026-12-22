@@ -231,7 +231,7 @@ public sealed partial class DriversPage
 
     private void StartUpdateView(IReadOnlyList<DeviceUpdateCheck> items)
     {
-        _quotaTimer.Stop();
+        _continueTimer.Stop();
         _summary = null;
         _items = [.. items.Select(UpdateItem.From)];
         UpdateList.ItemsSource = _items;
@@ -281,7 +281,7 @@ public sealed partial class DriversPage
             case WaitingForDownloads w:
                 _items[w.Index].Busy(Strings.Get("Item_WaitingForDownloads"));
                 break;
-            case CatalogQuotaWait q:
+            case CatalogBusyWait q:
                 _items[q.Index].Busy(RunText.CatalogWait(q.Wait));
                 break;
             case InstallStarted s:

@@ -22,6 +22,9 @@ public abstract record CheckEvent;
 
 public sealed record WindowsUpdateStarted(int DeviceCount) : CheckEvent;
 
+/// <param name="Offers">How many devices of this PC it offers a driver for.</param>
+public sealed record WindowsUpdateFinished(int Offers) : CheckEvent;
+
 public sealed record WindowsUpdateFailed(string Message) : CheckEvent;
 
 /// <summary>The PC maker's driver catalog for this model is being read (one per check).</summary>
@@ -32,17 +35,13 @@ public sealed record OemCatalogFinished(string Source, string? Model) : CheckEve
 
 public sealed record OemCatalogFailed(string Source, string Message) : CheckEvent;
 
-public sealed record CatalogStarted(int DeviceCount, int RequestsLeft) : CheckEvent;
+public sealed record CatalogStarted(int DeviceCount) : CheckEvent;
 
-/// <summary>The catalog lookup of one device starts.</summary>
-/// <param name="Number">1-based position in the catalog's queue.</param>
-public sealed record CatalogDeviceStarted(int Number, int Total, string DeviceName) : CheckEvent;
+/// <summary>The searches for one more device are done. The devices are asked about side by side, so in no fixed order.</summary>
+public sealed record CatalogProgressed(int Done, int Total, string DeviceName) : CheckEvent;
 
-/// <param name="RequestsLeft">What is left of the catalog's request budget. WHY: the round ends when either the devices or
-/// the requests run out, and which one comes first is only known at the end.</param>
-public sealed record CatalogProgressed(int Done, int Total, int RequestsLeft) : CheckEvent;
-
-public sealed record CatalogFinished : CheckEvent;
+/// <param name="NotChecked">Devices left for later, because the catalog asked to slow down.</param>
+public sealed record CatalogFinished(int Checked, int NotChecked) : CheckEvent;
 
 public enum DeviceStatus
 {
@@ -52,14 +51,14 @@ public enum DeviceStatus
     /// <summary>No source offered anything usable.</summary>
     NotFound,
 
-    /// <summary>The catalog's request budget ran out before this device's turn.</summary>
+    /// <summary>The catalog asked to slow down before this device was looked up.</summary>
     NotChecked,
 
     /// <summary>A source failed for this device.</summary>
     Error,
 }
 
-/// <param name="NotChecked">The catalog's request budget ran out before this device's turn.</param>
+/// <param name="NotChecked">The catalog asked to slow down before this device was looked up.</param>
 public sealed record DeviceResult(Device Device, DeviceUpdateCheck? Check, string? Error, bool NotChecked)
 {
     public DeviceStatus Status =>
@@ -107,8 +106,9 @@ public sealed record CheckRun(
 }
 
 /// <summary>
-/// The read-only update check (Windows Update first, then the PC maker's catalog, then the Microsoft Update Catalog's
-/// budget). Never downloads a driver package or installs anything.
+/// The read-only update check: Windows Update, the PC maker's catalog, AMD's chipset package, the Microsoft Update Catalog
+/// and Realtek's page, all at the same time. Never downloads a driver package from them or installs anything (AMD's
+/// chipset package is the exception, it has to be read from its inside).
 /// </summary>
 public static class UpdateChecker
 {
@@ -122,7 +122,6 @@ public static class UpdateChecker
     };
 
     /// <param name="fromDump">The dump is a saved one from another PC: Windows Update can only check this PC, so it is skipped.</param>
-    /// <param name="graphicsCheckFollows">The GPU check runs right after ("Scan my PC"): catalog requests are kept for its Intel GPUs.</param>
     /// <param name="history">The install history, to leave out maker packages an earlier attempt showed are not installed
     /// on a device as it is now (see <see cref="MakerRefusal"/>); null when it can't be read (not elevated) or the dump
     /// is from another PC.</param>
@@ -131,7 +130,6 @@ public static class UpdateChecker
         HardwareDump dump,
         TargetPlatform platform,
         bool fromDump,
-        bool graphicsCheckFollows,
         InstallHistory? history,
         IProgress<CheckEvent>? progress,
         Action<string>? log,
@@ -139,64 +137,128 @@ public static class UpdateChecker
     {
         ArgumentNullException.ThrowIfNull(dump);
         var (devices, gpus, components) = Checkable(dump.Devices);
-        var candidates = devices.ToDictionary(d => d, _ => new List<DriverCandidate>());
-        var errors = new Dictionary<Device, string>();
-        var notChecked = new HashSet<Device>();
-        var notes = new List<string>();
-        var wuaFailed = false;
-        if (!fromDump)
-        {
-            wuaFailed = !await AskWindowsUpdateAsync(devices, platform, history, candidates, notes, progress, ct).ConfigureAwait(false);
-        }
-        else
-        {
-            notes.Add($"{WindowsUpdateSource.SourceName} skipped: it can only check the PC DYDUŚ runs on, not a saved dump.");
-        }
+        var known = fromDump ? null : history;
+        using var catalog = NewCatalog(log);
 
-        // WHY before the catalog: the maker's catalog costs two requests for all devices, and every device it already
-        // has an update for is left out of the catalog's small budget.
-        var acerPack = await AskOemCatalogAsync(dump.System, dump.Devices, devices, platform, fromDump ? null : history, candidates, notes, progress, log, ct).ConfigureAwait(false);
+        // WHY Task.Run around each: they all start with work that blocks (COM, files, parsing), and none waits for another.
+        // WHY all at once: one after another, a check took as long as all of them together, most of it waiting for answers.
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var windowsUpdate = Task.Run(() => AskWindowsUpdateAsync(devices, platform, known, fromDump, progress, stop.Token), CancellationToken.None);
+        var maker = Task.Run(() => AskOemCatalogAsync(dump.System, dump.Devices, devices, platform, known, progress, log, stop.Token), CancellationToken.None);
 
-        // WHY after the maker's catalog and before the Microsoft Update Catalog: devices AMD's package has an update for
-        // are left out of the catalog's small budget too. Not from a dump: the package is unpacked and ranked on this PC.
-        if (!fromDump)
-        {
-            await AskAmdChipsetAsync(dump.Devices, devices, platform, history, candidates, notes, progress, log, ct).ConfigureAwait(false);
-        }
+        // WHY not from a dump: the package is unpacked and ranked on this PC.
+        var chipset = fromDump
+            ? Task.FromResult(new Findings())
+            : Task.Run(() => AskAmdChipsetAsync(dump.Devices, devices, platform, known, progress, log, stop.Token), CancellationToken.None);
+        var microsoft = Task.Run(() => AskCatalogAsync(catalog, CatalogQueue(devices, networkFirst: fromDump), platform, known, progress, log, stop.Token), CancellationToken.None);
+        var realtek = Task.Run(() => AskRealtekLanAsync(devices, log, stop.Token), CancellationToken.None);
+        Task[] all = [windowsUpdate, maker, chipset, microsoft, realtek];
+        await AllOrStopAsync(all, stop).ConfigureAwait(false);
 
-        // WHY a reserve: "Scan my PC" checks the graphics cards right after this, and an Intel GPU is looked up in the
-        // catalog too. Without it the Drivers check would often use up the whole budget first.
-        int reserve = !graphicsCheckFollows || fromDump ? 0 : gpus.Count(g => g.Vendor == GpuVendor.Intel) * GpuChecker.CatalogRequestsPerIntelGpu;
-        bool makerAnswered = OemCatalogs.SourceFor(dump.System) is { } maker && !notes.Any(n => n.StartsWith($"{maker} failed", StringComparison.Ordinal));
-        var reach = await AskCatalogAsync(devices, platform, history, candidates, errors, notChecked, notes, reserve, networkFirst: fromDump, stopWhenUnreachable: wuaFailed, progress, log, ct).ConfigureAwait(false);
-        var realtek = await AskRealtekLanAsync(devices, notes, log, ct).ConfigureAwait(false);
+        var (fromWindowsUpdate, wuaFailed) = await windowsUpdate.ConfigureAwait(false);
+        var (fromMaker, acerPack) = await maker.ConfigureAwait(false);
+        var fromCatalog = await microsoft.ConfigureAwait(false);
+        await ResolveWindowsUpdateAsync(fromWindowsUpdate, fromCatalog.Findings, (id, version) => catalog.FindExactAsync(id, version, platform, ct), platform, known, log).ConfigureAwait(false);
+        var (realtekNotes, fromRealtek) = await realtek.ConfigureAwait(false);
 
-        var results = devices
-            .Select(d => new DeviceResult(
-                d,
-                errors.ContainsKey(d) ? null : DriverRanker.Check(d, platform, candidates[d]),
-                errors.GetValueOrDefault(d),
-                notChecked.Contains(d)))
-            .ToArray();
+        // The order the sources are listed in is also the order of the notes.
+        Findings[] sources = [fromWindowsUpdate, fromMaker, await chipset.ConfigureAwait(false), fromCatalog.Findings, fromRealtek];
+        var candidates = devices.ToDictionary(d => d, d => sources.SelectMany(f => f.Of(d)).ToList());
+        var notes = sources.SelectMany(f => f.Notes).Distinct(StringComparer.Ordinal).ToList();
+        var results = Results(devices, platform, candidates, fromCatalog, notCheckedWhenUnreachable: wuaFailed);
+        bool makerAnswered = OemCatalogs.SourceFor(dump.System) is { } source && !notes.Any(n => n.StartsWith($"{source} failed", StringComparison.Ordinal));
+
         // WHY not from a dump: checking the pack works only on the PC it runs on (it ranks against this PC's devices).
         return new CheckRun(results, notes, wuaFailed, gpus, components)
         {
             AcerPack = fromDump ? null : acerPack,
-            RealtekLanNotes = realtek,
+            RealtekLanNotes = realtekNotes,
 
-            Offline = IsOffline(wuaFailed, makerAnswered, reach, Connectivity.MayHaveInternet),
+            Offline = IsOffline(wuaFailed, makerAnswered, fromCatalog.Reach, Connectivity.MayHaveInternet),
         };
     }
 
+    /// <summary>What one source found: candidates per device, and notes. WHY one per source: the sources run side by side.</summary>
+    internal sealed class Findings
+    {
+        private readonly Dictionary<Device, List<DriverCandidate>> _candidates = [];
+
+        public List<string> Notes { get; } = [];
+
+        public List<DriverCandidate> Of(Device device)
+        {
+            if (!_candidates.TryGetValue(device, out var list))
+            {
+                _candidates[device] = list = [];
+            }
+
+            return list;
+        }
+
+        public IReadOnlyList<Device> Devices => [.. _candidates.Where(c => c.Value.Count > 0).Select(c => c.Key)];
+    }
+
+    /// <summary>What the Microsoft Update Catalog said, with the lookups that failed.</summary>
+    internal sealed record CatalogFindings(Findings Findings, IReadOnlyDictionary<Device, SourceException> Errors, CatalogReach Reach);
+
+    private static MicrosoftUpdateCatalogSource NewCatalog(Action<string>? log) =>
+        new(ResponseCache.Default("microsoft-catalog"), CatalogPace.Shared, log);
+
+    /// <summary>Waits for all; the first one that throws (a cancel, or a bug) stops the others, which must not outlive the check.</summary>
+    private static async Task AllOrStopAsync(Task[] tasks, CancellationTokenSource stop)
+    {
+        var left = tasks.ToList();
+        while (left.Count > 0)
+        {
+            var done = await Task.WhenAny(left).ConfigureAwait(false);
+            left.Remove(done);
+            if (!done.IsCompletedSuccessfully)
+            {
+                await stop.CancelAsync().ConfigureAwait(false);
+            }
+        }
+
+        // WHY the failure before a cancel: the cancels are those of the others, stopped because of it.
+        if (tasks.FirstOrDefault(t => t.IsFaulted) is { } failed)
+        {
+            await failed.ConfigureAwait(false);
+        }
+
+        await Task.WhenAll(tasks).ConfigureAwait(false);
+    }
+
+    /// <summary>One result per device from everything that was found for it.</summary>
+    /// <param name="notCheckedWhenUnreachable">
+    /// Windows Update failed too, so the PC most likely has no internet: devices the catalog could not be reached for
+    /// count as not checked yet instead of failed.
+    /// </param>
+    internal static DeviceResult[] Results(
+        IEnumerable<Device> devices,
+        TargetPlatform platform,
+        IReadOnlyDictionary<Device, List<DriverCandidate>> candidates,
+        CatalogFindings catalog,
+        bool notCheckedWhenUnreachable) =>
+        [.. devices.Select(d =>
+        {
+            var check = DriverRanker.Check(d, platform, candidates[d]);
+            var error = catalog.Errors.GetValueOrDefault(d);
+            bool later = error is SourceBusyException || (error is { IsUnreachable: true } && notCheckedWhenUnreachable);
+
+            // WHY no error next to an update: the offer still stands, and an error would hide it.
+            return error is null || later || check.Status == UpdateStatus.UpdateAvailable
+                ? new DeviceResult(d, check, null, NotChecked: later)
+                : new DeviceResult(d, null, error.Message, NotChecked: false);
+        })];
+
     /// <summary>
     /// Looks up, in the Microsoft Update Catalog only, the devices <paramref name="previous"/> left "not checked" because
-    /// the catalog's request budget ran out. Every other result stays as it was. WHY not a whole new check: Windows
+    /// the catalog asked to slow down. Every other result stays as it was. WHY not a whole new check: Windows
     /// Update and the PC maker's catalog already answered for these devices, and asking them again only takes time.
-    /// The GUI calls this once the budget is free again, so the user doesn't have to start anything.
+    /// The GUI calls this once the catalog can be asked again, so the user doesn't have to start anything.
     /// </summary>
     /// <param name="history">See <see cref="CheckAsync"/>.</param>
-    /// <returns><paramref name="previous"/> with the looked-up devices re-ranked; devices the budget still didn't reach
-    /// stay "not checked".</returns>
+    /// <returns><paramref name="previous"/> with the looked-up devices re-ranked; devices the catalog still didn't answer
+    /// for stay "not checked".</returns>
     public static async Task<CheckRun> ContinueAsync(
         CheckRun previous,
         TargetPlatform platform,
@@ -213,12 +275,18 @@ public static class UpdateChecker
         }
 
         var candidates = pending.ToDictionary(r => r.Device, KnownCandidates);
-        var errors = new Dictionary<Device, string>();
-        var notChecked = new HashSet<Device>();
-        var notes = new List<string>();
-        await AskCatalogAsync([.. candidates.Keys], platform, history, candidates, errors, notChecked, notes, reserve: 0, networkFirst: false, stopWhenUnreachable: false, progress, log, ct).ConfigureAwait(false);
-        var run = Merge(previous, platform, candidates, errors, notChecked);
-        return notes.Count == 0 ? run : run with { Notes = [.. run.Notes, .. notes] };
+        using var catalog = NewCatalog(log);
+        var found = await AskCatalogAsync(catalog, CatalogQueue(candidates.Keys, networkFirst: false), platform, history, progress, log, ct).ConfigureAwait(false);
+        foreach (var (device, known) in candidates)
+        {
+            known.AddRange(found.Findings.Of(device));
+        }
+
+
+        // WHY a catalog that can't be reached counts as failed here: "not checked" is asked about again right away, for as
+        // long as there is no connection.
+        var run = Merge(previous, Results(candidates.Keys, platform, candidates, found, notCheckedWhenUnreachable: false));
+        return found.Findings.Notes.Count == 0 ? run : run with { Notes = [.. run.Notes.Union(found.Findings.Notes, StringComparer.Ordinal)] };
     }
 
     /// <summary>
@@ -242,30 +310,17 @@ public static class UpdateChecker
         return known;
     }
 
-    /// <summary>The previous results with the devices in <paramref name="candidates"/> ranked again.</summary>
-    internal static CheckRun Merge(
-        CheckRun previous,
-        TargetPlatform platform,
-        IReadOnlyDictionary<Device, List<DriverCandidate>> candidates,
-        IReadOnlyDictionary<Device, string> errors,
-        IReadOnlySet<Device> notChecked)
+    /// <summary>The previous results with <paramref name="newer"/> in the place of the same devices' old ones.</summary>
+    internal static CheckRun Merge(CheckRun previous, IEnumerable<DeviceResult> newer)
     {
-        var results = previous.Results
-            .Select(r => !candidates.TryGetValue(r.Device, out var found)
-                ? r
-                : new DeviceResult(
-                    r.Device,
-                    errors.ContainsKey(r.Device) ? null : DriverRanker.Check(r.Device, platform, found),
-                    errors.GetValueOrDefault(r.Device),
-                    notChecked.Contains(r.Device)))
-            .ToArray();
-        return previous with { Results = results };
+        var byDevice = newer.ToDictionary(r => r.Device);
+        return previous with { Results = [.. previous.Results.Select(r => byDevice.GetValueOrDefault(r.Device, r))] };
     }
 
     /// <summary>
     /// The devices a driver check looks at, and the ones it leaves out. WHY GPUs are not looked up at all: they are
-    /// never offered an INF driver (it would get out of step with the vendor's control panel software), and asking the
-    /// catalog about them would only spend its small budget. The same goes for the devices installed with a GPU's
+    /// never offered an INF driver (it would get out of step with the vendor's control panel software), so asking
+    /// the catalog about them would be for nothing. The same goes for the devices installed with a GPU's
     /// package (AMD Crash Defender, the card's HDMI audio ...).
     /// </summary>
     internal static (List<Device> Devices, IReadOnlyList<GpuDevice> Gpus, IReadOnlyList<Device> Components) Checkable(IReadOnlyList<Device> all)
@@ -279,16 +334,22 @@ public static class UpdateChecker
         return (devices, gpus, components);
     }
 
-    /// <summary>One Windows Update search covers every device; no per-device requests. False when the search failed.</summary>
-    private static async Task<bool> AskWindowsUpdateAsync(
+    /// <summary>One Windows Update search covers every device; no per-device requests. <c>Failed</c> when it didn't answer.</summary>
+    private static async Task<(Findings Findings, bool Failed)> AskWindowsUpdateAsync(
         List<Device> devices,
         TargetPlatform platform,
         InstallHistory? history,
-        Dictionary<Device, List<DriverCandidate>> candidates,
-        List<string> notes,
+        bool fromDump,
         IProgress<CheckEvent>? progress,
         CancellationToken ct)
     {
+        var found = new Findings();
+        if (fromDump)
+        {
+            found.Notes.Add($"{WindowsUpdateSource.SourceName} skipped: it can only check the PC DYDUŚ runs on, not a saved dump.");
+            return (found, false);
+        }
+
         progress?.Report(new WindowsUpdateStarted(devices.Count));
         var wua = new WindowsUpdateSource();
         try
@@ -296,22 +357,79 @@ public static class UpdateChecker
             await wua.SearchAsync(ct).ConfigureAwait(false);
             foreach (var device in devices)
             {
-                candidates[device].AddRange(WithoutRefused(device, await wua.FindCandidatesAsync(device, platform, ct).ConfigureAwait(false), history, notes));
+                found.Of(device).AddRange(WithoutRefused(device, await wua.FindCandidatesAsync(device, platform, ct).ConfigureAwait(false), history, found.Notes));
             }
         }
         catch (SourceException ex)
         {
-            notes.Add($"{WindowsUpdateSource.SourceName} failed: {ex.Message}");
+            found.Notes.Add($"{WindowsUpdateSource.SourceName} failed: {ex.Message}");
             progress?.Report(new WindowsUpdateFailed(ex.Message));
-            return false;
+            return (found, true);
         }
 
-        foreach (string title in wua.SkippedTitles)
+        found.Notes.AddRange(wua.SkippedTitles.Select(title => $"{WindowsUpdateSource.SourceName} offer skipped, no version in its title: {title}"));
+        found.Notes.AddRange(wua.ExtensionTitles.Select(title => $"{WindowsUpdateSource.SourceName} offer skipped, an add-on and not a driver: {title}"));
+        progress?.Report(new WindowsUpdateFinished(found.Devices.Count));
+        return (found, false);
+    }
+
+    /// <summary>
+    /// Puts the catalog's package in the place of each Windows Update offer, and takes out the offers the catalog doesn't
+    /// have. WHY: Windows Update names no download address, so its driver is always installed from the catalog. An offer
+    /// that isn't there could only fail at the install, at every check again, and it hid what the catalog does have.
+    /// An offer stays as it is when the catalog can't be asked now, and for a device without a working driver: there its
+    /// failed install tells the user that Windows Update itself has a driver.
+    /// </summary>
+    /// <param name="findExact">See <see cref="MicrosoftUpdateCatalogSource.FindExactAsync"/>.</param>
+    internal static async Task ResolveWindowsUpdateAsync(
+        Findings windowsUpdate,
+        Findings fromCatalog,
+        Func<string, DriverVersion, Task<DriverCandidate?>> findExact,
+        TargetPlatform platform,
+        InstallHistory? history,
+        Action<string>? log)
+    {
+        var offers = windowsUpdate.Devices
+            .SelectMany(d => windowsUpdate.Of(d).Select(c => (Device: d, Offer: DriverRanker.Check(d, platform, [c]).Best)))
+            .Where(o => o.Offer is not null)
+            .Select(o => (o.Device, Offer: o.Offer!))
+            .ToList();
+        var answers = await Task.WhenAll(offers.Select(async o =>
         {
-            notes.Add($"{WindowsUpdateSource.SourceName} offer skipped, no version in its title: {title}");
-        }
+            // WHY looked for only when it is not there already: the device's own lookup usually found the same driver.
+            if (fromCatalog.Of(o.Device).Any(c => c.Version == o.Offer.Candidate.Version && DriverRanker.Check(o.Device, platform, [c]).Best is not null))
+            {
+                return (Known: true, Exact: null, Asked: true);
+            }
 
-        return true;
+            try
+            {
+                return (Known: false, Exact: await findExact(o.Offer.MatchedId, o.Offer.Candidate.Version).ConfigureAwait(false), Asked: true);
+            }
+            catch (SourceException ex)
+            {
+                log?.Invoke($"Not known whether the catalog has {o.Offer.Candidate.Version} for {o.Device.DisplayName}: {ex.Message}");
+                return (Known: false, Exact: (DriverCandidate?)null, Asked: false);
+            }
+        })).ConfigureAwait(false);
+
+        foreach (var ((device, offer), (known, exact, asked)) in offers.Zip(answers))
+        {
+            if (!asked || (!known && exact is null && (device.Driver is null || device.ProblemCode is > 0)))
+            {
+                continue;
+            }
+
+            windowsUpdate.Of(device).Remove(offer.Candidate);
+            if (exact is not null)
+            {
+                windowsUpdate.Of(device).AddRange(WithoutRefused(device, [exact], history, windowsUpdate.Notes));
+            }
+            else if (!known)
+            {
+                windowsUpdate.Notes.Add($"{device.DisplayName}: {WindowsUpdateSource.SourceName} has {offer.Candidate.Version}, but the {MicrosoftUpdateCatalogSource.SourceName} does not, so only {WindowsUpdateSource.SourceName} itself can install it.");
+            }
+        }
     }
 
     /// <summary>
@@ -352,27 +470,26 @@ public static class UpdateChecker
     /// <param name="allDevices">Every device of the dump, also those not checked here (GPUs): Lenovo's conditions ask
     /// whether a device is present at all.</param>
     /// <returns>Acer's driver pack for the model, when the PC is an Acer Acer lists (its catalog has no per-driver data).</returns>
-    private static async Task<AcerPack?> AskOemCatalogAsync(
+    private static async Task<(Findings Findings, AcerPack? Pack)> AskOemCatalogAsync(
         SystemInfo system,
         IReadOnlyList<Device> allDevices,
         List<Device> devices,
         TargetPlatform platform,
         InstallHistory? history,
-        Dictionary<Device, List<DriverCandidate>> candidates,
-        List<string> notes,
         IProgress<CheckEvent>? progress,
         Action<string>? log,
         CancellationToken ct)
     {
+        var found = new Findings();
         if (OemCatalogs.SourceFor(system) is not { } source)
         {
-            return null;
+            return (found, null);
         }
 
         progress?.Report(new OemCatalogStarted(source));
         if (source == AcerCatalog.SourceName)
         {
-            return await AskAcerAsync(system, platform, notes, progress, log, ct).ConfigureAwait(false);
+            return (found, await AskAcerAsync(system, platform, found.Notes, progress, log, ct).ConfigureAwait(false));
         }
 
         OemCatalog? catalog;
@@ -383,21 +500,21 @@ public static class UpdateChecker
         }
         catch (SourceException ex)
         {
-            notes.Add($"{source} failed: {ex.Message}");
+            found.Notes.Add($"{source} failed: {ex.Message}");
             progress?.Report(new OemCatalogFailed(source, ex.Message));
-            return null;
+            return (found, null);
         }
 
         progress?.Report(new OemCatalogFinished(source, catalog?.Model));
         if (catalog is null)
         {
-            notes.Add($"{source} lists no driver catalog for this model.");
-            return null;
+            found.Notes.Add($"{source} lists no driver catalog for this model.");
+            return (found, null);
         }
 
         if (catalog.Note is { } note)
         {
-            notes.Add(note);
+            found.Notes.Add(note);
         }
 
         foreach (var device in devices)
@@ -411,45 +528,44 @@ public static class UpdateChecker
                     // One note per package and device, even when the package lists the device more than once.
                     if (skipped.Add(earlier.Source))
                     {
-                        notes.Add($"{earlier.Source} for {device.DisplayName} not offered again: an earlier attempt kept the current driver {earlier.Old.Version} ({earlier.Message ?? "no reason recorded"}).");
+                        found.Notes.Add($"{earlier.Source} for {device.DisplayName} not offered again: an earlier attempt kept the current driver {earlier.Old.Version} ({earlier.Message ?? "no reason recorded"}).");
                     }
 
                     continue;
                 }
 
-                candidates[device].Add(candidate);
+                found.Of(device).Add(candidate);
             }
         }
 
-        return null;
+        return (found, null);
     }
 
     /// <summary>
     /// AMD's chipset package, on an AMD desktop (<see cref="AmdChipset.Applies"/>). A failure is a note, not a device
     /// error: the other sources still checked every device.
     /// </summary>
-    private static async Task AskAmdChipsetAsync(
+    private static async Task<Findings> AskAmdChipsetAsync(
         IReadOnlyList<Device> allDevices,
         List<Device> devices,
         TargetPlatform platform,
         InstallHistory? history,
-        Dictionary<Device, List<DriverCandidate>> candidates,
-        List<string> notes,
         IProgress<CheckEvent>? progress,
         Action<string>? log,
         CancellationToken ct)
     {
+        var found = new Findings();
         if (!AmdChipset.Applies(allDevices, platform, PowerInfo.ReadIsLaptop()))
         {
-            return;
+            return found;
         }
 
         // WHY elevated only: the package is unpacked by a task that runs as LocalSystem, and its cache is admin-only.
         // The background check (standard user) leaves it out.
         if (!Elevation.IsElevated())
         {
-            notes.Add($"{AmdChipsetPage.SourceName} not checked: it is checked only when {ProductInfo.Name} runs as administrator.");
-            return;
+            found.Notes.Add($"{AmdChipsetPage.SourceName} not checked: it is checked only when {ProductInfo.Name} runs as administrator.");
+            return found;
         }
 
         progress?.Report(new AmdChipsetStarted());
@@ -460,9 +576,9 @@ public static class UpdateChecker
         }
         catch (Exception ex) when (ex is SourceException or PackageDownloadException or PackageVerificationException or ScheduledTaskException or IOException or UnauthorizedAccessException)
         {
-            notes.Add($"{AmdChipsetPage.SourceName} failed: {ex.Message}");
+            found.Notes.Add($"{AmdChipsetPage.SourceName} failed: {ex.Message}");
             progress?.Report(new AmdChipsetFailed(ex.Message));
-            return;
+            return found;
         }
 
         int offers = 0;
@@ -470,36 +586,38 @@ public static class UpdateChecker
         {
             if (history is not null && MakerRefusal.Find(history.Entries, device, package.Template) is { } earlier)
             {
-                notes.Add($"{earlier.Source} for {device.DisplayName} not offered again: an earlier attempt kept the current driver {earlier.Old.Version} ({earlier.Message ?? "no reason recorded"}).");
+                found.Notes.Add($"{earlier.Source} for {device.DisplayName} not offered again: an earlier attempt kept the current driver {earlier.Old.Version} ({earlier.Message ?? "no reason recorded"}).");
                 continue;
             }
 
             if (AmdChipset.Choose(package, device, platform, out _) is { } choice)
             {
-                candidates[device].Add(choice.Offer.Candidate);
+                found.Of(device).Add(choice.Offer.Candidate);
                 offers++;
             }
             else if (AmdChipset.Updates(package, device, platform) > 1)
             {
-                notes.Add($"{AmdChipsetPage.SourceName} {package.Revision} has more than one newer driver for {device.DisplayName}; AMD's setup picks one by processor, so {ProductInfo.Name} offers none.");
+                found.Notes.Add($"{AmdChipsetPage.SourceName} {package.Revision} has more than one newer driver for {device.DisplayName}; AMD's setup picks one by processor, so {ProductInfo.Name} offers none.");
             }
         }
 
         log?.Invoke($"{AmdChipsetPage.SourceName}: {package.Infs.Count} INFs, an update for {offers} devices");
         progress?.Report(new AmdChipsetFinished(package.Revision, offers));
+        return found;
     }
 
     /// <summary>
     /// Realtek's LAN driver page, only when the PC has a Realtek PCIe network adapter. A failure is a note: the other
-    /// sources already checked the device.
+    /// sources check the device too.
     /// </summary>
-    private static async Task<IReadOnlyList<RealtekLanNote>> AskRealtekLanAsync(
-        List<Device> devices, List<string> notes, Action<string>? log, CancellationToken ct)
+    private static async Task<(IReadOnlyList<RealtekLanNote> Newer, Findings Findings)> AskRealtekLanAsync(
+        List<Device> devices, Action<string>? log, CancellationToken ct)
     {
+        var findings = new Findings();
         var lan = devices.Where(RealtekLan.IsRealtekLan).ToList();
         if (lan.Count == 0)
         {
-            return [];
+            return ([], findings);
         }
 
         IReadOnlyList<RealtekLanRelease> releases;
@@ -509,13 +627,13 @@ public static class UpdateChecker
         }
         catch (SourceException ex)
         {
-            notes.Add($"{RealtekLanPage.SourceName} failed: {ex.Message}");
-            return [];
+            findings.Notes.Add($"{RealtekLanPage.SourceName} failed: {ex.Message}");
+            return ([], findings);
         }
 
         var found = RealtekLan.Compare(lan, releases);
         log?.Invoke($"{RealtekLanPage.SourceName}: {string.Join(", ", releases.Select(RealtekLan.Describe))}; newer for {found.Count} of {lan.Count} devices");
-        return found;
+        return (found, findings);
     }
 
     private static async Task<AcerPack?> AskAcerAsync(
@@ -538,112 +656,66 @@ public static class UpdateChecker
         }
     }
 
-    /// <summary>The devices to look up in the Microsoft Update Catalog, in the order the budget is spent on them.</summary>
-    internal static List<Device> CatalogQueue(
-        IEnumerable<Device> devices,
-        Dictionary<Device, List<DriverCandidate>> candidates,
-        TargetPlatform platform,
-        bool networkFirst)
-    {
-        // WHY a PC maker's offer doesn't take a device out: it is provisional. At install the package's own INF decides,
-        // and if it isn't an update for this device variant, a catalog driver must still have been found. Those
-        // devices go last, as their maker's offer is usually right.
-        bool HasUpdate(Device d, Func<DriverCandidate, bool> which) =>
-            DriverRanker.Check(d, platform, [.. candidates[d].Where(which)]).Status == UpdateStatus.UpdateAvailable;
-
-        // WHY network adapters first for a saved list: the list usually comes from a PC without internet, and its
-        // network driver is the one that matters before the budget runs out. The sorts are stable, so the budget
-        // order stays within each group.
-        return MicrosoftUpdateCatalogSource.BudgetOrder(devices.Where(d => !HasUpdate(d, c => c.Download is null)))
-            .OrderBy(d => !(networkFirst && NetworkAdapters.IsNetworkAdapter(d)))
-            .ThenBy(d => HasUpdate(d, _ => true))
-            .ToList();
-    }
-
     /// <summary>
-    /// The catalog only gets a small request budget per run (it rate-limits per client), spent on the most
-    /// valuable devices first. Devices Windows Update already has an update for are left out. Once the budget
-    /// is used up the remaining devices are marked "not checked" instead of waiting for it to refill.
+    /// The devices to look up in the Microsoft Update Catalog, in the order they are asked about. WHY also those another
+    /// source has an offer for: a PC maker's offer is provisional (at the install the package's own INF decides), a
+    /// Windows Update one names no download, and the catalog may have a newer driver than either.
     /// </summary>
-    /// <param name="reserve">Requests to leave unused, for the graphics check that follows.</param>
-    /// <param name="stopWhenUnreachable">
-    /// Windows Update failed already: the first request that can't even connect ends the round. WHY: without internet every
-    /// further one fails the same way and only uses up the budget the next scan needs.
+    /// <param name="networkFirst">
+    /// For a saved list: it usually comes from a PC without internet, and its network driver is the one that matters if the
+    /// catalog asks to slow down halfway. The sort is stable, so the usual order stays within each group.
     /// </param>
-    private static async Task<CatalogReach> AskCatalogAsync(
-        List<Device> devices,
+    internal static List<Device> CatalogQueue(IEnumerable<Device> devices, bool networkFirst) =>
+        [.. MicrosoftUpdateCatalogSource.LookupOrder(devices).OrderBy(d => !(networkFirst && NetworkAdapters.IsNetworkAdapter(d)))];
+
+    /// <summary>Looks up every device of <paramref name="queue"/> in the Microsoft Update Catalog, side by side.</summary>
+    private static async Task<CatalogFindings> AskCatalogAsync(
+        MicrosoftUpdateCatalogSource catalog,
+        List<Device> queue,
         TargetPlatform platform,
         InstallHistory? history,
-        Dictionary<Device, List<DriverCandidate>> candidates,
-        Dictionary<Device, string> errors,
-        HashSet<Device> notChecked,
-        List<string> notes,
-        int reserve,
-        bool networkFirst,
-        bool stopWhenUnreachable,
         IProgress<CheckEvent>? progress,
         Action<string>? log,
         CancellationToken ct)
     {
-        bool HasUpdate(Device d) =>
-            DriverRanker.Check(d, platform, candidates[d]).Status == UpdateStatus.UpdateAvailable;
-        var queue = CatalogQueue(devices, candidates, platform, networkFirst);
+        var found = new Findings();
+        var errors = new Dictionary<Device, SourceException>();
         if (queue.Count == 0)
         {
-            return CatalogReach.NotAsked;
+            return new CatalogFindings(found, errors, CatalogReach.NotAsked);
         }
 
-        bool unreachable = false;
-        var quota = CatalogQuota.Default();
-        int budget = quota.Remaining;
-        progress?.Report(new CatalogStarted(queue.Count, quota.Remaining));
-        using var catalog = new MicrosoftUpdateCatalogSource(ResponseCache.Default("microsoft-catalog"), quota, log);
-        for (int i = 0; i < queue.Count; i++)
+        progress?.Report(new CatalogStarted(queue.Count));
+        int done = 0;
+        var order = new Lock();
+        var lookups = await catalog.FindAsync(
+            queue,
+            platform,
+            (device, candidate) => history is not null && CatalogRefusal.Find(history.Entries, device, candidate) is not null,
+            device =>
+            {
+                // WHY a lock: the devices finish on several threads, and the numbers must be reported in order.
+                lock (order)
+                {
+                    done++;
+                    progress?.Report(new CatalogProgressed(done, queue.Count, device.DisplayName));
+                }
+            },
+            ct).ConfigureAwait(false);
+        foreach (var (device, lookup) in lookups)
         {
-            var device = queue[i];
-
-            // WHY a full device's worth on top: a lookup may send up to that many requests, and the reserve must
-            // still be there after it.
-            if (reserve > 0 && quota.Remaining < reserve + MicrosoftUpdateCatalogSource.MaxRequestsPerDevice)
+            found.Of(device).AddRange(WithoutRefused(device, lookup.Candidates, history, found.Notes));
+            if (lookup.Error is { } error)
             {
-                log?.Invoke($"Catalog requests left for the graphics check: {quota.Remaining}; remaining devices not checked.");
-                notChecked.UnionWith(queue.Skip(i));
-                break;
+                errors[device] = error;
+                log?.Invoke($"Catalog lookup not complete for {device.DisplayName}: {error.Message}");
             }
-
-            progress?.Report(new CatalogDeviceStarted(i + 1, queue.Count, device.DisplayName));
-            try
-            {
-                candidates[device].AddRange(WithoutRefused(device, await catalog.FindCandidatesAsync(device, platform, ct).ConfigureAwait(false), history, notes));
-            }
-            catch (SourceQuotaException ex)
-            {
-                log?.Invoke(ex.Message);
-                notChecked.UnionWith(queue.Skip(i));
-                break;
-            }
-            catch (SourceException ex) when (stopWhenUnreachable && IsUnreachable(ex))
-            {
-                log?.Invoke($"No connection, so the catalog is not asked any further: {ex.Message}");
-                notChecked.UnionWith(queue.Skip(i));
-                unreachable = true;
-                break;
-            }
-            catch (SourceException ex) when (HasUpdate(device))
-            {
-                // The maker's offer still stands; an error would hide it.
-                log?.Invoke($"Catalog failed for {device.DisplayName}: {ex.Message}");
-            }
-            catch (SourceException ex)
-            {
-                errors[device] = ex.Message;
-            }
-
-            progress?.Report(new CatalogProgressed(i + 1, queue.Count, quota.Remaining));
         }
 
-        progress?.Report(new CatalogFinished());
-        return unreachable ? CatalogReach.Unreachable : quota.Remaining == budget ? CatalogReach.NotAsked : CatalogReach.Asked;
+        int later = errors.Values.Count(e => e is SourceBusyException);
+        progress?.Report(new CatalogFinished(queue.Count - later, later));
+        var reach = catalog.Answered ? CatalogReach.Asked : errors.Values.Any(e => e.IsUnreachable) ? CatalogReach.Unreachable : CatalogReach.NotAsked;
+        return new CatalogFindings(found, errors, reach);
     }
 
     /// <summary>What a round learned about the connection to the Microsoft Update Catalog.</summary>
@@ -661,8 +733,4 @@ public static class UpdateChecker
     /// </summary>
     internal static bool IsOffline(bool wuaFailed, bool makerAnswered, CatalogReach reach, Func<bool> mayHaveInternet) =>
         wuaFailed && !makerAnswered && (reach == CatalogReach.Unreachable || (reach == CatalogReach.NotAsked && !mayHaveInternet()));
-
-    /// <summary>The request never got to the server: its name was not found, or nothing answered there.</summary>
-    internal static bool IsUnreachable(SourceException ex) =>
-        ex.InnerException is HttpRequestException { HttpRequestError: HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError };
 }

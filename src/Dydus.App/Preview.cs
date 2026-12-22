@@ -202,12 +202,18 @@ internal static partial class Preview
         HardwareDump dump, TargetPlatform platform, InstallHistory? history, IProgress<CheckEvent> progress, Action<string> log, CancellationToken ct)
     {
         var notes = new List<string>();
+        var catalog = CheckCatalogAsync(progress, log, ct);
         progress.Report(new WindowsUpdateStarted(_pc.Rows.Count));
         await Wait(_pc.Offline ? 3 : 12, ct).ConfigureAwait(false);
         if (_pc.WindowsUpdateError is { } error)
         {
             notes.Add($"Windows Update failed: {error}");
             progress.Report(new WindowsUpdateFailed(error));
+        }
+
+        else
+        {
+            progress.Report(new WindowsUpdateFinished(_pc.Rows.Count(r => r.Newer?.Source == DriverCandidate.WindowsUpdateSourceName)));
         }
 
         if (_pc.Maker is { } maker)
@@ -217,17 +223,7 @@ internal static partial class Preview
             progress.Report(new OemCatalogFinished(maker, _pc.AcerPack?.Model ?? _pc.System.SystemProductName));
         }
 
-        var queue = _pc.Rows.Where(r => r.Newer?.Source != DriverCandidate.WindowsUpdateSourceName).ToList();
-        progress.Report(new CatalogStarted(queue.Count, 18));
-        for (int i = 0; i < queue.Count && !queue[i].Pending; i++)
-        {
-            progress.Report(new CatalogDeviceStarted(i + 1, queue.Count, queue[i].Device.DisplayName));
-            log($"GET https://www.catalog.update.microsoft.com/Search.aspx?q={queue[i].Device.HardwareIds[0]}");
-            await Wait(_pc.Offline ? 0.2 : 1.2, ct).ConfigureAwait(false);
-            progress.Report(new CatalogProgressed(i + 1, queue.Count, 18 - (18 * (i + 1) / queue.Count(q => !q.Pending))));
-        }
-
-        progress.Report(new CatalogFinished());
+        await catalog.ConfigureAwait(false);
         return new CheckRun([.. _pc.Rows.Select(r => ResultOf(r, catalogDone: false))], notes, _pc.WindowsUpdateError is not null, GpuDevices.Find(dump.Devices), _pc.CardParts)
         {
             AcerPack = _pc.AcerPack,
@@ -236,6 +232,21 @@ internal static partial class Preview
                 ? [.. dump.Devices.Where(RealtekLan.IsRealtekLan).Select(d => new RealtekLanNote(d, d.Driver!.Version!, release))]
                 : [],
         };
+    }
+
+    /// <summary>The catalog's part of a check, next to the other sources as in a real one.</summary>
+    private static async Task CheckCatalogAsync(IProgress<CheckEvent> progress, Action<string> log, CancellationToken ct)
+    {
+        progress.Report(new CatalogStarted(_pc.Rows.Count));
+        var queue = _pc.Rows.Where(r => !r.Pending).ToList();
+        for (int i = 0; i < queue.Count; i++)
+        {
+            log($"GET https://www.catalog.update.microsoft.com/Search.aspx?q={queue[i].Device.HardwareIds[0]}");
+            await Wait(_pc.Offline ? 0.2 : 0.7, ct).ConfigureAwait(false);
+            progress.Report(new CatalogProgressed(i + 1, _pc.Rows.Count, queue[i].Device.DisplayName));
+        }
+
+        progress.Report(new CatalogFinished(queue.Count, _pc.Rows.Count - queue.Count));
     }
 
     private static long _catalogFreeAt;
@@ -257,7 +268,7 @@ internal static partial class Preview
         for (int i = 0; i < pending; i++)
         {
             await Wait(1.2, ct).ConfigureAwait(false);
-            progress.Report(new CatalogProgressed(i + 1, pending, 18));
+            progress.Report(new CatalogProgressed(i + 1, pending, ""));
         }
 
         return previous with { Results = [.. _pc.Rows.Select(r => ResultOf(r, catalogDone: true))] };

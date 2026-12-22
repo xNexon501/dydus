@@ -47,4 +47,32 @@ public class ResponseCacheTests
             Directory.Delete(dir, recursive: true);
         }
     }
+
+    [Fact]
+    public void Set_FirstWrite_DeletesExpiredEntriesOnly()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "dydus-tests-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(dir);
+            string old = Path.Combine(dir, "old.html"), fresh = Path.Combine(dir, "fresh.html"), notOurs = Path.Combine(dir, "note.txt");
+            foreach (string file in (string[])[old, fresh, notOurs])
+            {
+                File.WriteAllText(file, "x");
+            }
+
+            File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddHours(-2));
+            File.SetLastWriteTimeUtc(notOurs, DateTime.UtcNow.AddHours(-2));
+
+            new ResponseCache(dir, TimeSpan.FromHours(1)).Set("https://example.test/a", "a");
+
+            Assert.False(File.Exists(old));
+            Assert.True(File.Exists(fresh));
+            Assert.True(File.Exists(notOurs));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
 }

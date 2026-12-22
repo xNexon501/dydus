@@ -111,7 +111,7 @@ public sealed partial class GpuPage : Page
     }
 
     /// <summary>The cards have to be checked again before anything is said about them.</summary>
-    private void Forget()
+    internal void Forget()
     {
         Checks = null;
         _statesRead = null;
@@ -665,7 +665,7 @@ public sealed partial class GpuPage : Page
             case DownloadProgressed p:
                 card.Downloading(p.Progress);
                 break;
-            case CatalogQuotaWait q:
+            case CatalogBusyWait q:
                 card.Busy(RunText.CatalogWait(q.Wait));
                 break;
             case DownloadFinished:

@@ -77,7 +77,7 @@ public static class GpuChecker
             {
                 if (gpu.Vendor == GpuVendor.Intel)
                 {
-                    catalog ??= new MicrosoftUpdateCatalogSource(ResponseCache.Default("microsoft-catalog"), CatalogQuota.Default(), log);
+                    catalog ??= new MicrosoftUpdateCatalogSource(ResponseCache.Default("microsoft-catalog"), CatalogPace.Shared, log);
                     checks.Add(await CheckIntelAsync(catalog, gpu, TargetPlatform.FromSystemInfo(system), history, ct).ConfigureAwait(false));
                     continue;
                 }
@@ -99,12 +99,6 @@ public static class GpuChecker
 
     /// <summary>The version of the AMD card's driver as AMD writes it, or null when the driver doesn't say.</summary>
     internal static string? AmdVersionOf(Device device) => AmdRelease.MarketingVersion(DriverKey.ReadString(device.InstanceId, AmdVersionValue));
-
-    /// <summary>
-    /// Catalog requests one Intel GPU's check may need (searches plus a details page). The Drivers check leaves this
-    /// many per Intel GPU, so the GPU check that follows "Scan my PC" doesn't run out of the catalog's budget.
-    /// </summary>
-    public static int CatalogRequestsPerIntelGpu => MicrosoftUpdateCatalogSource.MaxRequestsPerDevice;
 
     /// <summary>
     /// Intel's page that finds the right driver for the PC, shown when the catalog has nothing newer. WHY only a link:

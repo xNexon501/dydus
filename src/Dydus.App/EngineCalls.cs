@@ -26,12 +26,12 @@ internal sealed record EngineCalls
     public Func<HardwareDump> TakeDump { get; init; } = UpdateChecker.TakeDump;
 
     public Func<HardwareDump, TargetPlatform, InstallHistory?, IProgress<CheckEvent>, Action<string>, CancellationToken, Task<CheckRun>> Check { get; init; } =
-        (dump, platform, history, progress, log, ct) => UpdateChecker.CheckAsync(dump, platform, fromDump: false, graphicsCheckFollows: true, history, progress, log, ct);
+        (dump, platform, history, progress, log, ct) => UpdateChecker.CheckAsync(dump, platform, fromDump: false, history, progress, log, ct);
 
     public Func<CheckRun, TargetPlatform, InstallHistory?, IProgress<CheckEvent>, Action<string>, CancellationToken, Task<CheckRun>> ContinueCheck { get; init; } = UpdateChecker.ContinueAsync;
 
-    /// <summary>How long until the Microsoft Update Catalog's whole request budget is free again.</summary>
-    public Func<TimeSpan> CatalogWait { get; init; } = () => CatalogQuota.Default().UntilFull;
+    /// <summary>How long until the Microsoft Update Catalog can be asked again, after it asked to slow down.</summary>
+    public Func<TimeSpan> CatalogWait { get; init; } = () => CatalogPace.Shared.RetryIn;
 
     public Func<AcerPack, HardwareDump, TargetPlatform, InstallHistory?, IProgress<AcerPackEvent>, Action<string>, CancellationToken, Task<AcerPackCheck>> CheckAcerPack { get; init; } = AcerPacks.CheckAsync;
 

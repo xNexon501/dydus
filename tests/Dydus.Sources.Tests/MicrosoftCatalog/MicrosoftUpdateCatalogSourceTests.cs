@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Net;
+using System.Text;
 using System.Text.RegularExpressions;
 using Dydus.Core.Drivers;
 using Dydus.Core.Hardware;
@@ -7,407 +9,448 @@ using Dydus.Sources.MicrosoftCatalog;
 
 namespace Dydus.Sources.Tests.MicrosoftCatalog;
 
-public class MicrosoftUpdateCatalogSourceTests
+public sealed partial class MicrosoftUpdateCatalogSourceTests : IDisposable
 {
+    private const string Win11 = "Windows 11 Client, version 24H2 and later, Servicing Drivers";
+    private const string Subsys = @"PCI\VEN_1234&DEV_0001&SUBSYS_00010001";
+    private const string General = @"PCI\VEN_1234&DEV_0001";
+
     private static readonly TargetPlatform _win11 = new("amd64", 10, 0, 26300);
 
-    /// <summary>No pacing, so tests stay fast.</summary>
-    private static CatalogClient FastClient(FakeHandler handler, ResponseCache? cache = null, CatalogQuota? quota = null) =>
-        new(handler, cache, TimeSpan.Zero, quota);
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "Dydus.Tests", Guid.NewGuid().ToString("N"));
+    private readonly FakeSyncService _service = new();
+    private readonly Dictionary<string, List<(Guid Id, string Title, string Products, string Date, string Version)>> _pages = new(StringComparer.OrdinalIgnoreCase);
+    private readonly FakeHandler _catalog;
 
-    [Fact]
-    public async Task Client_BusyPage_NoRetryNothingCachedAndCatalogBlocked()
+    public MicrosoftUpdateCatalogSourceTests()
     {
-        string dir = Path.Combine(Path.GetTempPath(), "Dydus.Tests", Guid.NewGuid().ToString("N"));
-        try
+        _catalog = new FakeHandler(uri => uri.AbsolutePath == "/Search.aspx" ? FakeHandler.Html(Page(Query(uri))) : new HttpResponseMessage(HttpStatusCode.NotFound));
+    }
+
+    public void Dispose()
+    {
+        _service.Dispose();
+        _catalog.Dispose();
+        if (Directory.Exists(_dir))
         {
-            var cache = new ResponseCache(dir, TimeSpan.FromHours(1));
-            var handler = new FakeHandler(_ => FakeHandler.Html(Fixtures.SearchBusy));
-            using var client = FastClient(handler, cache);
-            var ct = TestContext.Current.CancellationToken;
-
-            await Assert.ThrowsAsync<SourceQuotaException>(() => client.GetAsync("Search.aspx?q=x", CatalogParser.ParseSearch, ct));
-            Assert.Single(handler.Requests);
-            Assert.False(cache.TryGet(new Uri(CatalogClient.BaseUri, "Search.aspx?q=x").AbsoluteUri, out _));
-
-            // Busy answers count against the quota, so the next request is not even sent.
-            await Assert.ThrowsAsync<SourceQuotaException>(() => client.GetAsync("Search.aspx?q=y", CatalogParser.ParseSearch, ct));
-            Assert.Single(handler.Requests);
+            Directory.Delete(_dir, recursive: true);
         }
-        finally
+    }
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private MicrosoftUpdateCatalogSource Source(HttpMessageHandler? catalog = null, ResponseCache? cache = null, CatalogPace? pace = null) =>
+        new(new CatalogClient(catalog ?? _catalog, cache, TimeSpan.Zero, pace), new SyncServiceClient(_service), cache);
+
+    /// <summary>"PCI\X" for a search by date, "PCI\X|version" for one by version.</summary>
+    private static string Query(Uri uri)
+    {
+        var match = QueryPattern().Match(uri.Query);
+        return Uri.UnescapeDataString(match.Groups["q"].Value) + (match.Groups["sort"].Value == "DriverVerVersion" ? "|version" : "");
+    }
+
+    private IEnumerable<string> Searches => _catalog.Requests.Where(u => u.AbsolutePath == "/Search.aspx").Select(Query);
+
+    private string Page(string query)
+    {
+        if (!_pages.TryGetValue(query, out var rows))
         {
-            if (Directory.Exists(dir))
+            return Fixtures.SearchNoResults;
+        }
+
+        var html = new StringBuilder("<table id=\"ctl00_catalogBody_updateMatches\">");
+        foreach (var (row, i) in rows.Select((r, i) => (r, i)))
+        {
+            string[] cells = [row.Title, row.Products, "Drivers (Other Hardware)", row.Date, row.Version, "1.0 MB <span id=\"" + row.Id + "_originalSize\">1048576</span>"];
+            for (int c = 0; c < cells.Length; c++)
             {
-                Directory.Delete(dir, recursive: true);
+                html.Append(CultureInfo.InvariantCulture, $"<td id=\"{row.Id}_C{c + 1}_R{i}\">{cells[c]}</td>");
             }
         }
+
+        return html.Append("</table>").ToString();
     }
 
-    [Fact]
-    public async Task Client_StopsAtTheBudgetWithoutSending()
+    /// <summary>A driver in the search for <paramref name="query"/> and, with these IDs, in the sync service.</summary>
+    private Guid Driver(string query, string version, string[] ids, string date = "2026-01-01", string? title = null, string products = Win11, string system = "amd64.10.0", bool described = true)
     {
-        var handler = new FakeHandler(_ => FakeHandler.Html("ok"));
-        using var client = FastClient(handler);
-        var ct = TestContext.Current.CancellationToken;
+        title ??= $"Maker System Driver Update ({version})";
+        var id = described ? _service.Add(title, version, date, ids, system) : Guid.NewGuid();
+        Row(query, id, title, version, date, products);
+        return id;
+    }
 
-        for (int i = 0; i < CatalogQuota.MaxRequests; i++)
+    private void Row(string query, Guid id, string title, string version, string date = "2026-01-01", string products = Win11)
+    {
+        if (!_pages.TryGetValue(query, out var rows))
         {
-            await client.GetAsync($"Search.aspx?q={i}", html => html, ct);
+            _pages[query] = rows = [];
         }
 
-        await Assert.ThrowsAsync<SourceQuotaException>(() => client.GetAsync("Search.aspx?q=last", html => html, ct));
-        Assert.Equal(CatalogQuota.MaxRequests, handler.Requests.Count);
+        rows.Add((id, title, products, DateOnly.Parse(date, CultureInfo.InvariantCulture).ToString("M/d/yyyy", CultureInfo.InvariantCulture), version));
+    }
+
+    private static Device Dev(string? version = "1.0", string match = General, string instance = "1") => new()
+    {
+        InstanceId = instance,
+        FriendlyName = "Device " + instance,
+        HardwareIds = [Subsys, General],
+        Driver = version is null ? null : new InstalledDriver { Version = version, Date = new DateOnly(2020, 1, 1), InfPath = "oem1.inf", MatchingDeviceId = match },
+    };
+
+    private static DriverOffer? Best(Device device, IEnumerable<DriverCandidate> candidates) => DriverRanker.Check(device, _win11, candidates).Best;
+
+    [Fact]
+    public async Task EveryIdOfTheDeviceIsSearched_NotOnlyTheFirstWithResults()
+    {
+        // The maker's newest driver is only listed under the other ID.
+        Driver(General, "2.0", [General]);
+        var newest = Driver(Subsys, "3.0", [Subsys]);
+        using var source = Source();
+        var device = Dev();
+
+        var found = await source.FindCandidatesAsync(device, _win11, Ct);
+
+        Assert.Equal([General, Subsys], Searches.Order());
+        Assert.Equal(newest.ToString(), Best(device, found)?.Candidate.Id);
     }
 
     [Fact]
-    public async Task Client_WithWait_WaitsForTheBudgetInsteadOfFailing()
+    public async Task ManyDevices_AreDescribedInOneRequest()
     {
-        var now = new DateTime(2026, 12, 7, 6, 0, 0, DateTimeKind.Utc);
-        var quota = new CatalogQuota(utcNow: () => now);
-        var waits = new List<TimeSpan>();
-        var handler = new FakeHandler(_ => FakeHandler.Html("ok"));
-
-        // The wait moves the fake clock instead of sleeping.
-        using var client = new CatalogClient(handler, null, TimeSpan.Zero, quota, waitForQuota: (wait, _) =>
+        for (int i = 0; i < 8; i++)
         {
-            waits.Add(wait);
-            now += wait;
-            return Task.CompletedTask;
-        });
-        var ct = TestContext.Current.CancellationToken;
-        for (int i = 0; i < CatalogQuota.MaxRequests; i++)
-        {
-            await client.GetAsync($"Search.aspx?q={i}", html => html, ct);
+            Driver($@"USB\VID_1234&PID_000{i}", "2.0", [$@"USB\VID_1234&PID_000{i}"]);
         }
 
-        Assert.Equal("ok", await client.GetAsync("Search.aspx?q=last", html => html, ct));
+        var devices = Enumerable.Range(0, 8).Select(i => new Device
+        {
+            InstanceId = $"{i}",
+            HardwareIds = [$@"USB\VID_1234&PID_000{i}"],
+            Driver = new InstalledDriver { Version = "1.0", InfPath = "oem1.inf", MatchingDeviceId = $@"USB\VID_1234&PID_000{i}" },
+        }).ToList();
+        using var source = Source();
+        var searched = new List<Device>();
 
-        Assert.Equal([CatalogQuota.Window], waits);
-        Assert.Equal(CatalogQuota.MaxRequests + 1, handler.Requests.Count);
+        var found = await source.FindAsync(devices, _win11, leaveOut: null, d => { lock (searched) { searched.Add(d); } }, Ct);
+
+        Assert.All(devices, d => Assert.NotNull(Best(d, found[d].Candidates)));
+        Assert.Equal(8, Assert.Single(_service.Asked).Ids.Count);
+        Assert.Equal(devices.Select(d => d.InstanceId), searched.Select(d => d.InstanceId).Order());
     }
 
     [Fact]
-    public async Task Client_WithWait_CancelledWhileWaiting_SendsNothing()
+    public async Task RowsPastTheFirstOnes_AreDescribedOnlyWhenNoneOfThoseFits()
     {
-        var quota = new CatalogQuota();
-        while (quota.TryTake())
+        // The newest ones are for ARM, need a newer driver date or belong to another device; the search can't tell.
+        for (int i = 0; i < MicrosoftUpdateCatalogSource.FirstDescriptions; i++)
         {
+            Driver(Subsys, $"9.{i}", [Subsys], system: "arm64.10.0");
         }
 
-        var handler = new FakeHandler(_ => FakeHandler.Html("ok"));
-        using var cancel = new CancellationTokenSource();
-        using var client = new CatalogClient(handler, null, TimeSpan.Zero, quota, waitForQuota: (wait, token) =>
-        {
-            cancel.Cancel();
-            return Task.Delay(wait, token);
-        });
+        var fits = Driver(Subsys, "2.0", [Subsys]);
+        using var source = Source();
+        var device = Dev(match: Subsys);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.GetAsync("Search.aspx?q=x", html => html, cancel.Token));
-        Assert.Empty(handler.Requests);
+        var found = await source.FindCandidatesAsync(device, _win11, Ct);
+
+        Assert.Equal(fits.ToString(), Best(device, found)?.Candidate.Id);
+        Assert.Equal([MicrosoftUpdateCatalogSource.FirstDescriptions, 1], _service.Asked.Select(a => a.Ids.Count));
+
+        // With a fitting one among the first, the rest is never asked for.
+        Driver(Subsys, "9.9", [Subsys]);
+        _service.Asked.Clear();
+        using var again = Source();
+        Assert.Equal(new DriverVersion(9, 9, 0, 0), Best(device, await again.FindCandidatesAsync(device, _win11, Ct))?.Candidate.Version);
+        Assert.Equal(MicrosoftUpdateCatalogSource.FirstDescriptions, Assert.Single(_service.Asked).Ids.Count);
     }
 
     [Fact]
-    public async Task Client_WithWait_BusyPageStillThrows()
+    public async Task DriverTheCallerLeavesOut_DoesNotEndTheSearch()
     {
-        var handler = new FakeHandler(_ => FakeHandler.Html(Fixtures.SearchBusy));
-        int waited = 0;
-        using var client = new CatalogClient(handler, null, TimeSpan.Zero, new CatalogQuota(), waitForQuota: (_, _) =>
+        for (int i = 0; i < MicrosoftUpdateCatalogSource.FirstDescriptions; i++)
         {
-            waited++;
-            return Task.CompletedTask;
-        });
-
-        await Assert.ThrowsAsync<SourceQuotaException>(() => client.GetAsync("Search.aspx?q=x", CatalogParser.ParseSearch, TestContext.Current.CancellationToken));
-        Assert.Single(handler.Requests);
-        Assert.Equal(0, waited);
-    }
-
-    [Fact]
-    public async Task Client_CacheHitsCostNoBudget()
-    {
-        string dir = Path.Combine(Path.GetTempPath(), "Dydus.Tests", Guid.NewGuid().ToString("N"));
-        try
-        {
-            var cache = new ResponseCache(dir, TimeSpan.FromHours(1));
-            var handler = new FakeHandler(_ => FakeHandler.Html("ok"));
-            var quota = new CatalogQuota();
-            using var client = FastClient(handler, cache, quota);
-            var ct = TestContext.Current.CancellationToken;
-
-            await client.GetAsync("Search.aspx?q=x", html => html, ct);
-            await client.GetAsync("Search.aspx?q=x", html => html, ct);
-
-            Assert.Single(handler.Requests);
-            Assert.Equal(CatalogQuota.MaxRequests - 1, quota.Remaining);
-        }
-        finally
-        {
-            if (Directory.Exists(dir))
-            {
-                Directory.Delete(dir, recursive: true);
-            }
-        }
-    }
-
-    [Fact]
-    public async Task Client_PacesRequestStarts()
-    {
-        var handler = new FakeHandler(_ => FakeHandler.Html("ok"));
-        using var client = new CatalogClient(handler, minInterval: TimeSpan.FromMilliseconds(100));
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-
-        await Task.WhenAll(Enumerable.Range(0, 4).Select(i =>
-            client.GetAsync($"Search.aspx?q={i}", html => html, TestContext.Current.CancellationToken)));
-
-        // Four starts 100 ms apart: the last one can't begin before 300 ms.
-        Assert.True(sw.ElapsedMilliseconds >= 290, $"took {sw.ElapsedMilliseconds} ms");
-    }
-
-    [Fact]
-    public async Task Client_NeverHasMoreThanOneRequestInFlight()
-    {
-        int inFlight = 0, maxInFlight = 0;
-        var handler = new FakeHandler(_ =>
-        {
-            int now = Interlocked.Increment(ref inFlight);
-            InterlockedMax(ref maxInFlight, now);
-            Thread.Sleep(50);
-            Interlocked.Decrement(ref inFlight);
-            return FakeHandler.Html("ok");
-        });
-        using var client = new CatalogClient(handler, minInterval: TimeSpan.Zero);
-
-        // Task.Run: the fake handler blocks, so without it the callers would run one after another anyway.
-        await Task.WhenAll(Enumerable.Range(0, 4).Select(i => Task.Run(() =>
-            client.GetAsync($"Search.aspx?q={i}", html => html, TestContext.Current.CancellationToken))));
-
-        Assert.Equal(4, handler.Requests.Count);
-        Assert.Equal(1, maxInFlight);
-    }
-
-    private static void InterlockedMax(ref int target, int value)
-    {
-        int current;
-        while (value > (current = Volatile.Read(ref target)) && Interlocked.CompareExchange(ref target, value, current) != current)
-        {
-        }
-    }
-
-    /// <summary>The catalog as recorded: the AX210 SUBSYS search, an empty search for anything else, one details page.</summary>
-    private static FakeHandler RecordedCatalog() => new(uri =>
-    {
-        string url = Uri.UnescapeDataString(uri.PathAndQuery);
-        if (url.StartsWith("/Search.aspx", StringComparison.Ordinal))
-        {
-            bool ax210 = url.Contains($"q={Fixtures.Ax210Subsys}&scol=", StringComparison.OrdinalIgnoreCase);
-            return FakeHandler.Html(ax210 ? Fixtures.SearchAx210 : Fixtures.SearchNoResults);
+            Driver(Subsys, "9.0", [Subsys]);
         }
 
-        return url.EndsWith(Fixtures.Ax210UpdateId, StringComparison.OrdinalIgnoreCase)
-            ? FakeHandler.Html(Fixtures.DetailsAx210)
-            : new HttpResponseMessage(HttpStatusCode.NotFound);
-    });
+        Driver(Subsys, "2.0", [Subsys]);
+        using var source = Source();
+        var device = Dev(match: Subsys);
 
-    [Fact]
-    public void QueryIds_InstalledMatchFirstThenTheMostSpecificId()
-    {
-        // Installed driver matched on ...&SUBSYS_00208086 (index 1): that ID first, then the one with REV.
-        var ids = MicrosoftUpdateCatalogSource.QueryIds(Fixtures.DevPcAx210());
+        var found = await source.FindAsync([device], _win11, (_, c) => c.Version.ToString() == "9.0.0.0" || c.Version.ToString() == "9.0", searched: null, Ct);
 
-        Assert.Equal([Fixtures.Ax210Subsys, Fixtures.DevPcAx210().HardwareIds[0]], ids);
+        Assert.Contains(found[device].Candidates, c => c.Version == new DriverVersion(2, 0, 0, 0));
     }
 
     [Fact]
-    public void QueryIds_InstalledMatchOnACompatibleId_IsSearched()
+    public async Task Extension_IsNeverACandidate()
     {
-        // Intel ME Interface: the INF lists PCI\VEN_8086&DEV_43E0, which Windows reports as a compatible ID.
-        const string meiDev = "PCI\\VEN_8086&DEV_43E0";
-        var mei = Fixtures.DevPcDevices().First(d => d.Driver?.MatchingDeviceId == meiDev);
+        Driver(Subsys, "27.0.2.20", [Subsys], title: "Huawei Device Co., Ltd. - Extension - 27.0.2.20");
+        Driver(Subsys, "27.0.2.21", [Subsys], title: "Maker Extension Driver Update (27.0.2.21)");
+        var driver = Driver(Subsys, "2.0", [Subsys]);
+        using var source = Source();
 
-        var ids = MicrosoftUpdateCatalogSource.QueryIds(mei);
+        var found = await source.FindCandidatesAsync(Dev(match: Subsys), _win11, Ct);
 
-        Assert.Equal([meiDev, mei.HardwareIds[0]], ids);
+        Assert.Equal([driver.ToString()], found.Select(c => c.Id));
     }
 
     [Fact]
-    public void QueryIds_SkipsIdsWithBraces()
+    public async Task PageFullOfOneDate_IsAlsoAskedByVersion()
     {
-        var device = Fixtures.DevPcAx210() with
+        for (int i = 0; i < MicrosoftUpdateCatalogSource.RowsPerPage; i++)
         {
-            Driver = null,
-            HardwareIds = ["BTHENUM\\{0000111e-0000-1000-8000-00805f9b34fb}_VID&0001004c_PID&2024", "BTHENUM\\Plain"],
-            CompatibleIds = [],
-        };
+            Driver(Subsys, "10.1.36.6", [Subsys], date: "1968-07-18");
+        }
 
-        Assert.Equal(["BTHENUM\\Plain"], MicrosoftUpdateCatalogSource.QueryIds(device));
+        var newest = Driver(Subsys + "|version", "10.1.36.7", [Subsys], date: "1968-07-18");
+        using var source = Source();
+        var device = Dev(match: Subsys) with { Driver = new InstalledDriver { Version = "10.1.1.1", Date = new DateOnly(1968, 7, 18), InfPath = "oem1.inf", MatchingDeviceId = Subsys } };
+
+        var found = await source.FindCandidatesAsync(device, _win11, Ct);
+
+        Assert.Equal([Subsys, Subsys + "|version"], Searches);
+        Assert.Equal(newest.ToString(), Best(device, found)?.Candidate.Id);
     }
 
     [Fact]
-    public void QueryIds_DeviceWithoutDriver_CappedAndIncludesCompatibleIds()
+    public async Task NothingNewer_IsUpToDateWithoutADescription()
     {
-        var device = Fixtures.DevPcAx210() with { Driver = null };
+        Driver(Subsys, "1.0", [Subsys]);
+        using var source = Source();
+        var device = Dev(match: Subsys);
 
-        var ids = MicrosoftUpdateCatalogSource.QueryIds(device);
+        var candidate = Assert.Single(await source.FindCandidatesAsync(device, _win11, Ct));
 
-        Assert.Equal(MicrosoftUpdateCatalogSource.MaxQueriesPerDevice, ids.Count);
-    }
-
-    /// <summary>The dev PC's AX210 with an older driver than the catalog's newest, so its details page is read.</summary>
-    private static Device OlderAx210()
-    {
-        var device = Fixtures.DevPcAx210();
-        return device with { Driver = device.Driver! with { Version = "24.20.0.4" } };
-    }
-
-    [Fact]
-    public async Task FindCandidates_UpToDateDevice_NeedsNoDetailsPage()
-    {
-        var handler = RecordedCatalog();
-        using var source = new MicrosoftUpdateCatalogSource(FastClient(handler));
-        var device = Fixtures.DevPcAx210();
-
-        var candidates = await source.FindCandidatesAsync(device, _win11, TestContext.Current.CancellationToken);
-
-        var candidate = Assert.Single(candidates);
-        Assert.Equal(Fixtures.Ax210UpdateId, candidate.Id);
-        Assert.Equal(new DriverVersion(24, 40, 0, 4), candidate.Version);
-        Assert.Equal(26100, candidate.MinOsBuild);
+        Assert.Empty(_service.Asked);
+        Assert.Equal([Subsys], candidate.HardwareIds);
         Assert.Equal(MicrosoftUpdateCatalogSource.SourceName, candidate.Source);
-        Assert.Equal([Fixtures.Ax210Subsys], candidate.HardwareIds);
-        var search = Assert.Single(handler.Requests);
-        Assert.EndsWith("/Search.aspx", search.AbsolutePath, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal("https://www.catalog.update.microsoft.com", search.GetLeftPart(UriPartial.Authority));
-
-        // The installed driver is exactly this version: the ranker reports the device as up to date, with no offer.
-        var check = DriverRanker.Check(device, _win11, candidates);
+        Assert.Equal(26100, candidate.MinOsBuild);
+        var check = DriverRanker.Check(device, _win11, [candidate]);
         Assert.Equal(UpdateStatus.UpToDate, check.Status);
         Assert.Null(check.Best);
     }
 
-    [Fact]
-    public async Task FindCandidates_OlderDriver_ReadsOneDetailsPageAndOffersIt()
+    [Theory]
+    [InlineData("Windows Server 2025 and later, Servicing Drivers")]
+    [InlineData("Windows 11 Client, version 26H1 and later, Servicing Drivers")]
+    public async Task RowsForAnotherWindows_AreLeftOut(string products)
     {
-        var handler = RecordedCatalog();
-        using var source = new MicrosoftUpdateCatalogSource(FastClient(handler));
+        Driver(Subsys, "2.0", [Subsys], products: products);
+        using var source = Source();
+
+        Assert.Empty(await source.FindCandidatesAsync(Dev(match: Subsys), _win11, Ct));
+        Assert.Empty(_service.Asked);
+    }
+
+    [Fact]
+    public async Task DeviceWithoutADriver_GetsAnyFittingVersion()
+    {
+        Driver(Subsys, "0.5", [Subsys]);
+        using var source = Source();
+        var device = Dev(version: null);
+
+        Assert.NotNull(Best(device, await source.FindCandidatesAsync(device, _win11, Ct)));
+    }
+
+    [Fact]
+    public async Task ServiceDown_TheDetailsPageAnswersInstead()
+    {
+        _service.Down = HttpStatusCode.ServiceUnavailable;
+        var recorded = new FakeHandler(uri => uri.AbsolutePath == "/Search.aspx"
+            ? FakeHandler.Html(Query(uri) == Fixtures.Ax210Subsys ? Fixtures.SearchAx210 : Fixtures.SearchNoResults)
+            : FakeHandler.Html(DetailsPageOf(uri)));
+        using var source = Source(recorded);
         var device = OlderAx210();
 
-        var candidates = await source.FindCandidatesAsync(device, _win11, TestContext.Current.CancellationToken);
+        var found = await source.FindAsync([device], _win11, leaveOut: null, searched: null, Ct);
 
-        var candidate = Assert.Single(candidates);
-        Assert.Equal(new DriverVersion(24, 40, 0, 4), candidate.Version);
-        Assert.Contains(Fixtures.Ax210Subsys, candidate.HardwareIds, StringComparer.OrdinalIgnoreCase);
-        Assert.True(candidate.HardwareIds.Count > 1, "the hardware IDs come from the details page");
-        Assert.Equal(2, handler.Requests.Count);
-        Assert.Equal(UpdateStatus.UpdateAvailable, DriverRanker.Check(device, _win11, candidates).Status);
+        // The recorded page has the newest version once per Windows version; the first details page settles it.
+        Assert.Equal(new DriverVersion(24, 40, 0, 4), Best(device, found[device].Candidates)?.Candidate.Version);
+        Assert.Single(recorded.Requests, u => u.AbsolutePath == "/ScopedViewInline.aspx");
     }
 
     [Fact]
-    public void NotNewerFromSearch_NeverForADeviceWithoutADriverOrANewerRow()
+    public async Task ServiceDown_ReadsOnlyAFewDetailsPages()
     {
-        var rows = CatalogParser.ParseSearch(Fixtures.SearchAx210)
-            .Select(r => (Row: r, MinBuild: CatalogProducts.MinBuild(r.Products)))
-            .ToList();
-
-        Assert.Null(MicrosoftUpdateCatalogSource.NotNewerFromSearch(rows, Fixtures.Ax210Subsys, Fixtures.DevPcAx210() with { Driver = null }, _win11));
-        Assert.Null(MicrosoftUpdateCatalogSource.NotNewerFromSearch(rows, Fixtures.Ax210Subsys, OlderAx210(), _win11));
-        Assert.Null(MicrosoftUpdateCatalogSource.NotNewerFromSearch(rows, Fixtures.Ax210Subsys, Fixtures.DevPcAx210(), new TargetPlatform("amd64", 10, 0, 10240)));
-        Assert.NotNull(MicrosoftUpdateCatalogSource.NotNewerFromSearch(rows, Fixtures.Ax210Subsys, Fixtures.DevPcAx210(), _win11));
-    }
-
-    [Fact]
-    public async Task FindCandidates_StopsSearchingAtTheFirstIdWithResults()
-    {
-        var handler = RecordedCatalog();
-        using var source = new MicrosoftUpdateCatalogSource(FastClient(handler));
-        var device = Fixtures.DevPcAx210() with { Driver = null, HardwareIds = [Fixtures.Ax210Subsys, "PCI\\VEN_8086&DEV_2725"] };
-
-        await source.FindCandidatesAsync(device, _win11, TestContext.Current.CancellationToken);
-
-        // One search that found rows, one details page: the second ID is never searched.
-        Assert.Equal(2, handler.Requests.Count);
-    }
-
-    [Fact]
-    public async Task Client_SameRequestBusyTwiceInARow_IsSkippedWithoutSending()
-    {
-        var now = new DateTime(2026, 11, 29, 6, 0, 0, DateTimeKind.Utc);
-        var quota = new CatalogQuota(utcNow: () => now);
-        var handler = new FakeHandler(_ => FakeHandler.Html(Fixtures.SearchBusy));
-        using var client = FastClient(handler, quota: quota);
-        var ct = TestContext.Current.CancellationToken;
-
-        await Assert.ThrowsAsync<SourceQuotaException>(() => client.GetAsync("Search.aspx?q=x", CatalogParser.ParseSearch, ct));
-        now += CatalogQuota.Window;
-        await Assert.ThrowsAsync<SourceQuotaException>(() => client.GetAsync("Search.aspx?q=x", CatalogParser.ParseSearch, ct));
-        now += CatalogQuota.Window;
-
-        await Assert.ThrowsAsync<CatalogRequestSkippedException>(() => client.GetAsync("Search.aspx?q=x", CatalogParser.ParseSearch, ct));
-        Assert.Equal(2, handler.Requests.Count);
-        Assert.Equal(CatalogQuota.MaxRequests, quota.Remaining);
-    }
-
-    [Fact]
-    public async Task FindCandidates_SkippedSearch_MovesOnToTheNextId()
-    {
-        var now = new DateTime(2026, 11, 29, 6, 0, 0, DateTimeKind.Utc);
-        var quota = new CatalogQuota(utcNow: () => now);
-        var device = Fixtures.DevPcAx210();
-        string subsysUrl = new Uri(CatalogClient.BaseUri, MicrosoftUpdateCatalogSource.SearchUrl(Fixtures.Ax210Subsys)).AbsoluteUri;
-        string revUrl = new Uri(CatalogClient.BaseUri, MicrosoftUpdateCatalogSource.SearchUrl(device.HardwareIds[0])).AbsoluteUri;
-        quota.MarkBusy(subsysUrl);
-        quota.MarkBusy(subsysUrl);
-        now += CatalogQuota.Window;
-
-        var handler = RecordedCatalog();
-        using var source = new MicrosoftUpdateCatalogSource(FastClient(handler, quota: quota));
-        var candidates = await source.FindCandidatesAsync(device, _win11, TestContext.Current.CancellationToken);
-
-        // The recorded catalog has nothing for the REV ID, so nothing is found, but no error either.
-        Assert.Empty(candidates);
-        Assert.Equal(revUrl, Assert.Single(handler.Requests).AbsoluteUri);
-    }
-
-    private static HttpResponseMessage ErrorPageRedirect() => new(HttpStatusCode.Found)
-    {
-        Headers = { Location = new Uri("/Thanks.aspx?id=190", UriKind.Relative) },
-    };
-
-    [Fact]
-    public async Task Client_RedirectToTheErrorPage_IsSkippedFromThenOn()
-    {
-        var handler = new FakeHandler(_ => ErrorPageRedirect());
-        using var client = FastClient(handler);
-        var ct = TestContext.Current.CancellationToken;
-
-        await Assert.ThrowsAsync<CatalogRequestSkippedException>(() => client.GetAsync("ScopedViewInline.aspx?updateid=x", html => html, ct));
-        await Assert.ThrowsAsync<CatalogRequestSkippedException>(() => client.GetAsync("ScopedViewInline.aspx?updateid=x", html => html, ct));
-        Assert.Single(handler.Requests);
-    }
-
-    [Fact]
-    public async Task Client_RedirectElsewhere_IsAnError()
-    {
-        using var client = FastClient(new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.Found)
+        _service.Down = HttpStatusCode.ServiceUnavailable;
+        for (int i = 0; i < 10; i++)
         {
-            Headers = { Location = new Uri("https://evil.example/Thanks.aspx") },
-        }));
+            Driver(Subsys, $"{i + 2}.0", [Subsys]);
+        }
 
-        var ex = await Assert.ThrowsAsync<SourceException>(() =>
-            client.GetAsync("Search.aspx?q=x", html => html, TestContext.Current.CancellationToken));
-        Assert.IsNotType<CatalogRequestSkippedException>(ex);
+        // Every details page is gone, which says nothing about the device.
+        using var catalog = new FakeHandler(uri => uri.AbsolutePath == "/Search.aspx"
+            ? FakeHandler.Html(Page(Query(uri)))
+            : new HttpResponseMessage(HttpStatusCode.Found) { Headers = { Location = new Uri("/Thanks.aspx?id=190", UriKind.Relative) } });
+        using var source = Source(catalog);
+        var device = Dev(match: Subsys);
+
+        var found = await source.FindAsync([device], _win11, leaveOut: null, searched: null, Ct);
+
+        Assert.Empty(found[device].Candidates);
+        Assert.Null(found[device].Error);
+        Assert.Equal(MicrosoftUpdateCatalogSource.MaxDetailsPages, catalog.Requests.Count(u => u.AbsolutePath == "/ScopedViewInline.aspx"));
+    }
+
+    /// <summary>The recorded details page, for whichever of the driver's updates (one per Windows version) is asked for.</summary>
+    private static string DetailsPageOf(Uri uri) =>
+        Fixtures.DetailsAx210.Replace(Fixtures.Ax210UpdateId, uri.Query.Split('=')[^1], StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The dev PC's AX210 with an older driver than the catalog's newest.</summary>
+    private static Device OlderAx210()
+    {
+        var device = Fixtures.DevPcAx210();
+        return device with { Driver = device.Driver! with { Version = "24.20.0.4", Date = new DateOnly(2026, 1, 6) } };
     }
 
     [Fact]
-    public async Task FindCandidates_DetailsNoLongerServed_LeavesTheRowOut()
+    public async Task RecordedSearchAndDescriptions_FitTogether()
     {
-        var handler = new FakeHandler(uri =>
-            uri.AbsolutePath.EndsWith("Search.aspx", StringComparison.OrdinalIgnoreCase) ? FakeHandler.Html(Fixtures.SearchAx210) : ErrorPageRedirect());
-        using var source = new MicrosoftUpdateCatalogSource(FastClient(handler));
+        _service.AddRecorded("sync-ax210.xml");
+        using var catalog = new FakeHandler(uri => FakeHandler.Html(Query(uri) == Fixtures.Ax210Subsys ? Fixtures.SearchAx210 : Fixtures.SearchNoResults));
+        using var source = Source(catalog);
+        var device = OlderAx210();
 
-        var candidates = await source.FindCandidatesAsync(OlderAx210(), _win11, TestContext.Current.CancellationToken);
+        var best = Best(device, await source.FindCandidatesAsync(device, _win11, Ct));
 
-        Assert.Empty(candidates);
-        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal(new DriverVersion(24, 40, 0, 4), best?.Candidate.Version);
+        Assert.Equal(Fixtures.Ax210Subsys, best?.MatchedId, StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(new DateOnly(2026, 4, 13), best?.Candidate.Date);
+        Assert.Single(catalog.Requests);
+    }
+
+    [Fact]
+    public async Task BusySearch_IsReportedNextToWhatTheOthersFound()
+    {
+        var update = Driver(General, "2.0", [General]);
+        using var catalog = new FakeHandler(uri => FakeHandler.Html(Query(uri) == Subsys ? Fixtures.SearchBusy : Page(Query(uri))));
+        using var source = Source(catalog);
+        var device = Dev();
+
+        var found = await source.FindAsync([device], _win11, leaveOut: null, searched: null, Ct);
+
+        Assert.IsType<SourceBusyException>(found[device].Error);
+        Assert.Equal(update.ToString(), Best(device, found[device].Candidates)?.Candidate.Id);
+        Assert.True(source.Answered);
+    }
+
+    [Fact]
+    public async Task OneFailedDevice_DoesNotStopTheOthers()
+    {
+        Driver(Subsys, "2.0", [Subsys]);
+        using var catalog = new FakeHandler(uri => Query(uri) == Subsys ? FakeHandler.Html(Page(Subsys)) : new HttpResponseMessage(HttpStatusCode.InternalServerError));
+        using var source = Source(catalog);
+        var good = Dev(match: Subsys);
+        var bad = new Device { InstanceId = "2", HardwareIds = [@"USB\VID_1&PID_1"], ProblemCode = 28 };
+
+        var found = await source.FindAsync([good, bad], _win11, leaveOut: null, searched: null, Ct);
+
+        Assert.Null(found[good].Error);
+        Assert.NotNull(Best(good, found[good].Candidates));
+        Assert.IsType<SourceException>(found[bad].Error);
+        await Assert.ThrowsAsync<SourceException>(() => source.FindCandidatesAsync(bad, _win11, Ct));
+    }
+
+    [Fact]
+    public async Task SkippedSearch_CountsAsNoResults()
+    {
+        var pace = new CatalogPace();
+        pace.Skip(new Uri(CatalogClient.BaseUri, MicrosoftUpdateCatalogSource.SearchUrl(Subsys)).AbsoluteUri);
+        Driver(General, "2.0", [General]);
+        using var source = Source(pace: pace);
+        var device = Dev();
+
+        var found = await source.FindAsync([device], _win11, leaveOut: null, searched: null, Ct);
+
+        Assert.Null(found[device].Error);
+        Assert.NotNull(Best(device, found[device].Candidates));
+        Assert.Equal([General], Searches);
+    }
+
+    [Fact]
+    public async Task SecondRun_IsAnsweredFromTheCache()
+    {
+        Driver(Subsys, "2.0", [Subsys]);
+        var cache = new ResponseCache(_dir, TimeSpan.FromHours(1));
+        var device = Dev(match: Subsys);
+        using (var first = Source(cache: cache))
+        {
+            await first.FindCandidatesAsync(device, _win11, Ct);
+        }
+
+        using var offline = new FakeHandler(_ => throw new InvalidOperationException("network used"));
+        _service.Asked.Clear();
+        using var second = Source(offline, cache);
+
+        Assert.NotNull(Best(device, await second.FindCandidatesAsync(device, _win11, Ct)));
+        Assert.Empty(offline.Requests);
+        Assert.Empty(_service.Asked);
+        Assert.False(second.Answered);
+    }
+
+    [Fact]
+    public async Task SameSearchTwice_IsSentOnce()
+    {
+        Driver(Subsys, "2.0", [Subsys]);
+        using var source = Source();
+
+        await source.FindAsync([Dev(match: Subsys), Dev(match: Subsys, instance: "2")], _win11, leaveOut: null, searched: null, Ct);
+
+        Assert.Equal([Subsys], Searches);
+    }
+
+    [Fact]
+    public async Task FindExact_AsksForTheIdAndTheVersionTogether()
+    {
+        // The newest page of the ID alone would not show this old version.
+        var wanted = Driver($"{General} 2.0.0.0", "2.0.0.0", [General]);
+        Driver($"{General} 2.0.0.0", "2.0.0.0", [@"PCI\OTHER"]);
+        using var source = Source();
+
+        var found = await source.FindExactAsync(General, new DriverVersion(2, 0, 0, 0), _win11, Ct);
+        var missing = await source.FindExactAsync(General, new DriverVersion(99, 0, 0, 0), _win11, Ct);
+
+        Assert.Equal(wanted.ToString(), found?.Id);
+        Assert.Null(missing);
+        Assert.Equal([$"{General} 2.0.0.0", $"{General} 99.0.0.0"], Searches);
+    }
+
+    [Fact]
+    public async Task FindExact_ServiceDown_ReadsTheDetailsPage()
+    {
+        _service.Down = HttpStatusCode.ServiceUnavailable;
+        using var recorded = new FakeHandler(uri => FakeHandler.Html(uri.AbsolutePath == "/Search.aspx" ? Fixtures.SearchAx210 : DetailsPageOf(uri)));
+        using var source = Source(recorded);
+
+        var found = await source.FindExactAsync(Fixtures.Ax210Subsys, new DriverVersion(24, 40, 0, 4), new TargetPlatform("amd64", 10, 0, 26100), Ct);
+
+        Assert.Equal(new DriverVersion(24, 40, 0, 4), found?.Version);
+        Assert.Contains(Fixtures.Ax210Subsys, found!.HardwareIds, StringComparer.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task FindExact_IdWithBraces_SendsNothing()
+    {
+        using var source = Source();
+
+        Assert.Null(await source.FindExactAsync(@"BTHENUM\{0000110a-0000-1000-8000-00805f9b34fb}_VID&0001000f", new DriverVersion(1, 0, 0, 0), _win11, Ct));
+        Assert.Empty(_catalog.Requests);
+    }
+
+    [Fact]
+    public async Task GetDownload_ComesFromTheServiceLiveEveryTime()
+    {
+        var id = Driver(Subsys, "2.0", [Subsys]);
+        using var source = Source(cache: new ResponseCache(_dir, TimeSpan.FromHours(1)));
+        await source.FindCandidatesAsync(Dev(match: Subsys), _win11, Ct);
+        _service.Asked.Clear();
+
+        var download = await source.GetDownloadAsync(id, Ct);
+        await source.GetDownloadAsync(id, Ct);
+
+        Assert.Equal(2, _service.Asked.Count);
+        Assert.Equal($"https://catalog.s.download.windowsupdate.com/d/msdownload/update/driver/drvs/2026/01/{id}_00.cab", download.Url.AbsoluteUri);
     }
 
     [Theory]
@@ -418,228 +461,6 @@ public class MicrosoftUpdateCatalogSourceTests
     public void VersionOf_FieldFirstThenTitle(string field, string title, string expected) =>
         Assert.Equal(DriverVersion.ParseOrNull(expected), MicrosoftUpdateCatalogSource.VersionOf(field, title));
 
-    [Fact]
-    public void SelectForDetails_ReadsTheVersionFromTheTitleWhenTheFieldIsNa()
-    {
-        var device = Fixtures.DevPcAx210();
-        var naRow = new CatalogSearchRow(Guid.NewGuid(), "Intel - net - 24.90.0.1", "Windows 11 Client, version 24H2 and later, Servicing Drivers", "Drivers", new DateOnly(2026, 9, 16), "n/a", null);
-        var oldRow = new CatalogSearchRow(Guid.NewGuid(), "Intel net Driver Update (24.40.0.4)", naRow.Products, "Drivers", new DateOnly(2026, 4, 12), "24.40.0.4", null);
-
-        var selected = MicrosoftUpdateCatalogSource.SelectForDetails([(oldRow, 26100), (naRow, 26100)], device, _win11);
-
-        Assert.Equal(naRow, Assert.Single(selected).Row);
-    }
-
-    [Fact]
-    public async Task FindCandidates_DetailsWithoutVersionField_UseTheTitle()
-    {
-        string details = Fixtures.DetailsAx210.Replace(
-            "ScopedViewHandler_version\">24.40.0.4<", "ScopedViewHandler_version\">n/a<", StringComparison.Ordinal);
-        Assert.NotEqual(Fixtures.DetailsAx210, details);
-        var handler = new FakeHandler(uri => FakeHandler.Html(
-            uri.AbsolutePath.EndsWith("Search.aspx", StringComparison.OrdinalIgnoreCase) ? Fixtures.SearchAx210 : details));
-        using var source = new MicrosoftUpdateCatalogSource(FastClient(handler));
-
-        var candidates = await source.FindCandidatesAsync(OlderAx210(), _win11, TestContext.Current.CancellationToken);
-
-        Assert.Equal(new DriverVersion(24, 40, 0, 4), Assert.Single(candidates).Version);
-    }
-
-    [Fact]
-    public void BudgetOrder_ProblemsFirstThenPriorityOemClassesNeverInbox()
-    {
-        var devPc = Fixtures.DevPcDevices();
-        var withProblem = devPc.First(d => d.Driver is { InfPath: { } p } && !p.StartsWith("oem", StringComparison.OrdinalIgnoreCase)) with { ProblemCode = 10 };
-
-        var order = MicrosoftUpdateCatalogSource.BudgetOrder([.. devPc, withProblem]);
-
-        static bool NeedsDriver(Device d) => d.Driver is null || d.ProblemCode is > 0;
-        int problems = order.TakeWhile(NeedsDriver).Count();
-        Assert.Contains(withProblem, order.Take(problems));
-        var rest = order.Skip(problems).ToList();
-        Assert.DoesNotContain(rest, NeedsDriver);
-        Assert.NotEmpty(rest);
-        Assert.All(rest, d => Assert.StartsWith("oem", d.Driver!.InfPath!, StringComparison.OrdinalIgnoreCase));
-        string[] priority = ["Net", "Display", "MEDIA", "Bluetooth"];
-        int lastPriority = rest.FindLastIndex(d => priority.Contains(d.ClassName, StringComparer.OrdinalIgnoreCase));
-        int firstOther = rest.FindIndex(d => !priority.Contains(d.ClassName, StringComparer.OrdinalIgnoreCase));
-        Assert.True(lastPriority < firstOther, "priority classes come before other OEM drivers");
-    }
-
-    [Fact]
-    public void BudgetOrder_LeavesOutDevicesWithNothingToSearchFor()
-    {
-        const string Service = @"BTHENUM\{74ec2172-0bad-4d01-8f77-997b2be0722a}";
-        var headphones = new Device { InstanceId = @"BTHENUM\1", FriendlyName = "AAP Server", HardwareIds = [Service + "_VID&0001004c_PID&2024", Service] };
-        var network = new Device { InstanceId = @"PCI\1", FriendlyName = "Network Controller", HardwareIds = [@"PCI\VEN_8086&DEV_2725"], ProblemCode = 28 };
-
-        Assert.Equal([network], MicrosoftUpdateCatalogSource.BudgetOrder([headphones, network]));
-    }
-
-    [Fact]
-    public async Task FindCandidates_SameQueryTwice_FetchedOnce()
-    {
-        var handler = RecordedCatalog();
-        using var source = new MicrosoftUpdateCatalogSource(FastClient(handler));
-        var device = Fixtures.DevPcAx210();
-
-        await source.FindCandidatesAsync(device, _win11, TestContext.Current.CancellationToken);
-        await source.FindCandidatesAsync(device, _win11, TestContext.Current.CancellationToken);
-
-        Assert.Single(handler.Requests);
-    }
-
-    [Fact]
-    public void SelectForDetails_PrefersNewerVersionsAndCapsRequests()
-    {
-        var rows = CatalogParser.ParseSearch(Fixtures.SearchAx210)
-            .Select(r => (Row: r, MinBuild: CatalogProducts.MinBuild(r.Products)))
-            .ToList();
-        var device = Fixtures.DevPcAx210();
-        var older = device with { Driver = device.Driver! with { Version = "24.20.0.4" } };
-
-        var selected = MicrosoftUpdateCatalogSource.SelectForDetails(rows, older, _win11);
-
-        Assert.InRange(selected.Count, 1, MicrosoftUpdateCatalogSource.MaxDetailsPerDevice);
-        Assert.All(selected, s => Assert.True(DriverVersion.ParseOrNull(s.Row.Version) > new DriverVersion(24, 20, 0, 4)));
-        Assert.Equal("24.40.0.4", selected[0].Row.Version);
-    }
-
-    [Fact]
-    public void SelectForDetails_SkipsRowsForNewerOrUnknownWindows()
-    {
-        var rows = CatalogParser.ParseSearch(Fixtures.SearchAx210)
-            .Select(r => (Row: r, MinBuild: CatalogProducts.MinBuild(r.Products)))
-            .ToList();
-        var windows10 = new TargetPlatform("amd64", 10, 0, 19045);
-
-        var selected = MicrosoftUpdateCatalogSource.SelectForDetails(rows, Fixtures.DevPcAx210() with { Driver = null }, windows10);
-
-        Assert.All(selected, s => Assert.True(s.MinBuild <= 19045));
-    }
-
-    [Fact]
-    public async Task Cache_SecondRunNeedsNoNetwork()
-    {
-        string dir = Path.Combine(Path.GetTempPath(), "Dydus.Tests", Guid.NewGuid().ToString("N"));
-        try
-        {
-            var cache = new ResponseCache(dir, TimeSpan.FromHours(1));
-            var first = RecordedCatalog();
-            using (var source = new MicrosoftUpdateCatalogSource(FastClient(first, cache)))
-            {
-                await source.FindCandidatesAsync(OlderAx210(), _win11, TestContext.Current.CancellationToken);
-            }
-
-            var second = new FakeHandler(_ => throw new InvalidOperationException("network used"));
-            using (var source = new MicrosoftUpdateCatalogSource(FastClient(second, cache)))
-            {
-                var candidates = await source.FindCandidatesAsync(OlderAx210(), _win11, TestContext.Current.CancellationToken);
-                Assert.Single(candidates);
-            }
-
-            Assert.Equal(2, first.Requests.Count);
-            Assert.Empty(second.Requests);
-        }
-        finally
-        {
-            Directory.Delete(dir, recursive: true);
-        }
-    }
-
-    [Theory]
-    [InlineData(HttpStatusCode.Found)]
-    [InlineData(HttpStatusCode.InternalServerError)]
-    [InlineData(HttpStatusCode.NotFound)]
-    public async Task Client_NonOkStatus_Throws(HttpStatusCode status)
-    {
-        using var client = FastClient(new FakeHandler(_ => new HttpResponseMessage(status)));
-
-        var ex = await Assert.ThrowsAsync<SourceException>(() =>
-            client.GetAsync("Search.aspx?q=x", html => html, TestContext.Current.CancellationToken));
-        Assert.IsNotType<SourceQuotaException>(ex);
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Client_OversizedResponse_FailsWithoutRetry(bool lengthKnown)
-    {
-        byte[] page = new byte[CatalogClient.MaxResponseBytes + 1];
-        var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
-        {
-            Content = lengthKnown ? new ByteArrayContent(page) : new StreamContent(new UnseekableStream(page)),
-        });
-        using var client = FastClient(handler);
-
-        var ex = await Assert.ThrowsAsync<SourceException>(() =>
-            client.GetAsync("Search.aspx?q=x", html => html, TestContext.Current.CancellationToken));
-        Assert.IsNotType<SourceQuotaException>(ex);
-        Assert.Single(handler.Requests);
-    }
-
-    [Fact]
-    public async Task Client_ReadsAPageAtTheSizeLimit()
-    {
-        string page = new('x', CatalogClient.MaxResponseBytes);
-        using var client = FastClient(new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
-        {
-            Content = new StreamContent(new UnseekableStream(System.Text.Encoding.UTF8.GetBytes(page))),
-        }));
-
-        Assert.Equal(page, await client.GetAsync("Search.aspx?q=x", html => html, TestContext.Current.CancellationToken));
-    }
-
-    /// <summary>A body without a known length, like a chunked response.</summary>
-    private sealed class UnseekableStream(byte[] data) : MemoryStream(data)
-    {
-        public override bool CanSeek => false;
-    }
-
-    [Fact]
-    public async Task Client_ParserTimeout_IsASourceError()
-    {
-        using var client = FastClient(new FakeHandler(_ => FakeHandler.Html("ok")));
-
-        var ex = await Assert.ThrowsAsync<SourceException>(() => client.GetAsync<string>(
-            "Search.aspx?q=x", _ => throw new RegexMatchTimeoutException(), TestContext.Current.CancellationToken));
-        Assert.IsType<RegexMatchTimeoutException>(ex.InnerException);
-    }
-
-    [Theory]
-    [InlineData(HttpStatusCode.TooManyRequests)]
-    [InlineData(HttpStatusCode.ServiceUnavailable)]
-    public async Task Client_SlowDownStatus_BlocksLikeABusyPage(HttpStatusCode status)
-    {
-        var handler = new FakeHandler(_ => new HttpResponseMessage(status));
-        using var client = FastClient(handler);
-        var ct = TestContext.Current.CancellationToken;
-
-        await Assert.ThrowsAsync<SourceQuotaException>(() => client.GetAsync("Search.aspx?q=x", html => html, ct));
-        await Assert.ThrowsAsync<SourceQuotaException>(() => client.GetAsync("Search.aspx?q=y", html => html, ct));
-        Assert.Single(handler.Requests);
-    }
-
-    [Theory]
-    [InlineData("https://evil.example/Search.aspx")]
-    [InlineData("http://www.catalog.update.microsoft.com/Search.aspx")]
-    public async Task Client_RefusesUrlsOutsideTheAllowlist(string url)
-    {
-        var handler = new FakeHandler(_ => FakeHandler.Html("x"));
-        using var client = FastClient(handler);
-
-        await Assert.ThrowsAsync<SourceException>(() => client.GetAsync(url, html => html, TestContext.Current.CancellationToken));
-        Assert.Empty(handler.Requests);
-    }
-
-    [Fact]
-    public async Task Client_RetriesOnceOnNetworkError()
-    {
-        int calls = 0;
-        using var client = FastClient(new FakeHandler(_ =>
-            ++calls == 1 ? throw new HttpRequestException("reset") : FakeHandler.Html("ok")));
-
-        Assert.Equal("ok", await client.GetAsync("Search.aspx?q=x", html => html, TestContext.Current.CancellationToken));
-        Assert.Equal(2, calls);
-    }
+    [GeneratedRegex(@"[?&]q=(?<q>[^&]*)&scol=(?<sort>\w+)&")]
+    private static partial Regex QueryPattern();
 }

@@ -32,24 +32,27 @@ public class SourceException : Exception
         : base(message, innerException)
     {
     }
+
+    /// <summary>The request never got to the server: its name was not found, or nothing answered there.</summary>
+    public bool IsUnreachable =>
+        InnerException is HttpRequestException { HttpRequestError: HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError };
 }
 
 /// <summary>
-/// The source's request budget for now is used up, or it asked to back off. The device was not checked; it says
-/// nothing about whether an update exists.
+/// The source asked to slow down. The device was not checked; it says nothing about whether an update exists.
 /// </summary>
-public sealed class SourceQuotaException : SourceException
+public sealed class SourceBusyException : SourceException
 {
-    public SourceQuotaException()
+    public SourceBusyException()
     {
     }
 
-    public SourceQuotaException(string message)
+    public SourceBusyException(string message)
         : base(message)
     {
     }
 
-    public SourceQuotaException(string message, Exception innerException)
+    public SourceBusyException(string message, Exception innerException)
         : base(message, innerException)
     {
     }

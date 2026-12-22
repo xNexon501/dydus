@@ -4,9 +4,8 @@ using Dydus.Engine;
 namespace Dydus.App;
 
 /// <summary>
-/// Devices the Microsoft Update Catalog's request budget didn't reach: checked automatically once the budget is free
-/// again, while the results stay on screen. WHY automatic: the catalog answers only about 18 requests per 5 minutes,
-/// so a PC with many devices can't be covered at once, and the user shouldn't have to come back and click.
+/// Devices the Microsoft Update Catalog was too busy for: checked automatically once it can be asked again, while the
+/// results stay on screen. WHY automatic: the user shouldn't have to come back and click.
 /// </summary>
 public sealed partial class DriversPage
 {
@@ -14,7 +13,7 @@ public sealed partial class DriversPage
     private Task? _continuing;
     private bool _stopping;
 
-    /// <summary>When (<see cref="Environment.TickCount64"/>) the countdown reaches zero and the quota is read again.</summary>
+    /// <summary>When (<see cref="Environment.TickCount64"/>) the countdown reaches zero and the wait is read again.</summary>
     private long _continueAt;
 
     /// <summary>How long until the next round, for the status line.</summary>
@@ -26,28 +25,27 @@ public sealed partial class DriversPage
     /// <summary>Starts the countdown to the next round when there is something left to check.</summary>
     private void ScheduleContinue(int notChecked)
     {
-        _quotaTimer.Stop();
+        _continueTimer.Stop();
         if (notChecked > 0)
         {
             _continueAt = 0;
-            OnQuotaTick();
-            _quotaTimer.Start();
+            OnContinueTick();
+            _continueTimer.Start();
         }
 
         UpdateStatusLine();
     }
 
-    private void OnQuotaTick()
+    private void OnContinueTick()
     {
         // WHY _cancel too: a scan, an Acer pack check or an update run is going on; it takes over the list.
         if (_updating || _results is not { Pending: > 0 } results || _continuing is not null || _cancel is not null)
         {
-            _quotaTimer.Stop();
+            _continueTimer.Stop();
             return;
         }
 
-        // WHY counted down in memory: the quota is a file, and reading it every second on the UI thread can stutter.
-        // It is read again when the countdown ends, in case another check (the GPU tab, the CLI) used the catalog.
+        // WHY read again when the countdown ends: another check (the Graphics card tab) may have found the catalog busy.
         var wait = TimeSpan.FromMilliseconds(_continueAt - Environment.TickCount64);
         if (wait <= TimeSpan.Zero)
         {
@@ -68,7 +66,7 @@ public sealed partial class DriversPage
             return;
         }
 
-        _quotaTimer.Stop();
+        _continueTimer.Stop();
 
         // WHY only when still running: ContinueAsync clears _continuing when it ends, and if it ended before returning,
         // a stored finished task would block every later round.
@@ -188,7 +186,7 @@ public sealed partial class DriversPage
     /// <summary>Stops the countdown and a running continuation, and waits until it has ended.</summary>
     private async Task StopContinuingAsync()
     {
-        _quotaTimer.Stop();
+        _continueTimer.Stop();
         if (_continuing is not { } running)
         {
             return;

@@ -78,7 +78,7 @@ public class RunTextTests
     {
         Assert.Equal("[2/3] Downloading Audio...", LogLines.Event(new DownloadStarted(1, 3, _device)));
         Assert.Equal("[2/3] Installing Audio 2.0.0.0...", LogLines.Event(new InstallStarted(1, 3, _device, DriverVersion.ParseOrNull("2.0.0.0")!.Value)));
-        Assert.Equal("[1] Microsoft Update Catalog request limit reached, waiting 91 s", LogLines.Event(new CatalogQuotaWait(0, TimeSpan.FromSeconds(90.2))));
+        Assert.Equal("[1] Microsoft Update Catalog is busy, waiting 91 s", LogLines.Event(new CatalogBusyWait(0, TimeSpan.FromSeconds(90.2))));
         Assert.Equal("Restore point #42 created", LogLines.Event(new RestorePointReady(new RestorePointHandle(42, CreatedHere: true))));
         Assert.Equal("[1] Audio: 1.0.0.0 -> 2.0.0.0  installed", LogLines.Event(new EntryRecorded(0, Entry(InstallResult.Installed, null))));
         Assert.Equal("Removing oem8.inf (mouse.inf)...", LogLines.Event(new PackageRemovalStarted(new CleanupCandidate(_package, CleanupReason.OlderVersion, null, []))));
@@ -106,6 +106,14 @@ public class RunTextTests
         var download = new PackageDownload(new Uri("https://us.download.nvidia.com/a.exe"), "a.exe", null, null) { SignerOnly = true };
 
         Assert.Contains(size, LogLines.Event(new DownloadFinished(0, download, bytes)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Event_SharedDownloadSaysSo()
+    {
+        var download = new PackageDownload(new Uri("https://catalog.s.download.windowsupdate.com/a.cab"), "a.cab", new byte[32], null);
+
+        Assert.StartsWith("[3] Same file as another driver of this run", LogLines.Event(new DownloadFinished(2, download, 10, Shared: true)), StringComparison.Ordinal);
     }
 
     [Fact]
