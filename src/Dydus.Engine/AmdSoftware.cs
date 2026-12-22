@@ -264,7 +264,17 @@ internal static class AmdSoftware
             }
         });
         Quietly(() => RemovePackage?.Invoke(MenuPackage));
-        Quietly(() => DeleteEmpty(new DirectoryInfo(Folder)));
+        Quietly(() =>
+        {
+            var folder = new DirectoryInfo(Folder);
+            DeleteEmpty(folder);
+
+            // WHY only when nothing at all is left in it: AMD's other programs have their folders there.
+            if (folder.Parent is { Exists: true } amd && !amd.Attributes.HasFlag(FileAttributes.ReparsePoint) && !amd.EnumerateFileSystemInfos().Any())
+            {
+                amd.Delete(recursive: false);
+            }
+        });
 
         static void Quietly(Action action)
         {
@@ -286,9 +296,14 @@ internal static class AmdSoftware
     {
         var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 1024 * 1024 };
         using var reader = XmlReader.Create(new StringReader(taskXml), settings);
+
+        // WHY the double backslash: a release writes its folder with one at the end and then adds another (26.20.31.05).
+        static string? Program(XElement exec) =>
+            exec.Elements().FirstOrDefault(e => e.Name.LocalName == "Command")?.Value.Trim().Trim('"').Replace(@"\\", @"\", StringComparison.Ordinal);
+
         var actions = XDocument.Load(reader).Root?.Elements().FirstOrDefault(e => e.Name.LocalName == "Actions")?.Elements().ToList() ?? [];
         return actions is [{ Name.LocalName: "Exec" } only]
-            && string.Equals(only.Elements().FirstOrDefault(e => e.Name.LocalName == "Command")?.Value.Trim().Trim('"'), program, StringComparison.OrdinalIgnoreCase);
+            && string.Equals(Program(only), program, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Deletes a folder that has only empty folders in it. WHY never with a file: whatever is left is not known to be the app's.</summary>

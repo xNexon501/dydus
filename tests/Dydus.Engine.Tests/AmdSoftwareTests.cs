@@ -15,6 +15,7 @@ public sealed class AmdSoftwareTests : IDisposable
     [Theory]
     [InlineData($"<Exec><Command>\"{Program}\"</Command><Arguments>startwithdelay</Arguments></Exec>", true)]
     [InlineData(@"<Exec><Command>c:\program files\amd\cnext\cnext\CNCMD.exe</Command></Exec>", true)]
+    [InlineData(@"<Exec><Command>""C:\Program Files\AMD\CNext\CNext\\cncmd.exe""</Command></Exec>", true)]
     [InlineData(@"<Exec><Command>C:\Tools\cncmd.exe</Command></Exec>", false)]
     [InlineData($"<Exec><Command>{Program}</Command></Exec><Exec><Command>C:\\Tools\\other.exe</Command></Exec>", false)]
     [InlineData("<ComHandler><ClassId>{00000000-0000-0000-0000-000000000000}</ClassId></ComHandler>", false)]
