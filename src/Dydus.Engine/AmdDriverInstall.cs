@@ -103,6 +103,12 @@ internal static class AmdDriverInstall
 
         // WHY checked: the PnP update installs on every device with the matched ID; a card nobody was asked about would get the new
         // driver without a backup or history entry (same rule as for other driver updates).
+        notAnUpdate = OtherRevisionProblem(device, display.Offer, scan);
+        if (notAnUpdate is not null)
+        {
+            return null;
+        }
+
         var allowed = others.ConvertAll(o => o.Card);
         var twins = Together(device, display.Offer, scan, allowed, _ => display.Offer.MatchedId, DisplayDriver);
 
@@ -167,6 +173,18 @@ internal static class AmdDriverInstall
         var one = others.All(o => o.Choice.Inf == own.Inf) ? others.Select(o => o.Choice).Prepend(own).FirstOrDefault(c => AllHave(c.Offer.MatchedId)) : null;
         return one ?? throw new PackageVerificationException($"{DisplayDriver}: the package has a driver of its own for each of the cards of one model, so they can't be updated together");
     }
+
+    /// <summary>
+    /// Why the package can't go onto the card without another AMD card of a different revision, or null. AMD's INF names newer models
+    /// by device and revision and some older ones by the device alone (253 of 3411 IDs in 26.12.1). WHY not an error like for other
+    /// devices with the ID: it is known only after the download and stays so, and an error would offer the same 1 GB again.
+    /// </summary>
+    internal static string? OtherRevisionProblem(Device card, DriverOffer offer, IReadOnlyList<Device> scan) =>
+        GpuDevices.From(card) is { } own
+        && InstallPlan.SharingId(card, offer.MatchedId, scan).Any(d => !HasDriver(d, offer)
+            && GpuDevices.From(d) is { } gpu && gpu.Id.VendorId == own.Id.VendorId && !GpuDevices.AreTwins(own, gpu))
+            ? $"{DisplayDriver}: Windows would also put it on another AMD card of a different revision"
+            : null;
 
     /// <summary>
     /// Why the package must not go in although it is an update for the card, or null: another card of the model would get it too, and

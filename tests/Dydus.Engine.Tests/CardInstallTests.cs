@@ -508,6 +508,22 @@ public sealed class CardInstallTests : IDisposable
     private static DriverOffer DisplayOffer(string matchedId = ModelId) => new(
         new DriverCandidate { Source = "AMD Software", Id = "26.12.1", Title = "AMD Software", Version = _displayVersion, Date = new DateOnly(2026, 12, 1), HardwareIds = [ModelId, BoardId] }, matchedId, 0);
 
+    /// <summary>AMD's INF names some older models by the device alone, so Windows puts the driver on every revision.</summary>
+    [Fact]
+    public void AnotherRevision_InTheWayOnlyWhenThePackageNamesTheModelWithoutOne()
+    {
+        const string DeviceOnly = @"PCI\VEN_1002&DEV_73BF";
+        var own = Radeon(1);
+        var other = Radeon(2) with { HardwareIds = [@"PCI\VEN_1002&DEV_73BF&SUBSYS_0E3A1002&REV_C3", @"PCI\VEN_1002&DEV_73BF&REV_C3", DeviceOnly] };
+
+        Assert.NotNull(AmdDriverInstall.OtherRevisionProblem(own, DisplayOffer(DeviceOnly), [own, other]));
+        Assert.Null(AmdDriverInstall.OtherRevisionProblem(own, DisplayOffer(), [own, other]));
+
+        // A twin is asked about before, and goes in together with it.
+        Assert.Null(AmdDriverInstall.OtherRevisionProblem(own, DisplayOffer(DeviceOnly), [own, Radeon(2)]));
+        Assert.Null(AmdDriverInstall.OtherRevisionProblem(own, DisplayOffer(DeviceOnly), [own]));
+    }
+
     /// <summary>Two cards of one model and the audio devices of both.</summary>
     private AmdPlan Twins(params LeftOutPart[] leftOut) => new(
         new AmdTarget(_devices[0], new VerifiedPackage(@"C:\work\u.inf", DisplayOffer(), @"C:\work")) { Together = [_devices[1]] },

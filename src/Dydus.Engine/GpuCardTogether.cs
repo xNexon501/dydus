@@ -45,6 +45,6 @@ internal sealed class GpuCardTogether : ICardInstall
 
     /// <remarks>WHY the install's entry first: a run that is stopped now has changed this card already.</remarks>
     public HistoryEntry NotInstalled(string reason, RestorePointHandle? point) =>
-        _first.EntryOf(_card.Check.Gpu.Device)
+        _first.EntryOf(_card.Check.Gpu.Device, point)
         ?? GpuUpdater.Entry(_history, _card.Check.Gpu.Device, _card.Check.Offer!, InstallResult.Failed, reason, point, null, null, null);
 }

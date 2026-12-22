@@ -951,8 +951,10 @@ public sealed class UpdaterRunTests : IDisposable
         Assert.True(outcome.AllSucceeded);
     }
 
-    private sealed class Card(FakeWindows windows, Task ready, bool willInstall = true, ICardInstall? goesInWith = null) : ICardInstall
+    private sealed class Card(FakeWindows windows, Task ready, bool willInstall = true, ICardInstall? goesInWith = null, bool otherInTheWay = false) : ICardInstall
     {
+        public HistoryEntry? OtherNotInstalled(RestorePointHandle? point) => otherInTheWay ? Entry("other card", InstallResult.KeptCurrent, "no update for it") : null;
+
         public Task Ready => ready;
 
         public ICardInstall? GoesInWith => goesInWith;
@@ -1049,6 +1051,23 @@ public sealed class UpdaterRunTests : IDisposable
 
         Assert.Equal(UpdateStop.Cancelled, outcome.Stop);
         Assert.Equal(Updater.CancelledReason, outcome.Entries[1].Message);
+    }
+
+    /// <summary>The next check must know why the package can't go in, or it offers the same 1 GB download again.</summary>
+    [Fact]
+    public async Task StoppedBeforeTheCard_TheOtherCardInTheWayIsRecordedToo()
+    {
+        using var stop = new CancellationTokenSource();
+        var item = Item(Device(1));
+        var windows = new FakeWindows(item.Device) { OnInstall = stop.Cancel };
+        var events = new Events();
+
+        var outcome = await Run(
+            [item], Downloads(Task.FromResult(Fetched(item))), windows, stop: stop, events: events, cards: new Card(windows, new TaskCompletionSource().Task, otherInTheWay: true));
+
+        Assert.Equal(["Device 1", "card", "other card"], outcome.Entries.Select(e => e.DeviceName));
+        Assert.Equal(InstallResult.KeptCurrent, outcome.Entries[2].Result);
+        Assert.Equal([0, 1, 2], events.All.OfType<EntryRecorded>().Select(e => e.Index));
     }
 
     [Fact]

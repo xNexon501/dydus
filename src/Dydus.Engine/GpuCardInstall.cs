@@ -84,8 +84,17 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
     /// <summary>The card has a row of its own (<see cref="GpuCardTogether"/>). To be said before the installs start.</summary>
     public void AddTogether(Device card) => _together.Add(card.InstanceId);
 
-    /// <summary>What the install did to a card that was added; null when it did not change it.</summary>
-    public HistoryEntry? EntryOf(Device card) => _others.GetValueOrDefault(card.InstanceId);
+    /// <summary>What the install did to a card that was added, or why the package does not go onto it; null when neither is known.</summary>
+    public HistoryEntry? EntryOf(Device card, RestorePointHandle? point) =>
+        _others.GetValueOrDefault(card.InstanceId)
+        ?? (_keepsItsDriver is var (other, _) && string.Equals(other.InstanceId, card.InstanceId, StringComparison.OrdinalIgnoreCase) ? KeptEntry(point) : null);
+
+    public HistoryEntry? OtherNotInstalled(RestorePointHandle? point) =>
+        _keepsItsDriver is var (card, _) && !_together.Contains(card.InstanceId) ? KeptEntry(point) : null;
+
+    /// <summary>WHY an entry for the other card too: the next check reads it and says so before the download (<see cref="GpuChecker.WithOtherCards"/>).</summary>
+    private HistoryEntry? KeptEntry(RestorePointHandle? point) =>
+        _keepsItsDriver is var (card, why) ? GpuUpdater.Entry(_history, card, _offer, InstallResult.KeptCurrent, why, point, null, null, null) : null;
 
     private async Task PrepareAsync(TaskCompletionSource firstVerified, CancellationToken ct)
     {
@@ -229,10 +238,9 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
         {
             ProblemForOthers = _cardProblem is null ? problem : $"the {(_offer.Vendor == GpuVendor.Nvidia ? "NVIDIA" : "AMD")} card it was to go in with could not be updated; check again";
             record(NotInstalled(problem, point));
-            if (_keepsItsDriver is var (card, why))
+            if (OtherNotInstalled(point) is { } kept)
             {
-                // WHY an entry for it too: the next check reads it and says so before the download (GpuChecker.WithOtherCards).
-                RecordOther(GpuUpdater.Entry(_history, card, _offer, InstallResult.KeptCurrent, why, point, null, null, null), record);
+                record(kept);
             }
 
             return;

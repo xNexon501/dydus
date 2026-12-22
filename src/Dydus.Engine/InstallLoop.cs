@@ -360,6 +360,10 @@ internal sealed class InstallLoop : IAsyncDisposable
         {
             card.Done = true;
             Record(card.Index, card.Card.NotInstalled(reason, _point));
+            if (card.Card.OtherNotInstalled(_point) is { } other)
+            {
+                Record(_next++, other);
+            }
         }
 
         return Outcome(stop, step);
@@ -876,6 +880,12 @@ internal interface ICardInstall
 
     /// <summary>The entry of a card the run did not get to.</summary>
     HistoryEntry NotInstalled(string reason, RestorePointHandle? point);
+
+    /// <summary>
+    /// The entry of another card without a row of its own that is the reason why nothing goes in; null when there is none. WHY also
+    /// for a run that was stopped: the next check reads it, and would otherwise download 1 GB for the same answer.
+    /// </summary>
+    HistoryEntry? OtherNotInstalled(RestorePointHandle? point) => null;
 }
 
 /// <summary>The work a run finds at its end.</summary>

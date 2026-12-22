@@ -23,8 +23,8 @@ public sealed class HistoryFile
     /// <summary>The note of an install that was cut off is still on the disk; the next save makes it unneeded.</summary>
     private bool _hasOldNote;
 
-    /// <summary>The note of the install that runs now, see <see cref="BeginInstall"/>.</summary>
-    private (HashSet<string> EntryIds, FileStream File)? _note;
+    /// <summary>The note of the install that runs now with the entries that are not recorded yet, see <see cref="BeginInstall"/>.</summary>
+    private (List<HistoryEntry> Open, FileStream File)? _note;
 
     private HistoryFile(string path, InstallHistory history, Func<string?> session)
     {
@@ -89,7 +89,7 @@ public sealed class HistoryFile
     /// </summary>
     public void LeftAlone(string entryId)
     {
-        if (_note is { } note && note.EntryIds.Remove(entryId) && note.EntryIds.Count == 0)
+        if (_note is { } note && note.Open.RemoveAll(e => e.Id == entryId) > 0 && note.Open.Count == 0)
         {
             _note = null;
             note.File.Dispose();
@@ -100,7 +100,8 @@ public sealed class HistoryFile
     /// <summary>
     /// Notes on the disk that the install of <paramref name="entries"/> (one package, on one or more devices) starts now;
     /// <see cref="Add"/> of the entries with the same IDs, or <see cref="LeftAlone"/>, ends it. WHY: the driver's backup is made before the install and the entry written after it, so a crash in
-    /// between left a changed driver that the history knew nothing about, with no way back.
+    /// between left a changed driver that the history knew nothing about, with no way back. Entries of an install before it that
+    /// are not recorded yet stay in the note. WHY: the second of two AMD cards gets its entry only after the HDMI audio went in.
     /// </summary>
     /// <exception cref="IOException">The note can't be written.</exception>
     /// <exception cref="UnauthorizedAccessException">The note can't be written.</exception>
@@ -112,13 +113,14 @@ public sealed class HistoryFile
             Save(Current);
         }
 
+        IReadOnlyList<HistoryEntry> open = [.. _note?.Open ?? [], .. entries.Select(e => e with { Run = _run ?? entries[0].Id })];
         _note?.File.Dispose();
 
         // WHY kept open: that is how a reader tells an install that runs now from one that was cut off.
         var note = new FileStream(NotePath, FileMode.Create, FileAccess.Write, FileShare.Read);
         try
         {
-            note.Write(Encoding.UTF8.GetBytes((InstallHistory.Empty with { Entries = [.. entries.Select(e => e with { Run = _run ?? entries[0].Id })] }).Serialize()));
+            note.Write(Encoding.UTF8.GetBytes((InstallHistory.Empty with { Entries = open }).Serialize()));
             note.Flush(flushToDisk: true);
         }
         catch
@@ -127,7 +129,7 @@ public sealed class HistoryFile
             throw;
         }
 
-        _note = ([.. entries.Select(e => e.Id)], note);
+        _note = ([.. open], note);
     }
 
     /// <summary>

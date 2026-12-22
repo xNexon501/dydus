@@ -108,6 +108,28 @@ public sealed class HistoryFileTests : IDisposable
         Assert.False(File.Exists(NotePath));
     }
 
+    /// <summary>Two AMD cards: both have the driver, the second one's entry waits for its row, and the audio driver goes in meanwhile.</summary>
+    [Fact]
+    public void ASecondInstallBeforeEveryEntryIsRecorded_StillNamesTheOpenOne()
+    {
+        var running = HistoryFile.OpenUnchecked(FilePath);
+        running.BeginInstall(Entry("card1"), Entry("card2"));
+        running.Add(Entry("card1", InstallResult.Installed));
+        running.BeginInstall(Entry("audio"));
+        string copy = Directory.CreateDirectory(Path.Combine(_dir, "crash")).FullName;
+        File.WriteAllText(Path.Combine(copy, "installing.json"), ReadShared(NotePath));
+        File.Copy(FilePath, Path.Combine(copy, "history.json"));
+
+        var found = HistoryFile.OpenUnchecked(Path.Combine(copy, "history.json"), () => [Runs("2.0.0.0")]).Current.Entries;
+
+        Assert.Equal(["card1", "card2", "audio"], found.Select(e => e.Id));
+        Assert.Equal((InstallResult.Installed, "card2", "card1"), (found[1].Result, found[1].BackupFolder, found[1].Run));
+        running.Add(Entry("audio", InstallResult.Installed));
+        Assert.True(File.Exists(NotePath));
+        running.Add(Entry("card2", InstallResult.Installed));
+        Assert.False(File.Exists(NotePath));
+    }
+
     [Fact]
     public void WhileAnInstallRuns_AReaderDoesNotCallItCutOff()
     {
