@@ -20,7 +20,7 @@ namespace Dydus.App;
 /// <summary>
 /// Shows the app with made-up results, for screens that no single PC has (missing drivers, every notice at once, failed
 /// installs). Development builds only: a release build compiles none of this.
-/// <c>Dydus.exe --preview new-pc|laptop|up-to-date|offline|cards|twins|twins-refused [--lang pl|en] [--theme light|dark] [--fast] [--restore-off] [--restarted] [--continue] [--new-version] [--updated] [--not-updated]</c>.
+/// <c>Dydus.exe --preview new-pc|laptop|up-to-date|offline|cards|twins|twins-refused [--lang pl|en] [--theme light|dark] [--fast] [--restore-off] [--restarted] [--continue] [--new-version] [--updated] [--not-updated] [--download-fails]</c>.
 /// WHY refused with admin rights: on the Tools tab only the list of devices is made up, and without admin rights Windows
 /// itself refuses to change a device or a driver. What needs no admin rights (the background check's task and its files in the user's
 /// profile) is made up too, or the preview would change the real ones. Start it with the environment variable <c>__COMPAT_LAYER=RunAsInvoker</c>.
@@ -108,7 +108,7 @@ internal static partial class Preview
             RememberForRestart = (leftOut, _) => leftOut is not null,
             FindOldPackages = () => (12, 1_430_000_000),
             LatestRelease = ct => LatestReleaseAsync(rest.Contains("--new-version"), ct),
-            DownloadUpdate = DownloadUpdateAsync,
+            DownloadUpdate = (release, progress) => DownloadUpdateAsync(progress, rest.Contains("--download-fails")),
             StartInstaller = _ => { },
         });
         On = true;
@@ -128,12 +128,17 @@ internal static partial class Preview
         return new AppRelease(version, $"v{version}", new Uri("https://github.com/xNexon501/dydus/releases"), DateTimeOffset.Now);
     }
 
-    private static async Task<string> DownloadUpdateAsync(AppRelease release, IProgress<DownloadProgress> progress)
+    private static async Task<string> DownloadUpdateAsync(IProgress<DownloadProgress> progress, bool fails)
     {
         const long Total = 90_000_000;
         for (int i = 0; i <= 20; i++)
         {
             progress.Report(new DownloadProgress(Total * i / 20, Total));
+            if (fails && i == 10)
+            {
+                throw new IOException("the connection was closed (preview).");
+            }
+
             await Wait(0.5, CancellationToken.None);
         }
 

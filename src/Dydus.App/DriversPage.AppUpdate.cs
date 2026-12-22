@@ -100,10 +100,13 @@ public sealed partial class DriversPage
         }
     }
 
-    /// <summary>A failed save only means that the line may show once more.</summary>
+    /// <summary>
+    /// Not when an error is closed: the user wanted this version, so the next scan offers it again. A failed save only means that
+    /// the line may show once more.
+    /// </summary>
     private void OnAppUpdateCloseClick(InfoBar sender, object args)
     {
-        if (_newRelease is { } release)
+        if (_newRelease is { } release && sender.Severity != InfoBarSeverity.Error)
         {
             AppConfig.TrySave(AppConfig.Settings with { ClosedRelease = release.Version.ToString() }, out _);
         }

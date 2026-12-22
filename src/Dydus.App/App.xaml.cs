@@ -1,5 +1,6 @@
 using Dydus.Engine;
 using Dydus.Windows;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 
 namespace Dydus.App;
@@ -39,8 +40,9 @@ public partial class App : Application
         ShowAppUpdated(window);
         if (Program.Request is { } request)
         {
-            // Deferred: the window shows first, then the check starts in it.
-            window.DispatcherQueue.TryEnqueue(() => window.OpenFromNotification(request));
+            // Deferred: the window shows first, then the check starts in it. WHY low: before the menu is drawn, a change of its
+            // selected item leaves the first one highlighted too (seen).
+            window.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => window.OpenFromNotification(request));
             _ = Task.Run(AfterRestart.DeleteTask);
         }
         else

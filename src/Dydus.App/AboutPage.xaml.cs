@@ -167,6 +167,7 @@ public sealed partial class AboutPage : Page
     {
         CheckReleaseButton.IsEnabled = false;
         ReleaseButtons.Visibility = Visibility.Collapsed;
+        UpdateErrorBar.IsOpen = false;
         ReleaseText.Text = "";
         ToolTipService.SetToolTip(ReleaseText, null);
         ReleaseRing.IsActive = true;
@@ -228,7 +229,7 @@ public sealed partial class AboutPage : Page
         }
 
         string found = ReleaseText.Text;
-        ErrorBar.IsOpen = false;
+        UpdateErrorBar.IsOpen = false;
         CheckReleaseButton.IsEnabled = UpdateAppButton.IsEnabled = false;
         string? error;
         try
@@ -250,7 +251,8 @@ public sealed partial class AboutPage : Page
 
         if (error is not null)
         {
-            ShowError(error);
+            UpdateErrorBar.Message = error;
+            UpdateErrorBar.IsOpen = true;
         }
     }
 
