@@ -24,7 +24,7 @@
 
 Updating your drivers matters. New ones fix bugs and security holes, and make your hardware work the way it should. Windows Update only covers part of that and often leaves devices on old drivers (the Realtek audio component below was from 2020). If you've never updated the drivers on your PC, or you just installed Windows, this is for you.
 
-DYDUŚ asks Windows Update, the Microsoft Update Catalog, your PC maker and your graphics card maker for something newer, shows you what it found, and installs what you tick. If a new driver misbehaves, one click brings the old one back.
+DYDUŚ asks Windows Update, the Microsoft Update Catalog, your PC maker and your graphics card maker for something newer, shows you what it found, and installs what you tick, all in one run. If a new driver misbehaves, one click brings the old one back.
 
 It also does for NVIDIA **and AMD** cards what people use NVCleanstall for: a graphics driver without the maker's apps, with the parts you don't want left out or switched off. It's open source, and the driver keeps its original signature the whole time. [How that works](#a-clean-graphics-driver-nvidia-and-amd).
 
@@ -128,7 +128,9 @@ After that, every few months, or whenever a device acts up or a new game wants a
 
 ## What it does
 
-- Checks every device in one go. Updates that are safe to install are ticked for you, anything else you can tick yourself.
+- Checks every device in one go, in about 10 to 25 seconds on the PCs I tried. Updates that are safe to install are ticked for you, anything else you can tick yourself.
+- Installs everything you ticked with one click and in one run, the graphics card too. Small drivers go in while the big ones still download, and you see how much, how fast and how long.
+- Finishes the job after a restart: click it in DYDUŚ, and the app opens once afterwards, installs what had to wait and shows you the result.
 - Finds the newest NVIDIA, AMD or Intel graphics driver for your card and installs it silently. For NVIDIA you can choose Game Ready or Studio.
 - Leaves out or switches off the parts of the NVIDIA or AMD driver you don't want, without touching its signature ([more](#a-clean-graphics-driver-nvidia-and-amd)).
 - Keeps a history of every install. Rollback puts back the driver an update replaced.
@@ -140,6 +142,8 @@ After that, every few months, or whenever a device acts up or a new game wants a
 - Shows a log of every check and install, so you can see exactly what it did.
 - Has a command line version, `dydus.exe`.
 - Speaks English and Polish.
+
+![DYDUŚ installing seven drivers in one run, while the graphics driver still downloads](.github/releases/0.7.0/run.png)
 
 ![DYDUŚ Tools tab: four tiles, devices with problems, PC without internet, driver backup and old driver packages](.github/readme/tools.png)
 
