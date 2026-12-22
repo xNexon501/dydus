@@ -19,8 +19,8 @@ public sealed record GpuPartSkipped(Device Device, string Reason) : UpdateEvent;
 internal sealed record AmdTarget(Device Device, VerifiedPackage Package)
 {
     /// <summary>
-    /// The other AMD cards' HDMI audio devices that get the driver with it. WHY: AMD gives the audio of all its cards one hardware
-    /// ID, and Windows installs on every device with the ID.
+    /// The other devices that get the driver with it: the AMD cards of the same model, or the HDMI audio devices of all AMD cards,
+    /// which AMD gives one hardware ID. WHY: Windows installs on every device with the ID.
     /// </summary>
     public IReadOnlyList<Device> Together { get; init; } = [];
 }
@@ -38,21 +38,31 @@ internal sealed record AmdPlan(AmdTarget Display, IReadOnlyList<AmdTarget> Audio
 /// </summary>
 internal static class AmdDriverInstall
 {
+    /// <summary>Why a card does not get a package that is an update for it: it would not be alone.</summary>
+    internal const string OtherKeepsItsDriver = "another card of the same model would get the driver too, and it is not an update for that one";
+
+    private const string DisplayDriver = "display driver";
+    private const string AudioDriver = "HDMI audio driver";
+
     /// <summary>
     /// Unpacks and verifies the package for <paramref name="gpu"/> and its audio devices as a fresh scan sees them.
     /// Null with <paramref name="notAnUpdate"/> set when the package's display driver is no update for the GPU as it
-    /// is now (no INF lists it, or every INF that does ranks lower than the installed driver).
+    /// is now (no INF lists it, or every INF that does ranks lower than the installed driver), or for another card that would get
+    /// it too (<paramref name="other"/>).
     /// </summary>
     /// <param name="installer">The installer, verified and held open so it can't change.</param>
     /// <param name="packageDirectory">A new, empty, admin-only folder. The parts that are left out go into one next to it.</param>
+    /// <param name="alsoFor">The other cards that get the driver too (<see cref="GpuCheck.PackageAlsoFor"/>); the user knows of them.</param>
     /// <param name="chosen">The advanced options; a part whose option is among them is left out.</param>
+    /// <param name="other">The other card it is no update for; null when it is the GPU itself.</param>
     /// <exception cref="PackageVerificationException">The package can't be used; the message says why.</exception>
     /// <exception cref="IOException">Unpacking failed for a local reason (e.g. the disk is full).</exception>
     /// <exception cref="UnauthorizedAccessException">Writing the unpacked files was denied.</exception>
     /// <exception cref="System.ComponentModel.Win32Exception">The device scan failed.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled.</exception>
-    public static AmdPlan? Prepare(FileStream installer, string packageDirectory, GpuDevice gpu, GpuDriverOffer offer, IReadOnlyCollection<GpuOption> chosen, IProgress<UpdateEvent>? progress, CancellationToken ct, out string? notAnUpdate)
+    public static AmdPlan? Prepare(FileStream installer, string packageDirectory, GpuDevice gpu, GpuDriverOffer offer, IReadOnlyList<string> alsoFor, IReadOnlyCollection<GpuOption> chosen, IProgress<UpdateEvent>? progress, CancellationToken ct, out string? notAnUpdate, out Device? other)
     {
+        other = null;
         var platform = TargetPlatform.FromSystemInfo(SystemInfoReader.Read())
             ?? throw new PackageVerificationException("This system's architecture is not supported.");
         var files = SelfExtractingArchive.ExtractFolders(installer, AmdDriverPackage.Folders, packageDirectory, ct);
@@ -71,17 +81,30 @@ internal static class AmdDriverInstall
         var scan = DeviceScanner.Scan();
         var device = scan.FirstOrDefault(d => string.Equals(d.InstanceId, gpu.Device.InstanceId, StringComparison.OrdinalIgnoreCase))
             ?? throw new PackageVerificationException("the graphics card is no longer present");
-        if (Choose(InFolder(infs, AmdDriverPackage.DisplayFolder), files, device, template, platform, "display driver", out notAnUpdate) is not { } display)
+        var displayInfs = InFolder(infs, AmdDriverPackage.DisplayFolder);
+        if (Choose(displayInfs, files, device, template, platform, DisplayDriver, out notAnUpdate) is not { } display)
         {
             return null;
         }
 
-        // WHY: the PnP update installs on every device with the matched ID; another card sharing it would get the new driver
-        // without a backup or history entry (same rule as for other driver updates).
-        if (InstallPlan.SharingId(device, display.Offer.MatchedId, scan) is { Count: > 0 } twins)
+        var others = new List<(Device Card, PackageChoice Choice)>();
+        foreach (var card in scan.Where(d => alsoFor.Contains(d.InstanceId, StringComparer.OrdinalIgnoreCase) && !HasDriver(d, display.Offer)))
         {
-            throw new PackageVerificationException($"display driver: {SharedIds.Error(twins.Count, display.Offer.MatchedId)}");
+            if (Choose(displayInfs, files, card, template, platform, DisplayDriver, out notAnUpdate) is not { } choice)
+            {
+                other = card;
+                return null;
+            }
+
+            others.Add((card, choice));
         }
+
+        display = ForAll(device, display, others);
+
+        // WHY checked: the PnP update installs on every device with the matched ID; a card nobody was asked about would get the new
+        // driver without a backup or history entry (same rule as for other driver updates).
+        var allowed = others.ConvertAll(o => o.Card);
+        var twins = Together(device, display.Offer, scan, allowed, _ => display.Offer.MatchedId, DisplayDriver);
 
         if (AmdDriverPackage.ReleaseMismatch(display.Inf.Inf.File, offer.InternalBuild) is { } mismatch)
         {
@@ -95,7 +118,7 @@ internal static class AmdDriverInstall
         var audioInfs = InFolder(infs, AmdDriverPackage.AudioFolder);
         var audio = new List<AmdTarget>();
         var allAudio = CardAudio(scan);
-        foreach (var part in GpuPackageComponents.AudioOf(gpu with { Device = device }, scan))
+        foreach (var part in twins.Prepend(device).Select(GpuDevices.From).OfType<GpuDevice>().SelectMany(g => GpuPackageComponents.AudioOf(g, scan)))
         {
             if (audio.Any(a => a.Together.Any(d => Same(d, part))))
             {
@@ -104,7 +127,7 @@ internal static class AmdDriverInstall
 
             try
             {
-                PackageChoice? For(Device d, out string? notAnUpdate) => Choose(audioInfs, files, d, template, platform, "HDMI audio driver", out notAnUpdate);
+                PackageChoice? For(Device d, out string? notAnUpdate) => Choose(audioInfs, files, d, template, platform, AudioDriver, out notAnUpdate);
                 if (For(part, out string? noAudioUpdate) is not { } choice)
                 {
                     progress?.Report(new GpuPartSkipped(part, noAudioUpdate!));
@@ -117,7 +140,7 @@ internal static class AmdDriverInstall
                     throw new PackageVerificationException($"HDMI audio driver: {choice.Inf.RelativePath} brings other driver packages");
                 }
 
-                var together = Together(part, choice.Offer, scan, allAudio, d => For(d, out _) is { } same && same.Inf == choice.Inf ? same.Offer.MatchedId : null);
+                var together = Together(part, choice.Offer, scan, allAudio, d => For(d, out _) is { } same && same.Inf == choice.Inf ? same.Offer.MatchedId : null, AudioDriver);
                 PackageVerifier.VerifyCoverage(packageDirectory, choice.Inf, ExpectedSigner.MicrosoftWhql);
                 audio.Add(new AmdTarget(part, Verified(choice, packageDirectory)) { Together = together });
             }
@@ -129,8 +152,31 @@ internal static class AmdDriverInstall
             }
         }
 
-        return new AmdPlan(new AmdTarget(device, Verified(display, packageDirectory)), audio, leftOut);
+        return new AmdPlan(new AmdTarget(device, Verified(display, packageDirectory)) { Together = twins }, audio, leftOut);
     }
+
+    /// <summary>
+    /// The choice of the card, with an ID that the other cards have too. WHY: AMD's INF can name one board by its own ID and the
+    /// rest by the model's, and Windows leaves out the cards that don't have the ID it is given.
+    /// </summary>
+    /// <param name="others">The cards that get the driver too, with what the package has for them.</param>
+    /// <exception cref="PackageVerificationException">There is none: the cards need drivers of their own.</exception>
+    internal static PackageChoice ForAll(Device card, PackageChoice own, IReadOnlyCollection<(Device Card, PackageChoice Choice)> others)
+    {
+        bool AllHave(string id) => others.Select(o => o.Card).Prepend(card).All(d => d.HardwareIds.Concat(d.CompatibleIds).Contains(id, StringComparer.OrdinalIgnoreCase));
+        var one = others.All(o => o.Choice.Inf == own.Inf) ? others.Select(o => o.Choice).Prepend(own).FirstOrDefault(c => AllHave(c.Offer.MatchedId)) : null;
+        return one ?? throw new PackageVerificationException($"{DisplayDriver}: the package has a driver of its own for each of the cards of one model, so they can't be updated together");
+    }
+
+    /// <summary>
+    /// Why the package must not go in although it is an update for the card, or null: another card of the model would get it too, and
+    /// it is no update for that one. The check says so already (<see cref="GpuChecker.WithOtherCards"/>); this is for a driver that
+    /// changed since.
+    /// </summary>
+    /// <param name="alsoFor">The other cards of the model (<see cref="GpuCheck.PackageAlsoFor"/>).</param>
+    /// <param name="release">The installed release of a card (<see cref="GpuChecker.AmdReleaseOf"/>).</param>
+    public static string? OtherCardProblem(GpuDriverOffer offer, IReadOnlyList<string> alsoFor, IReadOnlyList<Device> scan, Func<Device, string?> release) =>
+        scan.Any(d => alsoFor.Contains(d.InstanceId, StringComparer.OrdinalIgnoreCase) && !GpuUpdateRule.MayGetWithAnother(offer, d, release(d))) ? OtherKeepsItsDriver : null;
 
     /// <summary>
     /// Moves the parts the user does not want out of the unpacked package, before anything reads it. WHY moved and not
@@ -159,21 +205,26 @@ internal static class AmdDriverInstall
     }
 
     /// <summary>
-    /// Installs the display driver, then, only if it went in, the audio drivers; one history entry per device.
+    /// Installs the display driver, then, only if it went in, the audio drivers; one history entry per device, the card's own first.
     /// WHY audio only after the display driver: both come from the same release, and a new audio driver next to the
     /// old display driver would mix two releases. The same goes for the parts that are left out.
     /// </summary>
-    public static void Install(AmdPlan plan, GpuDriverOffer offer, HistoryFile history, RestorePointHandle? point, IProgress<UpdateEvent>? progress, Action<HistoryEntry> record)
+    public static void Install(AmdPlan plan, GpuDriverOffer offer, HistoryFile history, RestorePointHandle? point, CardCalls calls, GpuOptionCalls optionCalls, IProgress<UpdateEvent>? progress, Action<HistoryEntry> record)
     {
         // WHY read before the install: the package writes its own version into the same value.
-        string? before = GpuChecker.AmdVersionOf(plan.Display.Device);
-        var display = InstallOn(plan.Display, offer, history, point, CardCalls.Windows, progress)[0];
-        record(WithReleases(display, before, offer.Version));
+        var before = plan.Display.Together.Prepend(plan.Display.Device).Select(GpuChecker.AmdVersionOf).ToList();
+        var displays = InstallOn(plan.Display, offer, history, point, calls, progress);
+        foreach (var (entry, release) in displays.Zip(before))
+        {
+            record(WithReleases(entry, release, offer.Version));
+        }
+
+        var display = displays.FirstOrDefault(e => e.Result is InstallResult.Installed or InstallResult.RebootRequired) ?? displays[0];
         foreach (var audio in plan.Audio)
         {
             IReadOnlyList<HistoryEntry> entries = display.Result switch
             {
-                InstallResult.Installed or InstallResult.RebootRequired => InstallOn(audio, offer, history, point, CardCalls.Windows, progress),
+                InstallResult.Installed or InstallResult.RebootRequired => InstallOn(audio, offer, history, point, calls, progress),
 
                 // WHY not a failure: nothing went wrong, Windows kept the current display driver, so the audio driver
                 // stays in step with it.
@@ -193,7 +244,7 @@ internal static class AmdDriverInstall
                 progress?.Report(new GpuOptionsStarted());
             }
 
-            GpuOptionRun.RemoveParts(plan.Display.Device, plan.LeftOut, offer.Name, history, point, GpuOptionCalls.Windows, record);
+            GpuOptionRun.RemoveParts(plan.Display.Device, plan.LeftOut, offer.Name, history, point, optionCalls, record);
         }
     }
 
@@ -202,16 +253,19 @@ internal static class AmdDriverInstall
     /// the backups and the history must be about the devices of this moment. An audio device that is gone or another one now
     /// is left out: the package was not checked for it.
     /// </summary>
-    /// <exception cref="PackageVerificationException">The card is not the one the package was checked for, or another device shares its ID now.</exception>
+    /// <exception cref="PackageVerificationException">The card is not the one the package was checked for, or a device shares its ID that was not checked.</exception>
     internal static AmdPlan Refresh(AmdPlan plan, IReadOnlyList<Device> now, IProgress<UpdateEvent>? progress)
     {
         var allAudio = CardAudio(now);
         Device? Fresh(Device before) =>
             now.FirstOrDefault(d => Same(d, before)) is { } device && device.HardwareIds.SequenceEqual(before.HardwareIds, StringComparer.OrdinalIgnoreCase) ? device : null;
 
-        var display = Fresh(plan.Display.Device) is { } card && InstallPlan.SharingId(card, plan.Display.Package.Offer.MatchedId, now).Count == 0
-            ? plan.Display with { Device = card }
-            : throw new PackageVerificationException("the graphics card changed since the package was checked");
+        // WHY only the ones that were checked: a device that is new among them was not.
+        IReadOnlyList<Device> StillTogether(AmdTarget target, Device device, IReadOnlyCollection<Device> allowed, string what) =>
+            Together(device, target.Package.Offer, now, allowed, d => target.Together.Any(t => Fresh(t) is { } same && Same(same, d)) ? target.Package.Offer.MatchedId : null, what);
+
+        var card = Fresh(plan.Display.Device) ?? throw new PackageVerificationException("the graphics card changed since the package was checked");
+        var display = plan.Display with { Device = card, Together = StillTogether(plan.Display, card, now, DisplayDriver) };
         var audio = new List<AmdTarget>();
         foreach (var target in plan.Audio)
         {
@@ -224,12 +278,7 @@ internal static class AmdDriverInstall
                     problem = HasDriver(device, target.Package.Offer) ? "it has this driver already" : null;
                     if (problem is null)
                     {
-                        // WHY only the ones that were checked: a device that is new among them was not.
-                        audio.Add(target with
-                        {
-                            Device = device,
-                            Together = Together(device, target.Package.Offer, now, allAudio, d => target.Together.Any(t => Fresh(t) is { } same && Same(same, d)) ? target.Package.Offer.MatchedId : null),
-                        });
+                        audio.Add(target with { Device = device, Together = StillTogether(target, device, allAudio, AudioDriver) });
                     }
                 }
                 catch (PackageVerificationException ex)
@@ -255,17 +304,17 @@ internal static class AmdDriverInstall
     /// The other devices Windows puts <paramref name="offer"/> on together with <paramref name="device"/>. Ones that have this
     /// driver already are not among them: Windows leaves those alone.
     /// </summary>
-    /// <param name="cardAudio">The HDMI audio devices of AMD cards: only those may be among them.</param>
+    /// <param name="allowed">Only those may be among them: the HDMI audio devices of AMD cards, or the cards the user was asked about.</param>
     /// <param name="matchedId">The ID the same INF is an update for a device on; null when it is none.</param>
     /// <exception cref="PackageVerificationException">
     /// A device among them must not get the driver. WHY also one it is no update for: Windows compares dates before versions, so it
     /// could put an older version on it.
     /// </exception>
-    internal static IReadOnlyList<Device> Together(Device device, DriverOffer offer, IReadOnlyList<Device> scan, IReadOnlyCollection<Device> cardAudio, Func<Device, string?> matchedId)
+    internal static IReadOnlyList<Device> Together(Device device, DriverOffer offer, IReadOnlyList<Device> scan, IReadOnlyCollection<Device> allowed, Func<Device, string?> matchedId, string what)
     {
         var others = InstallPlan.SharingId(device, offer.MatchedId, scan).Where(d => !HasDriver(d, offer)).ToList();
-        int refused = others.Count(d => !cardAudio.Any(a => Same(a, d)) || !string.Equals(matchedId(d), offer.MatchedId, StringComparison.OrdinalIgnoreCase));
-        return refused == 0 ? others : throw new PackageVerificationException($"HDMI audio driver: {SharedIds.Error(refused, offer.MatchedId)}");
+        int refused = others.Count(d => !allowed.Any(a => Same(a, d)) || !string.Equals(matchedId(d), offer.MatchedId, StringComparison.OrdinalIgnoreCase));
+        return refused == 0 ? others : throw new PackageVerificationException($"{what}: {SharedIds.Error(refused, offer.MatchedId)}");
     }
 
     private static bool HasDriver(Device device, DriverOffer offer) =>

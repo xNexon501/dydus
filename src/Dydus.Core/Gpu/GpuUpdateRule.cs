@@ -37,14 +37,9 @@ public enum GpuUpdateState
     CardSpecificDriver,
 
     /// <summary>
-    /// AMD: another AMD card of the same model is in the PC. Not offered: Windows would put the driver on both, and only
-    /// one of them would get a backup. WHY found before the download: the package is about 1 GB and only refuses then.
-    /// </summary>
-    IdenticalCards,
-
-    /// <summary>
-    /// NVIDIA: the setup would also put the driver on another card in the PC that has a newer one, or one from the PC's maker.
-    /// Not offered: there is no switch to leave a card out, and no driver is ever replaced with an older one.
+    /// The driver would also go onto another card in the PC that has a newer one, or one from the PC's maker: NVIDIA's setup
+    /// updates every NVIDIA card, and Windows puts AMD's driver on every card of one model. Not offered: no card can be left out,
+    /// and no driver is ever replaced with an older one.
     /// </summary>
     OtherCardInTheWay,
 }
@@ -68,15 +63,7 @@ public static class GpuUpdateRule
             return GpuUpdateState.NoVendorDriver;
         }
 
-        int? order = offer.Vendor switch
-        {
-            GpuVendor.Nvidia => CompareNvidia(offer, driver),
-            GpuVendor.Amd => CompareAmd(offer, amdReleaseVersion),
-            GpuVendor.Intel => CompareIntel(offer, driver),
-            _ => null,
-        };
-
-        return order switch
+        return Compare(offer, driver, amdReleaseVersion) switch
         {
             null => GpuUpdateState.Unknown,
             <= 0 => GpuUpdateState.UpToDate,
@@ -89,12 +76,13 @@ public static class GpuUpdateRule
     }
 
     /// <summary>
-    /// Whether an NVIDIA card may get <paramref name="offer"/> because the setup runs for another card: it is an update for it too,
-    /// or the driver it has. Never one that is newer, or a laptop maker's.
+    /// Whether a card may get <paramref name="offer"/> because it is installed for another one: it is an update for it too, or the
+    /// driver it has. Never one that is newer, or a laptop maker's.
     /// </summary>
-    public static bool MayGetWithAnother(GpuDriverOffer offer, Device device) =>
-        Evaluate(offer, device, null) is GpuUpdateState.UpdateAvailable or GpuUpdateState.NotInstalled
-        || (device.Driver is { } driver && IsVendorDriver(offer.Vendor, driver.Provider) && CompareNvidia(offer, driver) == 0);
+    /// <param name="amdReleaseVersion">See <see cref="Evaluate"/>.</param>
+    public static bool MayGetWithAnother(GpuDriverOffer offer, Device device, string? amdReleaseVersion) =>
+        Evaluate(offer, device, amdReleaseVersion) is GpuUpdateState.UpdateAvailable or GpuUpdateState.NotInstalled
+        || (device.Driver is { } driver && IsVendorDriver(offer.Vendor, driver.Provider) && Compare(offer, driver, amdReleaseVersion) == 0);
 
     /// <summary>The GPU has no driver, or only Windows' own basic one; its name is then Windows' name for that driver, not the card's.</summary>
     public static bool HasNoVendorDriver(Device device)
@@ -142,6 +130,15 @@ public static class GpuUpdateRule
         return provider.Contains(name, StringComparison.OrdinalIgnoreCase)
             || (vendor == GpuVendor.Amd && provider.Trim().Equals("AMD", StringComparison.OrdinalIgnoreCase));
     }
+
+    /// <summary>The offered release against the installed one; null when they can't be compared.</summary>
+    private static int? Compare(GpuDriverOffer offer, InstalledDriver driver, string? amdReleaseVersion) => offer.Vendor switch
+    {
+        GpuVendor.Nvidia => CompareNvidia(offer, driver),
+        GpuVendor.Amd => CompareAmd(offer, amdReleaseVersion),
+        GpuVendor.Intel => CompareIntel(offer, driver),
+        _ => null,
+    };
 
     private static int? CompareNvidia(GpuDriverOffer offer, InstalledDriver driver) =>
         NvidiaVersion.TryParse(offer.Version, out var offered)

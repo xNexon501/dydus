@@ -27,7 +27,7 @@ internal static class NvidiaInstall
     /// </summary>
     /// <param name="alsoFor">The other cards the package is for (<see cref="GpuCheck.PackageAlsoFor"/>).</param>
     public static string? OtherCardProblem(GpuDriverOffer offer, IReadOnlyList<string> alsoFor, IReadOnlyList<Device> scan) =>
-        scan.FirstOrDefault(d => alsoFor.Contains(d.InstanceId, StringComparer.OrdinalIgnoreCase) && !GpuUpdateRule.MayGetWithAnother(offer, d)) is { } other
+        scan.FirstOrDefault(d => alsoFor.Contains(d.InstanceId, StringComparer.OrdinalIgnoreCase) && !GpuUpdateRule.MayGetWithAnother(offer, d, null)) is { } other
             ? $"NVIDIA's setup would also replace the driver of {other.DisplayName}, which is newer or comes from the PC's maker"
             : null;
 

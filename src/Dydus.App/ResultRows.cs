@@ -39,6 +39,9 @@ public sealed partial class ActionRow : ResultRow, INotifyPropertyChanged
 {
     private bool _isSelected;
 
+    /// <summary>The rows of the cards that get this one's driver too: they are ticked and unticked together.</summary>
+    private IReadOnlyList<ActionRow> _partners = [];
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
     /// <summary>Raised when the user ticks or unticks the row.</summary>
@@ -58,8 +61,27 @@ public sealed partial class ActionRow : ResultRow, INotifyPropertyChanged
             {
                 _isSelected = value;
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
+                foreach (var partner in _partners)
+                {
+                    partner.IsSelected = value;
+                }
+
                 SelectionChanged?.Invoke(this, EventArgs.Empty);
             }
+        }
+    }
+
+    internal static void LinkPartners(IReadOnlyList<ActionRow> cards)
+    {
+        foreach (var row in cards)
+        {
+            row._partners = [.. cards.Where(r => r != row && GpuChecker.GoesInWith(row.Card!, r.Card!))];
+        }
+
+        // WHY unticked when one of them is: it was rolled back or failed the last time, and it would get the driver with the other.
+        foreach (var partner in cards.Where(r => !r.IsSelected).SelectMany(r => r._partners).ToList())
+        {
+            partner.IsSelected = false;
         }
     }
 

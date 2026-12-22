@@ -224,6 +224,7 @@ public sealed partial class DriversPage
             _shownList = shown;
             _groups = groups;
             DeviceRow.LinkPartners([.. Rows.Where(r => r.IsSelectable)]);
+            ActionRow.LinkPartners([.. CardRows]);
             foreach (var row in Rows)
             {
                 row.SelectionChanged += (_, _) => UpdateSelection();
@@ -593,7 +594,9 @@ public sealed partial class DriversPage
     /// <summary>How many are ticked and how big the download is, as far as the sources say.</summary>
     private static string SelectedText(IReadOnlyList<DeviceUpdateCheck> items, IReadOnlyList<GpuCheck> cards)
     {
-        var sizes = items.Select(i => i.Best!.Candidate.SizeBytes).Concat(cards.Select(c => c.Offer!.SizeBytes)).ToList();
+        // WHY 0 for a card that goes in with one before it: they share one download.
+        var sizes = items.Select(i => i.Best!.Candidate.SizeBytes)
+            .Concat(cards.Select((c, i) => cards.Take(i).Any(o => GpuChecker.GoesInWith(o, c)) ? 0 : c.Offer!.SizeBytes)).ToList();
         long known = sizes.Sum(s => s ?? 0);
         return known == 0 ? Strings.Format("Results_Selected", sizes.Count)
             : Strings.Format(sizes.Contains(null) ? "Results_SelectedAtLeast" : "Results_SelectedSize", sizes.Count, DeviceText.Size(known));

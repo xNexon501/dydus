@@ -210,6 +210,9 @@
   <data name="Confirm_AlsoUpdates" xml:space="preserve">
     <value>Instalator NVIDIA zaktualizuje też: {0}.</value>
   </data>
+  <data name="Confirm_AlsoUpdatesAmd" xml:space="preserve">
+    <value>Windows wgra sterownik też na drugą kartę: {0}.</value>
+  </data>
   <data name="Confirm_CardWhat" xml:space="preserve">
     <value>Tylko sterownik karty i dźwięku HDMI, bez aplikacji {0}.</value>
   </data>
@@ -627,8 +630,8 @@
   <data name="Gpu_OtherCardInTheWay" xml:space="preserve">
     <value>{0} nie jest oferowany: instalator NVIDIA podmieniłby też sterownik karty {1}, a ten jest nowszy albo pochodzi od producenta komputera.</value>
   </data>
-  <data name="Gpu_IdenticalCards" xml:space="preserve">
-    <value>{0} nie jest oferowany: ten komputer ma dwie identyczne karty AMD, a DYDUŚ jeszcze tego nie obsługuje. Windows wgrałby sterownik na obie, a kopię zapasową miałaby tylko jedna. Nic nie zostało pobrane.</value>
+  <data name="Gpu_TwinInTheWay" xml:space="preserve">
+    <value>{0} nie jest oferowany: Windows wgrałby go też na drugą kartę {1}, a dla niej to nie jest aktualizacja.</value>
   </data>
   <data name="Gpu_CardSpecific" xml:space="preserve">
     <value>DYDUŚ zostawia obecny sterownik, bo jest przygotowany dla tej konkretnej karty, a {0} jest ogólny. Nowszego szukaj na stronie wsparcia producenta komputera.</value>

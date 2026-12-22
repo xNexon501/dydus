@@ -454,11 +454,11 @@ public sealed partial class GpuPage : Page
     /// <summary>Done when the ticks of the options are what Windows has; until then they may still change.</summary>
     internal Task OptionsRead => _statesRead ?? Task.CompletedTask;
 
-    /// <summary>The line about the other NVIDIA cards the setup updates; empty when there are none.</summary>
+    /// <summary>The line about the other cards that get the driver too; empty when there are none.</summary>
     /// <param name="chosen">The cards of the run.</param>
     private string AlsoUpdated(GpuCheck check, IReadOnlyCollection<GpuCheck> chosen) =>
         GpuChecker.AlsoUpdated(check, Checks ?? [], chosen) is { Count: > 0 } others
-            ? Strings.Format("Confirm_AlsoUpdates", string.Join(", ", others.Select(g => GpuUpdateRule.HasNoVendorDriver(g.Device) ? GpuRow.CardName(g) : g.Device.DisplayName)))
+            ? Strings.Format(check.Gpu.Vendor == GpuVendor.Amd ? "Confirm_AlsoUpdatesAmd" : "Confirm_AlsoUpdates", string.Join(", ", others.Select(g => GpuUpdateRule.HasNoVendorDriver(g.Device) ? GpuRow.CardName(g) : g.Device.DisplayName)))
             : "";
 
     /// <summary>What the question before an install says about a card besides its version: what goes in, and its options.</summary>
@@ -798,7 +798,7 @@ public sealed partial class GpuPage : Page
                 }
                 else
                 {
-                    // The card's HDMI audio device (AMD) and the PC's other NVIDIA cards get their own entries.
+                    // The card's HDMI audio device (AMD) and the PC's other cards that got the driver too get their own entries.
                     var part = new UpdateItem
                     {
                         Name = r.Entry.DeviceName,

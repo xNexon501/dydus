@@ -44,4 +44,23 @@ public class GpuDevicesTests
 
         Assert.Empty(GpuDevices.Find([other]));
     }
+
+    private static GpuDevice Card(string hardwareId, int slot) =>
+        GpuDevices.From(new Device { InstanceId = $@"{hardwareId}\{slot}", ClassName = "Display", HardwareIds = [hardwareId] })!;
+
+    [Theory]
+    [InlineData(@"PCI\VEN_1002&DEV_73BF&SUBSYS_52011849&REV_C1", true)] // the same board
+    [InlineData(@"PCI\VEN_1002&DEV_73BF&SUBSYS_0E3A1002&REV_C1", true)] // another brand's
+    [InlineData(@"PCI\VEN_1002&DEV_73BF", true)] // revision not known
+    [InlineData(@"PCI\VEN_1002&DEV_73BF&SUBSYS_52011849&REV_C3", false)] // RX 6800 next to an RX 6800 XT
+    [InlineData(@"PCI\VEN_1002&DEV_744C&SUBSYS_52011849&REV_C1", false)]
+    [InlineData(@"PCI\VEN_10DE&DEV_73BF&SUBSYS_52011849&REV_C1", false)]
+    public void Twins_are_two_cards_of_one_model(string other, bool twins)
+    {
+        var card = Card(@"PCI\VEN_1002&DEV_73BF&SUBSYS_52011849&REV_C1", 1);
+
+        Assert.Equal(twins, GpuDevices.AreTwins(card, Card(other, 2)));
+        Assert.Equal(twins, GpuDevices.AreTwins(Card(other, 2), card));
+        Assert.False(GpuDevices.AreTwins(card, card));
+    }
 }

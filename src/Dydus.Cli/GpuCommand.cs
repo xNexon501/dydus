@@ -175,7 +175,7 @@ internal static class GpuCommand
         Console.WriteLine($"     current driver {chosen.Gpu.Device.Driver?.Version ?? "none"}, download {Size(offer.SizeBytes)} from {offer.DownloadFrom}");
         if (GpuChecker.AlsoUpdated(chosen, checks, [chosen]) is { Count: > 0 } others)
         {
-            Console.WriteLine($"     NVIDIA's setup also updates: {string.Join(", ", others.Select(g => g.Device.DisplayName))}");
+            Console.WriteLine($"     {(offer.Vendor == GpuVendor.Nvidia ? "NVIDIA's setup also updates" : "Windows also puts the driver on")}: {string.Join(", ", others.Select(g => g.Device.DisplayName))}");
         }
 
         if (offer.Vendor == GpuVendor.Intel)

@@ -32,17 +32,18 @@ public static class GpuDevices
     }
 
     /// <summary>
-    /// Whether another card in <paramref name="gpus"/> has the same vendor and device ID as <paramref name="gpu"/>. WHY
-    /// the device ID and not the whole hardware ID: AMD's INF matches a model by vendor, device and revision, so two
-    /// cards of one model from different brands share the ID the driver is put on.
+    /// Whether the two are different cards of one model. WHY vendor, device and revision, and not the whole hardware ID: that is
+    /// what AMD's INF matches a model by, so two cards of one model from different brands share the ID the driver is put on. A
+    /// revision that is not known counts as the same.
     /// </summary>
-    public static bool HasTwin(GpuDevice gpu, IEnumerable<GpuDevice> gpus)
+    public static bool AreTwins(GpuDevice one, GpuDevice other)
     {
-        ArgumentNullException.ThrowIfNull(gpu);
-        ArgumentNullException.ThrowIfNull(gpus);
-        return gpus.Any(other => !string.Equals(other.Device.InstanceId, gpu.Device.InstanceId, StringComparison.OrdinalIgnoreCase)
-            && other.Id.VendorId == gpu.Id.VendorId
-            && other.Id.DeviceId == gpu.Id.DeviceId);
+        ArgumentNullException.ThrowIfNull(one);
+        ArgumentNullException.ThrowIfNull(other);
+        return !string.Equals(one.Device.InstanceId, other.Device.InstanceId, StringComparison.OrdinalIgnoreCase)
+            && one.Id.VendorId == other.Id.VendorId
+            && one.Id.DeviceId == other.Id.DeviceId
+            && (one.Id.Revision is null || other.Id.Revision is null || one.Id.Revision == other.Id.Revision);
     }
 
     /// <summary>

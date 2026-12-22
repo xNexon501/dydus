@@ -182,40 +182,109 @@ public class GpuCheckerTests
         DownloadUrl = new Uri("https://drivers.amd.com/x.exe"),
     };
 
+    private const string Radeon = @"PCI\VEN_1002&DEV_73BF&SUBSYS_52011849&REV_C1";
+    private const string RadeonOfAnotherBrand = @"PCI\VEN_1002&DEV_73BF&SUBSYS_0E3A1002&REV_C1";
+    private const string OldRelease = "25.10.45.29-261112a";
+    private const string NewRelease = "25.10.45.31-261201a";
+
+    private static GpuCheck Amd(int slot, string? release = OldRelease, GpuUpdateState? state = GpuUpdateState.UpdateAvailable, string hardwareId = Radeon) =>
+        new(Card(hardwareId, $@"\6&{slot}&0&0008", "Advanced Micro Devices, Inc."), GpuChannel.Recommended, Amd() with { InternalBuild = NewRelease }, state, release, null);
+
+    /// <summary>Windows puts the driver on both: one tick, one download, and both cards are in the question.</summary>
     [Fact]
-    public void TwoAmdCardsOfOneModel_AreNotOffered_EvenFromTwoBrands()
+    public void TwoAmdCardsOfOneModel_AreOfferedTogether_EvenFromTwoBrands()
     {
-        var one = Card(@"PCI\VEN_1002&DEV_73BF&SUBSYS_52011849&REV_C1", @"\6&1&0&0008", "Advanced Micro Devices, Inc.");
-        var other = Card(@"PCI\VEN_1002&DEV_73BF&SUBSYS_0E3A1002&REV_C1", @"\6&2&0&0010", "Advanced Micro Devices, Inc.");
-        var check = new GpuCheck(one, GpuChannel.Recommended, Amd(), GpuUpdateState.UpdateAvailable, null, null);
+        var checks = GpuChecker.WithOtherCards([Amd(1), Amd(2, hardwareId: RadeonOfAnotherBrand)]);
 
-        var refused = GpuChecker.TwinsRefused(check, [one, other]);
+        Assert.All(checks, c => Assert.True(c.HasUpdate));
+        Assert.Equal([checks[1].Gpu.Device.InstanceId], checks[0].PackageAlsoFor);
+        Assert.True(GpuChecker.GoesInWith(checks[0], checks[1]));
+        Assert.True(GpuChecker.GoesInWith(checks[1], checks[0]));
+        Assert.Equal([checks[1].Gpu], GpuChecker.AlsoUpdated(checks[0], checks, [checks[0]]));
+        Assert.Empty(GpuChecker.AlsoUpdated(checks[0], checks, checks));
+    }
 
-        Assert.Equal(GpuUpdateState.IdenticalCards, refused.State);
-        Assert.False(refused.HasUpdate);
-        Assert.Contains("two identical cards", string.Join(" ", LogLines.Gpu(refused)), StringComparison.Ordinal);
+    /// <summary>A Radeon and a processor with AMD graphics get the same file, but each its own install.</summary>
+    [Theory]
+    [InlineData(@"PCI\VEN_1002&DEV_744C&SUBSYS_52011849&REV_C8")]
+    [InlineData(@"PCI\VEN_1002&DEV_73BF&SUBSYS_52011849&REV_C3")]
+    public void AmdCardsOfTwoModels_HaveNothingToDoWithEachOther(string other)
+    {
+        var checks = GpuChecker.WithOtherCards([Amd(1), Amd(2, "25.10.99.1-1", GpuUpdateState.UpToDate, other)]);
+
+        Assert.True(checks[0].HasUpdate);
+        Assert.Empty(checks[0].PackageAlsoFor);
+        Assert.False(GpuChecker.GoesInWith(checks[0], checks[1]));
+        Assert.Empty(GpuChecker.AlsoUpdated(checks[0], checks, [checks[0]]));
+    }
+
+    /// <summary>Never a downgrade, also not on the card nobody asked about. Said before 1 GB is downloaded.</summary>
+    [Theory]
+    [InlineData("25.10.46.01-261205a", GpuUpdateState.UpToDate)]
+    [InlineData(null, GpuUpdateState.Unknown)]
+    [InlineData(OldRelease, GpuUpdateState.NotAnUpdateForThisCard)]
+    public void AnAmdTwinThatHasToKeepItsDriver_IsInTheWay(string? release, GpuUpdateState state)
+    {
+        var checks = GpuChecker.WithOtherCards([Amd(1), Amd(2, release, state)]);
+
+        Assert.Equal((GpuUpdateState.OtherCardInTheWay, "GPU"), (checks[0].State!.Value, checks[0].InTheWay));
+        Assert.False(checks[0].HasUpdate);
+        Assert.Equal(state, checks[1].State);
+        Assert.Contains("Windows would also put it on the other GPU", string.Join(" ", LogLines.Gpu(checks[0])), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void AmdCardsOfTwoModels_OrOneCard_StayOffered()
+    public void AnAmdTwinWithThisReleaseAlready_IsNotInTheWay_AndNotInTheQuestion()
     {
-        var one = Card(@"PCI\VEN_1002&DEV_73BF&SUBSYS_52011849&REV_C1", @"\6&1&0&0008", "Advanced Micro Devices, Inc.");
-        var other = Card(@"PCI\VEN_1002&DEV_744C&SUBSYS_52011849&REV_C8", @"\6&2&0&0010", "Advanced Micro Devices, Inc.");
-        var check = new GpuCheck(one, GpuChannel.Recommended, Amd(), GpuUpdateState.UpdateAvailable, null, null);
+        var checks = GpuChecker.WithOtherCards([Amd(1), Amd(2, NewRelease, GpuUpdateState.UpToDate)]);
 
-        Assert.Equal(GpuUpdateState.UpdateAvailable, GpuChecker.TwinsRefused(check, [one, other]).State);
-        Assert.Equal(GpuUpdateState.UpdateAvailable, GpuChecker.TwinsRefused(check, [one]).State);
+        Assert.True(checks[0].HasUpdate);
+        Assert.Empty(GpuChecker.AlsoUpdated(checks[0], checks, [checks[0]]));
+        Assert.False(GpuChecker.GoesInWith(checks[0], checks[1]));
+    }
+
+    /// <summary>AMD did not answer for the second card; Windows updates it all the same, so the question names it.</summary>
+    [Fact]
+    public void AnAmdTwinWhoseLookupFailed_IsInTheQuestion()
+    {
+        var checks = GpuChecker.WithOtherCards([Amd(1), Amd(2, state: null) with { Offer = null, Error = "no answer" }]);
+
+        Assert.True(checks[0].HasUpdate);
+        Assert.Equal([checks[1].Gpu], GpuChecker.AlsoUpdated(checks[0], checks, [checks[0]]));
+    }
+
+    private static HistoryEntry AmdEntry(GpuCheck check, InstallResult result) => new(
+        "id", DateTimeOffset.UnixEpoch, check.Gpu.Device.InstanceId, "GPU", Radeon,
+        new HistoryDriver("32.0.21025.1024", null, "AMD", "oem1.inf"), new HistoryDriver("32.0.21046.1001", null, "AMD", "oem2.inf"), null, check.Offer!.Name, result, null, null);
+
+    [Fact]
+    public void AfterRun_TheAmdTwinThatNobodyChose_IsUpToDateToo()
+    {
+        var checks = GpuChecker.WithOtherCards([Amd(1), Amd(2)]);
+
+        var after = GpuChecker.AfterRun(checks, [checks[0]], [AmdEntry(checks[0], InstallResult.Installed), AmdEntry(checks[1], InstallResult.RebootRequired)], null, InstallHistory.Empty);
+
+        Assert.All(after, c => Assert.Equal((GpuUpdateState.UpToDate, "26.12.1", NewRelease), (c.State!.Value, c.AmdVersion, c.AmdReleaseVersion)));
+    }
+
+    /// <summary>The package showed only once it was unpacked that it is no update for the twin: from then on the check says so.</summary>
+    [Fact]
+    public void AfterRun_ThePackageWasNoUpdateForTheAmdTwin_TheOfferIsGone()
+    {
+        var checks = GpuChecker.WithOtherCards([Amd(1), Amd(2)]);
+
+        var after = GpuChecker.AfterRun(checks, checks, [AmdEntry(checks[0], InstallResult.Failed), AmdEntry(checks[1], InstallResult.KeptCurrent)], null, InstallHistory.Empty);
+
+        Assert.Equal([GpuUpdateState.OtherCardInTheWay, GpuUpdateState.NotAnUpdateForThisCard], after.Select(c => c.State!.Value));
     }
 
     [Fact]
-    public void TwoNvidiaCardsOfOneModel_StayOffered()
+    public void TwoNvidiaCardsWithOnePackage_GoTogether()
     {
-        // NVIDIA's own setup updates every NVIDIA card, so the rule is AMD's only.
-        var one = Card(NvidiaHwId, @"\4&1&0&0008", "NVIDIA");
-        var other = Card(NvidiaHwId, @"\4&2&0&0010", "NVIDIA");
-        var check = new GpuCheck(one, GpuChannel.GameReady, Nvidia("566.36"), GpuUpdateState.UpdateAvailable, null, null);
+        var checks = GpuChecker.WithOtherCards([Waiting(1), Waiting(2), Waiting(3, "582.10") with { Offer = Nvidia("582.10") with { DownloadUrl = new Uri("https://us.download.nvidia.com/legacy.exe") } }]);
 
-        Assert.Equal(GpuUpdateState.UpdateAvailable, GpuChecker.TwinsRefused(check, [one, other]).State);
+        Assert.True(GpuChecker.GoesInWith(checks[0], checks[1]));
+        Assert.False(GpuChecker.GoesInWith(checks[0], checks[2]));
     }
 
     private static GpuDevice Card(int number, string version) =>

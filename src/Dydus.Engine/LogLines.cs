@@ -314,7 +314,7 @@ public static class LogLines
                 GpuUpdateState.NoVendorDriver => $"not offered: the card runs a driver from {device.Driver?.Provider ?? "another provider"}, not from {check.Gpu.Vendor} (often a laptop maker's driver)",
                 GpuUpdateState.NotAnUpdateForThisCard => GpuNotAnUpdate(check),
                 GpuUpdateState.CardSpecificDriver => "not offered: the current driver is made for this exact card (often by the laptop maker), and this one is generic",
-                GpuUpdateState.IdenticalCards => "not offered: another card of the same model is in this PC, and two identical cards are not supported yet",
+                GpuUpdateState.OtherCardInTheWay when check.Gpu.Vendor == GpuVendor.Amd => $"not offered: Windows would also put it on the other {check.InTheWay}, and it is not an update for that card",
                 GpuUpdateState.OtherCardInTheWay => $"not offered: NVIDIA's setup would also replace the driver of {check.InTheWay}, which is newer or comes from the PC's maker",
                 _ => "not offered: the installed version can't be compared",
             };

@@ -3,14 +3,15 @@ using Dydus.Core.Drivers;
 using Dydus.Core.Gpu;
 using Dydus.Core.Hardware;
 using Dydus.Core.History;
+using Dydus.Core.Inf;
 using Dydus.Windows;
 using Dydus.Windows.Trust;
 
 namespace Dydus.Engine.Tests;
 
 /// <summary>
-/// One install that changes several devices: NVIDIA's setup every NVIDIA card, AMD's HDMI audio driver the audio of every AMD
-/// card. Each of them needs its backup before it and its history entry after it, or its old driver is gone for good.
+/// One install that changes several devices: NVIDIA's setup every NVIDIA card, AMD's display driver every card of one model, and
+/// its HDMI audio driver the audio of every AMD card. Each of them needs its backup before it and its history entry after it, or its old driver is gone for good.
 /// </summary>
 public sealed class CardInstallTests : IDisposable
 {
@@ -410,7 +411,7 @@ public sealed class CardInstallTests : IDisposable
     {
         _devices = [Audio(1), Audio(2), Audio(3, hardwareId: @"HDAUDIO\FUNC_01&VEN_10EC&DEV_0897")];
 
-        Assert.Equal([_devices[1]], AmdDriverInstall.Together(_devices[0], AudioOffer(), _devices, _devices, _ => AudioId));
+        Assert.Equal([_devices[1]], AmdDriverInstall.Together(_devices[0], AudioOffer(), _devices, _devices, _ => AudioId, "HDMI audio driver"));
     }
 
     /// <summary>A device with the ID that is not on an AMD card in this PC, for example one in a dock.</summary>
@@ -419,7 +420,7 @@ public sealed class CardInstallTests : IDisposable
     {
         _devices = [Audio(1), Audio(2)];
 
-        var ex = Assert.Throws<PackageVerificationException>(() => AmdDriverInstall.Together(_devices[0], AudioOffer(), _devices, [_devices[0]], _ => AudioId));
+        var ex = Assert.Throws<PackageVerificationException>(() => AmdDriverInstall.Together(_devices[0], AudioOffer(), _devices, [_devices[0]], _ => AudioId, "HDMI audio driver"));
 
         Assert.Contains("1 other device(s) share the ID", ex.Message, StringComparison.Ordinal);
     }
@@ -430,7 +431,7 @@ public sealed class CardInstallTests : IDisposable
     {
         _devices = [Audio(1), Audio(2, "10.0.1.99")];
 
-        Assert.Throws<PackageVerificationException>(() => AmdDriverInstall.Together(_devices[0], AudioOffer(), _devices, _devices, _ => null));
+        Assert.Throws<PackageVerificationException>(() => AmdDriverInstall.Together(_devices[0], AudioOffer(), _devices, _devices, _ => null, "HDMI audio driver"));
     }
 
     [Fact]
@@ -439,7 +440,7 @@ public sealed class CardInstallTests : IDisposable
         var has = Audio(2) with { Driver = new InstalledDriver { Version = _audioVersion.ToString(), Date = _audioDate, InfPath = "oem20.inf" } };
         _devices = [Audio(1), has];
 
-        Assert.Empty(AmdDriverInstall.Together(_devices[0], AudioOffer(), _devices, _devices, _ => null));
+        Assert.Empty(AmdDriverInstall.Together(_devices[0], AudioOffer(), _devices, _devices, _ => null, "HDMI audio driver"));
     }
 
     /// <summary>A Radeon and a processor with AMD graphics: two cards, each with its own HDMI audio, all under the same ID.</summary>
@@ -488,6 +489,165 @@ public sealed class CardInstallTests : IDisposable
         var now = devices.ConvertAll(d => d.ClassName == "MEDIA" ? d with { Driver = d.Driver! with { Version = _audioVersion.ToString(), Date = _audioDate } } : d);
 
         Assert.Empty(AmdDriverInstall.Refresh(Plan(devices), now, null).Audio);
+    }
+
+    private const string ModelId = @"PCI\VEN_1002&DEV_73BF&REV_C1";
+    private const string BoardId = @"PCI\VEN_1002&DEV_73BF&SUBSYS_52011849&REV_C1";
+
+    private static readonly DriverVersion _displayVersion = new(32, 0, 21046, 1001);
+
+    private static Device Radeon(int number, string version = "32.0.21025.1024", string board = "0E3A1002") => new()
+    {
+        InstanceId = $@"PCI\VEN_1002&DEV_73BF\{number}",
+        FriendlyName = $"Radeon {number}",
+        ClassName = "Display",
+        HardwareIds = [$@"PCI\VEN_1002&DEV_73BF&SUBSYS_{board}&REV_C1", @"PCI\VEN_1002&DEV_73BF&SUBSYS_" + board, ModelId, @"PCI\VEN_1002&DEV_73BF"],
+        Driver = new InstalledDriver { Version = version, Date = new DateOnly(2026, 8, 1), Provider = "Advanced Micro Devices, Inc.", InfPath = "oem12.inf" },
+    };
+
+    private static DriverOffer DisplayOffer(string matchedId = ModelId) => new(
+        new DriverCandidate { Source = "AMD Software", Id = "26.12.1", Title = "AMD Software", Version = _displayVersion, Date = new DateOnly(2026, 12, 1), HardwareIds = [ModelId, BoardId] }, matchedId, 0);
+
+    /// <summary>Two cards of one model and the audio devices of both.</summary>
+    private AmdPlan Twins(params LeftOutPart[] leftOut) => new(
+        new AmdTarget(_devices[0], new VerifiedPackage(@"C:\work\u.inf", DisplayOffer(), @"C:\work")) { Together = [_devices[1]] },
+        [new AmdTarget(_devices[2], new VerifiedPackage(@"C:\work\audio.inf", AudioOffer(), @"C:\work")) { Together = [_devices[3]] }],
+        leftOut);
+
+    private GpuOptionCalls Parts() => new(
+        () => [.. _devices],
+        (_, _, _) => null,
+        (_, _, _, _) => throw new InvalidOperationException(),
+        _ => throw new InvalidOperationException(),
+        _ => null,
+        (folder, _) => _log.Add($"save {Path.GetFileName(folder)}"),
+        (part, _) =>
+        {
+            _log.Add($"remove {part.InfName}");
+            return false;
+        },
+        (_, _) => throw new InvalidOperationException());
+
+    private List<HistoryEntry> InstallTwins(CardCalls calls, params LeftOutPart[] leftOut)
+    {
+        var entries = new List<HistoryEntry>();
+        AmdDriverInstall.Install(Twins(leftOut), _amd, _history, null, calls, Parts(), null, e =>
+        {
+            entries.Add(e);
+            _history.Add(e);
+        });
+        return entries;
+    }
+
+    /// <summary>One call for both cards, one for the audio of both; each card has its way back. A part is there once for the whole PC.</summary>
+    [Fact]
+    public void AmdTwins_OneInstall_ABackupAndAnEntryForEach_AndTheLeftOutPartGoesOnce()
+    {
+        _devices = [Radeon(1), Radeon(2), Audio(1), Audio(2)];
+
+        var entries = InstallTwins(
+            Calls(id =>
+            {
+                Assert.True(File.Exists(NotePath));
+                (int first, string version) = id == ModelId ? (0, _displayVersion.ToString()) : (2, "10.0.1.45");
+                Change(first, version);
+                Change(first + 1, version);
+            }),
+            new LeftOutPart(AmdPart.Of(GpuOption.CrashDefenderOff)!, @"C:\work-left-out\amdfendr\amdfendr.inf"));
+
+        Assert.Equal(["backup Radeon 1", $"install {ModelId}", "backup AMD audio 1", $"install {AudioId}", "save amdfendr", "remove amdfendr.inf"], _log);
+        Assert.Equal(["Radeon 1", "Radeon 2", "AMD audio 1", "AMD audio 2", "Radeon 1"], entries.Select(e => e.DeviceName));
+        Assert.All(entries, e => Assert.Equal(InstallResult.Installed, e.Result));
+        Assert.All(entries.Take(2), e => Assert.Equal(("32.0.21025.1024", "26.12.1", entries[0].Id), (e.Old.Version, e.New.Release, e.BackupFolder)));
+        Assert.Equal(5, entries.Select(e => e.Id).Distinct().Count());
+        Assert.False(File.Exists(NotePath));
+    }
+
+    [Fact]
+    public void AmdTwins_TheBackupOfOneFails_NothingGoesOntoEither()
+    {
+        _devices = [Radeon(1), Radeon(2) with { Driver = Radeon(2).Driver! with { InfPath = "oem13.inf" } }, Audio(1), Audio(2)];
+
+        var entries = InstallTwins(Calls(backupFails: "Radeon 2"));
+
+        Assert.DoesNotContain(_log, l => l.StartsWith("install", StringComparison.Ordinal));
+        Assert.All(entries, e => Assert.Equal(InstallResult.Failed, e.Result));
+        Assert.Equal([entries[0].Id], _deleted);
+    }
+
+    /// <summary>Windows kept the driver of the card the run was started for, but the other one has the new one: its audio goes in as well.</summary>
+    [Fact]
+    public void AmdTwins_OnlyTheOtherOneChanged_TheRestStillGoesIn()
+    {
+        _devices = [Radeon(1), Radeon(2), Audio(1), Audio(2)];
+
+        var entries = InstallTwins(Calls(id => Change(id == ModelId ? 1 : 2, id == ModelId ? _displayVersion.ToString() : "10.0.1.45")));
+
+        Assert.Equal([InstallResult.Failed, InstallResult.Installed, InstallResult.Installed, InstallResult.KeptCurrent], entries.Select(e => e.Result));
+        Assert.Contains($"install {AudioId}", _log);
+    }
+
+    [Fact]
+    public void Refresh_AmdTwins_StayTogether_AndOneThatHasTheDriverByNowIsLeftOut()
+    {
+        _devices = [Radeon(1), Radeon(2), Audio(1), Audio(2)];
+        var plan = Twins();
+
+        Assert.Equal([_devices[1]], AmdDriverInstall.Refresh(plan, _devices, null).Display.Together);
+
+        _devices[1] = _devices[1] with { Driver = _devices[1].Driver! with { Version = _displayVersion.ToString(), Date = new DateOnly(2026, 12, 1) } };
+        Assert.Empty(AmdDriverInstall.Refresh(plan, _devices, null).Display.Together);
+    }
+
+    /// <summary>A card plugged in after the question (a graphics dock): nobody was asked about it.</summary>
+    [Fact]
+    public void Refresh_AThirdCardOfTheModel_NothingGoesIn()
+    {
+        _devices = [Radeon(1), Radeon(2), Audio(1), Audio(2)];
+        var plan = Twins();
+        _devices.Add(Radeon(3));
+
+        var ex = Assert.Throws<PackageVerificationException>(() => AmdDriverInstall.Refresh(plan, _devices, null));
+
+        Assert.StartsWith("display driver: 1 other device(s) share the ID", ex.Message, StringComparison.Ordinal);
+    }
+
+    private static readonly PackageInf _inf = PackageInf.Read("u.inf", DriverInf.FromFile(InfFile.Parse("[Version]\r\nSignature=\"$WINDOWS NT$\"\r\n")), new TargetPlatform("amd64", 10, 0, 26300));
+
+    /// <summary>The INF names one board by its own ID: installed with that, Windows would leave the other card out.</summary>
+    [Fact]
+    public void ForAll_TakesAnIdThatBothCardsHave()
+    {
+        var (own, other) = (new PackageChoice(_inf, DisplayOffer(BoardId)), new PackageChoice(_inf, DisplayOffer()));
+        var (board, plain) = (Radeon(1, board: "52011849"), Radeon(2));
+
+        Assert.Equal(ModelId, AmdDriverInstall.ForAll(board, own, [(plain, other)]).Offer.MatchedId);
+        Assert.Equal(ModelId, AmdDriverInstall.ForAll(plain, other, [(board, own)]).Offer.MatchedId);
+        Assert.Equal(BoardId, AmdDriverInstall.ForAll(board, own, []).Offer.MatchedId);
+    }
+
+    [Fact]
+    public void ForAll_TwoDriversOfTheirOwn_Refused()
+    {
+        var own = new PackageChoice(_inf, DisplayOffer());
+
+        Assert.Throws<PackageVerificationException>(() => AmdDriverInstall.ForAll(Radeon(1), own, [(Radeon(2), new PackageChoice(_inf with { RelativePath = "v.inf" }, DisplayOffer()))]));
+        Assert.Throws<PackageVerificationException>(() => AmdDriverInstall.ForAll(Radeon(1, board: "52011849"), new PackageChoice(_inf, DisplayOffer(BoardId)), [(Radeon(2), new PackageChoice(_inf, DisplayOffer(@"PCI\VEN_1002&DEV_73BF&SUBSYS_0E3A1002&REV_C1")))]));
+    }
+
+    /// <summary>The other card got a newer driver after the check.</summary>
+    [Theory]
+    [InlineData("25.10.45.29-261112a", true)]
+    [InlineData("25.10.45.31-261201a", true)]
+    [InlineData("25.10.46.01-261205a", false)]
+    [InlineData(null, false)]
+    public void OtherCardProblem_AnAmdTwinWithANewerDriver_StopsTheInstall(string? release, bool runs)
+    {
+        var offer = _amd with { InternalBuild = "25.10.45.31-261201a" };
+        var twin = Radeon(2);
+
+        Assert.Equal(runs, AmdDriverInstall.OtherCardProblem(offer, [twin.InstanceId], [Radeon(1), twin], _ => release) is null);
+        Assert.Null(AmdDriverInstall.OtherCardProblem(offer, [], [Radeon(1), twin], _ => release));
     }
 
     [Fact]

@@ -64,6 +64,17 @@ public class GpuUpdateRuleTests
             GpuUpdateState.UpToDate,
             GpuUpdateRule.Evaluate(Amd("25.10.45.31-1", "2026-11-01"), Gpu("Advanced Micro Devices, Inc.", "32.0.21045.29003", "2026-11-17"), DevPcAmdRelease));
 
+    /// <summary>Another card of the model gets the driver too: an update for it, or the one it has, and never anything else.</summary>
+    [Theory]
+    [InlineData("25.10.45.29-261112a", "Advanced Micro Devices, Inc.", true)]
+    [InlineData("25.10.45.31-261201a", "Advanced Micro Devices, Inc.", true)]
+    [InlineData("25.10.46.01-261205a", "Advanced Micro Devices, Inc.", false)]
+    [InlineData(null, "Advanced Micro Devices, Inc.", false)]
+    [InlineData(null, "Microsoft", true)]
+    [InlineData("25.10.45.29-261112a", "Contoso", false)]
+    public void Amd_MayGetWithAnother_NeverOverANewerDriverOrAMakersOwn(string? installed, string provider, bool may) =>
+        Assert.Equal(may, GpuUpdateRule.MayGetWithAnother(Amd("25.10.45.31-261201a-1C", "2026-12-01"), Gpu(provider, "32.0.21045.29003", "2026-11-17"), installed));
+
     [Fact]
     public void Amd_WithoutReleaseVersion_IsUnknown() =>
         Assert.Equal(

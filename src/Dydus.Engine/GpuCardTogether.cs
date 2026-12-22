@@ -6,8 +6,8 @@ using Dydus.Windows;
 namespace Dydus.Engine;
 
 /// <summary>
-/// An NVIDIA card of a run whose driver goes in with another one's: the same release, so one download and one setup do both
-/// (<see cref="GpuCardInstall.IsAlsoFor"/>). It only has its own row, entry and options.
+/// An NVIDIA or AMD card of a run whose driver goes in with another one's: the same release, so one download and one install do
+/// both (<see cref="GpuCardInstall.IsAlsoFor"/>). It only has its own row, entry and options.
 /// </summary>
 internal sealed class GpuCardTogether : ICardInstall
 {
@@ -32,7 +32,7 @@ internal sealed class GpuCardTogether : ICardInstall
 
     public Task InstallAsync(RestorePointHandle? point, Action<HistoryEntry> record)
     {
-        var entry = NotInstalled(_first.ProblemForOthers ?? "NVIDIA's setup did not change this card's driver", point);
+        var entry = NotInstalled(_first.ProblemForOthers ?? (_card.Check.Gpu.Vendor == GpuVendor.Nvidia ? "NVIDIA's setup did not change this card's driver" : "Windows did not change this card's driver"), point);
         record(entry);
         if (entry.Result is InstallResult.Installed or InstallResult.RebootRequired)
         {
@@ -43,7 +43,7 @@ internal sealed class GpuCardTogether : ICardInstall
         return Task.CompletedTask;
     }
 
-    /// <remarks>WHY the setup's entry first: a run that is stopped now has changed this card already.</remarks>
+    /// <remarks>WHY the install's entry first: a run that is stopped now has changed this card already.</remarks>
     public HistoryEntry NotInstalled(string reason, RestorePointHandle? point) =>
         _first.EntryOf(_card.Check.Gpu.Device)
         ?? GpuUpdater.Entry(_history, _card.Check.Gpu.Device, _card.Check.Offer!, InstallResult.Failed, reason, point, null, null, null);

@@ -38,7 +38,10 @@ public sealed record GpuCheck(GpuDevice Gpu, GpuChannel? Channel, GpuDriverOffer
     /// <summary>The user changed the channel and the vendor was not asked about it yet: no offer, but nothing failed either.</summary>
     public bool NotChecked { get; init; }
 
-    /// <summary>NVIDIA only: the other cards (instance IDs) this package is for as well, or may be when their lookup failed.</summary>
+    /// <summary>
+    /// The other cards (instance IDs) that get this package too when it is installed: NVIDIA's cards it is for as well, or may be
+    /// when their lookup failed, and AMD's cards of the same model.
+    /// </summary>
     public IReadOnlyList<string> PackageAlsoFor { get; init; } = [];
 
     /// <summary>With <see cref="GpuUpdateState.OtherCardInTheWay"/>: that card's name.</summary>
@@ -90,8 +93,10 @@ public static class GpuChecker
 
                 IGpuDriverSource source = gpu.Vendor == GpuVendor.Nvidia ? nvidia : amd;
                 var check = await CheckOneAsync(source, gpu, channels.For(gpu.Vendor), history, ct).ConfigureAwait(false);
+
+                // WHY the release also when the lookup failed: a card of the same model is compared with it (WithOtherCards).
                 checks.Add(gpu.Vendor == GpuVendor.Amd
-                    ? TwinsRefused(check, gpus) with { AmdVersion = AmdVersionOf(gpu.Device) }
+                    ? check with { AmdVersion = AmdVersionOf(gpu.Device), AmdReleaseVersion = check.AmdReleaseVersion ?? AmdReleaseOf(gpu.Device) }
                     : check);
             }
 
@@ -105,6 +110,9 @@ public static class GpuChecker
 
     /// <summary>The version of the AMD card's driver as AMD writes it, or null when the driver doesn't say.</summary>
     internal static string? AmdVersionOf(Device device) => AmdRelease.MarketingVersion(DriverKey.ReadString(device.InstanceId, AmdVersionValue));
+
+    /// <summary>The internal build of the AMD card's driver, or null when the driver doesn't say.</summary>
+    internal static string? AmdReleaseOf(Device device) => DriverKey.ReadString(device.InstanceId, AmdReleaseValue);
 
     /// <summary>
     /// Intel's page that finds the right driver for the PC, shown when the catalog has nothing newer. WHY only a link:
@@ -163,7 +171,7 @@ public static class GpuChecker
     {
         ArgumentNullException.ThrowIfNull(gpu);
         ArgumentNullException.ThrowIfNull(offer);
-        string? release = gpu.Vendor == GpuVendor.Amd ? DriverKey.ReadString(gpu.Device.InstanceId, AmdReleaseValue) : null;
+        string? release = gpu.Vendor == GpuVendor.Amd ? AmdReleaseOf(gpu.Device) : null;
         var state = GpuUpdateRule.Evaluate(offer, gpu.Device, release);
         var earlier = GpuCheck.Offered(state) && history is not null ? EarlierRefusal.Find(history.Entries, gpu.Device, offer) : null;
         return earlier is null
@@ -172,18 +180,9 @@ public static class GpuChecker
     }
 
     /// <summary>
-    /// An AMD offer for a card that has a twin in the PC is not offered (<see cref="GpuUpdateState.IdenticalCards"/>).
-    /// WHY only AMD: NVIDIA's own setup updates every NVIDIA card at once; AMD's driver goes in through Windows, which
-    /// refuses to leave the twin without a backup only after the whole package is downloaded and unpacked.
-    /// </summary>
-    internal static GpuCheck TwinsRefused(GpuCheck check, IEnumerable<GpuDevice> gpus) =>
-        check.Gpu.Vendor == GpuVendor.Amd && check.HasUpdate && GpuDevices.HasTwin(check.Gpu, gpus)
-            ? check with { State = GpuUpdateState.IdenticalCards, EarlierAttempt = null }
-            : check;
-
-    /// <summary>
-    /// The cards that get the driver of <paramref name="check"/> too although nobody chose them: NVIDIA's setup leaves none out.
-    /// WHY for the question before the install: no driver changes without the user knowing it.
+    /// The cards that get the driver of <paramref name="check"/> too although nobody chose them: NVIDIA's setup leaves none out,
+    /// and Windows no AMD card of the same model. WHY for the question before the install: no driver changes without the user
+    /// knowing it.
     /// </summary>
     /// <param name="all">All cards of the PC.</param>
     /// <param name="chosen">The cards of the run; those are in the question anyway.</param>
@@ -192,45 +191,66 @@ public static class GpuChecker
         ArgumentNullException.ThrowIfNull(check);
         ArgumentNullException.ThrowIfNull(all);
         ArgumentNullException.ThrowIfNull(chosen);
-        return check.Offer is not { Vendor: GpuVendor.Nvidia } offer ? [] : [.. all
+        return check.Offer is not { } offer ? [] : [.. all
             .Where(c => IsAlsoFor(offer, check, c)
                 && !chosen.Any(i => SameCard(i, c))
-                && GpuUpdateRule.Evaluate(offer, c.Gpu.Device, null) is GpuUpdateState.UpdateAvailable or GpuUpdateState.NotInstalled)
+                && GpuUpdateRule.Evaluate(offer, c.Gpu.Device, c.AmdReleaseVersion) is GpuUpdateState.UpdateAvailable or GpuUpdateState.NotInstalled)
             .Select(c => c.Gpu)];
     }
 
     /// <summary>
-    /// The checks with what NVIDIA's setup would do to the other NVIDIA cards: an offer that would put an older driver on one of
-    /// them, or replace one from the PC's maker, is no longer offered.
+    /// The checks with what an install would do to the other cards (NVIDIA's setup to every NVIDIA card, Windows to every AMD card
+    /// of one model): an offer that would put an older driver on one of them, or replace one from the PC's maker, is no longer
+    /// offered. WHY found here and not only by the install: the package has about 1 GB.
     /// </summary>
     internal static IReadOnlyList<GpuCheck> WithOtherCards(IReadOnlyList<GpuCheck> checks) => [.. checks.Select(c =>
     {
-        if (c.Offer is not { Vendor: GpuVendor.Nvidia } offer || checks.Where(o => IsAlsoFor(offer, c, o)).ToList() is not { Count: > 0 } others)
+        if (c.Offer is not { } offer || checks.Where(o => IsAlsoFor(offer, c, o)).ToList() is not { Count: > 0 } others)
         {
             return c;
         }
 
         var check = c with { PackageAlsoFor = [.. others.Select(o => o.Gpu.Device.InstanceId)] };
-        return check.HasUpdate && others.Find(o => !GpuUpdateRule.MayGetWithAnother(offer, o.Gpu.Device)) is { } other
+        return check.HasUpdate && others.Find(o => !MayGet(offer, o)) is { } other
             ? check with { State = GpuUpdateState.OtherCardInTheWay, InTheWay = other.Gpu.Device.DisplayName }
             : check;
     })];
 
+    /// <summary>Whether <paramref name="other"/> gets its driver with an install of <paramref name="check"/>: one tick and one download for both.</summary>
+    /// <remarks>WHY the file and not the version: GeForce and professional cards get different packages of one version.</remarks>
+    public static bool GoesInWith(GpuCheck check, GpuCheck other)
+    {
+        ArgumentNullException.ThrowIfNull(check);
+        ArgumentNullException.ThrowIfNull(other);
+        return check.HasUpdate
+            && other.HasUpdate
+            && check.Offer!.DownloadUrl == other.Offer!.DownloadUrl
+            && check.PackageAlsoFor.Contains(other.Gpu.Device.InstanceId, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <remarks>WHY the earlier attempt too: it showed that the package is no update for that card, which its release number does not say.</remarks>
+    private static bool MayGet(GpuDriverOffer offer, GpuCheck other) =>
+        other.State != GpuUpdateState.NotAnUpdateForThisCard && GpuUpdateRule.MayGetWithAnother(offer, other.Gpu.Device, other.AmdReleaseVersion);
+
     /// <summary>
-    /// Whether the package offered for <paramref name="check"/> has a driver for <paramref name="other"/> too. WHY by the file:
-    /// for a card it is not for (an older one, a professional one) NVIDIA offers another file or none, and the setup leaves
-    /// that card alone. Not known is not "none".
+    /// Whether an install of the package offered for <paramref name="check"/> puts a driver on <paramref name="other"/> too. WHY
+    /// NVIDIA by the file: for a card it is not for (an older one, a professional one) NVIDIA offers another file or none, and the
+    /// setup leaves that card alone. Not known is not "none". WHY AMD by the model: Windows installs on every card with the ID.
     /// </summary>
-    private static bool IsAlsoFor(GpuDriverOffer offer, GpuCheck check, GpuCheck other) =>
-        other.Gpu.Vendor == GpuVendor.Nvidia
-        && !SameCard(check, other)
-        && (other.Offer is { } its ? its.DownloadUrl == offer.DownloadUrl : other.Error is not null || other.NotChecked);
+    private static bool IsAlsoFor(GpuDriverOffer offer, GpuCheck check, GpuCheck other) => !SameCard(check, other) && offer.Vendor switch
+    {
+        GpuVendor.Nvidia => other.Gpu.Vendor == GpuVendor.Nvidia
+            && (other.Offer is { } its ? its.DownloadUrl == offer.DownloadUrl : other.Error is not null || other.NotChecked),
+        GpuVendor.Amd => GpuDevices.AreTwins(check.Gpu, other.Gpu),
+        _ => false,
+    };
 
     private static bool SameCard(GpuCheck a, GpuCheck b) => string.Equals(a.Gpu.Device.InstanceId, b.Gpu.Device.InstanceId, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// The cards after a run, without asking their makers again. WHY all of them and not only the ones that were installed:
-    /// NVIDIA's setup changes every NVIDIA card in the PC, and an old "update available" would download 1 GB for nothing.
+    /// The cards after a run, without asking their makers again. WHY all of them and not only the ones that were installed: an
+    /// install can change other cards too (<see cref="WithOtherCards"/>), and an old "update available" would download 1 GB for
+    /// nothing.
     /// </summary>
     /// <param name="checks">The cards as they were checked.</param>
     /// <param name="installed">The checks the run went by; each takes the place of the one in <paramref name="checks"/>.</param>
@@ -278,6 +298,7 @@ public static class GpuChecker
             {
                 State = GpuUpdateState.UpToDate,
                 AmdVersion = check.Gpu.Vendor == GpuVendor.Amd ? check.Offer!.Version : null,
+                AmdReleaseVersion = check.Gpu.Vendor == GpuVendor.Amd ? check.Offer!.InternalBuild : null,
             },
             InstallResult.KeptCurrent => next with { State = GpuUpdateState.NotAnUpdateForThisCard, EarlierAttempt = entry },
             _ => next,
@@ -288,7 +309,7 @@ public static class GpuChecker
     private static GpuCheck Again(GpuCheck check, Device device, InstallHistory history)
     {
         var gpu = check.Gpu with { Device = device };
-        return check is { Offer: { } offer, Channel: { } channel } && check.State != GpuUpdateState.IdenticalCards
+        return check is { Offer: { } offer, Channel: { } channel }
             ? Evaluate(gpu, channel, offer, history) with { AmdVersion = gpu.Vendor == GpuVendor.Amd ? AmdVersionOf(device) : null }
             : check with { Gpu = gpu };
     }

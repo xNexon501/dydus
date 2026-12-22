@@ -38,6 +38,9 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
     private bool _pcf;
     private AmdPlan? _amd;
     private (InstallResult Result, string Message)? _refused;
+
+    /// <summary>AMD: the other card of the model that the package is no update for, and why; nothing goes in then.</summary>
+    private (Device Card, string Why)? _keepsItsDriver;
     private bool _keepFolder;
 
     /// <summary>The refusal is about this card as it is now, not about the package.</summary>
@@ -72,16 +75,16 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
     public string? ProblemForOthers { get; private set; }
 
     /// <summary>
-    /// Whether <paramref name="card"/> needs no install of its own next to this one. WHY only NVIDIA: its setup puts the driver
-    /// on every NVIDIA card at once, so a second run would download 1 GB and then find the card up to date.
+    /// Whether <paramref name="card"/> needs no install of its own next to this one: NVIDIA's setup puts the driver on every NVIDIA
+    /// card at once, and Windows puts AMD's on every card of one model. A second run would download 1 GB and then find the card up
+    /// to date.
     /// </summary>
-    /// <remarks>WHY the file and not the version: GeForce and professional cards get different packages of one version.</remarks>
-    public bool IsAlsoFor(CardPlan card) => _offer.Vendor == GpuVendor.Nvidia && card.Check.Offer is { Vendor: GpuVendor.Nvidia } offer && offer.DownloadUrl == _offer.DownloadUrl;
+    public bool IsAlsoFor(CardPlan card) => GpuChecker.GoesInWith(_check, card.Check);
 
     /// <summary>The card has a row of its own (<see cref="GpuCardTogether"/>). To be said before the installs start.</summary>
     public void AddTogether(Device card) => _together.Add(card.InstanceId);
 
-    /// <summary>What the setup did to a card that was added; null when it did not change it.</summary>
+    /// <summary>What the install did to a card that was added; null when it did not change it.</summary>
     public HistoryEntry? EntryOf(Device card) => _others.GetValueOrDefault(card.InstanceId);
 
     private async Task PrepareAsync(TaskCompletionSource firstVerified, CancellationToken ct)
@@ -159,9 +162,18 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
         {
             _progress?.Report(new GpuPackageExtracting(_device));
             string packageDir = Directory.CreateDirectory(Path.Combine(_run.FullName, "package")).FullName;
-            _amd = AmdDriverInstall.Prepare(_pin, packageDir, _check.Gpu with { Device = _device }, _offer, _options, _progress, ct, out string? notAnUpdate);
+            _amd = AmdDriverInstall.Prepare(_pin, packageDir, _check.Gpu with { Device = _device }, _offer, _check.PackageAlsoFor, _options, _progress, ct, out string? notAnUpdate, out var other);
+            if (_amd is null && other is not null)
+            {
+                _cardProblem = AmdDriverInstall.OtherKeepsItsDriver;
+                _keepsItsDriver = (other, $"{GpuUpdater.NotAnUpdatePrefix}{notAnUpdate}");
+                return (InstallResult.Failed, _cardProblem);
+            }
+
             if (_amd is null)
             {
+                _cardProblem = notAnUpdate;
+
                 // WHY KeptCurrent, not Failed: nothing went wrong, the card keeps a driver that ranks at least as high. The
                 // check reads this entry and stops offering the release (GpuChecker.EarlierRefusal).
                 return (InstallResult.KeptCurrent, $"{GpuUpdater.NotAnUpdatePrefix}{notAnUpdate}");
@@ -191,7 +203,7 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
         var state = GpuChecker.Evaluate(now, _check.Channel!.Value, _offer, _history.Current).State;
         return !GpuCheck.Offered(state) ? $"the package is no longer an update for the graphics card ({state})"
             : _offer.Vendor == GpuVendor.Nvidia ? NvidiaInstall.OtherCardProblem(_offer, _check.PackageAlsoFor, scan)
-            : null;
+            : AmdDriverInstall.OtherCardProblem(_offer, _check.PackageAlsoFor, scan, GpuChecker.AmdReleaseOf);
     }
 
     public HistoryEntry NotInstalled(string reason, RestorePointHandle? point) =>
@@ -215,8 +227,14 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
 
         if (problem is not null)
         {
-            ProblemForOthers = _cardProblem is null ? problem : "the NVIDIA card it was to go in with could not be updated; check again";
+            ProblemForOthers = _cardProblem is null ? problem : $"the {(_offer.Vendor == GpuVendor.Nvidia ? "NVIDIA" : "AMD")} card it was to go in with could not be updated; check again";
             record(NotInstalled(problem, point));
+            if (_keepsItsDriver is var (card, why))
+            {
+                // WHY an entry for it too: the next check reads it and says so before the download (GpuChecker.WithOtherCards).
+                RecordOther(GpuUpdater.Entry(_history, card, _offer, InstallResult.KeptCurrent, why, point, null, null, null), record);
+            }
+
             return;
         }
 
@@ -229,7 +247,18 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
 
         if (_amd is not null)
         {
-            AmdDriverInstall.Install(_amd, _offer, _history, point, _progress, Record);
+            var twins = _amd.Display.Together.Select(d => d.InstanceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            AmdDriverInstall.Install(_amd, _offer, _history, point, CardCalls.Windows, GpuOptionCalls.Windows, _progress, e =>
+            {
+                if (e.Option is null && twins.Contains(e.DeviceInstanceId))
+                {
+                    RecordOther(e, Record);
+                }
+                else
+                {
+                    Record(e);
+                }
+            });
         }
         else
         {
@@ -237,15 +266,7 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
             Record(ran.Card);
             foreach (var other in ran.Others)
             {
-                // A card with a row of its own in this run gets the entry there.
-                if (_together.Contains(other.DeviceInstanceId))
-                {
-                    _others[other.DeviceInstanceId] = other;
-                }
-                else
-                {
-                    record(other);
-                }
+                RecordOther(other, record);
             }
         }
 
@@ -272,6 +293,28 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
                 GpuOptionCalls.Windows,
                 _progress,
                 Record);
+        }
+
+        // The options of a card with a row of its own in this run come with that row (GpuCardTogether).
+        foreach (var twin in (_amd?.Display.Together ?? []).Where(t => entries.Any(e => e.Option is null
+            && e.Result is InstallResult.Installed or InstallResult.RebootRequired
+            && string.Equals(e.DeviceInstanceId, t.InstanceId, StringComparison.OrdinalIgnoreCase))))
+        {
+            GpuOptionRun.ApplySettings(
+                GpuDevices.From(twin)!, _options, _offer.Name, entries.Any(e => e.Result == InstallResult.RebootRequired), _history, point, GpuOptionCalls.Windows, _progress, Record);
+        }
+    }
+
+    /// <summary>Records what came of another card; one with a row of its own in this run gets the entry there.</summary>
+    private void RecordOther(HistoryEntry entry, Action<HistoryEntry> record)
+    {
+        if (_together.Contains(entry.DeviceInstanceId))
+        {
+            _others[entry.DeviceInstanceId] = entry;
+        }
+        else
+        {
+            record(entry);
         }
     }
 

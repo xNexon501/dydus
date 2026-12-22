@@ -295,8 +295,7 @@ public sealed partial class GpuRow : INotifyPropertyChanged
             GpuUpdateState.NotInstalled => Strings.Get("Card_Missing"),
             GpuUpdateState.NoVendorDriver => Strings.Format("Gpu_NoVendorDriver", MakerOf(check.Gpu.Device.Driver)),
             GpuUpdateState.CardSpecificDriver => Strings.Format("Gpu_CardSpecific", offer.Version),
-            GpuUpdateState.IdenticalCards => Strings.Format("Gpu_IdenticalCards", offer.Version),
-            GpuUpdateState.OtherCardInTheWay => Strings.Format("Gpu_OtherCardInTheWay", offer.Version, check.InTheWay ?? "?"),
+            GpuUpdateState.OtherCardInTheWay => Strings.Format(check.Gpu.Vendor == GpuVendor.Amd ? "Gpu_TwinInTheWay" : "Gpu_OtherCardInTheWay", offer.Version, check.InTheWay ?? "?"),
             GpuUpdateState.NotAnUpdateForThisCard => Strings.Format(
                 "Gpu_NotForThisCard",
                 check.EarlierAttempt!.Time.ToLocalTime().ToString("d", CultureInfo.CurrentCulture),
