@@ -85,6 +85,24 @@ public static class ScheduledTask
     public static ScheduledTaskInfo? Find(string folder, string name)
     {
         CheckName(folder);
+        return Read(folder, name);
+    }
+
+    /// <summary>As <see cref="Find"/>, for a task of another program that lies in the root folder.</summary>
+    /// <exception cref="ScheduledTaskException">Task Scheduler could not be asked.</exception>
+    public static ScheduledTaskInfo? FindInRoot(string name) => Read("", name);
+
+    /// <summary>Deletes a task of another program from the root folder.</summary>
+    /// <returns>False when the task did not exist.</returns>
+    /// <exception cref="ScheduledTaskException">Task Scheduler refused to delete it.</exception>
+    public static bool DeleteFromRoot(string name)
+    {
+        CheckName(name);
+        return Call($"delete the task '{name}'", () => OpenFolder(Connect(), "") is { } root && DeleteTask(root, name));
+    }
+
+    private static ScheduledTaskInfo? Read(string folder, string name)
+    {
         CheckName(name);
         return Call($"read the task '{name}'", () =>
         {
@@ -161,19 +179,7 @@ public static class ScheduledTask
                 return false;
             }
 
-            bool deleted;
-            using (var path = new OwnedBstr(name))
-            {
-                try
-                {
-                    target.DeleteTask(path.Value, 0);
-                    deleted = true;
-                }
-                catch (Exception ex) when (IsNotFound(ex))
-                {
-                    deleted = false;
-                }
-            }
+            bool deleted = DeleteTask(target, name);
 
             // WHY: an empty folder of ours left in Task Scheduler's tree after the feature is turned off is clutter.
             // A folder that still holds something (a task someone else put there) is not empty and stays.
@@ -192,6 +198,20 @@ public static class ScheduledTask
 
             return deleted;
         });
+    }
+
+    private static bool DeleteTask(ITaskFolder folder, string name)
+    {
+        using var path = new OwnedBstr(name);
+        try
+        {
+            folder.DeleteTask(path.Value, 0);
+            return true;
+        }
+        catch (Exception ex) when (IsNotFound(ex))
+        {
+            return false;
+        }
     }
 
     private static ITaskService Connect()

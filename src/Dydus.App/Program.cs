@@ -80,6 +80,7 @@ public static class Program
 
         // The app runs elevated: its files in the user's profile are read and written as the logged-on user.
         UserProfile.UseRunner(ShellUser.Run);
+        GpuOptionRun.UsePackageRemover(StoreApps.Remove);
 
         AppConfig.Load();
         Run();

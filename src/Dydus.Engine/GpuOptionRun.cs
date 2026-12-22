@@ -100,6 +100,12 @@ internal sealed record GpuOptionCalls(
 /// </summary>
 public static class GpuOptionRun
 {
+    /// <summary>
+    /// How AMD Software's entry in Explorer's context menu, a package of its own, is removed after an uninstall. Gets the family
+    /// name and may throw. Not set (the command line): the entry stays.
+    /// </summary>
+    public static void UsePackageRemover(Action<string> remove) => AmdSoftware.RemovePackage = remove;
+
     /// <summary>The source of an entry that no driver package is behind.</summary>
     private const string WithoutDriver = "Advanced options";
 

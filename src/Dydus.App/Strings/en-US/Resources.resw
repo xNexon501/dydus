@@ -2761,7 +2761,7 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
     <value>{0}: DYDUŚ has no copy of it, and AMD could not be asked for the package: {1}</value>
   </data>
   <data name="Options_AppDownload" xml:space="preserve">
-    <value>AMD Software: DYDUŚ downloads AMD's package {0} ({1}) and installs only the app from it.</value>
+    <value>AMD Software: DYDUŚ downloads AMD's package {0} ({1}) and installs only the app from it, plus Microsoft's Visual C++ library if this PC does not have it.</value>
   </data>
   <data name="Options_AppGone" xml:space="preserve">
     <value>AMD Software: it has to match the driver, and AMD no longer offers the version you have. It goes in with the next driver update.</value>

@@ -70,6 +70,16 @@ public sealed record ExpectedSigner(string CommonName, string Organization, stri
             StringComparer.OrdinalIgnoreCase));
 
     /// <summary>
+    /// Microsoft's own programs. Seen on the Visual C++ runtime 14.38.33135 in the installer of AMD Software (2026-12-23): leaf
+    /// "Microsoft Corporation", issued by "Microsoft Code Signing PCA 2011", root "Microsoft Root Certificate Authority 2011".
+    /// </summary>
+    public static ExpectedSigner Microsoft { get; } = new(
+        "Microsoft Corporation",
+        "Microsoft Corporation",
+        CodeSigningEku,
+        new HashSet<string>(["8F43288AD272F3103B6FB1428485EA3014C0BCFE"], StringComparer.OrdinalIgnoreCase));
+
+    /// <summary>
     /// Dell's catalogs and its current Dell Update Packages. Seen on CatalogIndexPC.cab, the XPS 13 9340 catalog and two
     /// 2026 packages (downloads.dell.com, 2026-12-02): leaf "Dell Technologies Inc." (OU "DUP Client Creation
     /// Service"), issued by "DigiCert Trusted G4 Code Signing RSA4096 SHA384 2021 CA1", root "DigiCert Trusted Root G4".

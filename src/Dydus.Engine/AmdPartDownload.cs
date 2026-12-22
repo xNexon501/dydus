@@ -123,7 +123,7 @@ public static class AmdPartDownload
             throw new PackageVerificationException($"AMD's package is not the installed release {offer.InternalBuild}");
         }
 
-        var app = withApp ? AmdSoftware.Installer(package, files, folder, offer.InternalBuild, ct) : null;
+        var app = withApp ? AmdSoftware.Installer(package, files, folder, offer.InternalBuild, progress, ct) : null;
         progress?.Report(new PackageVerified(0, Path.GetFileName(installer), ExpectedSigner.Amd.CommonName));
         return new AmdFetched(
             part => AmdParts.AddFrom(part, Path.GetDirectoryName(Path.Combine(package, part.FindInf(files) ?? throw new IOException("AMD's package does not have that part")))!),

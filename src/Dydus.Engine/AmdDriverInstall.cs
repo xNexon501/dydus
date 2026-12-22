@@ -183,7 +183,7 @@ internal static class AmdDriverInstall
             // The driver does not need to know; the app's install asks again and says why it failed.
         }
 
-        return AmdSoftware.Installer(packageDirectory, files, Directory.CreateDirectory(packageDirectory + "-app").FullName, offer.InternalBuild, ct);
+        return AmdSoftware.Installer(packageDirectory, files, Directory.CreateDirectory(packageDirectory + "-app").FullName, offer.InternalBuild, progress, ct);
     }
 
     /// <summary>

@@ -63,6 +63,16 @@ public sealed class VendorSignerTests
     }
 
     [Fact]
+    public void Microsoft_OwnProgramsChain_Fits_AndIsNotTheOneOfDrivers()
+    {
+        var chain = Chain("microsoft");
+
+        Assert.Null(ExpectedSigner.Microsoft.Mismatch(chain));
+        Assert.NotNull(ExpectedSigner.MicrosoftWhql.Mismatch(chain));
+        Assert.NotNull(ExpectedSigner.Microsoft.Mismatch(Chain("amd")));
+    }
+
+    [Fact]
     public void EachVendorRefusesTheOthersInstaller()
     {
         Assert.NotNull(ExpectedSigner.Nvidia.Mismatch(Chain("amd")));

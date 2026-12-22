@@ -2763,7 +2763,7 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
     <value>{0}: DYDUŚ nie ma kopii, a pakietu nie udało się znaleźć na serwerze AMD: {1}</value>
   </data>
   <data name="Options_AppDownload" xml:space="preserve">
-    <value>AMD Software: DYDUŚ pobierze pakiet AMD {0} ({1}) i zainstaluje z niego samą aplikację.</value>
+    <value>AMD Software: DYDUŚ pobierze pakiet AMD {0} ({1}) i zainstaluje z niego samą aplikację oraz bibliotekę Microsoft Visual C++, jeśli jej brakuje.</value>
   </data>
   <data name="Options_AppGone" xml:space="preserve">
     <value>AMD Software: musi pasować do sterownika, a AMD nie udostępnia już wersji, którą masz. Zainstaluje się z następną aktualizacją sterownika.</value>

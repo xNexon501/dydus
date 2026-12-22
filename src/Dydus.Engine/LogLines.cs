@@ -50,6 +50,7 @@ public static class LogLines
         NvidiaPcfDecided d => $"NVIDIA platform controller (NVPCF) is not installed: {d.Decision.Reason}",
         GpuOptionNote n => $"{GpuOptions.Name(n.Option)}: {n.Reason}",
         GpuOptionsStarted => "Changing the options...",
+        VisualCppInstalled v => $"Microsoft's Visual C++ runtime {v.Version} is installed too, AMD Software needs it",
         GpuAppInstallStarted => "Installing AMD Software, this takes a minute or more...",
         GpuInstallStarted s => $"Installing {s.Version} on {s.Device.DisplayName}...",
         PackageRemovalStarted s => $"Removing {s.Candidate.Package.PublishedName} ({s.Candidate.Package.OriginalName})...",

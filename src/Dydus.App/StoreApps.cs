@@ -16,6 +16,22 @@ internal static class StoreApps
     private static bool? IsInstalled(string familyName) =>
         StoreApp.IsInstalled(familyName, ShellUser.Sid, (user, family) => new PackageManager().FindPackagesForUser(user, family).Any());
 
+    /// <summary>
+    /// Removes a package for every user. WHY every user: AMD's installer adds it for the one who ran it, which is not always the
+    /// one who runs this. Does nothing when nobody has it. Not on the window's thread.
+    /// </summary>
+    public static void Remove(string familyName)
+    {
+        var packages = new PackageManager();
+        foreach (var package in packages.FindPackages(familyName).ToList())
+        {
+            packages.RemovePackageAsync(package.Id.FullName, RemovalOptions.RemoveForAllUsers).AsTask().Wait(_removeLimit);
+        }
+    }
+
+    /// <summary>WHY a limit: nothing waits for the result, and the package service can be busy with updates for minutes.</summary>
+    private static readonly TimeSpan _removeLimit = TimeSpan.FromMinutes(1);
+
     /// <returns>Null when Windows was asked to open the page, else what to tell the user.</returns>
     public static async Task<string?> OpenAsync(StoreApp app)
     {

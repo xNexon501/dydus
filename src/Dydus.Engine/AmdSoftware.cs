@@ -1,3 +1,5 @@
+using System.Xml;
+using System.Xml.Linq;
 using Dydus.Core.Gpu;
 using Dydus.Windows;
 using Dydus.Windows.Trust;
@@ -20,12 +22,13 @@ internal enum AmdAppState
 /// <summary>AMD Software from a package, checked and ready to go in.</summary>
 /// <param name="MsiPath">In an admin-only folder.</param>
 /// <param name="ProductCode">Belongs to this very version.</param>
-internal sealed record AmdApp(string MsiPath, string ProductCode);
+/// <param name="Runtime">What the app needs from Microsoft; null when AMD's installer does not have it.</param>
+internal sealed record AmdApp(string MsiPath, string ProductCode, VisualCppPackage? Runtime);
 
 /// <summary>
 /// AMD's app with the card's settings, from its own MSI in AMD's driver package. WHY the MSI and not the installer around it:
 /// that one also brings recording and the VR add-on. AMD's telemetry (AUEP) is in neither. The MSI makes the app's logon task,
-/// its shortcuts and its registry keys itself, and takes them away again.
+/// its shortcuts and its registry keys itself. Its uninstall leaves some of that behind (<see cref="RemoveLeftovers"/>).
 /// </summary>
 internal static class AmdSoftware
 {
@@ -42,6 +45,25 @@ internal static class AmdSoftware
 
     /// <summary>The first bytes of an MSI (an OLE compound file).</summary>
     private static readonly byte[] _msiStart = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+
+    private static readonly byte[] _programStart = "MZ"u8.ToArray();
+
+    /// <summary>The app's logon task, in the root folder of Task Scheduler.</summary>
+    private const string TaskName = "StartCN";
+
+    /// <summary>The app's package for Explorer's context menu.</summary>
+    private const string MenuPackage = "AdvancedMicroDevicesInc-RSXCM_v2es6h43hjn86";
+
+    private static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "AMD", "CNext");
+
+    /// <summary>What the logon task starts.</summary>
+    private static string Starter => Path.Combine(Folder, "CNext", "cncmd.exe");
+
+    /// <summary>
+    /// Removes a package from Windows by its family name (<see cref="GpuOptionRun.UsePackageRemover"/>). WHY from the app: the calls belong to the Windows SDK's
+    /// projection, 25 MB that only the app has. Null (the command line): the package stays.
+    /// </summary>
+    internal static Action<string>? RemovePackage { get; set; }
 
     /// <exception cref="System.ComponentModel.Win32Exception">Windows Installer could not say.</exception>
     public static AmdAppState Read()
@@ -62,12 +84,12 @@ internal static class AmdSoftware
     /// </summary>
     /// <param name="folder">An admin-only folder that stays until the install.</param>
     /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled.</exception>
-    public static Func<bool?> Installer(string packageDirectory, IReadOnlyList<string> files, string folder, string? internalBuild, CancellationToken ct)
+    public static Func<bool?> Installer(string packageDirectory, IReadOnlyList<string> files, string folder, string? internalBuild, IProgress<UpdateEvent>? progress, CancellationToken ct)
     {
         try
         {
             var app = Unpack(packageDirectory, files, folder, internalBuild, ct);
-            return () => Install(app, folder);
+            return () => Install(app, folder, progress);
         }
         catch (Exception ex) when (GpuOptionRun.IsExpected(ex))
         {
@@ -118,8 +140,21 @@ internal static class AmdSoftware
         }
 
         return found is null ? throw new PackageVerificationException(problem ?? $"{AmdDriverPackage.AppInstallerName} has no AMD Software in it")
-            : Guid.TryParseExact(code, "B", out _) ? new AmdApp(found, code!)
+            : Guid.TryParseExact(code, "B", out _) ? new AmdApp(found, code!, UnpackRuntime(pin, folder, ct))
             : throw new PackageVerificationException("AMD Software names no product code");
+    }
+
+    private static VisualCppPackage? UnpackRuntime(FileStream installer, string folder, CancellationToken ct)
+    {
+        string target = Directory.CreateDirectory(Path.Combine(folder, "runtime")).FullName;
+        var programs = NsisArchive.ExtractStartingWith(installer, _programStart, target, ".exe", ct);
+        var runtime = VisualCppRuntime.Find(programs);
+        foreach (string other in programs.Where(p => p != runtime?.Path))
+        {
+            File.Delete(other);
+        }
+
+        return runtime;
     }
 
     /// <summary>Installs the app; an older version is uninstalled first. Needs an elevated process.</summary>
@@ -127,7 +162,7 @@ internal static class AmdSoftware
     /// <returns>Whether Windows has to restart to finish it; null when this very version is there already.</returns>
     /// <exception cref="PackageVerificationException">The MSI changed since it was checked.</exception>
     /// <exception cref="IOException">It did not go in, or AMD's own setup installed it meanwhile.</exception>
-    private static bool? Install(AmdApp app, string temp)
+    private static bool? Install(AmdApp app, string temp, IProgress<UpdateEvent>? progress)
     {
         if (Read() == AmdAppState.MakersSetup)
         {
@@ -143,8 +178,10 @@ internal static class AmdSoftware
         using var pin = new FileStream(app.MsiPath, FileMode.Open, FileAccess.Read, FileShare.Read);
         RequireAmd(app.MsiPath);
 
-        // WHY by hand: AMD's MSI does not look for older versions, both would then be installed.
-        bool restart = false;
+        // WHY before anything is uninstalled: without it the new version would not work, and the old one would be gone.
+        bool restart = VisualCppRuntime.Ensure(app.Runtime, temp, progress);
+
+        // WHY by hand: AMD's MSI refuses to go in over another version (seen in a VM), or does not look for one.
         foreach (string old in installed)
         {
             restart |= Uninstall(old, app.ProductCode, temp);
@@ -180,6 +217,7 @@ internal static class AmdSoftware
                 restart |= Uninstall(product, replacedBy: null, temp.FullName);
             }
 
+            RemoveLeftovers();
             return restart;
         }
         finally
@@ -204,6 +242,72 @@ internal static class AmdSoftware
         return products.Any(p => p.ForUser) || (next is not null && Msi.IsForUser(next))
             ? throw new IOException("a copy of AMD Software is installed for one user alone; uninstall it in Windows Settings, Installed apps, first")
             : [.. products.Select(p => p.Code)];
+    }
+
+    /// <summary>
+    /// What AMD's MSI leaves behind (seen in a VM with two releases): the logon task that starts a missing program, the entry in
+    /// Explorer's context menu, and empty folders. Never throws: the app is gone, and what stays does no harm.
+    /// </summary>
+    private static void RemoveLeftovers()
+    {
+        // WHY asked: AMD's own setup may use another program there.
+        if (File.Exists(Starter))
+        {
+            return;
+        }
+
+        Quietly(() =>
+        {
+            if (ScheduledTask.FindInRoot(TaskName) is { } task && StartsOnly(task.Xml, Starter))
+            {
+                ScheduledTask.DeleteFromRoot(TaskName);
+            }
+        });
+        Quietly(() => RemovePackage?.Invoke(MenuPackage));
+        Quietly(() => DeleteEmpty(new DirectoryInfo(Folder)));
+
+        static void Quietly(Action action)
+        {
+            try
+            {
+                action();
+            }
+#pragma warning disable CA1031 // WHY every exception: three services with errors of their own, and none of them may turn the uninstall into a failure.
+            catch (Exception)
+#pragma warning restore CA1031
+            {
+                // It stays.
+            }
+        }
+    }
+
+    /// <summary>Whether a task does nothing but start this program. WHY checked: another program may have a task of the same name.</summary>
+    internal static bool StartsOnly(string taskXml, string program)
+    {
+        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 1024 * 1024 };
+        using var reader = XmlReader.Create(new StringReader(taskXml), settings);
+        var actions = XDocument.Load(reader).Root?.Elements().FirstOrDefault(e => e.Name.LocalName == "Actions")?.Elements().ToList() ?? [];
+        return actions is [{ Name.LocalName: "Exec" } only]
+            && string.Equals(only.Elements().FirstOrDefault(e => e.Name.LocalName == "Command")?.Value.Trim().Trim('"'), program, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Deletes a folder that has only empty folders in it. WHY never with a file: whatever is left is not known to be the app's.</summary>
+    internal static void DeleteEmpty(DirectoryInfo folder)
+    {
+        if (!folder.Exists || folder.Attributes.HasFlag(FileAttributes.ReparsePoint))
+        {
+            return;
+        }
+
+        foreach (var inner in folder.GetDirectories())
+        {
+            DeleteEmpty(inner);
+        }
+
+        if (!folder.EnumerateFileSystemInfos().Any())
+        {
+            folder.Delete(recursive: false);
+        }
     }
 
     /// <param name="replacedBy">The product code of the version that goes in next. WHY told: AMD's MSI then keeps the user's settings.</param>
