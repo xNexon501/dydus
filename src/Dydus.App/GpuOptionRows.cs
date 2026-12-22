@@ -90,9 +90,11 @@ public sealed class GpuOptionGroup
         Title = Strings.Get($"OptionGroup_{name}");
         Note = name == More ? "" : Strings.Get($"OptionGroup_{name}_Note");
         Options = [.. options.Select(o => new GpuOptionItem(vendor, o))];
+        StoreApps = name == Add ? StoreAppItem.For(vendor) : [];
     }
 
     private const string More = "More";
+    private const string Add = "Add";
 
     public string Title { get; }
 
@@ -100,13 +102,16 @@ public sealed class GpuOptionGroup
 
     public IReadOnlyList<GpuOptionItem> Options { get; }
 
+    /// <summary>What the user can add from the Microsoft Store, below the ticks.</summary>
+    public IReadOnlyList<StoreAppItem> StoreApps { get; }
+
     /// <summary>The groups that have an option for <paramref name="vendor"/>'s cards.</summary>
     internal static IReadOnlyList<GpuOptionGroup> For(GpuVendor vendor) =>
         [.. GpuOptions.For(vendor).GroupBy(NameOf).Select(g => new GpuOptionGroup(g.Key, vendor, g))];
 
     private static string NameOf(GpuOption option) => option switch
     {
-        GpuOption.PhysX or GpuOption.AmdSoftware => "Add",
+        GpuOption.PhysX or GpuOption.AmdSoftware => Add,
         GpuOption.DlssIndicator => More,
         _ => "Disable",
     };

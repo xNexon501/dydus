@@ -54,6 +54,7 @@ public sealed partial class GpuPage
             var start = new TaskCompletionSource();
             _statesRead = start.Task;
             ReadStatesAsync(rows, start);
+            ReadStoreApps(rows);
         }
     }
 

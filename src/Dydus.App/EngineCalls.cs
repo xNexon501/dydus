@@ -63,6 +63,9 @@ internal sealed record EngineCalls
     /// <summary>What Windows has now for each option of a card, whoever changed it: the ticks show this.</summary>
     public Func<GpuDevice, InstallHistory, IReadOnlyList<GpuOptionStatus>> ReadOptionStates { get; init; } = GpuOptionStates.Read;
 
+    /// <summary>Whether the logged-on user has an app of the Microsoft Store; null when that can't be found out.</summary>
+    public Func<StoreApp, bool?> HasStoreApp { get; init; } = StoreApps.IsInstalled;
+
     /// <summary>What "Apply" has to change so that a card is as its ticks say.</summary>
     public Func<GpuDevice, IReadOnlyList<GpuOption>, InstallHistory, IReadOnlyList<GpuOptionChange>> FindOptionChanges { get; init; } = GpuOptionRun.Changes;
 

@@ -20,6 +20,22 @@
             </CheckBox>
         </DataTemplate>
 
+        <!-- An app of the Microsoft Store: laid out like a tick (its text starts where theirs do), with a button to its page. -->
+        <DataTemplate x:Key="StoreAppTemplate" x:DataType="local:StoreAppItem">
+            <Grid ColumnSpacing="12" Padding="30,5,0,5">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{x:Bind Name}" TextWrapping="Wrap" />
+                    <TextBlock Text="{x:Bind What}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Text="{x:Bind Note, Mode=OneWay}" Visibility="{x:Bind NoteVisibility, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                </StackPanel>
+                <Button x:Uid="StoreApp_Open" Grid.Column="1" VerticalAlignment="Center" Click="OnStoreAppClick" AutomationProperties.HelpText="{x:Bind Help, Mode=OneWay}" />
+            </Grid>
+        </DataTemplate>
+
         <Style x:Key="OptionBox" TargetType="StackPanel">
             <Setter Property="Padding" Value="14,10,14,8" />
             <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
@@ -46,6 +62,7 @@
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </Grid>
                 <ItemsControl ItemsSource="{x:Bind Options}" ItemTemplate="{StaticResource OptionTemplate}" IsTabStop="False" />
+                <ItemsControl ItemsSource="{x:Bind StoreApps}" ItemTemplate="{StaticResource StoreAppTemplate}" IsTabStop="False" />
             </StackPanel>
         </DataTemplate>
 

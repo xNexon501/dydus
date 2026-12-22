@@ -88,6 +88,7 @@ internal static partial class Preview
             UndoOption = UndoOption,
             FindOptionChanges = FindOptionChanges,
             ReadOptionStates = ReadOptionStates,
+            HasStoreApp = _ => name == "cards",
             FindPartOffer = FindPartOfferAsync,
             ApplyOptions = ApplyOptionsAsync,
             OpenHistory = OpenHistory,

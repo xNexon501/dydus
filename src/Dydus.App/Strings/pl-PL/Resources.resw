@@ -2831,4 +2831,25 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   <data name="Log_GraphicsOptions" xml:space="preserve">
     <value>Opcje karty graficznej</value>
   </data>
+  <data name="StoreApp_NvidiaControlPanel" xml:space="preserve">
+    <value>Panel sterowania NVIDIA</value>
+  </data>
+  <data name="StoreApp_NvidiaControlPanel_What" xml:space="preserve">
+    <value>Klasyczny panel, a nie NVIDIA App. Sterownik działa bez niego, a NVIDIA już go nie rozwija.</value>
+  </data>
+  <data name="StoreApp_Open.Content" xml:space="preserve">
+    <value>Otwórz w Microsoft Store</value>
+  </data>
+  <data name="StoreApp_Installed" xml:space="preserve">
+    <value>Zainstalowany.</value>
+  </data>
+  <data name="StoreApp_CannotRead" xml:space="preserve">
+    <value>Nie da się teraz sprawdzić, czy jest zainstalowany.</value>
+  </data>
+  <data name="Store_Copied" xml:space="preserve">
+    <value>Nie udało się otworzyć Microsoft Store. Adres strony jest w schowku: {0}</value>
+  </data>
+  <data name="Store_NotOpened" xml:space="preserve">
+    <value>Nie udało się otworzyć Microsoft Store. Adres strony: {0}</value>
+  </data>
 </root>
