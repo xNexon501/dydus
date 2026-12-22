@@ -4,6 +4,9 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using Microsoft.Win32.SafeHandles;
 using Windows.Win32;
+using Windows.Win32.Foundation;
+using Windows.Win32.Security;
+using Windows.Win32.Security.Authorization;
 using Windows.Win32.Storage.FileSystem;
 
 namespace Dydus.Windows;
@@ -15,7 +18,7 @@ namespace Dydus.Windows;
 /// verification and installation would turn DYDUŚ into a privilege escalation. <c>%ProgramData%</c> itself
 /// lets users create folders, so a pre-created <c>DYDUŚ</c> folder owned by a user must be refused, not reused.
 /// </summary>
-public static class SecureDirectory
+public static unsafe class SecureDirectory
 {
     private static readonly SecurityIdentifier _system = new(WellKnownSidType.LocalSystemSid, null);
     private static readonly SecurityIdentifier _administrators = new(WellKnownSidType.BuiltinAdministratorsSid, null);
@@ -27,11 +30,21 @@ public static class SecureDirectory
     /// The folders directly under <see cref="Root"/> whose added access is taken away instead of refused, like the root's.
     /// WHY only these: nothing in them gets installed or decides what is. In the root itself and in "app" (the portable app's
     /// versions) there are only folders with their own check: one that a user put in place of ours is owned by that user, and
-    /// one a user was let into is refused.
+    /// one a user was let into is refused. A folder with changed files can't take the place of another one either, see
+    /// <see cref="Protect"/>.
     /// </summary>
     private static readonly string[] _repairable = ["logs", "app"];
 
     private static readonly ConcurrentQueue<string> _repairs = new();
+
+    /// <summary>The integrity level of a process with administrator rights; one without them has "medium".</summary>
+    private static readonly SecurityIdentifier _highIntegrity = new("S-1-16-12288");
+
+    /// <summary>SYSTEM_MANDATORY_LABEL_ACE_TYPE, which .NET has no name for.</summary>
+    private const AceType IntegrityLabel = (AceType)0x11;
+
+    /// <summary>SYSTEM_MANDATORY_LABEL_NO_WRITE_UP: a process of a lower level can't change the object.</summary>
+    private const int NoWriteUp = 1;
 
     /// <summary><c>%ProgramData%\DYDUŚ</c>.</summary>
     public static string Root =>
@@ -166,14 +179,7 @@ public static class SecureDirectory
     {
         // WHY by handle and not by path: whoever has the access could put a link in the folder's place between the check
         // and the change, and the change would hit the link's target.
-        using var handle = PInvoke.CreateFile(
-            dir.FullName,
-            (uint)(FileSystemRights.ReadPermissions | FileSystemRights.ChangePermissions | FileSystemRights.ReadAttributes | FileSystemRights.ListDirectory),
-            FILE_SHARE_MODE.FILE_SHARE_READ | FILE_SHARE_MODE.FILE_SHARE_WRITE | FILE_SHARE_MODE.FILE_SHARE_DELETE,
-            null,
-            FILE_CREATION_DISPOSITION.OPEN_EXISTING,
-            FILE_FLAGS_AND_ATTRIBUTES.FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAGS_AND_ATTRIBUTES.FILE_FLAG_OPEN_REPARSE_POINT,
-            null);
+        using var handle = Open(dir, FileSystemRights.ChangePermissions);
         if (handle.IsInvalid)
         {
             return false;
@@ -209,6 +215,74 @@ public static class SecureDirectory
         }
     }
 
+    /// <summary>
+    /// Gives the folder and those below it Windows' integrity level "high", so that a program without administrator rights can't
+    /// create, rename, delete or change the access of anything in them, not even one whose user was given full control
+    /// (Explorer's "Continue"); looking stays possible. WHY: with that access a program could write a log, rename "logs" to
+    /// "history" and take the access away again. Then nothing shows it: administrators own the folder and the file. Tried with
+    /// a limited process: every step of it works without the level, none with it, and it can't take the level away.
+    /// </summary>
+    /// <remarks>
+    /// WHY not the files too: Windows starts a program with the level of its file at most, and DYDUŚ has AMD's unpacker started
+    /// as SYSTEM, which is above "high". WHY a failure is ignored: the access rules, checked before, are what keeps others out.
+    /// </remarks>
+    internal static void Protect(DirectoryInfo dir)
+    {
+        using var handle = Open(dir, FileSystemRights.TakeOwnership);
+        if (handle.IsInvalid || File.GetAttributes(handle).HasFlag(FileAttributes.ReparsePoint) || IsProtected(ReadLabel(handle)))
+        {
+            return;
+        }
+
+        byte[] label = new byte[sizeof(int) + _highIntegrity.BinaryLength];
+        label[0] = NoWriteUp;
+        _highIntegrity.GetBinaryForm(label, sizeof(int));
+        var acl = new RawAcl(GenericAcl.AclRevision, 1);
+        acl.InsertAce(0, new CustomAce(IntegrityLabel, AceFlags.ContainerInherit, label));
+        byte[] bytes = new byte[acl.BinaryLength];
+        acl.GetBinaryForm(bytes, 0);
+        fixed (byte* pointer = bytes)
+        {
+            _ = PInvoke.SetSecurityInfo((HANDLE)handle.DangerousGetHandle(), SE_OBJECT_TYPE.SE_FILE_OBJECT, OBJECT_SECURITY_INFORMATION.LABEL_SECURITY_INFORMATION, default, default, null, (ACL*)pointer);
+        }
+    }
+
+    /// <summary>The folder's integrity label, null when it has none.</summary>
+    internal static RawAcl? ReadLabel(SafeFileHandle folder)
+    {
+        ACL* acl = null;
+        PSECURITY_DESCRIPTOR descriptor = default;
+        try
+        {
+            return PInvoke.GetSecurityInfo((HANDLE)folder.DangerousGetHandle(), SE_OBJECT_TYPE.SE_FILE_OBJECT, OBJECT_SECURITY_INFORMATION.LABEL_SECURITY_INFORMATION, null, null, null, &acl, &descriptor) == WIN32_ERROR.ERROR_SUCCESS && acl is not null
+                ? new RawAcl(new ReadOnlySpan<byte>(acl, acl->AclSize).ToArray(), 0)
+                : null;
+        }
+        finally
+        {
+            PInvoke.LocalFree((HLOCAL)descriptor.Value);
+        }
+    }
+
+    /// <summary>Whether the label is at least the one <see cref="Protect"/> sets, for the folder and those below it.</summary>
+    internal static bool IsProtected(RawAcl? label) => label is not null && label.Cast<GenericAce>().OfType<CustomAce>().Any(ace =>
+        ace.AceType == IntegrityLabel
+        && ace.AceFlags.HasFlag(AceFlags.ContainerInherit)
+        && !ace.AceFlags.HasFlag(AceFlags.InheritOnly)
+        && ace.GetOpaque() is { Length: > sizeof(int) } data
+        && (data[0] & NoWriteUp) != 0
+        && new SecurityIdentifier(data, sizeof(int)).CompareTo(_highIntegrity) >= 0);
+
+    /// <summary>The folder itself, also when it is a link, for reading its access rules and for <paramref name="change"/>.</summary>
+    internal static SafeFileHandle Open(DirectoryInfo dir, FileSystemRights change) => PInvoke.CreateFile(
+        dir.FullName,
+        (uint)(FileSystemRights.ReadPermissions | FileSystemRights.ReadAttributes | FileSystemRights.ListDirectory | change),
+        FILE_SHARE_MODE.FILE_SHARE_READ | FILE_SHARE_MODE.FILE_SHARE_WRITE | FILE_SHARE_MODE.FILE_SHARE_DELETE,
+        null,
+        FILE_CREATION_DISPOSITION.OPEN_EXISTING,
+        FILE_FLAGS_AND_ATTRIBUTES.FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAGS_AND_ATTRIBUTES.FILE_FLAG_OPEN_REPARSE_POINT,
+        null);
+
     /// <summary>Owner and access rules of an open folder.</summary>
     private sealed class HandleSecurity(SafeFileHandle folder)
         : ObjectSecurity<FileSystemRights>(isContainer: true, ResourceType.FileObject, folder, AccessControlSections.Owner | AccessControlSections.Access)
@@ -242,6 +316,11 @@ public static class SecureDirectory
         {
             throw new UnauthorizedAccessException(
                 $"Refusing {dir.FullName}: {reason}. DYDUŚ only uses folders that just SYSTEM and Administrators can open. If you opened this folder in Explorer and clicked \"Continue\", remove your account under Properties, Security, Advanced. Deleting the folder also deletes what DYDUŚ keeps in it.");
+        }
+
+        if (Environment.IsPrivilegedProcess)
+        {
+            Protect(dir);
         }
 
         return dir;

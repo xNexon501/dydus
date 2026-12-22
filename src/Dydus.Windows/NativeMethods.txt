@@ -165,3 +165,5 @@ SERVICE_CHANGE_CONFIG
 SERVICE_START
 CreateFile
 MessageBox
+GetSecurityInfo
+SetSecurityInfo

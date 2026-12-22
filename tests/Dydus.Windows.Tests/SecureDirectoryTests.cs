@@ -139,6 +139,67 @@ public class SecureDirectoryTests
         Assert.False(SecureDirectory.IsAdminOnly(new DirectoryInfo(Path.Combine(temp.Path, "none"))));
     }
 
+    /// <summary>What a program could do with access Explorer added is shut off for the folder, those below it and new ones.</summary>
+    [Fact]
+    public void Protect_GivesTheFolderAndThoseBelowItTheHighLevel_ButNoFile()
+    {
+        Assert.SkipUnless(Environment.IsPrivilegedProcess, "Only an administrator can set the level.");
+        using var temp = new TempFolder();
+        var dir = MakeWithAddedAccess(Path.Combine(temp.Path, "ours"));
+        var below = dir.CreateSubdirectory("run");
+        File.WriteAllText(Path.Combine(dir.FullName, "log.txt"), "x");
+        Assert.False(SecureDirectory.IsProtected(Label(dir)));
+
+        SecureDirectory.Protect(dir);
+        SecureDirectory.Protect(dir);
+
+        Assert.True(SecureDirectory.IsProtected(Label(dir)));
+        Assert.True(SecureDirectory.IsProtected(Label(below)));
+        Assert.True(SecureDirectory.IsProtected(Label(dir.CreateSubdirectory("later"))));
+        Assert.Null(Label(new DirectoryInfo(Path.Combine(dir.FullName, "log.txt"))));
+        Assert.Contains(dir.GetAccessControl().GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>(), r => r.IdentityReference == _administrators);
+    }
+
+    [Fact]
+    public void Protect_LeavesALinksTargetAlone()
+    {
+        Assert.SkipUnless(Environment.IsPrivilegedProcess, "Only an administrator can set the level.");
+        using var temp = new TempFolder();
+        var target = Directory.CreateDirectory(Path.Combine(temp.Path, "target"));
+
+        SecureDirectory.Protect((DirectoryInfo)Directory.CreateSymbolicLink(Path.Combine(temp.Path, "link"), target.FullName));
+
+        Assert.Null(Label(target));
+    }
+
+    [Theory]
+    [InlineData("S-1-16-12288", AceFlags.ContainerInherit, 1, true)]
+    [InlineData("S-1-16-16384", AceFlags.ContainerInherit | AceFlags.ObjectInherit | AceFlags.Inherited, 3, true)]
+    [InlineData("S-1-16-8192", AceFlags.ContainerInherit, 1, false)]
+    [InlineData("S-1-16-12288", AceFlags.None, 1, false)]
+    [InlineData("S-1-16-12288", AceFlags.ContainerInherit | AceFlags.InheritOnly, 1, false)]
+    [InlineData("S-1-16-12288", AceFlags.ContainerInherit, 2, false)]
+    public void IsProtected_OnlyByAHighLevelThatForbidsWritingHereAndBelow(string level, AceFlags flags, byte mask, bool expected)
+    {
+        var sid = new SecurityIdentifier(level);
+        byte[] data = new byte[4 + sid.BinaryLength];
+        data[0] = mask;
+        sid.GetBinaryForm(data, 4);
+        var acl = new RawAcl(GenericAcl.AclRevision, 1);
+        acl.InsertAce(0, new CustomAce((AceType)0x11, flags, data));
+
+        Assert.Equal(expected, SecureDirectory.IsProtected(acl));
+    }
+
+    [Fact]
+    public void IsProtected_NotWithoutALabel() => Assert.False(SecureDirectory.IsProtected(null));
+
+    private static RawAcl? Label(DirectoryInfo dir)
+    {
+        using var handle = SecureDirectory.Open(dir, default);
+        return SecureDirectory.ReadLabel(handle);
+    }
+
     private static DirectoryInfo MakeWithAddedAccess(string path)
     {
         var security = SecureDirectory.AdminOnly();
