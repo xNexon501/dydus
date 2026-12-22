@@ -93,13 +93,21 @@ internal static class AmdSoftware
         string? found = null, code = null, problem = null;
         foreach (string msi in NsisArchive.ExtractStartingWith(pin, _msiStart, target, ".msi", ct))
         {
-            // WHY signed first: what it says about itself counts only then.
-            RequireAmd(msi);
+            // WHY the signature first: what an MSI says about itself counts only then. WHY one with another signature is passed
+            // over and not an error: recording and the VR add-on are in there too, and AMD signs some of them under another name.
+            if (SignerProblem(msi) is { } unsigned)
+            {
+                problem ??= unsigned;
+                File.Delete(msi);
+                continue;
+            }
+
             var properties = Msi.ReadProperties(msi);
             if (AmdDriverPackage.AppMismatch(properties, internalBuild) is { } mismatch)
             {
-                // Recording and the VR add-on are in there too; the reason that counts is the app's own.
-                problem = problem is null || string.Equals(properties.GetValueOrDefault("UpgradeCode"), AmdDriverPackage.AppUpgradeCode, StringComparison.OrdinalIgnoreCase) ? mismatch : problem;
+                // The reason that counts is the one about the app itself.
+                bool isApp = string.Equals(properties.GetValueOrDefault("UpgradeCode"), AmdDriverPackage.AppUpgradeCode, StringComparison.OrdinalIgnoreCase);
+                problem = isApp ? mismatch : problem ?? mismatch;
                 File.Delete(msi);
                 continue;
             }
@@ -224,11 +232,17 @@ internal static class AmdSoftware
 
     private static void RequireAmd(string path)
     {
+        if (SignerProblem(path) is { } problem)
+        {
+            throw new PackageVerificationException(problem);
+        }
+    }
+
+    /// <summary>Why the file does not count as AMD's, or null.</summary>
+    private static string? SignerProblem(string path)
+    {
         var check = SignatureVerifier.VerifyFile(path);
         string? problem = check.IsTrusted ? ExpectedSigner.Amd.Mismatch(check.Chain) : check.Describe();
-        if (problem is not null)
-        {
-            throw new PackageVerificationException($"{Path.GetFileName(path)} was refused: {problem}");
-        }
+        return problem is null ? null : $"{Path.GetFileName(path)} was refused: {problem}";
     }
 }
