@@ -374,4 +374,34 @@ public class RollbackTests
         Assert.False(Rollback.CanRollBack(history, update));
         Assert.False(Rollback.CanRollBack(history, rollback));
     }
+
+    private static Device Running(string id, string version, string inf = "oem1.inf") => new()
+    {
+        InstanceId = id,
+        ClassName = "Display",
+        HardwareIds = [@"PCI\VEN_10DE&DEV_2684&SUBSYS_00000000&REV_A1"],
+        Driver = new InstalledDriver { Version = version, Provider = "NVIDIA", InfPath = inf },
+    };
+
+    /// <summary>Two NVIDIA cards share the driver's service: Windows puts the old driver back on both, whichever one was asked for.</summary>
+    [Fact]
+    public void AlsoPutBack_TheOtherCardThatGotTheOldDriverToo_NotOneThatHadItOrKeptItsOwn()
+    {
+        var (first, second) = (Entry("1", InstallResult.Installed), Entry("2", InstallResult.RebootRequired, device: "PCI\\B\\1"));
+        var history = History(first, second, Entry("3", InstallResult.Installed, device: "PCI\\C\\1"), Entry("4", InstallResult.Installed, device: "PCI\\D\\1"));
+        Device[] before = [Running("PCI\\A\\1", "2.0.0.0"), Running("pci\\b\\1", "2.0.0.0"), Running("PCI\\C\\1", "1.0.0.0"), Running("PCI\\D\\1", "2.0.0.0"), Running("PCI\\E\\1", "2.0.0.0")];
+        Device[] now = [Running("PCI\\A\\1", "1.0.0.0"), Running("pci\\b\\1", "1.0.0.0"), Running("PCI\\C\\1", "1.0.0.0"), Running("PCI\\D\\1", "2.0.0.0"), Running("PCI\\E\\1", "1.0.0.0")];
+
+        Assert.Equal([second], Rollback.AlsoPutBack(history, first, before, now, new DriverVersion(1, 0, 0, 0)));
+    }
+
+    [Fact]
+    public void TakesAlong_NvidiaCardsWithTheSameDriverPackage()
+    {
+        var same = Running("PCI\\B\\1", "2.0.0.0");
+        Device[] present = [Running("PCI\\A\\1", "2.0.0.0"), same, Running("PCI\\C\\1", "2.0.0.0", "oem2.inf"), Running("PCI\\D\\1", "2.0.0.0") with { ClassName = "MEDIA" }];
+
+        Assert.Equal([same], Rollback.TakesAlong(Entry("1", InstallResult.Installed), present));
+        Assert.Empty(Rollback.TakesAlong(Entry("1", InstallResult.Installed, device: "PCI\\C\\1"), present));
+    }
 }

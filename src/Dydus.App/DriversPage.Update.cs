@@ -529,7 +529,12 @@ public sealed partial class DriversPage
     internal async void OnRolledBack(RollbackOutcome outcome)
     {
         Activity.RestartDue |= outcome.RebootRequired;
-        _summary?.RolledBack.Add(outcome.Entry.Source[Rollback.SourcePrefix.Length..]);
+        IReadOnlyList<HistoryEntry> entries = [outcome.Entry, .. outcome.Others];
+        foreach (var entry in entries)
+        {
+            _summary?.RolledBack.Add(entry.Source[Rollback.SourcePrefix.Length..]);
+        }
+
         FillSummary();
         if (_updating || _results is null || !await TakeOverAsync() || _results is not { } results)
         {
@@ -546,9 +551,9 @@ public sealed partial class DriversPage
 
         _results = results with
         {
-            Run = RunAftermath.Apply(results.Run, [outcome.Entry], now),
+            Run = RunAftermath.Apply(results.Run, entries, now),
             Dump = results.Dump with { Devices = now ?? results.Dump.Devices },
-            History = results.History?.Add(outcome.Entry),
+            History = entries.Aggregate(results.History, (history, entry) => history?.Add(entry)),
         };
         BuildList(CurrentTicks());
         if (ResultsPanel.Visibility == Visibility.Visible)

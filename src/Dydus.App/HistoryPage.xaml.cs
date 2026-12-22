@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Dydus.Core.Gpu;
+using Dydus.Core.Hardware;
 using Dydus.Core.History;
 using Dydus.Core.Inf;
 using Dydus.Core.Logging;
@@ -211,6 +212,11 @@ public sealed partial class HistoryPage : Page
             }
             var outcome = await Task.Run(() => EngineCalls.Current.RollBack(plan, history));
             runLog.Line(LogLines.Entry(outcome.Entry) + (outcome.RebootRequired ? ", restart needed" : ""));
+            foreach (var other in outcome.Others)
+            {
+                runLog.Line($"Windows took along: {LogLines.Entry(other)}");
+            }
+
             string? log = AppLogs.Save(runLog, outcome.Succeeded ? LogResult.Succeeded : LogResult.Failed, LogLines.Entry(outcome.Entry));
             string? ignoring = outcome.Succeeded && rules.Count > 0 ? StopOffering(rules) : null;
             ShowOutcome(outcome, name, plan.RevocationChecked, ignoring, log);
@@ -330,12 +336,15 @@ public sealed partial class HistoryPage : Page
     private async Task<IReadOnlyList<IgnoredUpdate>?> ConfirmAsync(HistoryEntry entry)
     {
         IReadOnlyList<IgnoredUpdate> rules;
+        IReadOnlyList<Device> along = [];
 
         // WHY disabled: the scan may take a second, and the greyed list shows that the click was taken.
         HistoryList.IsEnabled = false;
         try
         {
-            rules = await Task.Run(() => Rollback.RulesAgainst(entry, EngineCalls.Current.Scan()));
+            var present = await Task.Run(EngineCalls.Current.Scan);
+            rules = Rollback.RulesAgainst(entry, present);
+            along = Rollback.TakesAlong(entry, present);
         }
         catch (System.ComponentModel.Win32Exception)
         {
@@ -349,6 +358,11 @@ public sealed partial class HistoryPage : Page
 
         var content = new StackPanel { Spacing = 12, MaxWidth = 520 };
         content.Children.Add(Dialogs.Text(Strings.Format("Restore_Body", HistoryRow.NameOf(entry), HistoryRow.VersionOf(entry, entry.New) ?? "?", HistoryRow.VersionOf(entry, entry.Old) ?? "?")));
+        if (along.Count > 0)
+        {
+            content.Children.Add(Dialogs.Text(Strings.Format("Restore_Along", string.Join(", ", along.Select(d => d.DisplayName)))));
+        }
+
         if (HistoryRuns.CardVendor(entry) is { } vendor)
         {
             // WHY said before and not after: only here the user can still decide because of it.

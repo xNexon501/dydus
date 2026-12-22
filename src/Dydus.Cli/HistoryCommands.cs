@@ -1,6 +1,7 @@
 using System.Globalization;
 using Dydus.Core.History;
 using Dydus.Engine;
+using Dydus.Windows;
 
 namespace Dydus.Cli;
 
@@ -135,6 +136,11 @@ internal static class HistoryCommands
             Console.WriteLine("Note: the old driver's signature is valid, but whether its certificate was revoked could not be checked (no connection to the certificate servers).");
         }
 
+        if (Engine.Rollback.TakesAlong(entry, DeviceScanner.Scan()) is { Count: > 0 } along)
+        {
+            Console.WriteLine($"Windows also puts it back on: {string.Join(", ", along.Select(d => d.DisplayName))}");
+        }
+
         if (!yes && !Confirm())
         {
             Console.WriteLine("Nothing changed.");
@@ -145,6 +151,11 @@ internal static class HistoryCommands
         Console.WriteLine(outcome.Succeeded
             ? $"Rolled back to {entry.Old.Version}." + (outcome.RebootRequired ? " Restart Windows to finish." : "")
             : $"Rollback FAILED: {outcome.Entry.Message}");
+        foreach (var other in outcome.Others)
+        {
+            Console.WriteLine($"Rolled back with it: {other.DeviceName}, {other.Old.Version ?? "(new driver)"} -> {other.New.Version}.");
+        }
+
         if (outcome.Warning is { } warning)
         {
             Console.Error.WriteLine($"Warning: {warning}");

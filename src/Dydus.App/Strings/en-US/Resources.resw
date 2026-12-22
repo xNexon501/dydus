@@ -361,6 +361,9 @@
   <data name="History_LoadError" xml:space="preserve">
     <value>The history could not be read: {0}</value>
   </data>
+  <data name="Restore_Along" xml:space="preserve">
+    <value>Windows also puts it back on: {0}.</value>
+  </data>
   <data name="Restore_Title" xml:space="preserve">
     <value>Restore previous driver?</value>
   </data>

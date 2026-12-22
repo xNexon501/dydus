@@ -30,11 +30,14 @@ public sealed record RollbackOutcome(HistoryEntry Entry, bool RebootRequired)
 
     /// <summary>The old driver is back, but something else went wrong (a disabled device is enabled now).</summary>
     public string? Warning { get; init; }
+
+    /// <summary>The entries of other devices that Windows put the old driver on as well, see <see cref="Rollback.AlsoPutBack"/>.</summary>
+    public IReadOnlyList<HistoryEntry> Others { get; init; } = [];
 }
 
 /// <summary>
-/// Puts back the driver an update replaced, on that one device only. The only place an older version is installed
-/// on purpose. Needs an elevated process and the <see cref="RunLock"/> held by the caller.
+/// Puts back the driver an update replaced, on that one device; Windows takes others along that share it. The only place an
+/// older version is installed on purpose. Needs an elevated process and the <see cref="RunLock"/> held by the caller.
 /// </summary>
 public static class Rollback
 {
@@ -247,12 +250,55 @@ public static class Rollback
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(history);
         var entry = plan.Entry;
+        var before = DeviceScanner.Scan();
         var attempt = DriverInstaller.InstallOnDevice(entry.DeviceInstanceId, plan.InfPath, plan.OldVersion);
-        var after = DeviceScanner.Scan().FirstOrDefault(d => string.Equals(d.InstanceId, entry.DeviceInstanceId, StringComparison.OrdinalIgnoreCase));
+        var now = DeviceScanner.Scan();
+        var after = now.FirstOrDefault(d => string.Equals(d.InstanceId, entry.DeviceInstanceId, StringComparison.OrdinalIgnoreCase));
         var (result, message) = Result(attempt, plan.OldVersion, after);
         var rollback = Entry(entry, history.Current.NewId(DateTimeOffset.Now), DateTimeOffset.Now, result, message, plan.OldVersion);
         history.Add(rollback);
-        return new RollbackOutcome(rollback, attempt.RebootRequired) { Warning = result == InstallResult.RolledBack ? attempt.Error : null };
+        var others = new List<HistoryEntry>();
+        foreach (var undone in AlsoPutBack(history.Current, entry, before, now, plan.OldVersion))
+        {
+            var other = Entry(undone, history.Current.NewId(DateTimeOffset.Now), DateTimeOffset.Now, InstallResult.RolledBack, attempt.RebootRequired ? Updater.RestartReason : null, plan.OldVersion);
+            history.Add(other);
+            others.Add(other);
+        }
+
+        return new RollbackOutcome(rollback, attempt.RebootRequired) { Warning = result == InstallResult.RolledBack ? attempt.Error : null, Others = others };
+    }
+
+    /// <summary>
+    /// The entries that the rollback of <paramref name="entry"/> undid too: devices that got <paramref name="version"/> with it.
+    /// WHY it happens: devices with the same driver share its service, and Windows can't run two versions of one service, so it
+    /// takes them along (seen with two NVIDIA cards). Without an entry of their own the history would still name the other driver.
+    /// </summary>
+    /// <param name="before">The devices before the rollback.</param>
+    /// <param name="now">The devices after it.</param>
+    internal static IReadOnlyList<HistoryEntry> AlsoPutBack(InstallHistory history, HistoryEntry entry, IReadOnlyList<Device> before, IReadOnlyList<Device> now, DriverVersion version)
+    {
+        static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        return [.. now
+            .Where(d => !Same(d.InstanceId, entry.DeviceInstanceId)
+                && DriverVersion.ParseOrNull(d.Driver?.Version) == version
+                && before.FirstOrDefault(b => Same(b.InstanceId, d.InstanceId)) is { } was
+                && DriverVersion.ParseOrNull(was.Driver?.Version) != version)
+            .Select(d => history.Entries.LastOrDefault(e => Same(e.DeviceInstanceId, d.InstanceId) && CanRollBack(history, e)))
+            .OfType<HistoryEntry>()];
+    }
+
+    /// <summary>
+    /// The other NVIDIA cards that a rollback of <paramref name="entry"/> takes along, for the question before it: those that run
+    /// the same driver package.
+    /// </summary>
+    public static IReadOnlyList<Device> TakesAlong(HistoryEntry entry, IReadOnlyList<Device> present)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(present);
+        var cards = GpuDevices.Find(present).Where(g => g.Vendor == GpuVendor.Nvidia).Select(g => g.Device).ToList();
+        return cards.Find(d => string.Equals(d.InstanceId, entry.DeviceInstanceId, StringComparison.OrdinalIgnoreCase)) is { Driver.InfPath: { } inf } card
+            ? [.. cards.Where(d => d != card && string.Equals(d.Driver?.InfPath, inf, StringComparison.OrdinalIgnoreCase))]
+            : [];
     }
 
     /// <summary>The history result of putting <paramref name="oldVersion"/> back, from Windows' answer and the device afterwards.</summary>
