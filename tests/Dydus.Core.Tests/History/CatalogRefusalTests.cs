@@ -51,6 +51,15 @@ public class CatalogRefusalTests
     public void OnlyAKeptDriverCounts(InstallResult result) =>
         Assert.Null(CatalogRefusal.Find([Entry(result)], Dev("10.0.26100.1150"), Offer("1.16.65.3")));
 
+    [Theory]
+    [InlineData("Windows reported success, but the device still runs 10.0.26100.1150", true)]
+    [InlineData("the package only has an add-on, not a driver, (extension INF) for USB\\X", true)]
+    [InlineData("Download failed: timeout", false)]
+    [InlineData("the device is no longer present", false)]
+    [InlineData(null, false)]
+    public void AFailureThatEndsTheSameWayEveryTime_Counts(string? message, bool expected) =>
+        Assert.Equal(expected, CatalogRefusal.Find([Entry(InstallResult.Failed) with { Message = message }], Dev("10.0.26100.1150"), Offer("1.16.65.3")) is not null);
+
     [Fact]
     public void AMakersPackageOrAnAddon_DoesNotCount()
     {

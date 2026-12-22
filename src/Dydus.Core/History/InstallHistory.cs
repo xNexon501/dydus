@@ -1,6 +1,7 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Dydus.Core.DriverPackages;
 
 namespace Dydus.Core.History;
 
@@ -92,6 +93,20 @@ public sealed record HistoryEntry(
     /// <summary>The entry is about the device's driver, not about an add-on or an option next to it.</summary>
     [JsonIgnore]
     public bool IsDriver => Addon is null && Option is null;
+
+    /// <summary>The start of <see cref="Message"/> when Windows reported success and the device still has its old driver.</summary>
+    public const string StillOldDriver = "Windows reported success, but the device still runs";
+
+    /// <summary>
+    /// The attempt showed that this driver does not get installed on the device as it is: Windows kept the current one, said
+    /// it installed the new one but still runs the old, or the package holds no driver for the device. WHY these and no
+    /// other failure: a download or a missing device can go well next time, these end the same way every time.
+    /// </summary>
+    [JsonIgnore]
+    public bool KeptOldDriver =>
+        Result == InstallResult.KeptCurrent
+        || (Result == InstallResult.Failed && Message is { } message
+            && (message.StartsWith(StillOldDriver, StringComparison.Ordinal) || message.Contains(PackageCheck.AddonNotDriver, StringComparison.Ordinal)));
 }
 
 /// <summary>The install history file: every entry ever written, oldest first.</summary>

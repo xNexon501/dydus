@@ -30,7 +30,7 @@ public static class EarlierRefusal
         }
 
         return entries.LastOrDefault(e =>
-            e.Result == InstallResult.KeptCurrent
+            e.KeptOldDriver
             && string.Equals(e.DeviceInstanceId, device.InstanceId, StringComparison.OrdinalIgnoreCase)
             && SameRelease(e, offer)
             && string.Equals(e.Old.Version, installed, StringComparison.Ordinal));
