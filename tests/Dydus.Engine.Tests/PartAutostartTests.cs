@@ -16,8 +16,11 @@ public sealed class PartAutostartTests
     [InlineData(@"AMD\ANR\a.exe", false)]
     [InlineData("\"C:\\Windows", false)]
     [InlineData("", false)]
-    public void ProgramOf_OnlyAProgramInThePartsFolder(string command, bool ours) =>
+    public void ProgramOf_OnlyAProgramInThePartsFolder(string command, bool ours)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows paths");
         Assert.Equal(ours, PartAutostart.ProgramOf(command, Folder) is not null);
+    }
 
     /// <summary>Any program of the user can write the value, and none of these may stop the option.</summary>
     [Fact]

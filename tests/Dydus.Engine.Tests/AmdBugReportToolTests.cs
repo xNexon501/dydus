@@ -48,6 +48,7 @@ public sealed class AmdBugReportToolTests : IDisposable
     [Fact]
     public void Remove_Running_TouchesNothing()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Elsewhere an open file can be deleted.");
         using (new FileStream(_program, FileMode.Open, FileAccess.Read, FileShare.Read))
         {
             Assert.Throws<IOException>(() => AmdBugReportTool.Remove(_program, _menu, _backup, Signed));
