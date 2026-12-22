@@ -30,7 +30,7 @@ public static class EarlierRefusal
         }
 
         return entries.LastOrDefault(e =>
-            e.KeptOldDriver
+            (e.KeptOldDriver || (offer.Package is { } package && e.WasOnlyAnAddon(package.Candidate.Id)))
             && string.Equals(e.DeviceInstanceId, device.InstanceId, StringComparison.OrdinalIgnoreCase)
             && SameRelease(e, offer)
             && string.Equals(e.Old.Version, installed, StringComparison.Ordinal));

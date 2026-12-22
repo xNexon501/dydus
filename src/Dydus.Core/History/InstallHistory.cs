@@ -98,15 +98,23 @@ public sealed record HistoryEntry(
     public const string StillOldDriver = "Windows reported success, but the device still runs";
 
     /// <summary>
-    /// The attempt showed that this driver does not get installed on the device as it is: Windows kept the current one, said
-    /// it installed the new one but still runs the old, or the package holds no driver for the device. WHY these and no
-    /// other failure: a download or a missing device can go well next time, these end the same way every time.
+    /// The attempt showed that this driver does not get installed on the device as it is: Windows kept the current one, or
+    /// said it installed the new one but still runs the old. WHY these and no other failure: a download or a missing device
+    /// can go well next time, these end the same way every time.
     /// </summary>
     [JsonIgnore]
     public bool KeptOldDriver =>
         Result == InstallResult.KeptCurrent
-        || (Result == InstallResult.Failed && Message is { } message
-            && (message.StartsWith(StillOldDriver, StringComparison.Ordinal) || message.Contains(PackageCheck.AddonNotDriver, StringComparison.Ordinal)));
+        || (Result == InstallResult.Failed && Message?.StartsWith(StillOldDriver, StringComparison.Ordinal) == true);
+
+    /// <summary>
+    /// The attempt showed that the catalog update <paramref name="updateId"/> holds no driver for the device, only an add-on.
+    /// WHY by update and not by version: a maker can give its driver and the add-on for it the same version.
+    /// </summary>
+    public bool WasOnlyAnAddon(string updateId) =>
+        Result == InstallResult.Failed
+        && Message?.Contains(PackageCheck.AddonNotDriver, StringComparison.Ordinal) == true
+        && Source.EndsWith(" " + updateId, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>The install history file: every entry ever written, oldest first.</summary>

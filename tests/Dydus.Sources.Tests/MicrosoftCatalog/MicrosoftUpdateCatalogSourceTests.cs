@@ -430,6 +430,16 @@ public sealed partial class MicrosoftUpdateCatalogSourceTests : IDisposable
     }
 
     [Fact]
+    public async Task FindExact_SearchLeftOutForNow_IsNotNothingFound()
+    {
+        var pace = new CatalogPace();
+        pace.Skip(new Uri(CatalogClient.BaseUri, MicrosoftUpdateCatalogSource.SearchUrl($"{General} 2.0.0.0")).AbsoluteUri);
+        using var source = Source(pace: pace);
+
+        await Assert.ThrowsAnyAsync<SourceException>(() => source.FindExactAsync(General, new DriverVersion(2, 0, 0, 0), _win11, Ct));
+    }
+
+    [Fact]
     public async Task FindExact_IdWithBraces_SendsNothing()
     {
         using var source = Source();

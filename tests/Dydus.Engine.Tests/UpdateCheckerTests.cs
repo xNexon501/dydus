@@ -184,13 +184,16 @@ public class UpdateCheckerTests
         Assert.Equal(DeviceStatus.Error, ResultOf(device, [], unreachable).Status);
     }
 
+    private UpdateChecker.CatalogFindings? _resolved;
+
     /// <summary>Runs the replacement of one Windows Update offer (2.0) for a device that has 1.0.</summary>
-    private static async Task<UpdateChecker.Findings> ResolveAsync(
+    private async Task<UpdateChecker.Findings> ResolveAsync(
         Device device, Func<string, DriverVersion, Task<DriverCandidate?>> findExact, UpdateChecker.Findings? catalog = null, InstallHistory? history = null)
     {
         var windowsUpdate = new UpdateChecker.Findings();
         windowsUpdate.Of(device).Add(Candidate(device.InstanceId, DriverCandidate.WindowsUpdateSourceName, new DriverVersion(2, 0, 0, 0)));
-        await UpdateChecker.ResolveWindowsUpdateAsync(windowsUpdate, catalog ?? new UpdateChecker.Findings(), findExact, _win11, history, log: null);
+        var found = new UpdateChecker.CatalogFindings(catalog ?? new UpdateChecker.Findings(), new Dictionary<Device, SourceException>(), UpdateChecker.CatalogReach.Asked);
+        _resolved = await UpdateChecker.ResolveWindowsUpdateAsync(windowsUpdate, found, findExact, _win11, history, log: null);
         return windowsUpdate;
     }
 
@@ -249,6 +252,25 @@ public class UpdateCheckerTests
         var resolved = await ResolveAsync(device, (_, _) => throw new SourceBusyException("busy"));
 
         Assert.Equal(DriverCandidate.WindowsUpdateSourceName, Assert.Single(resolved.Of(device)).Source);
+
+        // Asked about again later; the offer is not settled yet.
+        Assert.IsType<SourceBusyException>(_resolved!.Errors[device]);
+        Assert.True(ResultOf(device, resolved.Of(device), _resolved).CatalogPending);
+    }
+
+    [Fact]
+    public void KnownCandidates_OfADeviceNotDone_AreAllOfThem()
+    {
+        // The maker's offer lost to Windows Update's, which may turn out not to be available.
+        var device = Dev("TEST_DEV_1", "1.0.0.0");
+        List<DriverCandidate> all =
+        [
+            Candidate(device.InstanceId, DriverCandidate.WindowsUpdateSourceName, new DriverVersion(5, 0, 0, 0)),
+            Candidate(device.InstanceId, "Dell", new DriverVersion(4, 0, 0, 0)),
+        ];
+
+        Assert.Equal(all, UpdateChecker.KnownCandidates(ResultOf(device, all, Catalog((device, new SourceBusyException("busy"))))));
+        Assert.Null(ResultOf(device, all, Catalog()).Found);
     }
 
     [Fact]

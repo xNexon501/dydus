@@ -127,17 +127,16 @@ public static class GpuChecker
             return new GpuCheck(gpu, GpuChannel.Whql, null, null, null, "this Windows architecture is not supported");
         }
 
-        IReadOnlyList<DriverCandidate> candidates;
-        try
+        var lookup = (await catalog.FindAsync([gpu.Device], platform, leaveOut: null, searched: null, ct).ConfigureAwait(false))[gpu.Device];
+        var check = DriverRanker.Check(gpu.Device, platform, lookup.Candidates);
+        if (lookup.Error is { } error && check.Best is null)
         {
-            candidates = await catalog.FindCandidatesAsync(gpu.Device, platform, ct).ConfigureAwait(false);
-        }
-        catch (SourceException ex)
-        {
-            return new GpuCheck(gpu, GpuChannel.Whql, null, null, null, ex.Message);
+            // WHY also when something was found: an older driver from one search doesn't make the card "up to date" while
+            // the search that failed may have the newer one.
+            return new GpuCheck(gpu, GpuChannel.Whql, null, null, null, error.Message);
         }
 
-        if (IntelCatalogOffer.From(DriverRanker.Check(gpu.Device, platform, candidates)) is not { } found)
+        if (IntelCatalogOffer.From(check) is not { } found)
         {
             return new GpuCheck(gpu, GpuChannel.Whql, null, null, null, null);
         }

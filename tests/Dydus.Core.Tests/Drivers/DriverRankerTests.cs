@@ -74,6 +74,18 @@ public class DriverRankerTests
     }
 
     [Fact]
+    public void AMakersNewerPackageOnAGeneralId_BeatsAnOlderExactOne()
+    {
+        // Dell names most devices without the subsystem; the INF in its package may well list it.
+        var device = Ax210() with { Driver = null };
+        var maker = FromSource("Dell", "24.90.0.1", makerPackage: true) with { HardwareIds = ["PCI\\VEN_8086&DEV_2725&CC_0280"] };
+        var exact = FromSource("Microsoft Update Catalog");
+
+        Assert.Same(maker, DriverRanker.Check(device, _win11, [exact, maker]).Best!.Candidate);
+        Assert.Same(exact, DriverRanker.Check(device, _win11, [exact with { Id = "x", HardwareIds = maker.HardwareIds, Version = maker.Version }, exact]).Best!.Candidate);
+    }
+
+    [Fact]
     public void ANewerVersion_StillBeatsTheMakersPackage()
     {
         var newer = FromSource(DriverCandidate.WindowsUpdateSourceName, "24.80.0.1");

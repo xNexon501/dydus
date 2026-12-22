@@ -139,11 +139,19 @@ public sealed partial class DriversPage : Page
             var run = await Task.Run(() => EngineCalls.Current.Check(dump, platform, history, progress, log, cancel.Token), cancel.Token);
             bool cardFailed = cardCheck is not null && !await cardCheck;
             cancel.Token.ThrowIfCancellationRequested();
-            if (run.Offline)
+            if (run.Offline && cardCheck is not null)
             {
-                // Without internet the card's maker could not answer either, and the results say so for the whole PC.
-                Graphics?.Forget();
-                cardFailed = false;
+                if (Graphics!.HeardFromMaker)
+                {
+                    // Something blocks Microsoft's servers (a DNS filter), but there is internet.
+                    run = run with { Offline = false };
+                }
+                else
+                {
+                    // The card's maker could not answer either, and the results say so for the whole PC.
+                    Graphics.ForgetFailedCheck();
+                    cardFailed = false;
+                }
             }
 
             steps.View.Finish();
@@ -193,7 +201,7 @@ public sealed partial class DriversPage : Page
         bool complete = await graphics.CheckFromScanAsync(devices, steps.View.RunLog, ct);
         if (complete)
         {
-            CheckSteps.Done(steps.Graphics);
+            CheckSteps.Done(steps.Graphics, Strings.Get("Step_Graphics_What"));
         }
         else
         {

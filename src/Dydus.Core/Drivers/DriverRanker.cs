@@ -57,9 +57,18 @@ public static class DriverRanker
         // Process": rank, then date, then version), so a driver made for this very device wins over a newer general one.
         // Offered the other way round, the general one was installed and then hid the right one for good.
         // WHY the version before the date, unlike Windows: a maker's older branch can get a later date than its newest one.
-        var best = offers
-            .OrderBy(o => o.MatchIndex)
-            .ThenByDescending(o => o.Candidate.Version)
+        // WHY a PC maker's package apart, and against the others by version only: its catalog often names just the general ID
+        // while the INF inside lists the exact one, so its match says little, and the package was made for this very model.
+        var bySource = offers
+            .GroupBy(o => o.Candidate.Download is not null)
+            .Select(g => g
+                .OrderBy(o => o.MatchIndex)
+                .ThenByDescending(o => o.Candidate.Version)
+                .ThenByDescending(o => o.Candidate.Date)
+                .ThenBy(o => TiePriority(o.Candidate))
+                .First());
+        var best = bySource
+            .OrderByDescending(o => o.Candidate.Version)
             .ThenByDescending(o => o.Candidate.Date)
             .ThenBy(o => TiePriority(o.Candidate))
             .FirstOrDefault();

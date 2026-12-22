@@ -164,6 +164,11 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
             {
                 return (Rows: await SearchAsync(id, ct).ConfigureAwait(false), Error: (SourceException?)null);
             }
+            catch (CatalogRequestSkippedException)
+            {
+                // WHY no error: this search never gets an answer for now, and the device's other IDs do.
+                return (Rows: [], Error: null);
+            }
             catch (SourceException ex)
             {
                 return (Rows: [], Error: ex);
@@ -240,33 +245,26 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
 
     private async Task<IReadOnlyList<CatalogSearchRow>> SearchOnceAsync(string query, CancellationToken ct)
     {
-        try
+        // Sorted by date, newest first: the first page has to hold the newest packages, of up to 1000.
+        var rows = await _client.GetAsync(SearchUrl(query), CatalogParser.ParseSearch, ct).ConfigureAwait(false);
+
+        // WHY a second search: rows of the same date come in no fixed order. When the whole page has one date (all of
+        // Intel's chipset packages say 1968-07-18), the newest version may be on a later page, and two checks in a
+        // row could find different ones.
+        if (rows.Count < RowsPerPage || rows.Any(r => r.LastUpdated != rows[0].LastUpdated))
         {
-            // Sorted by date, newest first: the first page has to hold the newest packages, of up to 1000.
-            var rows = await _client.GetAsync(SearchUrl(query), CatalogParser.ParseSearch, ct).ConfigureAwait(false);
-
-            // WHY a second search: rows of the same date come in no fixed order. When the whole page has one date (all of
-            // Intel's chipset packages say 1968-07-18), the newest version may be on a later page, and two checks in a
-            // row could find different ones.
-            if (rows.Count >= RowsPerPage && rows.All(r => r.LastUpdated == rows[0].LastUpdated))
-            {
-                try
-                {
-                    var byVersion = await _client.GetAsync(SearchUrl(query, byVersion: true), CatalogParser.ParseSearch, ct).ConfigureAwait(false);
-                    return [.. rows.Concat(byVersion).DistinctBy(r => r.UpdateId)];
-                }
-                catch (SourceException)
-                {
-                    // Already in the log. The first page is a full answer of its own.
-                }
-            }
-
             return rows;
         }
-        catch (CatalogRequestSkippedException)
+
+        try
         {
-            // WHY no results instead of an error: this query can't be answered for now, and the device's other IDs can.
-            return [];
+            var byVersion = await _client.GetAsync(SearchUrl(query, byVersion: true), CatalogParser.ParseSearch, ct).ConfigureAwait(false);
+            return [.. rows.Concat(byVersion).DistinctBy(r => r.UpdateId)];
+        }
+        catch (SourceException)
+        {
+            // Already in the log. The first page is a full answer of its own.
+            return rows;
         }
     }
 
@@ -358,7 +356,8 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
     /// Null when the catalog has no such package. WHY the version in the search: the catalog finds updates that match every
     /// word, so an older version is found too, which the newest 25 of the ID alone would not show.
     /// </summary>
-    /// <exception cref="SourceException">The catalog could not be asked.</exception>
+    /// <exception cref="SourceException">The catalog could not be asked, or this search is left out for now: that says nothing
+    /// about whether it has the package.</exception>
     public async Task<DriverCandidate?> FindExactAsync(
         string hardwareId,
         DriverVersion version,

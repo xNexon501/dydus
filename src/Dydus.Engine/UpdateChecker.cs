@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Dydus.Core;
 using Dydus.Core.Drivers;
 using Dydus.Core.Gpu;
@@ -67,6 +68,12 @@ public sealed record DeviceResult(Device Device, DeviceUpdateCheck? Check, strin
         : NotChecked ? DeviceStatus.NotChecked
         : Check.Status == UpdateStatus.UpToDate ? DeviceStatus.UpToDate
         : DeviceStatus.NotFound;
+
+    /// <summary>
+    /// Everything the sources found for a device that is not looked up completely; null for the others. WHY kept: the next
+    /// round ranks again, and an offer that lost to another one can win when that one turns out not to be available.
+    /// </summary>
+    internal IReadOnlyList<DriverCandidate>? Found { get; init; }
 
     /// <summary>
     /// Still to be looked up in the Microsoft Update Catalog (<see cref="UpdateChecker.ContinueAsync"/> does that).
@@ -158,7 +165,7 @@ public static class UpdateChecker
         var (fromWindowsUpdate, wuaFailed) = await windowsUpdate.ConfigureAwait(false);
         var (fromMaker, acerPack) = await maker.ConfigureAwait(false);
         var fromCatalog = await microsoft.ConfigureAwait(false);
-        await ResolveWindowsUpdateAsync(fromWindowsUpdate, fromCatalog.Findings, (id, version) => catalog.FindExactAsync(id, version, platform, ct), platform, known, log).ConfigureAwait(false);
+        fromCatalog = await ResolveWindowsUpdateAsync(fromWindowsUpdate, fromCatalog, (id, version) => catalog.FindExactAsync(id, version, platform, ct), platform, known, log).ConfigureAwait(false);
         var (realtekNotes, fromRealtek) = await realtek.ConfigureAwait(false);
 
         // The order the sources are listed in is also the order of the notes.
@@ -246,7 +253,7 @@ public static class UpdateChecker
 
             // WHY no error next to an update: the offer still stands, and an error would hide it.
             return error is null || later || check.Status == UpdateStatus.UpdateAvailable
-                ? new DeviceResult(d, check, null, NotChecked: later)
+                ? new DeviceResult(d, check, null, NotChecked: later) { Found = later ? candidates[d] : null }
                 : new DeviceResult(d, null, error.Message, NotChecked: false);
         })];
 
@@ -277,25 +284,38 @@ public static class UpdateChecker
         var candidates = pending.ToDictionary(r => r.Device, KnownCandidates);
         using var catalog = NewCatalog(log);
         var found = await AskCatalogAsync(catalog, CatalogQueue(candidates.Keys, networkFirst: false), platform, history, progress, log, ct).ConfigureAwait(false);
+        var windowsUpdate = new Findings();
         foreach (var (device, known) in candidates)
         {
-            known.AddRange(found.Findings.Of(device));
+            windowsUpdate.Of(device).AddRange(known.Where(c => c.Source == WindowsUpdateSource.SourceName));
+            known.RemoveAll(c => c.Source == WindowsUpdateSource.SourceName);
         }
 
+        found = await ResolveWindowsUpdateAsync(windowsUpdate, found, (id, version) => catalog.FindExactAsync(id, version, platform, ct), platform, history, log).ConfigureAwait(false);
+        foreach (var (device, known) in candidates)
+        {
+            known.AddRange(windowsUpdate.Of(device));
+            known.AddRange(found.Findings.Of(device));
+        }
 
         // WHY a catalog that can't be reached counts as failed here: "not checked" is asked about again right away, for as
         // long as there is no connection.
         var run = Merge(previous, Results(candidates.Keys, platform, candidates, found, notCheckedWhenUnreachable: false));
-        return found.Findings.Notes.Count == 0 ? run : run with { Notes = [.. run.Notes.Union(found.Findings.Notes, StringComparer.Ordinal)] };
+        return run with { Notes = [.. run.Notes.Union(windowsUpdate.Notes, StringComparer.Ordinal).Union(found.Findings.Notes, StringComparer.Ordinal)] };
     }
 
     /// <summary>
-    /// What the earlier check found for a device: its best offer and every rejected candidate. WHY that is enough:
-    /// other offers it had lost to the best one, so they can't win after the catalog's candidates are added either.
+    /// What the earlier check found for a device (<see cref="DeviceResult.Found"/>), or, when it was not kept, its best offer
+    /// and every rejected candidate.
     /// </summary>
     internal static List<DriverCandidate> KnownCandidates(DeviceResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
+        if (result.Found is { } found)
+        {
+            return [.. found];
+        }
+
         var known = new List<DriverCandidate>();
         if (result.Check is { } check)
         {
@@ -381,14 +401,17 @@ public static class UpdateChecker
     /// failed install tells the user that Windows Update itself has a driver.
     /// </summary>
     /// <param name="findExact">See <see cref="MicrosoftUpdateCatalogSource.FindExactAsync"/>.</param>
-    internal static async Task ResolveWindowsUpdateAsync(
+    /// <returns><paramref name="fromCatalog"/>, with the devices the catalog was too busy for among its errors, so that they
+    /// are asked about again.</returns>
+    internal static async Task<CatalogFindings> ResolveWindowsUpdateAsync(
         Findings windowsUpdate,
-        Findings fromCatalog,
+        CatalogFindings fromCatalog,
         Func<string, DriverVersion, Task<DriverCandidate?>> findExact,
         TargetPlatform platform,
         InstallHistory? history,
         Action<string>? log)
     {
+        var busy = new ConcurrentDictionary<Device, SourceException>();
         var offers = windowsUpdate.Devices
             .SelectMany(d => windowsUpdate.Of(d).Select(c => (Device: d, Offer: DriverRanker.Check(d, platform, [c]).Best)))
             .Where(o => o.Offer is not null)
@@ -397,7 +420,7 @@ public static class UpdateChecker
         var answers = await Task.WhenAll(offers.Select(async o =>
         {
             // WHY looked for only when it is not there already: the device's own lookup usually found the same driver.
-            if (fromCatalog.Of(o.Device).Any(c => c.Version == o.Offer.Candidate.Version && DriverRanker.Check(o.Device, platform, [c]).Best is not null))
+            if (fromCatalog.Findings.Of(o.Device).Any(c => c.Version == o.Offer.Candidate.Version && DriverRanker.Check(o.Device, platform, [c]).Best is not null))
             {
                 return (Known: true, Exact: null, Asked: true);
             }
@@ -409,6 +432,11 @@ public static class UpdateChecker
             catch (SourceException ex)
             {
                 log?.Invoke($"Not known whether the catalog has {o.Offer.Candidate.Version} for {o.Device.DisplayName}: {ex.Message}");
+                if (ex is SourceBusyException)
+                {
+                    busy.TryAdd(o.Device, ex);
+                }
+
                 return (Known: false, Exact: (DriverCandidate?)null, Asked: false);
             }
         })).ConfigureAwait(false);
@@ -430,6 +458,11 @@ public static class UpdateChecker
                 windowsUpdate.Notes.Add($"{device.DisplayName}: {WindowsUpdateSource.SourceName} has {offer.Candidate.Version}, but the {MicrosoftUpdateCatalogSource.SourceName} does not, so only {WindowsUpdateSource.SourceName} itself can install it.");
             }
         }
+
+        // WHY the lookup's own error first: it is the one the user would otherwise not see.
+        return busy.IsEmpty
+            ? fromCatalog
+            : fromCatalog with { Errors = busy.Concat(fromCatalog.Errors).GroupBy(e => e.Key).ToDictionary(g => g.Key, g => g.Last().Value) };
     }
 
     /// <summary>

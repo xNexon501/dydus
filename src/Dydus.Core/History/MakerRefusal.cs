@@ -40,7 +40,7 @@ public static class MakerRefusal
         // ID, HP SoftPaq number, Lenovo package ID), so a newer release of the package is offered again.
         string source = HistorySource(candidate);
         return entries.LastOrDefault(e =>
-            e.KeptOldDriver
+            (e.KeptOldDriver || e.WasOnlyAnAddon(candidate.Id))
             && string.Equals(e.DeviceInstanceId, device.InstanceId, StringComparison.OrdinalIgnoreCase)
             && string.Equals(e.Source, source, StringComparison.Ordinal)
             && string.Equals(e.Old.Version, installed, StringComparison.Ordinal));

@@ -110,8 +110,20 @@ public sealed partial class GpuPage : Page
         return complete;
     }
 
+    /// <summary>NVIDIA or AMD answered the last check, so there is internet. WHY not Intel: its answer can come from the cache.</summary>
+    internal bool HeardFromMaker => Checks?.Any(c => c.Offer is not null && c.Gpu.Vendor is GpuVendor.Nvidia or GpuVendor.Amd) == true;
+
+    /// <summary>After a scan without internet. Not while a driver is being installed: that run still needs its card.</summary>
+    internal void ForgetFailedCheck()
+    {
+        if (!IsRunning)
+        {
+            Forget();
+        }
+    }
+
     /// <summary>The cards have to be checked again before anything is said about them.</summary>
-    internal void Forget()
+    private void Forget()
     {
         Checks = null;
         _statesRead = null;

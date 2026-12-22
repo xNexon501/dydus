@@ -223,66 +223,62 @@ internal static class CheckCommand
         HardwareDump dump, TargetPlatform platform, bool fromDump, InstallHistory? history, Action<string>? log, CancellationToken ct) =>
         UpdateChecker.CheckAsync(dump, platform, fromDump, history, new SyncProgress<CheckEvent>(PrintProgress), log, ct);
 
-    /// <summary>The AMD download's progress line is open (written with a carriage return, no line break yet).</summary>
-    private static bool _amdProgressLine;
+    private static readonly Lock _progressLock = new();
 
-    private static void EndAmdProgressLine()
-    {
-        if (_amdProgressLine)
-        {
-            Console.Error.WriteLine();
-            _amdProgressLine = false;
-        }
-    }
+    /// <summary>A line that is rewritten with a carriage return is open: it has no line break yet.</summary>
+    private static bool _progressLine;
 
+    /// <summary>One line of progress. WHY a lock: the sources of a check report from several threads.</summary>
     private static void PrintProgress(CheckEvent e)
     {
-        switch (e)
+        lock (_progressLock)
         {
-            case WindowsUpdateStarted s:
-                Console.Error.WriteLine($"Asking {WindowsUpdateSource.SourceName} about {s.DeviceCount} devices...");
-                break;
-            case WindowsUpdateFailed f:
-                Console.Error.WriteLine($"Warning: {f.Message}");
-                break;
-            case OemCatalogStarted o:
-                Console.Error.WriteLine($"Reading {o.Source}'s driver catalog for this PC model...");
-                break;
-            case OemCatalogFinished { Model: { } model } o:
-                Console.Error.WriteLine($"{o.Source} catalog: {model}");
-                break;
-            case OemCatalogFailed f:
-                Console.Error.WriteLine($"Warning: {f.Source} catalog failed: {f.Message}");
-                break;
-            case AmdChipsetStarted:
-                Console.Error.WriteLine("Reading AMD's chipset package page...");
-                break;
-            case AmdChipsetUnpacking:
-                EndAmdProgressLine();
-                Console.Error.WriteLine("Unpacking AMD's chipset package (about a minute)...");
-                break;
-            case AmdChipsetDownloadProgressed { Progress: { TotalBytes: > 0 and { } total } d } when !Console.IsErrorRedirected:
-                Console.Error.Write($"\rDownloading AMD's chipset package: {d.Bytes >> 20} of {total >> 20} MB");
-                _amdProgressLine = true;
-                break;
-            case AmdChipsetFinished f:
-                Console.Error.WriteLine($"AMD chipset package {f.Revision}: an update for {f.Offers} devices");
-                break;
-            case AmdChipsetFailed f:
-                EndAmdProgressLine();
-                Console.Error.WriteLine($"Warning: AMD chipset package failed: {f.Message}");
-                break;
-            case CatalogStarted s:
-                Console.Error.WriteLine($"Looking up {s.DeviceCount} devices in the {MicrosoftUpdateCatalogSource.SourceName}...");
-                break;
-            case CatalogProgressed p when !Console.IsErrorRedirected:
-                Console.Error.Write($"\r{p.Done}/{p.Total}");
-                break;
-            case CatalogFinished when !Console.IsErrorRedirected:
+            if (Rewritten(e) is { } text)
+            {
+                if (!Console.IsErrorRedirected)
+                {
+                    Console.Error.Write($"\r{text}");
+                    _progressLine = true;
+                }
+
+                return;
+            }
+
+            if (_progressLine)
+            {
                 Console.Error.WriteLine();
-                break;
+                _progressLine = false;
+            }
+
+            if (Line(e) is { } line)
+            {
+                Console.Error.WriteLine(line);
+            }
         }
     }
+
+    /// <summary>The text of an event that updates the current line; null for the others. The padding covers a longer one before it.</summary>
+    private static string? Rewritten(CheckEvent e) => e switch
+    {
+        AmdChipsetDownloadProgressed { Progress: { TotalBytes: > 0 and { } total } d } => $"Downloading AMD's chipset package: {d.Bytes >> 20} of {total >> 20} MB",
+        CatalogProgressed p => $"{p.Done} of {p.Total} devices looked up".PadRight(60),
+        _ => null,
+    };
+
+    private static string? Line(CheckEvent e) => e switch
+    {
+        WindowsUpdateStarted s => $"Asking {WindowsUpdateSource.SourceName} about {s.DeviceCount} devices...",
+        WindowsUpdateFailed f => $"Warning: {f.Message}",
+        OemCatalogStarted o => $"Reading {o.Source}'s driver catalog for this PC model...",
+        OemCatalogFinished { Model: { } model } o => $"{o.Source} catalog: {model}",
+        OemCatalogFailed f => $"Warning: {f.Source} catalog failed: {f.Message}",
+        AmdChipsetStarted => "Reading AMD's chipset package page...",
+        AmdChipsetUnpacking => "Unpacking AMD's chipset package (about a minute)...",
+        AmdChipsetFinished f => $"AMD chipset package {f.Revision}: an update for {f.Offers} devices",
+        AmdChipsetFailed f => $"Warning: AMD chipset package failed: {f.Message}",
+        CatalogStarted s => $"Looking up {s.DeviceCount} devices in the {MicrosoftUpdateCatalogSource.SourceName}...",
+        _ => null,
+    };
 
     private static string StatusOf(DeviceResult r) => r.Status switch
     {

@@ -242,7 +242,7 @@ internal static partial class Preview
         for (int i = 0; i < queue.Count; i++)
         {
             log($"GET https://www.catalog.update.microsoft.com/Search.aspx?q={queue[i].Device.HardwareIds[0]}");
-            await Wait(_pc.Offline ? 0.2 : 0.7, ct).ConfigureAwait(false);
+            await Wait((_pc.Offline ? 3.0 : 14.0) / queue.Count, ct).ConfigureAwait(false);
             progress.Report(new CatalogProgressed(i + 1, _pc.Rows.Count, queue[i].Device.DisplayName));
         }
 
