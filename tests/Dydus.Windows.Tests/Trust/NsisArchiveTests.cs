@@ -115,6 +115,45 @@ public sealed class NsisArchiveTests : IDisposable
         Assert.Throws<IOException>(() => Extract(installer, IsLauncher));
     }
 
+    [Fact]
+    public void ExtractStartingWith_WritesEveryMatchingBlock_AlsoOnesTooBigForMemory()
+    {
+        byte[] big = new byte[NsisArchive.MaxFileBytes + 3];
+        "MSI big"u8.CopyTo(big);
+        big[^1] = 7;
+        string installer = Installer(Nsis([.. "MSI script header"u8], [.. "MSI small"u8], [.. "MS"u8], [], big, [.. "other"u8], [.. "MSI"u8]));
+
+        var files = ExtractStarting(installer);
+
+        Assert.Equal(["0.msi", "1.msi", "2.msi"], files.Select(Path.GetFileName));
+        Assert.Equal("MSI small"u8.ToArray(), File.ReadAllBytes(files[0]));
+        Assert.True(big.AsSpan().SequenceEqual(File.ReadAllBytes(files[1])));
+        Assert.Equal("MSI"u8.ToArray(), File.ReadAllBytes(files[2]));
+    }
+
+    [Fact]
+    public void ExtractStartingWith_BlockCutOff_IsRefused()
+    {
+        string installer = Installer(Nsis(Blocks([.. "script header"u8], [.. "MSI small"u8])[..^3]));
+
+        Assert.Throws<PackageVerificationException>(() => ExtractStarting(installer));
+    }
+
+    [Fact]
+    public void ExtractStartingWith_OutputExists_IsAnIOException()
+    {
+        string installer = Installer(Nsis([.. "script header"u8], [.. "MSI small"u8]));
+        File.WriteAllText(Path.Combine(_dir, "0.msi"), "x");
+
+        Assert.Throws<IOException>(() => ExtractStarting(installer));
+    }
+
+    private IReadOnlyList<string> ExtractStarting(string installer)
+    {
+        using var stream = new FileStream(installer, FileMode.Open, FileAccess.Read, FileShare.Read);
+        return NsisArchive.ExtractStartingWith(stream, "MSI"u8.ToArray(), _dir, ".msi", CancellationToken.None);
+    }
+
     private static bool IsLauncher(ReadOnlySpan<byte> block) => block.StartsWith("MZ"u8) && block.IndexOf("AMD_Chipset_Drivers"u8) >= 0;
 
     private bool Extract(string installer, Func<ReadOnlySpan<byte>, bool> matches)

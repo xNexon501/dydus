@@ -167,3 +167,11 @@ CreateFile
 MessageBox
 GetSecurityInfo
 SetSecurityInfo
+MsiOpenDatabase
+MsiDatabaseOpenView
+MsiViewExecute
+MsiViewFetch
+MsiRecordGetString
+MsiCloseHandle
+MsiEnumRelatedProducts
+MsiGetProductInfoEx

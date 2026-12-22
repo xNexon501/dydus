@@ -4,8 +4,8 @@ using SharpCompress.Compressors.LZMA;
 namespace Dydus.Windows.Trust;
 
 /// <summary>
-/// Reads one file out of a signed Nullsoft (NSIS) installer whose data is one solid LZMA stream (AMD's chipset
-/// package). Used instead of running the installer, which would show its own setup and install its own extras. Run it
+/// Reads files out of a signed Nullsoft (NSIS) installer whose data is one solid LZMA stream (AMD's chipset
+/// package, the installer of AMD Software). Used instead of running the installer, which would show its own setup and install its own extras. Run it
 /// only on a file that already passed WinVerifyTrust and the expected signer check and is held open so nobody can
 /// change it: the installer's data sits before the certificate table, so Authenticode covers it. The caller checks
 /// the file it gets out (signature, version) again before using it.
@@ -20,7 +20,7 @@ namespace Dydus.Windows.Trust;
 /// </summary>
 public static class NsisArchive
 {
-    /// <summary>One block. WHY 64 MiB: the biggest in AMD's package was 25 MB, the file we want 23 MB.</summary>
+    /// <summary>One block that is held in memory. WHY 64 MiB: the biggest in AMD's package was 25 MB, the file we want 23 MB.</summary>
     public const int MaxFileBytes = 64 << 20;
 
     /// <summary>The whole unpacked stream. WHY 1 GiB: AMD's package unpacks to 145 MB.</summary>
@@ -59,9 +59,7 @@ public static class NsisArchive
         }
         catch (Exception ex) when (ex is not (PackageVerificationException or OperationCanceledException))
         {
-            // WHY wrap everything: the decoder reports broken data with many exception types. Any of them means the
-            // package can't be used, which callers handle as one case. Nothing is written in this part.
-            throw new PackageVerificationException($"Could not read {name}: {ex.Message}", ex);
+            throw Unreadable(installer, ex);
         }
 
         if (found is null)
@@ -74,7 +72,114 @@ public static class NsisArchive
         return true;
     }
 
+    /// <summary>
+    /// Writes every block that begins with <paramref name="beginning"/> into <paramref name="folder"/>, as <c>0</c>,
+    /// <c>1</c> and so on with <paramref name="extension"/>. Returns their paths. WHY straight to the disk: AMD Software is
+    /// one block of 182 MB.
+    /// </summary>
+    /// <exception cref="PackageVerificationException">Not an NSIS installer we can read, a limit exceeded, or broken data.</exception>
+    /// <exception cref="IOException">Writing the output failed (e.g. the disk is full, or a file exists).</exception>
+    /// <exception cref="UnauthorizedAccessException">Writing the output was denied.</exception>
+    public static IReadOnlyList<string> ExtractStartingWith(FileStream installer, ReadOnlyMemory<byte> beginning, string folder, string extension, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(installer);
+        ArgumentOutOfRangeException.ThrowIfZero(beginning.Length);
+        var written = new List<string>();
+        bool outputFailed = false;
+        byte[] first = new byte[beginning.Length];
+        byte[] buffer = new byte[1 << 20];
+        try
+        {
+            ReadBlocks(installer, (index, size, stream) =>
+            {
+                int start = Math.Min(size, first.Length);
+                stream.ReadExactly(first, 0, start);
+                if (index == 0 || !first.AsSpan(0, start).SequenceEqual(beginning.Span))
+                {
+                    Skip(stream, size - start, ct);
+                    return;
+                }
+
+                string path = Path.Combine(folder, $"{written.Count}{extension}");
+                using var output = Open(() => new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None));
+                Put(() => output.Write(first));
+                for (int left = size - start; left > 0;)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    int read = Math.Min(left, buffer.Length);
+                    stream.ReadExactly(buffer, 0, read);
+                    Put(() => output.Write(buffer, 0, read));
+                    left -= read;
+                }
+
+                Put(output.Flush);
+                written.Add(path);
+            }, ct);
+        }
+        catch (Exception ex) when (!outputFailed && ex is not (PackageVerificationException or OperationCanceledException))
+        {
+            throw Unreadable(installer, ex);
+        }
+
+        return written;
+
+        FileStream Open(Func<FileStream> open)
+        {
+            FileStream? file = null;
+            Put(() => file = open());
+            return file!;
+        }
+
+        // WHY told apart: a full disk is no fault of the package.
+        void Put(Action action)
+        {
+            try
+            {
+                action();
+            }
+            catch
+            {
+                outputFailed = true;
+                throw;
+            }
+        }
+    }
+
+    /// <summary>
+    /// WHY everything becomes one kind: the decoder reports broken data with many exception types. Any of them means the
+    /// package can't be used, which callers handle as one case.
+    /// </summary>
+    private static PackageVerificationException Unreadable(FileStream installer, Exception ex) => new($"Could not read {Path.GetFileName(installer.Name)}: {ex.Message}", ex);
+
     private static byte[]? Find(FileStream installer, Func<ReadOnlySpan<byte>, bool> matches, CancellationToken ct)
+    {
+        byte[] buffer = [];
+        byte[]? found = null;
+        ReadBlocks(installer, (index, size, stream) =>
+        {
+            if (size > MaxFileBytes)
+            {
+                // WHY skipped, not refused: a block we don't want may be big; ours is far below the limit.
+                Skip(stream, size, ct);
+                return;
+            }
+
+            if (buffer.Length < size)
+            {
+                buffer = new byte[Math.Max(size, Math.Min(buffer.Length * 2, MaxFileBytes))];
+            }
+
+            stream.ReadExactly(buffer, 0, size);
+            if (index > 0 && matches(buffer.AsSpan(0, size)))
+            {
+                found = found is null ? buffer[..size] : throw new PackageVerificationException("More than one file in the installer looks like the one wanted.");
+            }
+        }, ct);
+        return found;
+    }
+
+    /// <summary>Goes through all blocks; <paramref name="block"/> gets the number, the size and the stream, and reads exactly that many bytes. Number 0 is the script header.</summary>
+    private static void ReadBlocks(FileStream installer, Action<int, int, Stream> block, CancellationToken ct)
     {
         var file = installer.SafeFileHandle;
         var (start, certificates, fileLength) = SelfExtractingArchive.Overlay(file);
@@ -104,8 +209,6 @@ public static class NsisArchive
         using var window = new BufferedStream(new SelfExtractingArchive.WindowStream(file, start + FirstHeaderSize + PropertiesSize, compressed, ct), 1 << 20);
         using var lzma = LzmaStream.Create(properties, window, compressed, -1, leaveOpen: true);
 
-        byte[] buffer = [];
-        byte[]? found = null;
         long unpacked = 0;
         Span<byte> length = stackalloc byte[4];
         for (int files = 0; ; files++)
@@ -114,7 +217,7 @@ public static class NsisArchive
             int got = lzma.ReadAtLeast(length, length.Length, throwOnEndOfStream: false);
             if (got == 0)
             {
-                return found;
+                return;
             }
 
             int size = BinaryPrimitives.ReadInt32LittleEndian(length);
@@ -129,23 +232,7 @@ public static class NsisArchive
                 throw new PackageVerificationException($"The installer's NSIS data holds more than {MaxFiles} files or {MaxArchiveBytes} bytes.");
             }
 
-            if (size > MaxFileBytes)
-            {
-                // WHY skipped, not refused: a block we don't want may be big; ours is far below the limit.
-                Skip(lzma, size, ct);
-                continue;
-            }
-
-            if (buffer.Length < size)
-            {
-                buffer = new byte[Math.Max(size, Math.Min(buffer.Length * 2, MaxFileBytes))];
-            }
-
-            lzma.ReadExactly(buffer, 0, size);
-            if (files > 0 && matches(buffer.AsSpan(0, size)))
-            {
-                found = found is null ? buffer[..size] : throw new PackageVerificationException("More than one file in the installer looks like the one wanted.");
-            }
+            block(files, size, lzma);
         }
     }
 
