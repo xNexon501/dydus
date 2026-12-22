@@ -189,6 +189,12 @@
   <data name="Update_Options" xml:space="preserve">
     <value>Zmieniam opcje karty graficznej...</value>
   </data>
+  <data name="Update_AmdSoftware" xml:space="preserve">
+    <value>Instaluję AMD Software. To potrwa minutę lub dłużej i nie da się tego przerwać...</value>
+  </data>
+  <data name="Item_InstallingApp" xml:space="preserve">
+    <value>Instalowanie...</value>
+  </data>
   <data name="Update_WaitingForDevices" xml:space="preserve">
     <value>Czekam, aż Windows znowu znajdzie urządzenie...</value>
   </data>
@@ -2567,6 +2573,18 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   <data name="Option_PhysX_What" xml:space="preserve">
     <value>Potrzebny tylko niektórym starszym grom</value>
   </data>
+  <data name="Option_AmdSoftware" xml:space="preserve">
+    <value>Zainstaluj AMD Software</value>
+  </data>
+  <data name="Option_AmdSoftware_What" xml:space="preserve">
+    <value>Aplikacja AMD z podkręcaniem i ustawieniami gier. Uruchamia się razem z Windows, a sterownik działa bez niej. Generowanie klatek (AFMF) jej wymaga, ale w tej wersji go nie testowaliśmy.</value>
+  </data>
+  <data name="Option_AmdSoftware_Done" xml:space="preserve">
+    <value>Zainstalowano AMD Software</value>
+  </data>
+  <data name="Option_AmdSoftware_Uninstall" xml:space="preserve">
+    <value>Odinstaluj AMD Software</value>
+  </data>
   <data name="Option_AudioSleepOff" xml:space="preserve">
     <value>Wyłącz usypianie dźwięku HDMI</value>
   </data>
@@ -2669,6 +2687,9 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   <data name="Undo_BodyPart" xml:space="preserve">
     <value>"{0}": ta część sterownika zostanie znów zainstalowana z zapisanej kopii.</value>
   </data>
+  <data name="Undo_BodyApp" xml:space="preserve">
+    <value>AMD Software zostanie odinstalowane. Sterownik zostaje.</value>
+  </data>
   <data name="Undo_Busy" xml:space="preserve">
     <value>Cofanie "{0}"...</value>
   </data>
@@ -2721,7 +2742,10 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
     <value>Zainstaluje się razem z następnym sterownikiem.</value>
   </data>
   <data name="OptionNote_Installed" xml:space="preserve">
-    <value>Zainstalowany. Odznacz i kliknij Zastosuj, żeby go odinstalować.</value>
+    <value>Zainstalowane. Odznacz i kliknij Zastosuj, żeby odinstalować.</value>
+  </data>
+  <data name="OptionNote_MakersSetup" xml:space="preserve">
+    <value>Zainstalowane przez instalator AMD, więc DYDUŚ tego nie rusza. Odinstalujesz w Ustawieniach Windows.</value>
   </data>
   <data name="Option_PhysX_Uninstall" xml:space="preserve">
     <value>Odinstaluj PhysX</value>
@@ -2738,6 +2762,15 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   <data name="Options_PartsNotAsked" xml:space="preserve">
     <value>{0}: DYDUŚ nie ma kopii, a pakietu nie udało się znaleźć na serwerze AMD: {1}</value>
   </data>
+  <data name="Options_AppDownload" xml:space="preserve">
+    <value>AMD Software: DYDUŚ pobierze pakiet AMD {0} ({1}) i zainstaluje z niego samą aplikację.</value>
+  </data>
+  <data name="Options_AppGone" xml:space="preserve">
+    <value>AMD Software: musi pasować do sterownika, a AMD nie udostępnia już wersji, którą masz. Zainstaluje się z następną aktualizacją sterownika.</value>
+  </data>
+  <data name="Options_AppNotAsked" xml:space="preserve">
+    <value>AMD Software: pakietu nie udało się znaleźć na serwerze AMD: {0}</value>
+  </data>
   <data name="Option_CrashDefenderOff_Part" xml:space="preserve">
     <value>AMD Crash Defender</value>
   </data>
@@ -2749,6 +2782,9 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   </data>
   <data name="Options_ConfirmPhysX" xml:space="preserve">
     <value>PhysX zostanie odinstalowany. Niektóre starsze gry będą wtedy działać wolniej albo bez części efektów. Wróci tylko razem z instalacją sterownika.</value>
+  </data>
+  <data name="Options_ConfirmAmdSoftware" xml:space="preserve">
+    <value>AMD Software zostanie odinstalowane. Sterownik zostaje.</value>
   </data>
   <data name="Options_ConfirmTitle" xml:space="preserve">
     <value>Zmienić te opcje?</value>

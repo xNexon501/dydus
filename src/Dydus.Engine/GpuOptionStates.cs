@@ -47,6 +47,10 @@ public static class GpuOptionStates
             {
                 states.Add(OfPhysX(calls));
             }
+            else if (option == GpuOption.AmdSoftware)
+            {
+                states.Add(OfAmdSoftware(now, history, calls));
+            }
             else if (option == GpuOption.BugReportToolOff)
             {
                 if (calls.HasBugReportTool?.Invoke() == true)
@@ -109,6 +113,24 @@ public static class GpuOptionStates
         catch (Exception ex) when (GpuOptionRun.IsExpected(ex))
         {
             return new GpuOptionStatus(GpuOption.PhysX, GpuOptionState.Unknown, ByDydus: false, GpuOptionStateNote.CannotRead);
+        }
+    }
+
+    private static GpuOptionStatus OfAmdSoftware(Device card, InstallHistory history, GpuOptionCalls calls)
+    {
+        const GpuOption option = GpuOption.AmdSoftware;
+        try
+        {
+            return calls.AppState?.Invoke() switch
+            {
+                AmdAppState.Alone => new GpuOptionStatus(option, GpuOptionState.On, GpuOptionRun.LastChange(history, option, card.InstanceId) is not null, GpuOptionStateNote.Installed),
+                AmdAppState.MakersSetup => new GpuOptionStatus(option, GpuOptionState.On, ByDydus: false, GpuOptionStateNote.MakersSetup),
+                _ => new GpuOptionStatus(option, GpuOptionState.Off, ByDydus: false),
+            };
+        }
+        catch (Exception ex) when (GpuOptionRun.IsExpected(ex))
+        {
+            return new GpuOptionStatus(option, GpuOptionState.Unknown, ByDydus: false, GpuOptionStateNote.CannotRead);
         }
     }
 

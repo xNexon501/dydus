@@ -222,6 +222,7 @@ internal static class RunText
             // WHY counted by what is done: the packages go in as they are ready, not from top to bottom.
             RunPhase.Installing => Strings.Format("Update_Installing", Math.Min(now.Done + 1, now.Count), now.Count, nameOf(now.Installing[0])),
             RunPhase.Options => Strings.Get("Update_Options"),
+            RunPhase.App => Strings.Get("Update_AmdSoftware"),
             RunPhase.RestorePoint => Strings.Get("Update_WaitingForRestorePoint"),
             RunPhase.CatalogBusy => CatalogWait(now.CatalogWait),
             RunPhase.WaitingForDevices => Strings.Get("Update_WaitingForDevices"),

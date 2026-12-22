@@ -76,11 +76,7 @@ internal static partial class PartAutostart
             {
                 foreach (var entry in Read(folder).Where(e => saved.Any(s => s.Sid == e.Sid && s.Command == e.Command) && !File.Exists(ProgramOf(e.Command, folder))))
                 {
-                    foreach (string name in (string[])[RunKey, ApprovedKey])
-                    {
-                        using var key = Registry.Users.OpenSubKey($@"{entry.Sid}\{name}", writable: true);
-                        key?.DeleteValue(ValueName, throwOnMissingValue: false);
-                    }
+                    Delete(entry);
                 }
             }
 
@@ -93,6 +89,35 @@ internal static partial class PartAutostart
         catch (Exception ex) when (GpuOptionRun.IsExpected(ex))
         {
             // It stays, as it would without DYDUŚ.
+        }
+    }
+
+    /// <summary>
+    /// Deletes the entries of noise suppression that point at a file that is not there. WHY without a backup, unlike
+    /// <see cref="RemoveLeftovers"/>: AMD Software's MSI has just written them, on a PC without that part. Never throws.
+    /// </summary>
+    public static void RemoveDead()
+    {
+        string folder = Path.Combine(Environment.SystemDirectory, "AMD", "ANR");
+        try
+        {
+            foreach (var entry in Read(folder).Where(e => !File.Exists(ProgramOf(e.Command, folder))))
+            {
+                Delete(entry);
+            }
+        }
+        catch (Exception ex) when (GpuOptionRun.IsExpected(ex))
+        {
+            // It stays; Windows skips an entry whose program is missing.
+        }
+    }
+
+    private static void Delete(PartAutostartEntry entry)
+    {
+        foreach (string name in (string[])[RunKey, ApprovedKey])
+        {
+            using var key = Registry.Users.OpenSubKey($@"{entry.Sid}\{name}", writable: true);
+            key?.DeleteValue(ValueName, throwOnMissingValue: false);
         }
     }
 

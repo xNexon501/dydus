@@ -356,6 +356,8 @@ public class RunProgressTests
         Assert.Equal(RunPhase.Options, run.Read().Phase);
         _clock.Pass(5);
         run.Add(Entry(3, option: "AnselOff"));
+        run.Add(new GpuAppInstallStarted());
+        Assert.Equal(RunPhase.App, run.Read().Phase);
         _clock.Pass(5);
         run.Add(new CardFinished(1));
 

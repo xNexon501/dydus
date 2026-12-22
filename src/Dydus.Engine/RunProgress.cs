@@ -13,6 +13,9 @@ public enum RunPhase
     /// <summary>Changing the options of a graphics card.</summary>
     Options,
 
+    /// <summary>Installing AMD Software, which takes longer than all options together.</summary>
+    App,
+
     /// <summary>A package is ready, but nothing goes in before there is a restore point.</summary>
     RestorePoint,
 
@@ -125,6 +128,7 @@ public sealed class RunProgress
     private bool _restorePoint;
     private bool _question;
     private bool _options;
+    private bool _app;
     private bool _looking;
     private bool _ending;
 
@@ -229,9 +233,13 @@ public sealed class RunProgress
                 _installing.Clear();
                 _options = true;
                 break;
+            case GpuAppInstallStarted:
+                _installing.Clear();
+                _app = true;
+                break;
             case CardFinished:
                 _installing.Clear();
-                _options = false;
+                (_options, _app) = (false, false);
                 break;
             case WaitingForDevices w:
                 _missing.UnionWith(w.Indices);
@@ -305,6 +313,7 @@ public sealed class RunProgress
     private RunPhase Phase() =>
         _ending ? RunPhase.Ending
         : _installing.Count > 0 ? RunPhase.Installing
+        : _app ? RunPhase.App
         : _options ? RunPhase.Options
         : _looking ? RunPhase.LookingForMore
         : (_restorePoint || _question) && _items.Values.Any(i => i is { Ready: true, Done: false }) ? RunPhase.RestorePoint
@@ -318,7 +327,7 @@ public sealed class RunProgress
         RunActivity.Downloading => _items.Values.Any(i => i.Downloading),
         RunActivity.Copying => _items.Values.Any(i => i.Copying),
         RunActivity.Checking => _items.Values.Any(i => i.Checking),
-        RunActivity.Installing => _installing.Count > 0 || _options,
+        RunActivity.Installing => _installing.Count > 0 || _options || _app,
         RunActivity.RestorePoint => _restorePoint,
         RunActivity.Question => _question,
         RunActivity.Devices => _missing.Count > 0,
@@ -476,7 +485,7 @@ public sealed class RunProgress
         _installing.Clear();
         _missing.Clear();
         _catalogUntil = TimeSpan.Zero;
-        (_restorePoint, _question, _options, _looking, _ending) = (false, false, false, false, true);
+        (_restorePoint, _question, _options, _app, _looking, _ending) = (false, false, false, false, false, true);
     }
 
     private long? Speed(long bytes)

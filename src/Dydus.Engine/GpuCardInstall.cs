@@ -311,6 +311,12 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
             GpuOptionRun.ApplySettings(
                 GpuDevices.From(twin)!, _options, _offer.Name, entries.Any(e => e.Result == InstallResult.RebootRequired), _history, point, GpuOptionCalls.Windows, _progress, Record);
         }
+
+        // WHY last: it takes a minute, and its MSI writes the autostart entry of a part that was just left out.
+        if (_amd?.InstallApp is { } app && entries[0].Result is InstallResult.Installed or InstallResult.RebootRequired)
+        {
+            GpuOptionRun.InstallApp(_device, _offer.Name, _history, point, GpuOptionCalls.Windows with { InstallApp = app }, _progress, Record);
+        }
     }
 
     /// <summary>Records what came of another card; one with a row of its own in this run gets the entry there.</summary>

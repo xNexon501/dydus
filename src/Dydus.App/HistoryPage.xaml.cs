@@ -252,7 +252,7 @@ public sealed partial class HistoryPage : Page
         var dialog = Dialogs.Create(
             XamlRoot,
             Strings.Get("Undo_Title"),
-            Dialogs.Text(Strings.Format(AmdPart.Of(option) is null ? "Undo_Body" : "Undo_BodyPart", name)),
+            Dialogs.Text(Strings.Format(option == GpuOption.AmdSoftware ? "Undo_BodyApp" : AmdPart.Of(option) is null ? "Undo_Body" : "Undo_BodyPart", name)),
             primary: Strings.Get("History_Undo"),
             secondary: null,
             close: Strings.Get("Dialog_Cancel"));

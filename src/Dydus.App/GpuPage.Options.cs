@@ -193,6 +193,7 @@ public sealed partial class GpuPage
         // WHY "Undo:" before it: "Disable noise suppression" over the download that brings it back says the opposite.
         static string NameInRun(GpuOptionChange change) =>
             change.Option == GpuOption.PhysX ? Strings.Get("Option_PhysX_Uninstall")
+            : change is { Option: GpuOption.AmdSoftware, Apply: false } ? Strings.Get("Option_AmdSoftware_Uninstall")
             : change.Apply ? Strings.Get($"Option_{change.Option}")
             : Strings.Format("Options_UndoName", Strings.Get($"Option_{change.Option}"));
 
@@ -234,21 +235,35 @@ public sealed partial class GpuPage
         return true;
     }
 
-    /// <summary>What it takes to bring back the parts nobody has a copy of, or why that can't be done now.</summary>
+    /// <summary>What it takes to install AMD Software and to bring back the parts nobody has a copy of, or why that can't be done now.</summary>
     private static string PartsText(AmdPartOffer parts)
     {
-        string names = string.Join(", ", parts.Parts.Select(o => Strings.Get($"Option_{o}_Part")));
-        return parts.Offer is { } offer ? Strings.Format("Options_PartsDownload", names, offer.Version, DeviceText.Size(offer.SizeBytes) is { Length: > 0 } size ? size : "?")
-            : parts.Error is { } error ? Strings.Format("Options_PartsNotAsked", names, error)
-            : Strings.Format("Options_PartsGone", names);
+        string size = DeviceText.Size(parts.Offer?.SizeBytes) is { Length: > 0 } known ? known : "?";
+        var texts = new List<string>();
+        if (parts.Parts.Contains(GpuOption.AmdSoftware))
+        {
+            texts.Add(parts.Offer is { } offer ? Strings.Format("Options_AppDownload", offer.Version, size)
+                : parts.Error is { } error ? Strings.Format("Options_AppNotAsked", error)
+                : Strings.Get("Options_AppGone"));
+        }
+
+        string names = string.Join(", ", parts.Parts.Where(o => o != GpuOption.AmdSoftware).Select(o => Strings.Get($"Option_{o}_Part")));
+        if (names.Length > 0)
+        {
+            texts.Add(parts.Offer is { } offer ? Strings.Format("Options_PartsDownload", names, offer.Version, size)
+                : parts.Error is { } error ? Strings.Format("Options_PartsNotAsked", names, error)
+                : Strings.Format("Options_PartsGone", names));
+        }
+
+        return string.Join("\n", texts);
     }
 
     private async Task<bool> ConfirmOptionsAsync(IReadOnlyList<GpuOptionChange> changes, string parts, string physX)
     {
         var content = new StackPanel { Spacing = 12, MaxWidth = 520 };
 
-        // PhysX has a sentence of its own below.
-        var listed = changes.Where(c => c.Option != GpuOption.PhysX).ToList();
+        // What is uninstalled has a sentence of its own below.
+        var listed = changes.Where(c => c.Option != GpuOption.PhysX && c is not { Option: GpuOption.AmdSoftware, Apply: false }).ToList();
         void Add(string heading, bool apply)
         {
             if (listed.Any(c => c.Apply == apply))
@@ -270,6 +285,11 @@ public sealed partial class GpuPage
         if (changes.Any(c => c.Option == GpuOption.PhysX))
         {
             content.Children.Add(Dialogs.Text(Strings.Get("Options_ConfirmPhysX")));
+        }
+
+        if (changes.Contains(new(GpuOption.AmdSoftware, Apply: false)))
+        {
+            content.Children.Add(Dialogs.Text(Strings.Get("Options_ConfirmAmdSoftware")));
         }
 
         if (parts.Length > 0)

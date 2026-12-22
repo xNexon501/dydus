@@ -30,6 +30,9 @@ public sealed class GpuOptionRunTests : IDisposable
     private string? _physXError;
     private bool _bugReportTool;
     private string? _bugReportToolError;
+    private AmdAppState _app;
+    private bool _appNeedsRestart;
+    private string? _appError;
 
     /// <summary>The made-up driver store: the folders of AMD's parts.</summary>
     private readonly Dictionary<GpuOption, string> _parts = [];
@@ -139,6 +142,18 @@ public sealed class GpuOptionRunTests : IDisposable
         {
             _calls.Add($"report tool from {backup}");
             _bugReportTool = true;
+        },
+        AppState: () => _app,
+        RemoveApp: () =>
+        {
+            _calls.Add("uninstall app");
+            if (_appError is not null)
+            {
+                throw new IOException(_appError);
+            }
+
+            _app = AmdAppState.None;
+            return _appNeedsRestart;
         });
 
     /// <summary>The made-up maker's values: AMD's audio INF writes 10 s, a PC-wide value has none, Ansel is on.</summary>
@@ -958,7 +973,143 @@ public sealed class GpuOptionRunTests : IDisposable
         Assert.Empty(_recorded);
     }
 
-    private Task<UpdateOutcome> BringBackAsync(Func<Task<Func<AmdPart, bool>>> fetch, CancellationToken ct) => GpuOptionRun.RunAsync(
+    private Task<UpdateOutcome> InstallAppAsync(Func<Task<AmdFetched>> fetch, params GpuOptionChange[] more) => GpuOptionRun.RunAsync(
+        GpuDevices.From(_devices[0])!,
+        [new(GpuOption.AmdSoftware, true), .. more],
+        _history,
+        new UpdateOptions(SkipRestorePoint: true),
+        new Updater.InlineProgress<UpdateEvent>(_events.Add),
+        Calls(),
+        RestorePointCalls.Windows,
+        TestContext.Current.CancellationToken,
+        fetch);
+
+    /// <summary>A package whose app goes in as <paramref name="install"/> says.</summary>
+    private Func<Task<AmdFetched>> Package(Func<bool?> install) => () => Task.FromResult(new AmdFetched(
+        _ => throw new InvalidOperationException("no part was asked for"),
+        () =>
+        {
+            _calls.Add("install app");
+            bool? restart = install();
+            _app = AmdAppState.Alone;
+            return restart;
+        }));
+
+    [Theory]
+    [InlineData(false, InstallResult.Installed, null)]
+    [InlineData(true, InstallResult.RebootRequired, Updater.RestartReason)]
+    public async Task App_Ticked_GoesInFromThePackage_AndTheUndoUninstallsIt(bool restart, InstallResult result, string? message)
+    {
+        Assert.Equal(new GpuOptionStatus(GpuOption.AmdSoftware, GpuOptionState.Off, false), State(GpuOption.AmdSoftware));
+        Assert.Equal([new(GpuOption.AmdSoftware, true)], Changes(GpuOption.AmdSoftware));
+
+        var entry = Assert.Single((await InstallAppAsync(Package(() => restart))).Entries);
+
+        Assert.Equal((result, message, CardId), (entry.Result, entry.Message, entry.DeviceInstanceId));
+        Assert.Single(_events.OfType<GpuAppInstallStarted>());
+        Assert.Equal(new GpuOptionStatus(GpuOption.AmdSoftware, GpuOptionState.On, true, GpuOptionStateNote.Installed), State(GpuOption.AmdSoftware));
+        Assert.Empty(Changes(GpuOption.AmdSoftware));
+        Assert.True(GpuOptionRun.CanUndo(_history.Current, entry));
+
+        _appNeedsRestart = restart;
+        var undone = Undo(entry);
+
+        Assert.Equal((InstallResult.RolledBack, restart), (undone.Entry.Result, undone.RebootRequired));
+        Assert.Equal(["install app", "uninstall app"], _calls);
+        Assert.Equal(GpuOptionState.Off, State(GpuOption.AmdSoftware).State);
+    }
+
+    [Fact]
+    public async Task App_GoesInAfterThePartsAreGone()
+    {
+        // Its MSI writes the autostart entry of noise suppression, which is cleaned up only when the part is not there.
+        await InstallAppAsync(Package(() => false), new(GpuOption.NoiseSuppressionOff, true), new(GpuOption.OverlaysOff, true));
+
+        Assert.Equal("install app", _calls[^1]);
+        Assert.Contains("remove amdfdans.inf", _calls);
+    }
+
+    [Fact]
+    public async Task App_ThatDidNotGoIn_IsAFailureWithoutAnUndo_AndTheOthersAreDone()
+    {
+        var outcome = await InstallAppAsync(Package(() => throw new IOException("Windows Installer ended with code 1603")), new GpuOptionChange(GpuOption.OverlaysOff, true));
+
+        var entry = Assert.Single(outcome.Entries, e => GpuOptionRun.OptionOf(e) == GpuOption.AmdSoftware);
+        Assert.Equal((InstallResult.Failed, "Windows Installer ended with code 1603"), (entry.Result, entry.Message));
+        Assert.False(GpuOptionRun.CanUndo(_history.Current, entry));
+        Assert.Equal(InstallResult.RebootRequired, Assert.Single(outcome.Entries, e => GpuOptionRun.OptionOf(e) == GpuOption.OverlaysOff).Result);
+    }
+
+    [Fact]
+    public async Task App_DownloadFailed_SaysWhy()
+    {
+        var entry = Assert.Single((await InstallAppAsync(() => throw new InvalidDataException("not signed by AMD"))).Entries);
+
+        Assert.Equal((InstallResult.Failed, "not signed by AMD"), (entry.Result, entry.Message));
+    }
+
+    [Fact]
+    public async Task App_OfThisVersionIsThere_NothingIsRecorded()
+    {
+        Assert.Empty((await InstallAppAsync(Package(() => null))).Entries);
+
+        Assert.Equal(GpuOption.AmdSoftware, Assert.Single(_events.OfType<GpuOptionNote>()).Option);
+    }
+
+    [Theory]
+    [InlineData(null, InstallResult.RolledBack)]
+    [InlineData("Windows Installer ended with code 1603", InstallResult.Failed)]
+    public async Task App_InstalledOutside_Unticked_IsUninstalled_WithAnEntryThatHasNoUndo(string? error, InstallResult expected)
+    {
+        (_app, _appError) = (AmdAppState.Alone, error);
+        Assert.Equal(new GpuOptionStatus(GpuOption.AmdSoftware, GpuOptionState.On, false, GpuOptionStateNote.Installed), State(GpuOption.AmdSoftware));
+        Assert.Equal([new(GpuOption.AmdSoftware, false)], Changes());
+
+        var entry = Assert.Single((await RunAsync(Changes())).Entries);
+
+        Assert.Equal((expected, error, GpuOptionRun.AppSource), (entry.Result, entry.Message, entry.Source));
+        Assert.False(GpuOptionRun.CanUndo(_history.Current, entry));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void App_OfAmdsOwnSetup_IsNeverChanged(bool ticked)
+    {
+        _app = AmdAppState.MakersSetup;
+
+        Assert.Equal(new GpuOptionStatus(GpuOption.AmdSoftware, GpuOptionState.On, false, GpuOptionStateNote.MakersSetup), State(GpuOption.AmdSoftware));
+        Assert.Empty(Changes(ticked ? [GpuOption.AmdSoftware] : []));
+    }
+
+    [Fact]
+    public async Task App_ADriverInstallWithoutTheTick_UninstallsOnlyTheOneDydusInstalled()
+    {
+        _app = AmdAppState.Alone;
+        Apply();
+        Assert.Empty(_calls);
+
+        _app = AmdAppState.None;
+        await InstallAppAsync(Package(() => false));
+        Apply(GpuOption.AmdSoftware);
+        Assert.Empty(_calls);
+
+        Apply();
+        Assert.Equal(["uninstall app"], _calls);
+        Assert.Equal(InstallResult.RolledBack, Assert.Single(_recorded).Result);
+    }
+
+    [Fact]
+    public async Task App_GoneMeanwhile_IsUndoneWithoutAnUninstall()
+    {
+        var entry = Assert.Single((await InstallAppAsync(Package(() => false))).Entries);
+        _app = AmdAppState.None;
+
+        Assert.Equal(InstallResult.RolledBack, Undo(entry).Entry.Result);
+        Assert.DoesNotContain("uninstall app", _calls);
+    }
+
+    private Task<UpdateOutcome> BringBackAsync(Func<Task<AmdFetched>> fetch, CancellationToken ct) => GpuOptionRun.RunAsync(
         GpuDevices.From(_devices[0])!,
         [new(GpuOption.ControllerEmulationOff, false), new(GpuOption.OverlaysOff, true)],
         _history,
@@ -978,11 +1129,13 @@ public sealed class GpuOptionRunTests : IDisposable
         var added = new List<GpuOption>();
 
         var outcome = await BringBackAsync(
-            () => Task.FromResult<Func<AmdPart, bool>>(part =>
-            {
-                added.Add(part.Option);
-                return restart;
-            }),
+            () => Task.FromResult(new AmdFetched(
+                part =>
+                {
+                    added.Add(part.Option);
+                    return restart;
+                },
+                null)),
             TestContext.Current.CancellationToken);
 
         Assert.Equal([GpuOption.ControllerEmulationOff], added);
@@ -1030,6 +1183,11 @@ public sealed class GpuOptionRunTests : IDisposable
     {
         var card = GpuDevices.From(_devices[0])!;
         GpuOptionChange[] back = [new(GpuOption.CrashDefenderOff, false), new(GpuOption.ControllerEmulationOff, false), new(GpuOption.NoiseSuppressionOff, true), new(GpuOption.OverlaysOff, false)];
+
+        // AMD Software comes only from the package, and leaves without one.
+        Assert.Equal([GpuOption.AmdSoftware], AmdPartDownload.Missing(card, [new(GpuOption.AmdSoftware, true)], _history.Current, _ => null));
+        Assert.Empty(AmdPartDownload.Missing(card, [new(GpuOption.AmdSoftware, false)], _history.Current, _ => null));
+
         IReadOnlyList<GpuOption> Missing() => AmdPartDownload.Missing(card, back, _history.Current, part => _parts.GetValueOrDefault(part.Option));
         Assert.Empty(Missing());
 

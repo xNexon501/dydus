@@ -608,6 +608,9 @@ internal static partial class Preview
     /// <summary>PhysX is on the preview PC until it is uninstalled.</summary>
     private static bool _physX = true;
 
+    /// <summary>AMD's own setup has installed AMD Software. WHY by the card: so that both states show on one preview PC.</summary>
+    private static bool HasMakersApp(GpuDevice card) => !card.Device.DisplayName.Contains("6800", StringComparison.Ordinal);
+
     /// <summary>Another program removed AMD's noise suppression on the preview PC, until it is brought back.</summary>
     private static bool _noiseGone = true;
 
@@ -620,7 +623,8 @@ internal static partial class Preview
         Pause(0.5);
         return [.. GpuOptions.For(card.Vendor).Select(o =>
             o == GpuOption.PhysX ? (_physX ? new GpuOptionStatus(o, GpuOptionState.On, ByDydus: false, GpuOptionStateNote.Installed) : new GpuOptionStatus(o, GpuOptionState.Off, ByDydus: false))
-            : history.Entries.Any(e => GpuOptionRun.OptionOf(e) == o && GpuOptionRun.CanUndo(history, e)) ? new GpuOptionStatus(o, GpuOptionState.On, ByDydus: true)
+            : o == GpuOption.AmdSoftware && HasMakersApp(card) ? new GpuOptionStatus(o, GpuOptionState.On, ByDydus: false, GpuOptionStateNote.MakersSetup)
+            : history.Entries.Any(e => GpuOptionRun.OptionOf(e) == o && GpuOptionRun.CanUndo(history, e)) ? new GpuOptionStatus(o, GpuOptionState.On, ByDydus: true, o == GpuOption.AmdSoftware ? GpuOptionStateNote.Installed : GpuOptionStateNote.None)
             : o == GpuOption.NoiseSuppressionOff && _noiseGone ? new GpuOptionStatus(o, GpuOptionState.On, ByDydus: false)
             : o == GpuOption.AnselOff ? new GpuOptionStatus(o, GpuOptionState.Unknown, ByDydus: false, GpuOptionStateNote.CannotRead)
             : new GpuOptionStatus(o, GpuOptionState.Off, ByDydus: false))];
@@ -631,21 +635,25 @@ internal static partial class Preview
     {
         Pause(1);
         return [.. GpuOptions.For(card.Vendor)
-            .Where(o => o == GpuOption.PhysX ? _physX && !chosen.Contains(o) : o == GpuOption.NoiseSuppressionOff && _noiseGone ? !chosen.Contains(o) : chosen.Contains(o) != history.Entries.Any(e => GpuOptionRun.OptionOf(e) == o && GpuOptionRun.CanUndo(history, e)))
+            .Where(o => o == GpuOption.AmdSoftware && HasMakersApp(card) ? false : o == GpuOption.PhysX ? _physX && !chosen.Contains(o) : o == GpuOption.NoiseSuppressionOff && _noiseGone ? !chosen.Contains(o) : chosen.Contains(o) != history.Entries.Any(e => GpuOptionRun.OptionOf(e) == o && GpuOptionRun.CanUndo(history, e)))
             .Select(o => new GpuOptionChange(o, chosen.Contains(o)))];
     }
 
     /// <summary>AMD still offers the release of the card without an update; the other card's older one is gone.</summary>
     private static async Task<AmdPartOffer?> FindPartOfferAsync(GpuDevice card, IReadOnlyList<GpuOptionChange> changes, InstallHistory history, CancellationToken ct)
     {
-        if (!_noiseGone || !changes.Any(c => c is { Option: GpuOption.NoiseSuppressionOff, Apply: false }))
+        var parts = changes
+            .Where(c => c is { Option: GpuOption.AmdSoftware, Apply: true } || (_noiseGone && c is { Option: GpuOption.NoiseSuppressionOff, Apply: false }))
+            .Select(c => c.Option)
+            .ToList();
+        if (parts.Count == 0)
         {
             return null;
         }
 
         await Wait(1, ct).ConfigureAwait(false);
         var offer = _pc.Cards.Select(c => c.Offer).FirstOrDefault(o => o?.Vendor == GpuVendor.Amd);
-        return new AmdPartOffer([GpuOption.NoiseSuppressionOff], card.Device.DisplayName.Contains("6800", StringComparison.Ordinal) ? offer : null, null);
+        return new AmdPartOffer(parts, card.Device.DisplayName.Contains("6800", StringComparison.Ordinal) ? offer : null, null);
     }
 
     private static async Task<UpdateOutcome> ApplyOptionsAsync(GpuDevice card, IReadOnlyList<GpuOptionChange> changes, GpuDriverOffer? parts, HistoryFile history, UpdateOptions options, IProgress<UpdateEvent> progress, CancellationToken ct)
@@ -677,6 +685,12 @@ internal static partial class Preview
         var entries = new List<HistoryEntry>();
         foreach (var change in changes)
         {
+            if (change is { Option: GpuOption.AmdSoftware, Apply: true })
+            {
+                progress.Report(new GpuAppInstallStarted());
+                Pause(5);
+            }
+
             Pause(1);
             HistoryEntry entry;
             if (change.Apply)

@@ -190,6 +190,12 @@
   <data name="Update_Options" xml:space="preserve">
     <value>Changing the options of the graphics card...</value>
   </data>
+  <data name="Update_AmdSoftware" xml:space="preserve">
+    <value>Installing AMD Software. This takes a minute or more and can't be stopped...</value>
+  </data>
+  <data name="Item_InstallingApp" xml:space="preserve">
+    <value>Installing...</value>
+  </data>
   <data name="Update_WaitingForDevices" xml:space="preserve">
     <value>Waiting for Windows to find a device again...</value>
   </data>
@@ -2565,6 +2571,18 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   <data name="Option_PhysX_What" xml:space="preserve">
     <value>Needed only by some older games</value>
   </data>
+  <data name="Option_AmdSoftware" xml:space="preserve">
+    <value>Install AMD Software</value>
+  </data>
+  <data name="Option_AmdSoftware_What" xml:space="preserve">
+    <value>AMD's app with tuning and game settings. It starts with Windows; the driver works without it. Frame generation (AFMF) needs the app, but we have not tested it this way.</value>
+  </data>
+  <data name="Option_AmdSoftware_Done" xml:space="preserve">
+    <value>AMD Software installed</value>
+  </data>
+  <data name="Option_AmdSoftware_Uninstall" xml:space="preserve">
+    <value>Uninstall AMD Software</value>
+  </data>
   <data name="Option_AudioSleepOff" xml:space="preserve">
     <value>Disable HDMI audio sleep</value>
   </data>
@@ -2667,6 +2685,9 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   <data name="Undo_BodyPart" xml:space="preserve">
     <value>"{0}": this part of the driver is installed again from the saved copy.</value>
   </data>
+  <data name="Undo_BodyApp" xml:space="preserve">
+    <value>AMD Software will be uninstalled. The driver stays.</value>
+  </data>
   <data name="Undo_Busy" xml:space="preserve">
     <value>Undoing "{0}"...</value>
   </data>
@@ -2721,6 +2742,9 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   <data name="OptionNote_Installed" xml:space="preserve">
     <value>Installed. Untick it and click Apply to uninstall it.</value>
   </data>
+  <data name="OptionNote_MakersSetup" xml:space="preserve">
+    <value>Installed by AMD's own installer, so DYDUŚ leaves it alone. You can uninstall it in Windows Settings.</value>
+  </data>
   <data name="Option_PhysX_Uninstall" xml:space="preserve">
     <value>Uninstall PhysX</value>
   </data>
@@ -2736,6 +2760,15 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   <data name="Options_PartsNotAsked" xml:space="preserve">
     <value>{0}: DYDUŚ has no copy of it, and AMD could not be asked for the package: {1}</value>
   </data>
+  <data name="Options_AppDownload" xml:space="preserve">
+    <value>AMD Software: DYDUŚ downloads AMD's package {0} ({1}) and installs only the app from it.</value>
+  </data>
+  <data name="Options_AppGone" xml:space="preserve">
+    <value>AMD Software: it has to match the driver, and AMD no longer offers the version you have. It goes in with the next driver update.</value>
+  </data>
+  <data name="Options_AppNotAsked" xml:space="preserve">
+    <value>AMD Software: AMD could not be asked for the package: {0}</value>
+  </data>
   <data name="Option_CrashDefenderOff_Part" xml:space="preserve">
     <value>AMD Crash Defender</value>
   </data>
@@ -2747,6 +2780,9 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   </data>
   <data name="Options_ConfirmPhysX" xml:space="preserve">
     <value>PhysX will be uninstalled. Some older games then run slower or without some effects. It can come back only with a driver install.</value>
+  </data>
+  <data name="Options_ConfirmAmdSoftware" xml:space="preserve">
+    <value>AMD Software will be uninstalled. The driver stays.</value>
   </data>
   <data name="Options_ConfirmTitle" xml:space="preserve">
     <value>Change these options?</value>

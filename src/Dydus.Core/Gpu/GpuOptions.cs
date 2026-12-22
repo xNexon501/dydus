@@ -9,6 +9,9 @@ public enum GpuOption
     /// <summary>NVIDIA: PhysX goes in with the driver.</summary>
     PhysX,
 
+    /// <summary>AMD: the app with the card's settings goes in with the driver, or alone from the package of the installed driver.</summary>
+    AmdSoftware,
+
     /// <summary>The card's HDMI audio device no longer sleeps after a few seconds of silence.</summary>
     AudioSleepOff,
 
@@ -40,7 +43,7 @@ public static class GpuOptions
     public static IReadOnlyList<GpuOption> For(GpuVendor vendor) => vendor switch
     {
         GpuVendor.Nvidia => [GpuOption.PhysX, GpuOption.AudioSleepOff, GpuOption.AnselOff, GpuOption.OverlaysOff, GpuOption.DlssIndicator],
-        GpuVendor.Amd => [GpuOption.AudioSleepOff, GpuOption.CrashDefenderOff, GpuOption.ControllerEmulationOff, GpuOption.NoiseSuppressionOff, GpuOption.BugReportToolOff, GpuOption.OverlaysOff],
+        GpuVendor.Amd => [GpuOption.AmdSoftware, GpuOption.AudioSleepOff, GpuOption.CrashDefenderOff, GpuOption.ControllerEmulationOff, GpuOption.NoiseSuppressionOff, GpuOption.BugReportToolOff, GpuOption.OverlaysOff],
         _ => [],
     };
 
@@ -55,6 +58,7 @@ public static class GpuOptions
     public static string Name(GpuOption option) => option switch
     {
         GpuOption.PhysX => "Install PhysX",
+        GpuOption.AmdSoftware => "Install AMD Software",
         GpuOption.AudioSleepOff => "Disable HDMI audio sleep",
         GpuOption.AnselOff => "Disable Ansel",
         GpuOption.CrashDefenderOff => "Disable AMD Crash Defender",

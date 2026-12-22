@@ -785,6 +785,11 @@ public sealed partial class GpuPage : Page
                 StopButton.IsEnabled = false;
                 RunStatus.Text = Strings.Get("Options_Running");
                 break;
+            case GpuAppInstallStarted:
+                // WHY both: after a driver install it has no row that waits for it.
+                RunStatus.Text = Strings.Get("Update_AmdSoftware");
+                _waitingOptions.GetValueOrDefault(GpuOption.AmdSoftware)?.Busy(Strings.Get("Item_InstallingApp"));
+                break;
             case GpuOptionNote n when _waitingOptions.Remove(n.Option, out var noted):
                 noted.Status = Strings.Get("Option_Applied");
                 break;

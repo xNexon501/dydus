@@ -95,4 +95,45 @@ public class AmdDriverPackageTests
     [InlineData("Packages/Drivers/Audio/hdmi/wt64a/AtihdWT6.inf", false)]
     [InlineData("Packages/Drivers/DisplayOther/amdxe/amdxe.sys", false)]
     public void For_a_part_only_its_folder_and_the_infs_are_taken(string path, bool taken) => Assert.Equal(taken, AmdDriverPackage.IsForParts(path));
+
+    [Theory]
+    [InlineData("Packages/Drivers/Display/WT6A_INF/B026884/ccc2_install.exe", true)]
+    [InlineData("packages/drivers/display/WT6A_INF/B1/CCC2_Install.exe", true)]
+    [InlineData("Packages/Drivers/Display/WT6A_INF/B026884/xccc2_install.exe", false)]
+    [InlineData("Packages/Apps/ccc2_install.exe", false)]
+    public void The_app_is_found_only_next_to_the_display_driver(string path, bool found)
+    {
+        Assert.Equal(found, AmdDriverPackage.IsAppInstaller(path));
+        Assert.False(AmdDriverPackage.IsForParts(path));
+    }
+
+    [Theory]
+    [InlineData(AmdDriverPackage.AppUpgradeCode, "25.10.45.35", null)]
+    [InlineData("{a837e2b7-5ba6-4286-bc21-a002fcdd9a85}", " 25.10.45.35 ", null)]
+    [InlineData(AmdDriverPackage.AppUpgradeCode, "25.10.45.3", "AMD Software is for release 25.10.45.3, not for 25.10.45.35")]
+    [InlineData(AmdDriverPackage.AppUpgradeCode, null, "AMD Software is for release ?, not for 25.10.45.35")]
+    [InlineData("{C3B77F8F-F1FB-4CB6-8098-5AC21D8C5F36}", "25.10.45.35", "it is not AMD Software")]
+    [InlineData(null, "25.10.45.35", "it is not AMD Software")]
+    public void The_app_must_be_of_the_drivers_own_release(string? upgradeCode, string? version, string? expected)
+    {
+        var properties = new Dictionary<string, string>();
+        if (upgradeCode is not null)
+        {
+            properties["UpgradeCode"] = upgradeCode;
+        }
+
+        if (version is not null)
+        {
+            properties["CNVersion"] = version;
+        }
+
+        Assert.Equal(expected, AmdDriverPackage.AppMismatch(properties, "25.10.45.35-261204a-206915C-AMD-Software-Adrenalin-Edition"));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    [InlineData("-261204a")]
+    public void The_app_fits_no_release_without_a_number(string? internalBuild) =>
+        Assert.NotNull(AmdDriverPackage.AppMismatch(new Dictionary<string, string> { ["UpgradeCode"] = AmdDriverPackage.AppUpgradeCode, ["CNVersion"] = "" }, internalBuild));
 }

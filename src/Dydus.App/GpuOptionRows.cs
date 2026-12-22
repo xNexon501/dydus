@@ -23,11 +23,14 @@ public sealed partial class GpuOptionItem : INotifyPropertyChanged
 
     public string Name => Strings.Get($"Option_{Option}");
 
-    public string What => IsAvailable ? Strings.Get($"Option_{Option}_What") : Strings.Format("Options_WithInstallOnly", Strings.Get($"Option_{Option}_What"));
+    public string What => IsAvailable || Option != GpuOption.PhysX ? Strings.Get($"Option_{Option}_What") : Strings.Format("Options_WithInstallOnly", Strings.Get($"Option_{Option}_What"));
 
     public bool IsChosen { get; private set; }
 
-    /// <summary>False for a part that only a driver install brings, while it is not installed and the card has no driver waiting.</summary>
+    /// <summary>
+    /// False for a part that only a driver install brings, while it is not installed and the card has no driver waiting, and for
+    /// an AMD Software that AMD's own setup installed.
+    /// </summary>
     public bool IsAvailable { get; private set; } = true;
 
     /// <summary>
@@ -53,7 +56,7 @@ public sealed partial class GpuOptionItem : INotifyPropertyChanged
     internal void Show(AppSettings settings, bool canInstall, GpuOptionStatus? state)
     {
         IsChosen = settings.OptionsFor(Vendor).Contains(Option);
-        IsAvailable = canInstall || Option != GpuOption.PhysX || state?.State == GpuOptionState.On;
+        IsAvailable = Option != GpuOption.PhysX ? state?.Note != GpuOptionStateNote.MakersSetup : canInstall || state?.State == GpuOptionState.On;
         Note = NoteOf(state, IsChosen);
         Visibility = Option == GpuOption.BugReportToolOff && state is null ? Microsoft.UI.Xaml.Visibility.Collapsed : Microsoft.UI.Xaml.Visibility.Visible;
 
@@ -67,6 +70,7 @@ public sealed partial class GpuOptionItem : INotifyPropertyChanged
         null => "",
         { State: GpuOptionState.Unknown, Note: GpuOptionStateNote.NoAudioDevice } => Strings.Get("OptionNote_NoAudioDevice"),
         { State: GpuOptionState.Unknown } => Strings.Get("OptionNote_CannotRead"),
+        { Note: GpuOptionStateNote.MakersSetup } => Strings.Get("OptionNote_MakersSetup"),
         { State: GpuOptionState.Off, Option: GpuOption.PhysX } when chosen => Strings.Get("OptionNote_WithDriver"),
         _ when chosen != (state.State == GpuOptionState.On) => Strings.Get("OptionNote_AfterApply"),
         { State: GpuOptionState.On, Note: GpuOptionStateNote.Installed } => Strings.Get("OptionNote_Installed"),
@@ -102,7 +106,7 @@ public sealed class GpuOptionGroup
 
     private static string NameOf(GpuOption option) => option switch
     {
-        GpuOption.PhysX => "Add",
+        GpuOption.PhysX or GpuOption.AmdSoftware => "Add",
         GpuOption.DlssIndicator => More,
         _ => "Disable",
     };
@@ -117,6 +121,7 @@ internal static class OptionText
 
         // Every entry about PhysX is an uninstall: it goes in with a driver, which has its own entry.
         : option == GpuOption.PhysX ? Strings.Get("Option_PhysX_Uninstall")
+        : option == GpuOption.AmdSoftware && HistoryRuns.IsRollback(entry) ? Strings.Get("Option_AmdSoftware_Uninstall")
         : entry.Result is InstallResult.Installed or InstallResult.RebootRequired ? Strings.Get($"Option_{option}_Done")
         : Strings.Get($"Option_{option}");
 
@@ -127,7 +132,7 @@ internal static class OptionText
         return entry.Result switch
         {
             InstallResult.Installed or InstallResult.RebootRequired => restart,
-            InstallResult.RolledBack when GpuOptionRun.OptionOf(entry) == GpuOption.PhysX => $"{Strings.Get("Option_Applied")} {restart}".TrimEnd(),
+            InstallResult.RolledBack when GpuOptionRun.OptionOf(entry) is GpuOption.PhysX or GpuOption.AmdSoftware => $"{Strings.Get("Option_Applied")} {restart}".TrimEnd(),
             InstallResult.RolledBack => $"{Strings.Get("Option_Undone")} {restart}".TrimEnd(),
             _ => Strings.Get(HistoryRuns.IsRollback(entry) ? "Option_NotUndone" : "Option_Failed"),
         };

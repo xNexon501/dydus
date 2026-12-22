@@ -13,6 +13,9 @@ public sealed record GpuOptionNote(GpuOption Option, string Reason) : UpdateEven
 /// <summary>The restore point step is over and the options are being changed; that is not stopped halfway.</summary>
 public sealed record GpuOptionsStarted : UpdateEvent;
 
+/// <summary>AMD Software is being installed. WHY an event of its own: it takes a minute or more.</summary>
+public sealed record GpuAppInstallStarted : UpdateEvent;
+
 /// <summary>What "Apply" does to one option.</summary>
 /// <param name="Apply">True: the option is applied. False: what DYDUŚ changed for it earlier is put back.</param>
 public sealed record GpuOptionChange(GpuOption Option, bool Apply);
@@ -41,6 +44,9 @@ internal sealed record LeftOutPart(AmdPart Part, string InfPath);
 /// <param name="RemoveBugReportTool">Moves it into the backup folder of the entry with this ID.</param>
 /// <param name="RestoreBugReportTool">Puts it back from there.</param>
 /// <param name="AddDownloaded">Adds a part from AMD's package that this run downloaded; true when a restart finishes it. Null when it downloaded none.</param>
+/// <param name="AppState">Whether AMD Software is there, and who brought it.</param>
+/// <param name="RemoveApp">Uninstalls it; true when a restart finishes it.</param>
+/// <param name="InstallApp">Installs it from AMD's package that this run has; true when a restart finishes it, null when this version is there already. Null when the run has no package.</param>
 internal sealed record GpuOptionCalls(
     Func<IReadOnlyList<Device>> Scan,
     Func<GpuSetting, GpuSettingValue, Device, uint?> Read,
@@ -59,7 +65,10 @@ internal sealed record GpuOptionCalls(
     Func<bool>? HasBugReportTool = null,
     Action<string>? RemoveBugReportTool = null,
     Action<string>? RestoreBugReportTool = null,
-    Func<AmdPart, bool>? AddDownloaded = null)
+    Func<AmdPart, bool>? AddDownloaded = null,
+    Func<AmdAppState>? AppState = null,
+    Func<bool>? RemoveApp = null,
+    Func<bool?>? InstallApp = null)
 {
     public static readonly GpuOptionCalls Windows = new(
         DeviceScanner.Scan,
@@ -78,7 +87,9 @@ internal sealed record GpuOptionCalls(
         PhysX.Uninstall,
         AmdBugReportTool.IsInstalled,
         AmdBugReportTool.Remove,
-        AmdBugReportTool.Restore);
+        AmdBugReportTool.Restore,
+        AppState: AmdSoftware.Read,
+        RemoveApp: AmdSoftware.Uninstall);
 }
 
 /// <summary>
@@ -126,7 +137,8 @@ public static class GpuOptionRun
             // is in the question, so the user agrees to it.
             bool differs = status.State switch
             {
-                GpuOptionState.On => !apply,
+                // WHY never with AMD's own setup: DYDUŚ leaves its app alone, so the tick has nothing to do.
+                GpuOptionState.On => !apply && status.Note != GpuOptionStateNote.MakersSetup,
                 _ when option == GpuOption.PhysX => false,
                 GpuOptionState.Off or GpuOptionState.Other => apply,
 
@@ -148,7 +160,7 @@ public static class GpuOptionRun
     /// held by the caller.
     /// </summary>
     /// <param name="changes">What <see cref="Changes(GpuDevice, IReadOnlyCollection{GpuOption}, InstallHistory)"/> found and the user agreed to.</param>
-    /// <param name="parts">AMD's package to bring parts back from (<see cref="AmdPartDownload.FindAsync"/>), downloaded first; null when none is needed.</param>
+    /// <param name="parts">AMD's package to bring parts back or AMD Software from (<see cref="AmdPartDownload.FindAsync"/>), downloaded first; null when none is needed.</param>
     public static async Task<UpdateOutcome> RunAsync(GpuDevice card, IReadOnlyList<GpuOptionChange> changes, GpuDriverOffer? parts, HistoryFile history, UpdateOptions options, IProgress<UpdateEvent>? progress, CancellationToken ct)
     {
         if (parts is null)
@@ -159,7 +171,7 @@ public static class GpuOptionRun
         var work = SecureDirectory.CreateUnique("work");
         try
         {
-            return await RunAsync(card, changes, history, options, progress, GpuOptionCalls.Windows, RestorePointCalls.Windows, ct, () => AmdPartDownload.FetchAsync(card, parts, work.FullName, progress, ct)).ConfigureAwait(false);
+            return await RunAsync(card, changes, history, options, progress, GpuOptionCalls.Windows, RestorePointCalls.Windows, ct, () => AmdPartDownload.FetchAsync(card, parts, withApp: changes.Contains(new(GpuOption.AmdSoftware, Apply: true)), work.FullName, progress, ct)).ConfigureAwait(false);
         }
         finally
         {
@@ -183,7 +195,7 @@ public static class GpuOptionRun
         GpuOptionCalls calls,
         RestorePointCalls restorePoint,
         CancellationToken ct,
-        Func<Task<Func<AmdPart, bool>>>? fetchParts = null)
+        Func<Task<AmdFetched>>? fetchParts = null)
     {
         ArgumentNullException.ThrowIfNull(card);
         ArgumentNullException.ThrowIfNull(changes);
@@ -207,8 +219,8 @@ public static class GpuOptionRun
             // WHY before the restore point: the download takes minutes, and a cancelled one must leave nothing behind.
             try
             {
-                var add = await fetchParts().ConfigureAwait(false);
-                calls = calls with { AddDownloaded = add };
+                var fetched = await fetchParts().ConfigureAwait(false);
+                calls = calls with { AddDownloaded = fetched.AddPart, InstallApp = fetched.InstallApp };
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -218,7 +230,7 @@ public static class GpuOptionRun
             {
                 // WHY every exception, and only the parts fail: the other changes don't need the package.
                 string why = ex is OperationCanceledException ? "the download timed out" : ex.Message;
-                calls = calls with { AddDownloaded = _ => throw new IOException(why) };
+                calls = calls with { AddDownloaded = _ => throw new IOException(why), InstallApp = () => throw new IOException(why) };
                 progress?.Report(new NotGoingIn(0, why));
             }
         }
@@ -275,6 +287,13 @@ public static class GpuOptionRun
                 progress,
                 Record,
                 takeBack: [.. changes.Where(c => !c.Apply).Select(c => c.Option)]);
+
+            // WHY last: it takes a minute, and its MSI writes the autostart entry of a part that may just have been removed.
+            if (changes.Contains(new(GpuOption.AmdSoftware, Apply: true)))
+            {
+                InstallApp(card.Device, WithoutDriver, history, step.Handle, calls, progress, Record);
+            }
+
             return new UpdateOutcome(entries, UpdateStop.Completed);
         }
         finally
@@ -318,7 +337,7 @@ public static class GpuOptionRun
     {
         var todo = GpuOptions.For(card.Vendor)
 
-            // Chosen and without a setting or a file of its own: PhysX went in with the driver, AMD's parts were taken out (RemoveParts).
+            // Chosen and without a setting or a file of its own: PhysX went in with the driver, AMD's parts were taken out (RemoveParts), AMD Software goes in after this (InstallApp).
             .Where(o => chosen.Contains(o) ? GpuSetting.Of(o) is not null || o == GpuOption.BugReportToolOff : takeBack?.Contains(o) ?? history.Current.Entries.Any(e => OptionOf(e) == o))
             .ToList();
         if (todo.Count == 0)
@@ -412,6 +431,47 @@ public static class GpuOptionRun
             }
         }
     }
+
+    /// <summary>
+    /// Installs AMD Software and records it. Never throws for what Windows answers: that becomes the entry's message. WHY after
+    /// the driver and never without it: the app is built for the driver of its own release.
+    /// </summary>
+    internal static void InstallApp(
+        Device card,
+        string source,
+        HistoryFile history,
+        RestorePointHandle? point,
+        GpuOptionCalls calls,
+        IProgress<UpdateEvent>? progress,
+        Action<HistoryEntry> record)
+    {
+        var (result, message) = (InstallResult.Installed, (string?)null);
+        progress?.Report(new GpuAppInstallStarted());
+        try
+        {
+            bool? restart = (calls.InstallApp ?? throw new IOException("AMD's package is not there"))();
+            if (restart is null)
+            {
+                progress?.Report(new GpuOptionNote(GpuOption.AmdSoftware, "this version is installed already"));
+                return;
+            }
+
+            if (restart.Value)
+            {
+                (result, message) = (InstallResult.RebootRequired, Updater.RestartReason);
+            }
+        }
+        catch (Exception ex) when (IsExpected(ex))
+        {
+            (result, message) = (InstallResult.Failed, ex.Message);
+        }
+
+        record(Entry(history, card, GpuOption.AmdSoftware, [], source, result, message, point));
+    }
+
+    /// <summary>Uninstalls AMD Software when it is there; true when a restart finishes it.</summary>
+    private static bool RemoveApp(GpuOptionCalls calls) =>
+        calls.AppState?.Invoke() is AmdAppState.Alone or AmdAppState.MakersSetup && (calls.RemoveApp ?? throw new IOException("it can't be uninstalled here"))();
 
     /// <summary>Null when it is not there, so there is nothing to do.</summary>
     private static HistoryEntry? RemoveBugReportTool(Device card, string source, HistoryFile history, RestorePointHandle? point, GpuOptionCalls calls)
@@ -576,6 +636,10 @@ public static class GpuOptionRun
                     calls.RestoreAutostart?.Invoke(part, backup);
                 }
             }
+            else if (option == GpuOption.AmdSoftware)
+            {
+                restart = RemoveApp(calls);
+            }
             else if (option == GpuOption.BugReportToolOff)
             {
                 (calls.RestoreBugReportTool ?? throw new IOException("it can't be put back here"))(applied.BackupFolder ?? throw new IOException("this entry has no saved copy"));
@@ -605,10 +669,13 @@ public static class GpuOptionRun
     /// <summary>The source of an entry that uninstalled PhysX. WHY not <see cref="OutsideSource"/>: an install by DYDUŚ may have brought it.</summary>
     internal const string PhysXSource = Rollback.SourcePrefix + "PhysX that came with a driver";
 
+    /// <summary>The source of an entry that uninstalled an AMD Software DYDUŚ did not install.</summary>
+    internal const string AppSource = Rollback.SourcePrefix + "AMD Software installed outside DYDUŚ";
+
     /// <summary>
     /// Puts back what was disabled outside DYDUŚ, so that an unticked option is as the maker ships it: a setting gets the
     /// maker's value (<see cref="GpuOptionCalls.MakerValue"/>), a part's disabled service its INF's start type. Each change
-    /// gets an entry like an undo. PhysX, which no entry of its own put in, is uninstalled the same way. Empty when nothing of the option is in effect.
+    /// gets an entry like an undo. PhysX and an AMD Software that no entry of its own put in are uninstalled the same way. Empty when nothing of the option is in effect.
     /// </summary>
     private static List<HistoryEntry> RestoreOutside(GpuOption option, IReadOnlyList<Device> devices, Device card, IReadOnlyList<Device> scan, HistoryFile history, bool restartPending, GpuOptionCalls calls)
     {
@@ -628,6 +695,23 @@ public static class GpuOptionRun
             catch (Exception ex) when (IsExpected(ex))
             {
                 entries.Add(Done(card, [], InstallResult.Failed, ex.Message) with { Source = PhysXSource });
+            }
+
+            return entries;
+        }
+
+        if (option == GpuOption.AmdSoftware)
+        {
+            try
+            {
+                if (calls.AppState?.Invoke() is AmdAppState.Alone or AmdAppState.MakersSetup)
+                {
+                    entries.Add(Done(card, [], InstallResult.RolledBack, RemoveApp(calls) ? Updater.RestartReason : null) with { Source = AppSource });
+                }
+            }
+            catch (Exception ex) when (IsExpected(ex))
+            {
+                entries.Add(Done(card, [], InstallResult.Failed, ex.Message) with { Source = AppSource });
             }
 
             return entries;
@@ -792,8 +876,8 @@ public static class GpuOptionRun
     internal static HistoryEntry? LastChange(InstallHistory history, GpuOption option, string deviceId)
     {
         // WHY any device for a setting of the whole PC: another card's update may have written it. AMD's parts are there once
-        // for all its cards too, and so is its report window.
-        bool everywhere = GpuSetting.Of(option)?.Place == GpuSettingPlace.Machine || AmdPart.Of(option) is not null || option == GpuOption.BugReportToolOff;
+        // for all its cards too, and so are its report window and its app.
+        bool everywhere = GpuSetting.Of(option)?.Place == GpuSettingPlace.Machine || AmdPart.Of(option) is not null || option is GpuOption.BugReportToolOff or GpuOption.AmdSoftware;
 
         // WHY a failed removal of a part counts: its device can be gone already, and the saved copy is the way back.
         var last = history.Entries.LastOrDefault(e => OptionOf(e) == option
