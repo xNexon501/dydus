@@ -20,7 +20,7 @@ namespace Dydus.App;
 /// <summary>
 /// Shows the app with made-up results, for screens that no single PC has (missing drivers, every notice at once, failed
 /// installs). Development builds only: a release build compiles none of this.
-/// <c>Dydus.exe --preview new-pc|laptop|up-to-date|offline|cards [--lang pl|en] [--theme light|dark] [--fast] [--restore-off] [--restarted] [--continue]</c>.
+/// <c>Dydus.exe --preview new-pc|laptop|up-to-date|offline|cards|twins|twins-refused [--lang pl|en] [--theme light|dark] [--fast] [--restore-off] [--restarted] [--continue] [--new-version] [--updated] [--not-updated]</c>.
 /// WHY refused with admin rights: on the Tools tab only the list of devices is made up, and without admin rights Windows
 /// itself refuses to change a device or a driver. What needs no admin rights (the background check's task and its files in the user's
 /// profile) is made up too, or the preview would change the real ones. Start it with the environment variable <c>__COMPAT_LAYER=RunAsInvoker</c>.
@@ -543,7 +543,7 @@ internal static partial class Preview
             });
         }
 
-        return (checks, _pc.Laptop);
+        return (GpuChecker.WithOtherCards(checks), _pc.Laptop);
     }
 
     private static Task<UpdateOutcome> UpdateGraphicsAsync(CardPlan card, HistoryFile history, UpdateOptions options, IProgress<UpdateEvent> progress, CancellationToken ct) =>

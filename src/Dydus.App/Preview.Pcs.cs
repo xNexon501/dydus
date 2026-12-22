@@ -88,6 +88,8 @@ internal static partial class Preview
         "up-to-date" => UpToDatePc(),
         "offline" => OfflinePc(),
         "cards" => CardsPc(),
+        "twins" => TwinsPc(newerTwin: false),
+        "twins-refused" => TwinsPc(newerTwin: true),
         _ => null,
     };
 
@@ -313,18 +315,6 @@ internal static partial class Preview
     /// <summary>Every state a graphics card can have, for the Graphics card tab. No real PC has all of these.</summary>
     private static Pc CardsPc()
     {
-        static GpuDriverOffer Amd(string version, string date) => new()
-        {
-            Vendor = GpuVendor.Amd,
-            Channel = GpuChannel.Recommended,
-            Title = "AMD Software: Adrenalin Edition",
-            Version = version,
-            Date = Day(date),
-            DownloadUrl = new Uri("https://drivers.amd.com/drivers/preview.exe"),
-            SizeBytes = 872L << 20,
-            ReleaseNotesUrl = new Uri("https://www.amd.com/en/resources/support-articles/release-notes/preview.html"),
-        };
-
         static GpuDriverOffer Intel(string version, string date) =>
             new() { Vendor = GpuVendor.Intel, Channel = GpuChannel.Whql, Title = "Intel(R) Graphics", Version = version, Date = Day(date), SizeBytes = 611L << 20 };
 
@@ -362,6 +352,36 @@ internal static partial class Preview
             return entry with { Old = entry.Old with { Release = fromRelease }, New = entry.New with { Release = toRelease }, Source = "AMD Software: Adrenalin Edition " + toRelease };
         }
     }
+
+    /// <summary>Two AMD cards of one model from different brands: one tick and one download for both.</summary>
+    /// <param name="newerTwin">One of them has a newer driver than the offered one, so neither gets it.</param>
+    private static Pc TwinsPc(bool newerTwin)
+    {
+        var offer = Amd("26.11.2", "2026-11-25") with { InternalBuild = "25.10.46.01-261120a" };
+        static Device Twin(string board, string version, string date) =>
+            Gpu("AMD Radeon RX 6800 XT", $@"PCI\VEN_1002&DEV_73BF&SUBSYS_{board}&REV_C1", version, date, "Advanced Micro Devices, Inc.");
+        return new Pc(
+            Machine("ASUSTeK COMPUTER INC.", "ROG STRIX"),
+            [.. UpToDateRows(), .. Plain(40)],
+            [
+                new(Twin("0E3A1002", "32.0.21030.2001", "2026-10-07"), offer, GpuUpdateState.UpdateAvailable) { NewVersion = "32.0.21046.1001", AmdVersion = "26.10.1", AmdBuild = "25.10.30.02-261002a" },
+                newerTwin
+                    ? new(Twin("23991EAE", "32.0.21050.1001", "2026-12-15"), offer, GpuUpdateState.UpToDate) { AmdVersion = "26.12.1", AmdBuild = "25.20.01.01-261210a" }
+                    : new(Twin("23991EAE", "32.0.21025.1024", "2026-09-03"), offer, GpuUpdateState.UpdateAvailable) { NewVersion = "32.0.21046.1001", AmdVersion = "26.8.2", AmdBuild = "25.10.25.01-260820a" },
+            ]);
+    }
+
+    private static GpuDriverOffer Amd(string version, string date) => new()
+    {
+        Vendor = GpuVendor.Amd,
+        Channel = GpuChannel.Recommended,
+        Title = "AMD Software: Adrenalin Edition",
+        Version = version,
+        Date = Day(date),
+        DownloadUrl = new Uri("https://drivers.amd.com/drivers/preview.exe"),
+        SizeBytes = 872L << 20,
+        ReleaseNotesUrl = new Uri("https://www.amd.com/en/resources/support-articles/release-notes/preview.html"),
+    };
 
     /// <summary>No internet: every source fails.</summary>
     private static Pc OfflinePc()
