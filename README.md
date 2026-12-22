@@ -17,7 +17,7 @@
   <a href="https://github.com/xNexon501/dydus/actions/workflows/ci.yml"><img src="https://github.com/xNexon501/dydus/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/xNexon501/dydus/releases/latest"><img src="https://img.shields.io/github/v/release/xNexon501/dydus" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later"></a>
-  <a href="https://www.virustotal.com/gui/file/6fdc094d01a4719a84c6e67b7761e4e13904f4b05a272179c8a49a70807262ab/detection"><img src="https://img.shields.io/badge/VirusTotal-0.7.1%20scan%20report-blue?logo=virustotal&logoColor=white" alt="VirusTotal scan report for the 0.7.1 installer"></a>
+  <a href="https://www.virustotal.com/gui/file/b799891a517f387f5c8c6c83b7c07a373e9fe1a4cb25df8c18d526a692200a24/detection"><img src="https://img.shields.io/badge/VirusTotal-0.7.2%20scan%20report-blue?logo=virustotal&logoColor=white" alt="VirusTotal scan report for the 0.7.1 installer"></a>
 </p>
 
 **DYDUŚ** (say *DIH-doosh*, [ˈdɨduɕ]) is my nickname. It also stands for Definitely Yours Driver Updater Software: a free, open-source driver updater that only uses trusted sources.
@@ -193,10 +193,10 @@ To make sure a file is the one GitHub built from this repository:
 
 ```powershell
 # Compare with the file's line in SHA256SUMS from the same release
-Get-FileHash .\Dydus-0.7.1-setup.exe -Algorithm SHA256
+Get-FileHash .\Dydus-0.7.2-setup.exe -Algorithm SHA256
 
 # Or check GitHub's build attestation (needs the GitHub CLI)
-gh attestation verify .\Dydus-0.7.1-setup.exe -R xNexon501/dydus
+gh attestation verify .\Dydus-0.7.2-setup.exe -R xNexon501/dydus
 ```
 
 Every release also includes an SBOM (`.spdx.json`) that lists the components inside.
