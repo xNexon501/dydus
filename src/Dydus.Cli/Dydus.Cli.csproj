@@ -5,6 +5,8 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <AssemblyName>dydus</AssemblyName>
     <RootNamespace>Dydus.Cli</RootNamespace>
+    <!-- As in Dydus.App: DOTNET_STARTUP_HOOKS must not name code that runs in an elevated process. -->
+    <StartupHookSupport>false</StartupHookSupport>
     <ApplicationIcon>..\Dydus.App\Assets\dydus.ico</ApplicationIcon>
   </PropertyGroup>
 

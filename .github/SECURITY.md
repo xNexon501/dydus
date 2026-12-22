@@ -16,7 +16,7 @@ DYDUŚ is maintained by one person, so answers come on a best-effort basis, as s
 
 ## What matters most
 
-- **The elevation boundary.** Anything a standard user (or malware running as that user) can change that the elevated app or CLI then reads, runs or writes through: files in the user's profile, scheduled tasks, named objects, the portable exe's extraction folder.
+- **The elevation boundary.** Anything a standard user (or malware running as that user) can change that the elevated app or CLI then reads, runs or writes through: files in the user's profile, scheduled tasks, named objects, the folder the portable app unpacks into.
 - **Download verification.** A way to make DYDUŚ install or run a file that is not the vendor's original: HTTPS, host allowlists, Authenticode signer checks, SHA-256 checks, archive extraction.
 - **Driver installation.** A way to make DYDUŚ install a driver that does not match the device, an older driver over a newer one, or a generic driver over the PC maker's one against its rules.
 - **The release files.** Problems with the installer, the portable exe, or the release workflow.

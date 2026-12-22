@@ -1,3 +1,4 @@
+using System.Globalization;
 using Dydus.Core;
 using Dydus.Core.Background;
 using Dydus.Engine;
@@ -22,6 +23,24 @@ public static class Program
     [STAThread]
     private static int Main()
     {
+        // The very first: nothing of WinUI or the Windows App SDK can be loaded before its files are there.
+        try
+        {
+            PortableFiles.Start(typeof(Program).Assembly);
+        }
+        catch (Exception ex)
+        {
+            WriteCrashLog(ex);
+
+            // WHY not from the string resources: reading those needs the files that could not be unpacked.
+            StartError.Show(
+                ProductInfo.Name,
+                (CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "pl"
+                    ? "Nie udało się rozpakować plików programu.\n\n"
+                    : "The app's files could not be unpacked.\n\n") + ex.Message);
+            return 1;
+        }
+
         // Application.UnhandledException (UI thread) is hooked in App's constructor.
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {

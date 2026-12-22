@@ -16,11 +16,11 @@ internal static class PortableInstall
     private static bool _running;
 
     /// <summary>
-    /// This is the portable app: the single-file exe, unpacked by .NET (it ships no notifier, so no background check).
+    /// This is the portable app: one exe that carries its files (it ships no notifier, so no background check).
     /// WHY not "no notifier next to it": a development build run from its own folder has none either, and must not
     /// offer to install a release over Program Files.
     /// </summary>
-    public static bool IsPortable { get; } = PortableExtraction.Locate(AppContext.BaseDirectory, Environment.ProcessPath) is not null;
+    public static bool IsPortable { get; } = PortableFiles.Folder is not null;
 
     /// <summary>The user declined the install offer: it is not shown again. A failed save only means it may show once more.</summary>
     public static void OfferAnswered()

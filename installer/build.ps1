@@ -23,7 +23,8 @@ function Invoke-Checked([string] $FilePath, [string[]] $Arguments) {
 # Makes a published exe's version resource name the exe. WHY: the compiler writes the assembly's name (Dydus.dll) into
 # OriginalFilename and InternalName, and the SDK copies that resource into the exe as it is. VirusTotal then lists the
 # portable exe as "Dydus.dll", which looks like a disguised file. Both names have the same length, so the bytes are
-# replaced in place and nothing in the file moves (a single-file exe finds its bundled files by their offsets).
+# replaced in place and nothing in the file moves (a single-file exe finds its bundled files by their offsets). Only the
+# first two: the exe's own resource comes before the files bundled into it, and Dydus.dll among them has a resource too.
 function Set-EmbeddedExeName([string] $Path) {
     $exeName = [IO.Path]::GetFileName($Path)
     $dllName = [IO.Path]::ChangeExtension($exeName, '.dll')
@@ -33,7 +34,7 @@ function Set-EmbeddedExeName([string] $Path) {
     $old = $latin1.GetString([Text.Encoding]::Unicode.GetBytes($dllName))
     $new = [Text.Encoding]::Unicode.GetBytes($exeName)
     $count = 0
-    for ($at = $text.IndexOf($old, [StringComparison]::Ordinal); $at -ge 0; $at = $text.IndexOf($old, $at + $old.Length, [StringComparison]::Ordinal)) {
+    for ($at = $text.IndexOf($old, [StringComparison]::Ordinal); $at -ge 0 -and $count -lt 2; $at = $text.IndexOf($old, $at + $old.Length, [StringComparison]::Ordinal)) {
         [Array]::Copy($new, 0, $bytes, $at, $new.Length)
         $count++
     }
@@ -42,6 +43,16 @@ function Set-EmbeddedExeName([string] $Path) {
     $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($Path)
     if ($info.OriginalFilename -cne $exeName -or $info.InternalName -cne $exeName) {
         throw "$Path still names '$($info.OriginalFilename)' / '$($info.InternalName)' in its version resource"
+    }
+}
+
+# WinUI's native files are found only through this variable in the exe's manifest. The Windows App SDK writes it there for a
+# single-file publish; its incremental build doesn't look at that setting, so a stale manifest would go unnoticed here and
+# the app would not start.
+function Assert-FindsWinUI([string] $Path) {
+    $text = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($Path))
+    if ($text.IndexOf('loadFrom="%MICROSOFT_WINDOWSAPPRUNTIME_BASE_DIRECTORY%', [StringComparison]::Ordinal) -lt 0) {
+        throw "The manifest of $Path doesn't say where WinUI's files are"
     }
 }
 
@@ -62,15 +73,27 @@ New-Item -ItemType Directory -Force $publish, $installed, $release | Out-Null
 # No PDBs in what users download: stack traces in crash logs still name the methods.
 $common = @('-c', 'Release', '-r', 'win-x64', '-p:DebugType=none', '--nologo')
 
-# Installed form: a folder publish of the app and the notifier (they share the self-contained runtime, so the same
-# file names must have the same content), and the CLI as one file in cli\ (dydus.exe and Dydus.exe are the same name
-# on Windows). A folder publish, not single-file: a single-file WinUI app unpacks itself into %TEMP% on start.
-Invoke-Checked dotnet (@('publish', (Join-Path $root 'src/Dydus.App/Dydus.App.csproj'), '-o', "$publish/app") + $common)
-Invoke-Checked dotnet (@('publish', (Join-Path $root 'src/Dydus.Notifier/Dydus.Notifier.csproj'), '-o', "$publish/notifier") + $common)
+# Installed form: the app and the notifier, each as one exe with our code, next to the signed files of .NET and the
+# Windows App SDK that both share (src/OneExe.targets; the same file names must have the same content), and the CLI as
+# one file in cli\ (dydus.exe and Dydus.exe are the same name on Windows).
+Invoke-Checked dotnet (@('publish', (Join-Path $root 'src/Dydus.App/Dydus.App.csproj'), '-o', "$publish/app", '-p:PublishSingleFile=true') + $common)
+Invoke-Checked dotnet (@('publish', (Join-Path $root 'src/Dydus.Notifier/Dydus.Notifier.csproj'), '-o', "$publish/notifier", '-p:PublishSingleFile=true') + $common)
 Invoke-Checked dotnet (@('publish', (Join-Path $root 'src/Dydus.Cli/Dydus.Cli.csproj'), '-o', "$publish/cli", '--self-contained',
         '-p:PublishSingleFile=true', '-p:EnableCompressionInSingleFile=true') + $common)
 
+# For the SBOM: the package lists that a single-file publish puts inside the exe files, where no scanner finds them.
+$packages = Join-Path $Out 'packages'
+New-Item -ItemType Directory -Force $packages | Out-Null
+foreach ($project in 'Dydus.App', 'Dydus.Notifier', 'Dydus.Cli') {
+    $lists = @(Get-ChildItem (Join-Path $root "src/$project/obj/Release") -Recurse -Filter '*.deps.json' | Where-Object { $_.Directory.Name -eq 'win-x64' })
+    if ($lists.Count -ne 1) { throw "$project has $($lists.Count) package lists, expected 1" }
+    New-Item -ItemType Directory -Force "$packages/$project" | Out-Null
+    Copy-Item $lists[0].FullName "$packages/$project/"
+}
+
 foreach ($exe in 'app/Dydus.exe', 'notifier/dydus-notifier.exe', 'cli/dydus.exe') { Set-EmbeddedExeName (Join-Path $publish $exe) }
+
+Assert-FindsWinUI "$publish/app/Dydus.exe"
 
 Copy-Item -Recurse "$publish/app/*" $installed
 $appFolder = (Resolve-Path "$publish/app").Path
@@ -101,13 +124,26 @@ $installedFolder = (Resolve-Path $installed).Path
 $shipped = @(Get-ChildItem -Recurse -File $installedFolder | ForEach-Object { $_.FullName.Substring($installedFolder.Length + 1) }) + $shippedList
 [IO.File]::WriteAllText((Join-Path $installed $shippedList), ((($shipped | Sort-Object) -join "`r`n") + "`r`n"))
 
-# Portable form: the app as one exe (no notifier, so no background check).
-Invoke-Checked dotnet (@('publish', (Join-Path $root 'src/Dydus.App/Dydus.App.csproj'), '-o', "$publish/portable",
-        '-p:PublishSingleFile=true', '-p:IncludeAllContentForSelfExtract=true', '-p:EnableCompressionInSingleFile=true') + $common)
-$portableFiles = @(Get-ChildItem -File "$publish/portable")
-if ($portableFiles.Count -ne 1 -or $portableFiles[0].Name -ne 'Dydus.exe') { throw "The portable publish is not one Dydus.exe: $($portableFiles.Name)" }
-Set-EmbeddedExeName $portableFiles[0].FullName
-Copy-Item $portableFiles[0].FullName (Join-Path $release "Dydus-$version-portable.exe")
+# Portable form: the app as one exe (no notifier, so no background check). First a publish with all .NET code inside the
+# exe: what is left next to it is what Windows loads from a folder. The second one carries those files as a ZIP.
+$portable = @('publish', (Join-Path $root 'src/Dydus.App/Dydus.App.csproj'), '-p:PublishSingleFile=true', '-p:AllInOneExe=true') + $common
+Invoke-Checked dotnet ($portable + @('-o', "$publish/portable-files"))
+Remove-Item "$publish/portable-files/Dydus.exe"
+$looseFolder = (Resolve-Path "$publish/portable-files").Path
+$loose = @(Get-ChildItem -Recurse -File $looseFolder)
+foreach ($binary in $loose | Where-Object Extension -in '.dll', '.exe') {
+    # They run with administrator rights and are what a fresh Windows checks: nothing of ours may be among them.
+    if ((Get-AuthenticodeSignature $binary.FullName).Status -ne 'Valid') { throw "$($binary.Name) goes into the portable app's ZIP without a valid signature" }
+}
+$portableZip = Join-Path $Out 'portable-files.zip'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::CreateFromDirectory($looseFolder, $portableZip, [IO.Compression.CompressionLevel]::Optimal, $false)
+Invoke-Checked dotnet ($portable + @('-o', "$publish/portable", "-p:PortableFiles=$portableZip"))
+$again = @(Get-ChildItem -Recurse -File "$publish/portable" | Where-Object Name -ne 'Dydus.exe')
+if ($loose.Count -lt 30 -or ($loose.Name -join '|') -cne ($again.Name -join '|')) { throw "The portable app needs $($again.Count) files, its ZIP has $($loose.Count)" }
+Set-EmbeddedExeName "$publish/portable/Dydus.exe"
+Assert-FindsWinUI "$publish/portable/Dydus.exe"
+Copy-Item "$publish/portable/Dydus.exe" (Join-Path $release "Dydus-$version-portable.exe")
 
 Invoke-Checked $Iscc @('/Q', "/DAppVersion=$version", "/DAppNumericVersion=$numeric", "/DSourceDir=$installed", "/O$release",
     (Join-Path $root 'installer/Dydus.iss'))

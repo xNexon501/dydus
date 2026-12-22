@@ -32,4 +32,6 @@
     <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" />
   </ItemGroup>
 
+  <Import Project="..\OneExe.targets" />
+
 </Project>

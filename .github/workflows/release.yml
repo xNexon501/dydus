@@ -81,11 +81,11 @@ jobs:
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: ./installer/build.ps1 -Iscc $env:ISCC -Out artifacts -Tag $env:TAG
 
-      # SBOM of the installed form, read from the publish's deps.json files (every NuGet package that ships).
+      # SBOM read from the package lists of the app, the notifier and the CLI (every NuGet package that ships).
       - name: SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
-          path: artifacts/installed
+          path: artifacts/packages
           format: spdx-json
           output-file: artifacts/release/Dydus-${{ steps.build.outputs.version }}-sbom.spdx.json
           upload-artifact: false

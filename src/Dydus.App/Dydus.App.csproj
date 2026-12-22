@@ -21,6 +21,10 @@
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>true</SelfContained>
 
+    <!-- DOTNET_STARTUP_HOOKS, a variable any program of the user can set, must not name code that runs in this elevated
+         process. (The variables for a .NET profiler do the same and have no such switch.) -->
+    <StartupHookSupport>false</StartupHookSupport>
+
     <!-- WHY resources.pri: an unpackaged app's resource index is named after the exe by default (Dydus.pri), and MRT
          Core finds it only as resources.pri or <exe name>.pri. The portable exe is released as
          Dydus-<version>-portable.exe and users rename downloads, so Dydus.pri was not found and the window failed to
@@ -49,5 +53,18 @@
          (ONNX Runtime), Widgets and Search components, which a self-contained build would ship for nothing. -->
     <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" />
   </ItemGroup>
+
+  <!-- The portable app (installer/build.ps1): PortableFiles is a ZIP of the files WinUI needs in a folder. The exe carries
+       it and unpacks it itself (PortableFiles.cs in Dydus.Engine), so the Windows App SDK's start code, which looks for
+       them before Main runs, is left out. -->
+  <PropertyGroup Condition="'$(PortableFiles)' != ''">
+    <WindowsAppSdkUndockedRegFreeWinRTInitialize>false</WindowsAppSdkUndockedRegFreeWinRTInitialize>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(PortableFiles)' != ''">
+    <EmbeddedResource Include="$(PortableFiles)" LogicalName="portable-files.zip" />
+  </ItemGroup>
+
+  <Import Project="..\OneExe.targets" />
 
 </Project>

@@ -1,0 +1,44 @@
+<Project>
+  <!-- How the app and the notifier are published for a release (installer/build.ps1, PublishSingleFile=true).
+       WHY: a freshly installed Windows 11 has Smart App Control check every file of a program when it is first loaded. A
+       file without a signature that its cloud doesn't know can be held for up to 10 seconds, and DYDUŚ is not signed yet.
+       So our own code goes into one exe, and the files Microsoft signed stay next to it as they are: they are known, and
+       Windows maps them into memory instead of keeping an unpacked copy. Measured in a VM: 4 to 5 s until the window on the
+       first start instead of 6 to 14 s. -->
+
+  <PropertyGroup Condition="'$(PublishSingleFile)' == 'true'">
+    <!-- The Windows App SDK insists on unpacking everything into %TEMP%, because its manifest looks for WinUI's files in
+         a folder it is told at run time. Next to the exe is such a folder too. -->
+    <WindowsAppSDKSingleFileVerifyConfiguration>false</WindowsAppSDKSingleFileVerifyConfiguration>
+    <IncludeAllContentForSelfExtract>false</IncludeAllContentForSelfExtract>
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
+  </PropertyGroup>
+
+  <!-- Only a debugger uses these. -->
+  <Target Name="LeaveOutDebugFiles" AfterTargets="ResolveRuntimePackAssets">
+    <ItemGroup>
+      <RuntimePackAsset Remove="@(RuntimePackAsset)" Condition="'%(Filename)' == 'createdump' or '%(Filename)' == 'mscordbi'
+        or $([System.String]::Copy('%(Filename)').StartsWith('mscordaccore')) or $([System.String]::Copy('%(Filename)').StartsWith('Microsoft.DiaSymReader'))" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="PublishAsOneExe" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <!-- WinUI's texts in the languages DYDUŚ has. It ships 86. -->
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.mui'
+        and !$([System.String]::Copy('%(RelativePath)').StartsWith('en-us', System.StringComparison.OrdinalIgnoreCase))
+        and !$([System.String]::Copy('%(RelativePath)').StartsWith('pl-PL', System.StringComparison.OrdinalIgnoreCase))" />
+    </ItemGroup>
+    <ItemGroup Condition="'$(PublishSingleFile)' == 'true'">
+      <!-- Sources of the pages and the manifest: compiled into resources.pri and the exe. Only a single-file publish copies them. -->
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.xaml' or '%(Extension)' == '.manifest'" />
+    </ItemGroup>
+    <ItemGroup Condition="'$(PublishSingleFile)' == 'true' and '$(PortableFiles)' == '' and '$(AllInOneExe)' != 'true'">
+      <!-- Everything but our code, SharpCompress (it has no signature either) and the core library, which .NET starts only
+           from inside the exe. -->
+      <ResolvedFileToPublish Update="@(ResolvedFileToPublish)" ExcludeFromSingleFile="true" Condition="'%(RelativePath)' != 'SharpCompress.dll'
+        and '%(RelativePath)' != 'System.Private.CoreLib.dll' and !$([System.String]::Copy('%(RelativePath)').StartsWith('dydus', System.StringComparison.OrdinalIgnoreCase))" />
+    </ItemGroup>
+  </Target>
+
+</Project>

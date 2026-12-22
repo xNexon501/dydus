@@ -41,7 +41,7 @@ public sealed partial class MainWindow : Window
             using var process = System.Diagnostics.Process.GetCurrentProcess();
             AppLogs.WindowShown(process.StartTime);
         };
-        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "dydus.ico"));
+        AppWindow.SetIcon(Path.Combine(PortableFiles.AppFolder, "Assets", "dydus.ico"));
         AppWindow.Closing += OnClosing;
         foreach (var (item, text) in new[] { (DriversItem, DriversText.Text), (GpuItem, GpuText.Text) })
         {

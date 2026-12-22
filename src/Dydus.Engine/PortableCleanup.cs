@@ -4,75 +4,78 @@ using Dydus.Windows;
 namespace Dydus.Engine;
 
 /// <summary>
-/// The portable app is one exe that .NET unpacks into <c>%TEMP%\.net</c> on its first start, about 160 MB per version.
-/// .NET never removes old versions' folders, so DYDUŚ does, the portable and the installed form alike (after
-/// "Install" in the portable app only the installed one runs).
+/// Deletes what portable versions of DYDUŚ left: the files a newer version replaced (<see cref="PortableFiles"/>, about
+/// 50 MB each), and the folders in <c>%TEMP%\.net</c> that .NET unpacked the versions up to 0.6.1 into, about 160 MB each.
+/// The portable and the installed form do it alike (after "Install" in the portable app only the installed one runs).
 /// </summary>
 public static class PortableCleanup
 {
     /// <summary>Added to a folder's name while it is deleted, so a delete cut short is finished next time.</summary>
     private const string DeletingSuffix = ".deleting";
 
-    /// <summary>
-    /// WHY: the .NET host unpacks into a working folder next to the copies and then renames it; a portable DYDUŚ
-    /// starting right now must not lose it. Unpacking took well under a minute on the dev PC.
-    /// </summary>
+    /// <summary>WHY: a portable DYDUŚ that is starting right now, still unpacking, must not lose its folder.</summary>
     private static readonly TimeSpan _minimumAge = TimeSpan.FromMinutes(10);
 
-    /// <summary>
-    /// Deletes the unpacked copies of a portable DYDUŚ that are not in use, other than this app's own. The portable
-    /// app looks where it was unpacked itself, the installed one in the default place, <c>%TEMP%\.net</c>.
-    /// </summary>
+    /// <summary>Deletes every copy that is not in use, other than this app's own.</summary>
     /// <returns>How many folders were deleted.</returns>
-    /// <exception cref="UnauthorizedAccessException">The app could not act as the logged-on user; nothing was deleted.</exception>
+    /// <exception cref="UnauthorizedAccessException">The app could not act as the logged-on user.</exception>
     public static int Run()
     {
-        var here = PortableExtraction.Locate(AppContext.BaseDirectory, Environment.ProcessPath);
-        string root = here?.Root ?? Path.Combine(Path.GetTempPath(), ".net");
-        if (!Directory.Exists(root))
+        int deleted = 0;
+        try
         {
-            return 0;
+            if (Directory.Exists(Path.Combine(SecureDirectory.Root, PortableFiles.FolderName)))
+            {
+                // WHY only what nobody else can change: in a folder someone was let into, a subfolder could turn into a link
+                // while it is deleted, and the administrator rights would delete the link's target. Such a folder stays.
+                deleted = DeleteCopies(SecureDirectory.Ensure(PortableFiles.FolderName), PortableFiles.Folder, SecureDirectory.IsAdminOnly);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Refused; the copies in the user's folder are still cleaned.
         }
 
-        // WHY as the user: the folders are in the user's own profile. Deleting with the admin token would follow a
-        // link the user (or malware running as the user) planted there into folders only an admin may change.
-        int deleted = 0;
-        ShellUser.Run(() => deleted = Clean(root, here));
+        string unpacked = Path.Combine(Path.GetTempPath(), ".net");
+        if (Directory.Exists(unpacked))
+        {
+            // WHY as the user: the folders are in the user's own profile. Deleting with the admin token would follow a
+            // link the user (or malware running as the user) planted there into folders only an admin may change.
+            ShellUser.Run(() => deleted += CleanUnpacked(unpacked));
+        }
+
         return deleted;
     }
 
-    private static int Clean(string root, PortableExtraction? here)
+    private static int CleanUnpacked(string root)
     {
         int deleted = 0;
-        var oldest = DateTime.UtcNow - _minimumAge;
         foreach (var app in Folders(new DirectoryInfo(root)).Where(a => PortableExtraction.IsAppFolder(a.Name)))
         {
-            foreach (var copy in Folders(app))
+            deleted += DeleteCopies(app, except: null, _ => true);
+            try
             {
-                if (!Same(copy, here?.Current)
-                    && copy.CreationTimeUtc < oldest
-                    && copy.LastWriteTimeUtc < oldest
-                    && TryDelete(copy))
-                {
-                    deleted++;
-                }
+                // Not recursive: only an app folder left empty goes.
+                app.Delete();
             }
-
-            if (!Same(app, here?.AppFolder))
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                try
-                {
-                    // Not recursive: only an app folder left empty goes.
-                    app.Delete();
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    // Not empty (a copy in use or too new), or refused; the other folders are still cleaned.
-                }
+                // Not empty (a copy in use or too new), or refused; the other folders are still cleaned.
             }
         }
 
         return deleted;
+    }
+
+    /// <summary>Deletes the folders in <paramref name="parent"/> that are old enough, allowed and not in use.</summary>
+    internal static int DeleteCopies(DirectoryInfo parent, string? except, Func<DirectoryInfo, bool> allowed)
+    {
+        var oldest = DateTime.UtcNow - _minimumAge;
+        return Folders(parent).Count(copy => !Same(copy, except)
+            && copy.CreationTimeUtc < oldest
+            && copy.LastWriteTimeUtc < oldest
+            && allowed(copy)
+            && TryDelete(copy));
     }
 
     private static bool Same(DirectoryInfo folder, string? path) =>

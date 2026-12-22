@@ -24,11 +24,12 @@ public static class SecureDirectory
     private static readonly SecurityIdentifier _trustedInstaller = new("S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464");
 
     /// <summary>
-    /// The one folder under <see cref="Root"/> whose added access is taken away instead of refused, like the root's.
-    /// WHY only these two: nothing in them gets installed or decides what is. In the root itself a folder that a user put in
-    /// place of ours is owned by that user, so its own check refuses it.
+    /// The folders directly under <see cref="Root"/> whose added access is taken away instead of refused, like the root's.
+    /// WHY only these: nothing in them gets installed or decides what is. In the root itself and in "app" (the portable app's
+    /// versions) there are only folders with their own check: one that a user put in place of ours is owned by that user, and
+    /// one a user was let into is refused.
     /// </summary>
-    private const string Logs = "logs";
+    private static readonly string[] _repairable = ["logs", "app"];
 
     private static readonly ConcurrentQueue<string> _repairs = new();
 
@@ -50,10 +51,12 @@ public static class SecureDirectory
         }
 
         var dir = EnsureLevel(new DirectoryInfo(Root), canRepair: true);
-        bool canRepair = string.Equals(relativePath, Logs, StringComparison.OrdinalIgnoreCase);
+        bool canRepair = true;
         foreach (string part in relativePath.Split('\\', '/'))
         {
+            canRepair = canRepair && _repairable.Contains(part, StringComparer.OrdinalIgnoreCase);
             dir = EnsureLevel(new DirectoryInfo(Path.Combine(dir.FullName, part)), canRepair);
+            canRepair = false;
         }
 
         return dir;
@@ -73,6 +76,16 @@ public static class SecureDirectory
         }
 
         return EnsureLevel(dir, canRepair: false);
+    }
+
+    /// <summary>
+    /// True for a folder (not a link) that only SYSTEM and Administrators can change. A look, not a guarantee for later: for a
+    /// folder to work in, use <see cref="Ensure"/>.
+    /// </summary>
+    public static bool IsAdminOnly(DirectoryInfo dir)
+    {
+        ArgumentNullException.ThrowIfNull(dir);
+        return dir.Exists && !dir.Attributes.HasFlag(FileAttributes.ReparsePoint) && Untrusted(dir.GetAccessControl()) is null;
     }
 
     /// <summary>What was repaired since the last call, one English line each, for the next log.</summary>

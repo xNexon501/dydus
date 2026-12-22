@@ -42,7 +42,7 @@ You need Windows 10 (1809 or newer) or Windows 11, 64-bit.
 
 To remove it, go to Windows Settings, Apps, Installed apps, DYDUŚ, Uninstall. Restore points, driver backups and logs stay on the PC (the last two in `C:\ProgramData\Dydus`).
 
-There's also a portable version, `Dydus-<version>-portable.exe`. It's a single file that runs without installing. The first start takes a few seconds longer because it unpacks itself. It can do everything except the background check, and Settings offers to install the full version.
+There's also a portable version, `Dydus-<version>-portable.exe`. It's a single file that runs without installing. Keep it in a folder of its own, not in Downloads: Windows also loads libraries that lie next to a program, and DYDUŚ runs as administrator. It can do everything except the background check, and Settings offers to install the full version.
 
 ## A clean graphics driver, NVIDIA and AMD
 
@@ -194,6 +194,10 @@ Every release also includes an SBOM (`.spdx.json`) that lists the components ins
 **Windows SmartScreen says "Windows protected your PC". Is it safe?**
 
 SmartScreen warns about any program that isn't code-signed or that few people have downloaded so far. DYDUŚ isn't code-signed yet. You can [check the file](#checking-a-download), then click "More info" and "Run anyway".
+
+**The first start takes several seconds and nothing shows. Why?**
+
+A freshly installed Windows 11 checks every new program online before it opens it, and it doesn't tell you. This part of Windows is called Smart App Control. It happens once, later starts take about half a second. If Smart App Control is fully turned on, Windows can block DYDUŚ completely, because it isn't code-signed yet.
 
 **My antivirus flags DYDUŚ. Why?**
 

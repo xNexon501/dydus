@@ -125,6 +125,20 @@ public class SecureDirectoryTests
         Assert.NotNull(SecureDirectory.Untrusted(target.GetAccessControl()));
     }
 
+    [Fact]
+    public void IsAdminOnly_NotForAFolderSomeoneWasLetInto_NorALinkToOurs()
+    {
+        Assert.SkipUnless(Environment.IsPrivilegedProcess, "Only an administrator can make a folder that Administrators own.");
+        using var temp = new TempFolder();
+        var ours = new DirectoryInfo(Path.Combine(temp.Path, "ours"));
+        ours.Create(SecureDirectory.AdminOnly());
+
+        Assert.True(SecureDirectory.IsAdminOnly(new DirectoryInfo(ours.FullName)));
+        Assert.False(SecureDirectory.IsAdminOnly(MakeWithAddedAccess(Path.Combine(temp.Path, "opened"))));
+        Assert.False(SecureDirectory.IsAdminOnly((DirectoryInfo)Directory.CreateSymbolicLink(Path.Combine(temp.Path, "link"), ours.FullName)));
+        Assert.False(SecureDirectory.IsAdminOnly(new DirectoryInfo(Path.Combine(temp.Path, "none"))));
+    }
+
     private static DirectoryInfo MakeWithAddedAccess(string path)
     {
         var security = SecureDirectory.AdminOnly();
