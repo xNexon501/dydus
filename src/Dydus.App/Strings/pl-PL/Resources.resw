@@ -222,6 +222,9 @@
   <data name="Confirm_CardWhat" xml:space="preserve">
     <value>Tylko sterownik karty i dźwięku HDMI, bez aplikacji {0}.</value>
   </data>
+  <data name="Confirm_CardWhatApp" xml:space="preserve">
+    <value>Sterownik karty i dźwięku HDMI oraz aplikacja AMD Software.</value>
+  </data>
   <data name="Summary_RestartHere" xml:space="preserve">
     <value>Uruchom ponownie Windows, żeby dokończyć. Po kliknięciu przycisku niżej DYDUŚ otworzy się potem raz sam.</value>
   </data>
@@ -511,7 +514,7 @@
     <value>Sterowniki karty graficznej</value>
   </data>
   <data name="Gpu_StartBody.Text" xml:space="preserve">
-    <value>DYDUŚ pyta NVIDIA i AMD o najnowszy sterownik dla Twojej karty graficznej, a dla kart Intel sprawdza Microsoft Update Catalog. Instaluje tylko sterownik ekranu (dla NVIDIA i AMD także sterownik audio HDMI karty), bez aplikacji producenta. "Skanuj mój komputer" w zakładce Sterowniki też to sprawdza.</value>
+    <value>DYDUŚ pyta NVIDIA i AMD o najnowszy sterownik dla Twojej karty graficznej, a dla kart Intel sprawdza Microsoft Update Catalog. Domyślnie instaluje tylko sterownik ekranu (dla NVIDIA i AMD także sterownik audio HDMI karty), bez aplikacji producenta. "Skanuj mój komputer" w zakładce Sterowniki też to sprawdza.</value>
   </data>
   <data name="Gpu_CheckButton.Content" xml:space="preserve">
     <value>Sprawdź sterowniki grafiki</value>
@@ -523,7 +526,7 @@
     <value>Karta graficzna</value>
   </data>
   <data name="Gpu_WhatIsInstalled.Text" xml:space="preserve">
-    <value>Instalowany jest tylko sterownik ekranu i dźwięku HDMI, bez aplikacji producenta.</value>
+    <value>Domyślnie instalowany jest tylko sterownik ekranu i dźwięku HDMI, bez aplikacji producenta.</value>
   </data>
   <data name="Gpu_CheckAgain.Content" xml:space="preserve">
     <value>Sprawdź ponownie</value>
@@ -608,6 +611,9 @@
   </data>
   <data name="Gpu_ConfirmBody" xml:space="preserve">
     <value>Instalowany jest tylko sterownik ekranu i sterownik audio HDMI karty, razem z komponentami pomocniczymi, które wnosi sam pakiet sterownika, ale bez aplikacji {0}. Najpierw powstaje punkt przywracania. Podczas instalacji ekran może na chwilę zgasnąć.</value>
+  </data>
+  <data name="Gpu_ConfirmBodyApp" xml:space="preserve">
+    <value>Instalowany jest sterownik ekranu, sterownik audio HDMI karty i aplikacja AMD Software, razem z komponentami pomocniczymi, które wnosi sam pakiet sterownika. Najpierw powstaje punkt przywracania. Podczas instalacji ekran może na chwilę zgasnąć.</value>
   </data>
   <data name="Gpu_RunTitle" xml:space="preserve">
     <value>Instalacja: {0}</value>

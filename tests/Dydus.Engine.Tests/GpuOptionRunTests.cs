@@ -1218,6 +1218,19 @@ public sealed class GpuOptionRunTests : IDisposable
             },
             installed));
 
+    [Theory]
+    [InlineData(GpuOptionStateNote.Installed, true)]
+    [InlineData(GpuOptionStateNote.MakersSetup, false)]
+    public void AsChoice_AppOfAmdsOwnSetup_IsNoChoice(GpuOptionStateNote note, bool chosen)
+    {
+        // WHY it matters: a chosen option is listed in the question before a driver install, and this app is not touched.
+        var next = GpuOptionStates.AsChoice(
+            AppSettings.Default.WithOption(GpuVendor.Amd, GpuOption.AmdSoftware, !chosen),
+            [(GpuVendor.Amd, [new(GpuOption.AmdSoftware, GpuOptionState.On, false, note)])]);
+
+        Assert.Equal(chosen, next.OptionsFor(GpuVendor.Amd).Contains(GpuOption.AmdSoftware));
+    }
+
     [Fact]
     public void AsChoice_TakesWhatWindowsHas_AndKeepsTheChoiceItCantRead()
     {

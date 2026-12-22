@@ -469,7 +469,7 @@ public sealed partial class GpuPage : Page
         var lines = new List<string>();
         if (vendor is GpuVendor.Nvidia or GpuVendor.Amd)
         {
-            lines.Add(Strings.Format("Confirm_CardWhat", GpuRow.VendorName(vendor)));
+            lines.Add(card.Options.Contains(GpuOption.AmdSoftware) ? Strings.Get("Confirm_CardWhatApp") : Strings.Format("Confirm_CardWhat", GpuRow.VendorName(vendor)));
         }
 
         if (AlsoUpdated(card.Check, chosen) is { Length: > 0 } others)
@@ -627,7 +627,10 @@ public sealed partial class GpuPage : Page
             GpuRow.VersionOf(check),
             GpuRow.Size(offer.SizeBytes),
             offer.DownloadFrom)));
-        content.Children.Add(Dialogs.Text(offer.Vendor == GpuVendor.Intel ? Strings.Get("Gpu_ConfirmBodyIntel") : Strings.Format("Gpu_ConfirmBody", GpuRow.VendorName(offer.Vendor))));
+        content.Children.Add(Dialogs.Text(
+            offer.Vendor == GpuVendor.Intel ? Strings.Get("Gpu_ConfirmBodyIntel")
+            : chosen.Contains(GpuOption.AmdSoftware) ? Strings.Get("Gpu_ConfirmBodyApp")
+            : Strings.Format("Gpu_ConfirmBody", GpuRow.VendorName(offer.Vendor))));
         if (AlsoUpdated(check, [check]) is { Length: > 0 } others)
         {
             content.Children.Add(Dialogs.Text(others));

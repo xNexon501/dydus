@@ -55,7 +55,8 @@ public sealed partial class GpuOptionItem : INotifyPropertyChanged
     /// <param name="state">What Windows had at the last read; null when it was not read (no maker's driver yet, or not yet).</param>
     internal void Show(AppSettings settings, bool canInstall, GpuOptionStatus? state)
     {
-        IsChosen = settings.OptionsFor(Vendor).Contains(Option);
+        // WHY also for AMD's own setup: the app is there, though it is no choice of the user's here (GpuOptionStates.AsChoice).
+        IsChosen = settings.OptionsFor(Vendor).Contains(Option) || state?.Note == GpuOptionStateNote.MakersSetup;
         IsAvailable = Option != GpuOption.PhysX ? state?.Note != GpuOptionStateNote.MakersSetup : canInstall || state?.State == GpuOptionState.On;
         Note = NoteOf(state, IsChosen);
         Visibility = Option == GpuOption.BugReportToolOff && state is null ? Microsoft.UI.Xaml.Visibility.Collapsed : Microsoft.UI.Xaml.Visibility.Visible;

@@ -78,18 +78,19 @@ public static class GpuOptionStates
     /// <summary>
     /// The settings with what Windows has as the choice, so that the next driver goes in with what the PC has now. The same object
     /// when nothing differs. A state that can't be read keeps the choice, and so do two cards of one maker that differ:
-    /// they share one tick, and either answer would change the other card.
+    /// they share one tick, and either answer would change the other card. AMD Software from AMD's own setup is no choice: no
+    /// install touches it, so no question may list it.
     /// </summary>
     public static AppSettings AsChoice(AppSettings settings, IReadOnlyList<(GpuVendor Vendor, IReadOnlyList<GpuOptionStatus> States)> cards)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(cards);
         var next = settings;
-        foreach (var option in cards.SelectMany(c => c.States.Select(s => (c.Vendor, s.Option, s.State))).GroupBy(s => (s.Vendor, s.Option)))
+        foreach (var option in cards.SelectMany(c => c.States.Select(s => (c.Vendor, s.Option, s.State, s.Note))).GroupBy(s => (s.Vendor, s.Option)))
         {
             var ticks = option.Select(s => s.State switch
             {
-                GpuOptionState.On => true,
+                GpuOptionState.On => s.Note != GpuOptionStateNote.MakersSetup,
                 GpuOptionState.Unknown => (bool?)null,
                 _ => false,
             }).Distinct().ToList();

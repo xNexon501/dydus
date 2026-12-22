@@ -223,6 +223,9 @@
   <data name="Confirm_CardWhat" xml:space="preserve">
     <value>Only the display driver and its HDMI sound driver, no {0} apps.</value>
   </data>
+  <data name="Confirm_CardWhatApp" xml:space="preserve">
+    <value>The display driver, its HDMI sound driver and the AMD Software app.</value>
+  </data>
   <data name="Summary_RestartHere" xml:space="preserve">
     <value>Restart Windows to finish. With the button below DYDUŚ opens once by itself afterwards.</value>
   </data>
@@ -512,7 +515,7 @@
     <value>Graphics card drivers</value>
   </data>
   <data name="Gpu_StartBody.Text" xml:space="preserve">
-    <value>DYDUŚ asks NVIDIA and AMD for the newest driver for your graphics card, and the Microsoft Update Catalog for Intel's. It installs only the display driver (for NVIDIA and AMD also the card's HDMI audio driver), without the vendor's apps. "Scan my PC" on the Drivers tab checks this too.</value>
+    <value>DYDUŚ asks NVIDIA and AMD for the newest driver for your graphics card, and the Microsoft Update Catalog for Intel's. By default it installs only the display driver (for NVIDIA and AMD also the card's HDMI audio driver), without the vendor's apps. "Scan my PC" on the Drivers tab checks this too.</value>
   </data>
   <data name="Gpu_CheckButton.Content" xml:space="preserve">
     <value>Check graphics drivers</value>
@@ -524,7 +527,7 @@
     <value>Graphics card</value>
   </data>
   <data name="Gpu_WhatIsInstalled.Text" xml:space="preserve">
-    <value>Only the display driver and the HDMI audio driver are installed, without the maker's apps.</value>
+    <value>By default only the display driver and the HDMI audio driver are installed, without the maker's apps.</value>
   </data>
   <data name="Gpu_CheckAgain.Content" xml:space="preserve">
     <value>Check again</value>
@@ -609,6 +612,9 @@
   </data>
   <data name="Gpu_ConfirmBody" xml:space="preserve">
     <value>Only the display driver and the card's HDMI audio driver are installed, with the helper components the driver package itself brings, but no {0} apps. A restore point is created first. The screen may go dark for a moment during the install.</value>
+  </data>
+  <data name="Gpu_ConfirmBodyApp" xml:space="preserve">
+    <value>The display driver, the card's HDMI audio driver and the AMD Software app are installed, with the helper components the driver package itself brings. A restore point is created first. The screen may go dark for a moment during the install.</value>
   </data>
   <data name="Gpu_RunTitle" xml:space="preserve">
     <value>Installing {0}</value>
