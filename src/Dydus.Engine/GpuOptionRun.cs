@@ -485,7 +485,7 @@ public static class GpuOptionRun
             (result, message) = (InstallResult.Failed, ex.Message);
         }
 
-        record(Entry(history, card, GpuOption.AmdSoftware, [], source, result, message, point));
+        record(Entry(history, AsItIsNow(card, calls), GpuOption.AmdSoftware, [], source, result, message, point));
     }
 
     private static bool IsMakersApp(GpuOptionCalls calls)
@@ -526,6 +526,20 @@ public static class GpuOptionRun
         }
     }
 
+    /// <summary>The card with its name of now. WHY: before the install a card without its maker's driver has only a nameless device.</summary>
+    private static Device AsItIsNow(Device card, GpuOptionCalls calls)
+    {
+        try
+        {
+            return calls.Scan().FirstOrDefault(d => Same(d.InstanceId, card.InstanceId)) ?? card;
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            // The name from before does too.
+            return card;
+        }
+    }
+
     /// <summary>
     /// Takes the parts the user does not want out of Windows, where an earlier install put them. A driver install itself
     /// already went without them. WHY saved first: an undo adds the part of this very release. One that can't be saved stays.
@@ -544,16 +558,7 @@ public static class GpuOptionRun
             return;
         }
 
-        try
-        {
-            // WHY read again: before the install a card without its maker's driver has only a nameless device.
-            card = calls.Scan().FirstOrDefault(d => Same(d.InstanceId, card.InstanceId)) ?? card;
-        }
-        catch (System.ComponentModel.Win32Exception)
-        {
-            // The name from before does too.
-        }
-
+        card = AsItIsNow(card, calls);
         foreach (var (part, infPath) in parts)
         {
             string id = history.Current.NewId(DateTimeOffset.Now);

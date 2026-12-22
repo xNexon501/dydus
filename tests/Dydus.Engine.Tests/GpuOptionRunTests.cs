@@ -1020,6 +1020,16 @@ public sealed class GpuOptionRunTests : IDisposable
     }
 
     [Fact]
+    public void App_IsRecordedWithTheNameTheCardHasAfterTheDriver()
+    {
+        var nameless = _devices[0] with { FriendlyName = null };
+
+        GpuOptionRun.InstallApp(nameless, "Driver 1", _history, null, Calls() with { InstallApp = () => AmdAppResult.Installed }, null, Record);
+
+        Assert.Equal("AMD Radeon RX 6800 XT", Assert.Single(_recorded).DeviceName);
+    }
+
+    [Fact]
     public async Task App_GoesInAfterThePartsAreGone()
     {
         // Its MSI writes the autostart entry of noise suppression, which is cleaned up only when the part is not there.
