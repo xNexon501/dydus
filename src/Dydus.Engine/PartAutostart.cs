@@ -46,8 +46,9 @@ internal static partial class PartAutostart
         }
 
         var entries = Read(FolderOf(part)!);
-        if (entries.Count > 0 && DriverBackup.OpenEntry(backupFolder) is { } folder)
+        if (entries.Count > 0)
         {
+            var folder = DriverBackup.OpenEntry(backupFolder) ?? throw new IOException("the backup folder is gone");
             File.WriteAllText(Path.Combine(folder.FullName, FileName), Serialize(entries));
         }
     }

@@ -46,6 +46,7 @@ internal static class PhysX
         }
 
         var temp = SecureDirectory.CreateUnique("work");
+        bool stillRuns = false;
         try
         {
             // The library is 32-bit, so it needs the 32-bit rundll32.
@@ -53,6 +54,7 @@ internal static class PhysX
 
             // WHY the comma with the function: quoted together with the path, rundll32 finds neither and waits in an error box (seen in a VM).
             var run = InstallerProcess.RunAsync(rundll, [library, ",UninstallPackage", "Display.PhysX", "-silent"], temp.FullName, _timeout).GetAwaiter().GetResult();
+            stillRuns = run.TimedOut;
 
             // WHY the list of apps decides and not the exit code: rundll32 also ends with 0 when it could not start the function.
             return IsInstalled()
@@ -61,7 +63,11 @@ internal static class PhysX
         }
         finally
         {
-            DeleteWork(temp);
+            // WHY kept then: it still works with its files there.
+            if (!stillRuns)
+            {
+                DeleteWork(temp);
+            }
         }
     }
 
