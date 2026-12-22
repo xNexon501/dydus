@@ -204,6 +204,37 @@ public class CatalogClientTests
     }
 
     [Fact]
+    public async Task ConnectionLostBeforeTheFirstAnswer_IsForgottenOnceOneComes()
+    {
+        // "slow" is on its way while "lost" fails twice; its answer shows that there is a connection.
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var client = FastClient(new SlowHandler(release.Task));
+        var slow = Get(client, "slow");
+        await Assert.ThrowsAsync<SourceException>(() => Get(client, "lost"));
+        release.SetResult();
+
+        Assert.Equal("ok", await slow);
+        Assert.Equal("ok", await Get(client, "next"));
+    }
+
+    private sealed class SlowHandler(Task release) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            switch (request.RequestUri!.Query)
+            {
+                case "?q=lost":
+                    throw new HttpRequestException(HttpRequestError.ConnectionError);
+                case "?q=slow":
+                    await release;
+                    break;
+            }
+
+            return FakeHandler.Html("ok");
+        }
+    }
+
+    [Fact]
     public async Task OneLostConnection_DoesNotStopTheOthers()
     {
         var handler = new FakeHandler(uri => uri.Query == "?q=lost" ? throw new HttpRequestException(HttpRequestError.ConnectionError) : FakeHandler.Html("ok"));
@@ -223,6 +254,54 @@ public class CatalogClientTests
 
         Assert.Equal("ok", await Get(client));
         Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public async Task ServerThatNeverAnswers_IsLeftForAnotherConnectionSoon()
+    {
+        using var handler = new StallingHandler();
+        using var client = new CatalogClient(handler, slowdown: TimeSpan.Zero, firstTimeout: TimeSpan.FromMilliseconds(50));
+
+        Assert.Equal("ok", await Get(client).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        Assert.Equal(2, handler.Calls);
+    }
+
+    /// <summary>The first request gets no answer at all.</summary>
+    private sealed class StallingHandler : HttpMessageHandler
+    {
+        public int Calls { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (++Calls == 1)
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            }
+
+            return FakeHandler.Html("ok");
+        }
+    }
+
+    [Fact]
+    public async Task ConnectionResetInTheMiddleOfAPage_IsTriedOnceMoreThenASourceError()
+    {
+        int calls = 0;
+        var handler = new FakeHandler(_ => ++calls == 1
+            ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new BrokenStream()) }
+            : FakeHandler.Html("ok"));
+        using var client = FastClient(handler);
+        Assert.Equal("ok", await Get(client));
+
+        using var broken = FastClient(new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new BrokenStream()) }));
+        await Assert.ThrowsAsync<SourceException>(() => Get(broken));
+    }
+
+    /// <summary>What a body is after the server closed the connection halfway.</summary>
+    internal sealed class BrokenStream : MemoryStream
+    {
+        public override bool CanSeek => false;
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => throw new IOException("reset");
     }
 
     private static HttpResponseMessage RedirectTo(Uri location) => new(HttpStatusCode.Found) { Headers = { Location = location } };

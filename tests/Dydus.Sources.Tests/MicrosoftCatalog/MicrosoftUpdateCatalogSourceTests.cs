@@ -288,8 +288,9 @@ public sealed partial class MicrosoftUpdateCatalogSourceTests : IDisposable
 
         var found = await source.FindAsync([device], _win11, leaveOut: null, searched: null, Ct);
 
+        // Most of its drivers were never looked at, so "nothing found" would be wrong.
         Assert.Empty(found[device].Candidates);
-        Assert.Null(found[device].Error);
+        Assert.NotNull(found[device].Error);
         Assert.Equal(MicrosoftUpdateCatalogSource.MaxDetailsPages, catalog.Requests.Count(u => u.AbsolutePath == "/ScopedViewInline.aspx"));
     }
 
@@ -353,7 +354,37 @@ public sealed partial class MicrosoftUpdateCatalogSourceTests : IDisposable
     }
 
     [Fact]
-    public async Task SkippedSearch_CountsAsNoResults()
+    public async Task NewestUpdateWithoutADescription_IsReadFromItsDetailsPage()
+    {
+        // The service doesn't know the newest one; the older one it does know must not win because of that.
+        var newest = Driver(Fixtures.Ax210Subsys, "24.40.0.4", [], described: false);
+        Driver(Fixtures.Ax210Subsys, "24.30.0.1", [Fixtures.Ax210Subsys], date: "2026-03-01");
+        using var catalog = new FakeHandler(uri => FakeHandler.Html(uri.AbsolutePath == "/Search.aspx" ? Page(Query(uri)) : DetailsPageOf(uri)));
+        using var source = Source(catalog);
+        var device = OlderAx210();
+
+        var found = await source.FindCandidatesAsync(device, _win11, Ct);
+
+        Assert.Equal(newest.ToString(), Best(device, found)?.Candidate.Id);
+    }
+
+    [Fact]
+    public async Task PageFullOfOneDate_SecondSearchBusy_IsNotUpToDate()
+    {
+        for (int i = 0; i < MicrosoftUpdateCatalogSource.RowsPerPage; i++)
+        {
+            Driver(Subsys, "1.0", [Subsys], date: "1968-07-18");
+        }
+
+        using var catalog = new FakeHandler(uri => FakeHandler.Html(Query(uri).EndsWith("|version", StringComparison.Ordinal) ? Fixtures.SearchBusy : Page(Query(uri))));
+        using var source = Source(catalog);
+        var device = Dev(match: Subsys);
+
+        Assert.IsType<SourceBusyException>((await source.FindAsync([device], _win11, leaveOut: null, searched: null, Ct))[device].Error);
+    }
+
+    [Fact]
+    public async Task SkippedSearch_IsAnErrorOnlyWithoutAnUpdate()
     {
         var pace = new CatalogPace();
         pace.Skip(new Uri(CatalogClient.BaseUri, MicrosoftUpdateCatalogSource.SearchUrl(Subsys)).AbsoluteUri);
@@ -366,6 +397,13 @@ public sealed partial class MicrosoftUpdateCatalogSourceTests : IDisposable
         Assert.Null(found[device].Error);
         Assert.NotNull(Best(device, found[device].Candidates));
         Assert.Equal([General], Searches);
+
+        // Nothing newer under the other ID: that is not the whole answer.
+        var newer = device with { Driver = device.Driver! with { Version = "5.0" } };
+        using var again = Source(pace: pace);
+        var error = (await again.FindAsync([newer], _win11, leaveOut: null, searched: null, Ct))[newer].Error;
+        Assert.NotNull(error);
+        Assert.IsNotType<SourceBusyException>(error);
     }
 
     [Fact]

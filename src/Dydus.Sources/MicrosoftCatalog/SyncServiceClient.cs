@@ -25,9 +25,10 @@ internal sealed class SyncServiceClient : IDisposable
 
     /// <summary>
     /// The revisions to ask for. WHY a list: a request names an exact revision, and the catalog doesn't say which one it
-    /// shows. Of one month's 37,946 drivers 34,868 were at 200, all others but one at 201 to 203 (2026-12-22).
+    /// shows. Of one month's 37,946 drivers 34,868 were at 200, all others but one at 201 to 204; those for Windows 10 and
+    /// 11 from 2015 to 2026 were all at 200 to 205 (2026-12-22). Older Windows versions have 100 to 105 and are never asked for.
     /// </summary>
-    private static readonly int[] _revisions = [200, 201, 202, 203, 204, 205, 1, 100, 101];
+    private static readonly int[] _revisions = [200, 201, 202, 203, 204, 205, 206, 1];
 
     private const string Namespace = "http://www.microsoft.com/SoftwareDistribution";
     private const string AuthNamespace = Namespace + "/Server/DssAuthWebService";
@@ -44,7 +45,15 @@ internal sealed class SyncServiceClient : IDisposable
     private readonly Action<string>? _log;
     private readonly SemaphoreSlim _gate = new(MaxConcurrentRequests);
     private readonly Lock _loginLock = new();
-    private Task<XElement>? _login;
+    private Task<Login>? _login;
+    private volatile bool _answered;
+    private volatile SourceException? _unreachable;
+
+    /// <summary>WHY the texts and not a finished element: an XML element has one parent, and several requests run at once.</summary>
+    private sealed record Login(string Expiration, string EncryptedData)
+    {
+        public XElement ToXml() => new(_sync + "cookie", new XElement(_sync + "Expiration", Expiration), new XElement(_sync + "EncryptedData", EncryptedData));
+    }
 
     public SyncServiceClient(HttpMessageHandler? handler = null, Action<string>? log = null)
     {
@@ -53,6 +62,7 @@ internal sealed class SyncServiceClient : IDisposable
             AllowAutoRedirect = false,
             UseCookies = false,
             AutomaticDecompression = DecompressionMethods.All,
+            ConnectTimeout = CatalogClient.ConnectTimeout,
         };
         _http = new HttpClient(handler, disposeHandler: true) { Timeout = _timeout };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd($"{ProductInfo.AsciiName}/{ProductInfo.Version}");
@@ -123,7 +133,7 @@ internal sealed class SyncServiceClient : IDisposable
             var cookie = await login.ConfigureAwait(false);
             var body = new XElement(
                 _sync + "GetUpdateData",
-                cookie,
+                cookie.ToXml(),
                 new XElement(
                     _sync + "updateIds",
                     ids.Select(id => new XElement(
@@ -163,7 +173,7 @@ internal sealed class SyncServiceClient : IDisposable
         }
     }
 
-    private Task<XElement> LoginAsync(CancellationToken ct)
+    private Task<Login> LoginAsync(CancellationToken ct)
     {
         lock (_loginLock)
         {
@@ -172,7 +182,7 @@ internal sealed class SyncServiceClient : IDisposable
         }
     }
 
-    private void ForgetLogin(Task<XElement> used)
+    private void ForgetLogin(Task<Login> used)
     {
         lock (_loginLock)
         {
@@ -183,7 +193,7 @@ internal sealed class SyncServiceClient : IDisposable
         }
     }
 
-    private async Task<XElement> LoginOnceAsync(CancellationToken ct)
+    private async Task<Login> LoginOnceAsync(CancellationToken ct)
     {
         string account = Guid.NewGuid().ToString("D");
         var first = await PostForXmlAsync(
@@ -204,10 +214,7 @@ internal sealed class SyncServiceClient : IDisposable
                         new XElement(_sync + "CookieData", Value(first, "CookieData")))),
                 new XElement(_sync + "protocolVersion", "1.20")),
             ct).ConfigureAwait(false);
-        return new XElement(
-            _sync + "cookie",
-            new XElement(_sync + "Expiration", Value(second, "Expiration")),
-            new XElement(_sync + "EncryptedData", Value(second, "EncryptedData")));
+        return new Login(Value(second, "Expiration"), Value(second, "EncryptedData"));
     }
 
     private static string Value(XDocument answer, string name) =>
@@ -239,6 +246,12 @@ internal sealed class SyncServiceClient : IDisposable
         {
             for (int attempt = 1; ; attempt++)
             {
+                if (_unreachable is { } down && !_answered)
+                {
+                    // WHY remembered: a firewall that drops the requests would make every further one wait for its timeout.
+                    throw new SourceException(down.Message, down.InnerException!);
+                }
+
                 try
                 {
                     // WHY our own deadline: with ResponseHeadersRead, HttpClient.Timeout only covers the headers.
@@ -253,6 +266,7 @@ internal sealed class SyncServiceClient : IDisposable
                     }
 
                     var content = await HttpBody.ReadAsync(response.Content, MaxResponseBytes, ServiceName, deadline.Token).ConfigureAwait(false);
+                    _answered = true;
                     return response.StatusCode == HttpStatusCode.OK
                         ? (content, null)
                         : (null, Encoding.UTF8.GetString(content.GetBuffer(), 0, (int)content.Length));
@@ -263,7 +277,13 @@ internal sealed class SyncServiceClient : IDisposable
                 }
                 catch (Exception ex) when (CatalogClient.IsTransient(ex, cancellationToken))
                 {
-                    throw new SourceException($"{ServiceName} request failed ({ex.Message})", ex);
+                    var failure = new SourceException($"{ServiceName} request failed ({ex.Message})", ex);
+                    if (!_answered)
+                    {
+                        _unreachable = failure;
+                    }
+
+                    throw failure;
                 }
             }
         }

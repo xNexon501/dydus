@@ -38,6 +38,16 @@ internal sealed class CatalogClient : IDisposable
     /// <summary>The wait before a request's third try; the fourth waits twice as long. The second goes out at once, on another connection.</summary>
     public static readonly TimeSpan DefaultSlowdown = TimeSpan.FromSeconds(2);
 
+    /// <summary>For the connection alone. WHY shorter than an answer may take: a firewall that drops requests never says no.</summary>
+    internal static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// For the first try of a request; the second gets the whole <see cref="_timeout"/>. WHY so short: an answer takes about
+    /// a second, but now and then a server never gives one, and the check waited a full minute for that single request
+    /// (seen 2026-12-22). On another connection it is there at once.
+    /// </summary>
+    internal static readonly TimeSpan DefaultFirstTimeout = TimeSpan.FromSeconds(10);
+
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan _minBlockWait = TimeSpan.FromSeconds(1);
 
@@ -45,6 +55,7 @@ internal sealed class CatalogClient : IDisposable
     private readonly ResponseCache? _cache;
     private readonly SemaphoreSlim _gate = new(MaxConcurrentRequests);
     private readonly TimeSpan _slowdown;
+    private readonly TimeSpan _firstTimeout;
     private readonly CatalogPace _pace;
     private readonly Action<string>? _log;
     private readonly Func<TimeSpan, CancellationToken, Task>? _waitWhileBlocked;
@@ -60,7 +71,8 @@ internal sealed class CatalogClient : IDisposable
         TimeSpan? slowdown = null,
         CatalogPace? pace = null,
         Action<string>? log = null,
-        Func<TimeSpan, CancellationToken, Task>? waitWhileBlocked = null)
+        Func<TimeSpan, CancellationToken, Task>? waitWhileBlocked = null,
+        TimeSpan? firstTimeout = null)
     {
         // WHY no redirects: a redirect could leave the allowlisted host; the catalog doesn't redirect
         // normal pages, so any 3xx is treated as an error.
@@ -73,6 +85,7 @@ internal sealed class CatalogClient : IDisposable
             UseCookies = false,
             AutomaticDecompression = DecompressionMethods.All,
             PooledConnectionLifetime = TimeSpan.Zero,
+            ConnectTimeout = ConnectTimeout,
         };
         _http = new HttpClient(handler, disposeHandler: true)
         {
@@ -83,6 +96,7 @@ internal sealed class CatalogClient : IDisposable
         _http.DefaultRequestHeaders.UserAgent.ParseAdd($"{ProductInfo.AsciiName}/{ProductInfo.Version}");
         _cache = cache;
         _slowdown = slowdown ?? DefaultSlowdown;
+        _firstTimeout = firstTimeout ?? DefaultFirstTimeout;
         _pace = pace ?? new CatalogPace();
         _log = log;
         _waitWhileBlocked = waitWhileBlocked;
@@ -193,7 +207,7 @@ internal sealed class CatalogClient : IDisposable
             for (int attempt = 1; ; attempt++)
             {
                 await WaitForTurnAsync(uri, cancellationToken).ConfigureAwait(false);
-                if (_unreachable is { } down)
+                if (_unreachable is { } down && !_answered)
                 {
                     // WHY not tried again: without a connection every further request fails the same way.
                     throw new SourceException(down.Message, down.InnerException!);
@@ -204,7 +218,7 @@ internal sealed class CatalogClient : IDisposable
                 {
                     // WHY our own deadline: with ResponseHeadersRead, HttpClient.Timeout only covers the headers.
                     using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                    deadline.CancelAfter(_timeout);
+                    deadline.CancelAfter(attempt == 1 ? _firstTimeout : _timeout);
                     using var request = new HttpRequestMessage(form is null ? HttpMethod.Get : HttpMethod.Post, uri);
                     if (form is not null)
                     {
@@ -238,7 +252,7 @@ internal sealed class CatalogClient : IDisposable
                 }
                 catch (Exception ex) when (attempt < 2 && IsTransient(ex, cancellationToken))
                 {
-                    // retry
+                    _log?.Invoke($"no answer, trying once more on another connection ({ex.GetType().Name}): {uri}");
                 }
                 catch (Exception ex) when (IsTransient(ex, cancellationToken))
                 {
@@ -342,7 +356,8 @@ internal sealed class CatalogClient : IDisposable
 
     /// <summary>A network failure worth one more try, not the caller's own cancel.</summary>
     internal static bool IsTransient(Exception ex, CancellationToken cancellationToken) =>
-        ex is HttpRequestException or HttpIOException
+        // IOException: the connection was reset while the body was being read. InvalidDataException: its compressed data broke off.
+        ex is HttpRequestException or IOException or InvalidDataException
         || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested);
 
     public void Dispose()

@@ -247,4 +247,36 @@ public class SyncServiceTests
         service.Down = null;
         Assert.Single((await client.GetAsync([id], TestContext.Current.CancellationToken)).Updates);
     }
+
+    [Fact]
+    public async Task Client_ManyPartsAtOnce_ShareOneLogin()
+    {
+        // An XML element belongs to one document; requests built at the same time must not share the login's.
+        for (int round = 0; round < 40; round++)
+        {
+            using var service = new FakeSyncService();
+            var ids = Enumerable.Range(0, SyncServiceClient.UpdatesPerRequest * 4).Select(_ => service.Add("A (1.0)", "1.0", "2026-01-01", [@"PCI\A"])).ToList();
+            using var client = new SyncServiceClient(service);
+
+            var (updates, error) = await client.GetAsync(ids, TestContext.Current.CancellationToken);
+
+            Assert.Null(error);
+            Assert.Equal(ids.Count, updates.Count);
+            Assert.Equal(1, service.Logins);
+        }
+    }
+
+    [Fact]
+    public async Task Client_NothingAnswers_IsFoundOutOnce()
+    {
+        using var service = new FakeSyncService { Unreachable = new HttpRequestException(HttpRequestError.ConnectionError) };
+        using var client = new SyncServiceClient(service);
+
+        Assert.NotNull((await client.GetAsync([Guid.NewGuid()], TestContext.Current.CancellationToken)).Error);
+        int before = service.Requests;
+        Assert.NotNull((await client.GetAsync([Guid.NewGuid()], TestContext.Current.CancellationToken)).Error);
+
+        Assert.Equal(2, before);
+        Assert.Equal(before, service.Requests);
+    }
 }

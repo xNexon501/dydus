@@ -23,6 +23,12 @@ internal sealed class FakeSyncService : HttpMessageHandler
     /// <summary>Set: every request gets this status and no body.</summary>
     public HttpStatusCode? Down { get; set; }
 
+    /// <summary>Set: every request fails with this, as if nothing answered.</summary>
+    public Exception? Unreachable { get; set; }
+
+    /// <summary>Every request that arrived, logins too.</summary>
+    public int Requests { get; private set; }
+
     /// <summary>The next requests for updates get this fault text instead of an answer.</summary>
     public Queue<string> Faults { get; } = new();
 
@@ -80,6 +86,12 @@ internal sealed class FakeSyncService : HttpMessageHandler
         string body = await request.Content!.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         lock (_updates)
         {
+            Requests++;
+            if (Unreachable is { } failure)
+            {
+                throw failure;
+            }
+
             return Down is { } status ? new HttpResponseMessage(status) : Answer(request.Headers.GetValues("SOAPAction").Single().Trim('"').Split('/')[^1], XDocument.Parse(body));
         }
     }
