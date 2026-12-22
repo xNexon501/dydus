@@ -164,7 +164,7 @@ public sealed partial class HistoryRow : HistoryItem
     {
         if (e.Option is not null)
         {
-            return OptionText.Result(e, PendingRestart.IsDue(e, Activity.WindowsStarted));
+            return OptionText.Result(e, PendingRestart.IsDue(e, RunningWindows.Now));
         }
 
         // WHY the engine's message as is for a rollback: there are no plain words for those; for an install it is in the details.
@@ -186,7 +186,7 @@ public sealed partial class HistoryRow : HistoryItem
 
     /// <summary>WHY only until Windows was restarted: the entry stays in the history for good, the restart doesn't stay due.</summary>
     private static string RestartText(HistoryEntry e) =>
-        PendingRestart.IsDue(e, Activity.WindowsStarted) ? Strings.Get("Summary_RestartToFinish") : "";
+        PendingRestart.IsDue(e, RunningWindows.Now) ? Strings.Get("Summary_RestartToFinish") : "";
 
     /// <summary>WHY not always the device's own name: without a driver it has only its bus's, or that of Windows' basic driver.</summary>
     internal static string NameOf(HistoryEntry e) =>

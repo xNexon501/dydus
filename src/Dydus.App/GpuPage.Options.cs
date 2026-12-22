@@ -116,7 +116,7 @@ public sealed partial class GpuPage
 
     private static List<GpuVendor> RestartFirst(InstallHistory? history) => history is null
         ? []
-        : [.. Enum.GetValues<GpuVendor>().Where(v => GpuOptionRun.DriverWaitsForRestart(history, v, Activity.WindowsStarted))];
+        : [.. Enum.GetValues<GpuVendor>().Where(v => GpuOptionRun.DriverWaitsForRestart(history, v, RunningWindows.Now))];
 
     private void OnApplyClick(object sender, RoutedEventArgs e)
     {

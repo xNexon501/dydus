@@ -348,7 +348,7 @@ public sealed class GpuOptionRunTests : IDisposable
         Assert.Equal(InstallResult.Failed, _recorded[0].Result);
     }
 
-    private RollbackOutcome Undo(HistoryEntry entry) => GpuOptionRun.Undo(_history, entry, Calls(), DateTimeOffset.Now.AddHours(-1));
+    private RollbackOutcome Undo(HistoryEntry entry) => GpuOptionRun.Undo(_history, entry, Calls(), new RunningWindows(DateTimeOffset.Now.AddHours(-1), null));
 
     [Fact]
     public void Undo_PutsTheOldValuesBack_Once()
@@ -658,7 +658,7 @@ public sealed class GpuOptionRunTests : IDisposable
     {
         var now = DateTimeOffset.Now;
         _history.Add(new HistoryEntry("d", now, CardId, "Card", @"PCI\VEN_1002&DEV_73BF", new("1.0", null, null, null), new("2.0", null, null, null), null, "Driver 1", result, null, null));
-        Assert.Equal(expected, GpuOptionRun.DriverWaitsForRestart(_history.Current, vendor, now.AddHours(startedHours)));
+        Assert.Equal(expected, GpuOptionRun.DriverWaitsForRestart(_history.Current, vendor, new RunningWindows(now.AddHours(startedHours), null)));
     }
 
     [Fact]
@@ -666,7 +666,7 @@ public sealed class GpuOptionRunTests : IDisposable
     {
         Apply(GpuOption.OverlaysOff);
         Assert.Equal(InstallResult.RebootRequired, _recorded[0].Result);
-        Assert.False(GpuOptionRun.DriverWaitsForRestart(_history.Current, GpuVendor.Amd, DateTimeOffset.Now.AddHours(-1)));
+        Assert.False(GpuOptionRun.DriverWaitsForRestart(_history.Current, GpuVendor.Amd, new RunningWindows(DateTimeOffset.Now.AddHours(-1), null)));
     }
 
     [Fact]

@@ -289,10 +289,10 @@ public static class GpuOptionRun
     /// Whether a driver of this maker's card still waits for a restart of Windows. WHY asked before "Apply": until then the
     /// settings would go to the driver that is on its way out.
     /// </summary>
-    public static bool DriverWaitsForRestart(InstallHistory history, GpuVendor vendor, DateTimeOffset windowsStarted)
+    public static bool DriverWaitsForRestart(InstallHistory history, GpuVendor vendor, RunningWindows windows)
     {
         ArgumentNullException.ThrowIfNull(history);
-        return history.Entries.Any(e => e.Option is null && VendorOf(e) == vendor && PendingRestart.IsDue(e, windowsStarted));
+        return history.Entries.Any(e => e.Option is null && VendorOf(e) == vendor && PendingRestart.IsDue(e, windows));
     }
 
     /// <summary>
@@ -512,9 +512,9 @@ public static class GpuOptionRun
     /// Puts back what an option changed, and records it. Never throws for what Windows answers: that becomes the entry's
     /// message.
     /// </summary>
-    public static RollbackOutcome Undo(HistoryFile history, HistoryEntry entry) => Undo(history, entry, GpuOptionCalls.Windows, PendingRestart.WindowsStarted);
+    public static RollbackOutcome Undo(HistoryFile history, HistoryEntry entry) => Undo(history, entry, GpuOptionCalls.Windows, RunningWindows.Now);
 
-    internal static RollbackOutcome Undo(HistoryFile history, HistoryEntry entry, GpuOptionCalls calls, DateTimeOffset windowsStarted)
+    internal static RollbackOutcome Undo(HistoryFile history, HistoryEntry entry, GpuOptionCalls calls, RunningWindows windows)
     {
         ArgumentNullException.ThrowIfNull(history);
         ArgumentNullException.ThrowIfNull(entry);
@@ -525,7 +525,7 @@ public static class GpuOptionRun
         {
             undone = UndoEntry(history, entry, InstallResult.Failed, "this option was changed again later, so only the newest change can be undone");
         }
-        else if (GpuSetting.Of(option) is { Place: not GpuSettingPlace.Machine } && VendorOf(entry) is { } vendor && DriverWaitsForRestart(history.Current, vendor, windowsStarted))
+        else if (GpuSetting.Of(option) is { Place: not GpuSettingPlace.Machine } && VendorOf(entry) is { } vendor && DriverWaitsForRestart(history.Current, vendor, windows))
         {
             // WHY not now: the setting belongs to the driver, and the one that still runs is on its way out.
             undone = UndoEntry(history, entry, InstallResult.Failed, "a graphics driver waits for a restart of Windows, restart first and then undo this");

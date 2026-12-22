@@ -184,6 +184,7 @@ internal static class AmdDriverInstall
         try
         {
             backup = DriverBackup.Backup(device, entryId);
+            history.BeginInstall(Updater.Entry(history, device, package.Offer, source, backup, InstallResult.Failed, null, point, entryId));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {

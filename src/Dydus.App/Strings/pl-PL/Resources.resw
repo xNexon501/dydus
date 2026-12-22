@@ -1904,6 +1904,9 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   <data name="Reason_BackupFailed" xml:space="preserve">
     <value>Nie udało się zrobić kopii obecnego sterownika, więc nie został wymieniony.</value>
   </data>
+  <data name="Reason_Interrupted" xml:space="preserve">
+    <value>DYDUŚ albo Windows przestał działać w trakcie instalacji. Przeskanuj komputer jeszcze raz, żeby zobaczyć, co ma teraz to urządzenie.</value>
+  </data>
   <data name="Reason_DeviceProblem" xml:space="preserve">
     <value>Zainstalowano, ale Windows zgłasza problem: {0}.</value>
   </data>

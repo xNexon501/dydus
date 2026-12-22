@@ -162,11 +162,8 @@ internal static class Activity
     /// </summary>
     public static bool RestartDue { get; set; }
 
-    /// <inheritdoc cref="PendingRestart.WindowsStarted"/>
-    public static DateTimeOffset WindowsStarted => PendingRestart.WindowsStarted;
-
     /// <summary>Takes over a restart an earlier start of the app still waits for.</summary>
-    public static void ReadRestartDue(InstallHistory? history) => RestartDue |= history is not null && PendingRestart.IsDue(history, WindowsStarted);
+    public static void ReadRestartDue(InstallHistory? history) => RestartDue |= history is not null && PendingRestart.IsDue(history, RunningWindows.Now);
 
     /// <summary>The user closed the window while busy: it closes once the run ends; no automatic restart then.</summary>
     public static bool CloseWhenDone { get; set; }

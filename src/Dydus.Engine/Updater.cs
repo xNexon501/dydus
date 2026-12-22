@@ -683,6 +683,7 @@ public static class Updater
             try
             {
                 backup = calls.Backup(device, entryId);
+                history.BeginInstall(Entry(history, device, package.Offer, source, backup, InstallResult.Failed, null, point, entryId));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
             {

@@ -1,22 +1,43 @@
+using System.ComponentModel;
+using System.Text;
+using System.Text.Json;
+using Dydus.Core.Drivers;
+using Dydus.Core.Hardware;
 using Dydus.Core.History;
 using Dydus.Windows;
 
 namespace Dydus.Engine;
 
-/// <summary>The install history on disk: every added entry is saved at once, so a crash loses at most the current install.</summary>
+/// <summary>
+/// The install history on disk: every added entry is saved at once, and an install is noted before it starts
+/// (<see cref="BeginInstall"/>), so also one that a crash cut off has its entry and its way back.
+/// </summary>
 public sealed class HistoryFile
 {
+    /// <summary>History message (or its start) of an install during which DYDUŚ or Windows stopped.</summary>
+    public const string InterruptedReason = "DYDUŚ or Windows stopped during this install";
+
+    private readonly Func<string?> _session;
     private string? _run;
 
-    private HistoryFile(string path, InstallHistory history)
+    /// <summary>The note of an install that was cut off is still on the disk; the next save makes it unneeded.</summary>
+    private bool _hasOldNote;
+
+    /// <summary>The note of the install that runs now, see <see cref="BeginInstall"/>.</summary>
+    private (string EntryId, FileStream File)? _note;
+
+    private HistoryFile(string path, InstallHistory history, Func<string?> session)
     {
         Path = path;
         Current = history;
+        _session = session;
     }
 
     public string Path { get; }
 
     public InstallHistory Current { get; private set; }
+
+    private string NotePath => System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Path)!, "installing.json");
 
     /// <summary>
     /// Opens the history through <see cref="SecureDirectory.Ensure"/> (admin-only, not a link) and loads it.
@@ -29,9 +50,11 @@ public sealed class HistoryFile
         try
         {
             string path = System.IO.Path.Combine(SecureDirectory.Ensure("history").FullName, "history.json");
-            return new HistoryFile(path, InstallHistory.Load(path));
+            var file = new HistoryFile(path, InstallHistory.Load(path), WindowsSession.Mark);
+            file.ReadInterrupted(DeviceScanner.Scan);
+            return file;
         }
-        catch (Exception ex) when (ex is InvalidDataException or System.Text.Json.JsonException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is InvalidDataException or JsonException or IOException or UnauthorizedAccessException)
         {
             error = ex.Message;
             return null;
@@ -39,7 +62,12 @@ public sealed class HistoryFile
     }
 
     /// <summary>The history at <paramref name="path"/>, without the folder checks of <see cref="TryOpen"/>: for tests.</summary>
-    internal static HistoryFile OpenUnchecked(string path) => new(path, InstallHistory.Load(path));
+    internal static HistoryFile OpenUnchecked(string path, Func<IReadOnlyList<Device>>? scan = null, Func<string?>? session = null)
+    {
+        var file = new HistoryFile(path, InstallHistory.Load(path), session ?? (() => null));
+        file.ReadInterrupted(scan ?? (() => []));
+        return file;
+    }
 
     /// <summary>
     /// Adds and saves an entry. WHY the first entry's ID names the run: the file is opened once for each run (an update, a
@@ -48,9 +76,138 @@ public sealed class HistoryFile
     public void Add(HistoryEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        var next = Current.Add(entry with { Run = _run ?? entry.Id });
+        Save(Current.Add(entry with { Run = _run ?? entry.Id, Session = PendingRestart.Asked(entry) ? _session() : null }));
+        _run ??= entry.Id;
+        if (_note is { } note && note.EntryId == entry.Id)
+        {
+            _note = null;
+            note.File.Dispose();
+            DeleteNote();
+        }
+    }
+
+    /// <summary>
+    /// Notes on the disk that <paramref name="entry"/>'s install starts now; <see cref="Add"/> of the entry with the same
+    /// ID ends it. WHY: the driver's backup is made before the install and the entry written after it, so a crash in
+    /// between left a changed driver that the history knew nothing about, with no way back.
+    /// </summary>
+    /// <exception cref="IOException">The note can't be written.</exception>
+    /// <exception cref="UnauthorizedAccessException">The note can't be written.</exception>
+    public void BeginInstall(HistoryEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (_hasOldNote)
+        {
+            Save(Current);
+        }
+
+        _note?.File.Dispose();
+
+        // WHY kept open: that is how a reader tells an install that runs now from one that was cut off.
+        var note = new FileStream(NotePath, FileMode.Create, FileAccess.Write, FileShare.Read);
+        try
+        {
+            note.Write(Encoding.UTF8.GetBytes(InstallHistory.Empty.Add(entry with { Run = _run ?? entry.Id }).Serialize()));
+            note.Flush(flushToDisk: true);
+        }
+        catch
+        {
+            note.Dispose();
+            throw;
+        }
+
+        _note = (entry.Id, note);
+    }
+
+    private void Save(InstallHistory next)
+    {
         next.Save(Path);
         Current = next;
-        _run ??= entry.Id;
+        if (_hasOldNote)
+        {
+            _hasOldNote = false;
+            DeleteNote();
+        }
+    }
+
+    /// <summary>
+    /// Adds the entry of an install that was cut off. WHY not saved here: the history is also opened only to look at it,
+    /// also while a run of another process writes it; the next run saves it.
+    /// </summary>
+    private void ReadInterrupted(Func<IReadOnlyList<Device>> scan)
+    {
+        HistoryEntry? entry = null;
+        try
+        {
+            using var note = new FileStream(NotePath, FileMode.Open, FileAccess.Read, FileShare.None);
+            if (note.Length <= InstallHistory.MaxFileBytes)
+            {
+                using var reader = new StreamReader(note, Encoding.UTF8);
+                entry = InstallHistory.Deserialize(reader.ReadToEnd()).Entries is [.., var noted] ? noted : null;
+            }
+        }
+        catch (Exception ex) when (ex is InvalidDataException or JsonException)
+        {
+            // Cut off while the note was written: that install had not started yet.
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // None there (the usual case), or an install runs now and will write its entry itself.
+            return;
+        }
+
+        _hasOldNote = true;
+        if (entry is null || Current.Entries.Any(e => e.Id == entry.Id))
+        {
+            return;
+        }
+
+        IReadOnlyList<Device> now;
+        try
+        {
+            now = scan();
+        }
+        catch (Win32Exception)
+        {
+            now = [];
+        }
+
+        Current = Current.Add(AfterInterruption(entry, now));
+    }
+
+    /// <summary>
+    /// What came of an install that was cut off, from the devices as they are now. Installed only when the device runs the
+    /// driver that was going in: any other change was not this install's.
+    /// </summary>
+    internal static HistoryEntry AfterInterruption(HistoryEntry started, IReadOnlyList<Device> now)
+    {
+        var driver = now.FirstOrDefault(d => string.Equals(d.InstanceId, started.DeviceInstanceId, StringComparison.OrdinalIgnoreCase))?.Driver;
+        var version = DriverVersion.ParseOrNull(driver?.Version);
+
+        // WHY "newer" for one without a version: a graphics card maker's package names only its release beforehand.
+        bool isIn = version is not null
+            && (DriverVersion.ParseOrNull(started.New.Version) is { } wanted
+                ? version == wanted && version != DriverVersion.ParseOrNull(started.Old.Version)
+                : DriverVersion.ParseOrNull(started.Old.Version) is not { } old || version > old);
+        return isIn
+            ? started with
+            {
+                Result = InstallResult.Installed,
+                New = started.New with { Version = driver!.Version, Date = driver.Date, Provider = driver.Provider, InfName = driver.InfPath },
+                Message = InterruptedReason,
+            }
+            : started with { Result = InstallResult.Failed, Message = InterruptedReason };
+    }
+
+    /// <summary>WHY a failure is ignored: a note whose entry is in the history is skipped by its ID.</summary>
+    private void DeleteNote()
+    {
+        try
+        {
+            File.Delete(NotePath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 }

@@ -70,6 +70,10 @@ public sealed record HistoryOption(string Option, IReadOnlyList<HistoryValue> Va
 /// Set when the entry is about an advanced option of a graphics card: the driver itself did not change, and
 /// <paramref name="Old"/> and <paramref name="New"/> say nothing. Missing in files written before it existed.
 /// </param>
+/// <param name="Session">
+/// Only when a restart of Windows is needed: the mark of the Windows that ran then, so that the restart is noticed also
+/// when the clock was changed. Missing otherwise, and in files written before it existed.
+/// </param>
 public sealed record HistoryEntry(
     string Id,
     DateTimeOffset Time,
@@ -88,7 +92,8 @@ public sealed record HistoryEntry(
     string? Run = null,
     string? Kind = null,
     bool? RestartNeeded = null,
-    HistoryOption? Option = null)
+    HistoryOption? Option = null,
+    string? Session = null)
 {
     /// <summary>The entry is about the device's driver, not about an add-on or an option next to it.</summary>
     [JsonIgnore]
@@ -182,8 +187,9 @@ public sealed record InstallHistory(int SchemaVersion, IReadOnlyList<HistoryEntr
     /// </remarks>
     public void Save(string path)
     {
+        ArgumentException.ThrowIfNullOrEmpty(path);
         string temp = path + ".tmp";
-        File.WriteAllText(temp, Serialize());
+        WriteThrough(temp, Serialize());
         for (int attempt = 1; ; attempt++)
         {
             try
@@ -196,6 +202,17 @@ public sealed record InstallHistory(int SchemaVersion, IReadOnlyList<HistoryEntr
                 Thread.Sleep(_saveWait);
             }
         }
+    }
+
+    /// <summary>
+    /// Writes a file and waits until it is on the disk. WHY: a driver install can end in a crash of Windows, and a renamed
+    /// file whose content was still in memory is empty after that.
+    /// </summary>
+    public static void WriteThrough(string path, string text)
+    {
+        using var file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read);
+        file.Write(System.Text.Encoding.UTF8.GetBytes(text));
+        file.Flush(flushToDisk: true);
     }
 }
 

@@ -48,6 +48,9 @@ public enum InstallReason
     SharedId,
     BackupFailed,
 
+    /// <summary>DYDUŚ or Windows stopped in the middle of the install.</summary>
+    Interrupted,
+
     /// <summary>Installed, but Windows reports a problem with the device.</summary>
     DeviceProblem,
 }
@@ -72,6 +75,7 @@ public static partial class InstallReasons
         ($"({nameof(RejectReason.UnsupportedOs)})", InstallReason.NotForDevice),
         ("has no driver of its own (INF) for this device", InstallReason.OnlySetup),
         ("is not in the Microsoft Update Catalog", InstallReason.NotInCatalog),
+        (HistoryFile.InterruptedReason, InstallReason.Interrupted),
         ("backup failed", InstallReason.BackupFailed),
         ("no longer present", InstallReason.DeviceGone),
         ("the device is disabled", InstallReason.DeviceDisabled),

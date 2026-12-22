@@ -1,0 +1,142 @@
+using Dydus.Core.Hardware;
+using Dydus.Core.History;
+
+namespace Dydus.Engine.Tests;
+
+/// <summary>An install that a crash cut off must still have its entry, and with it the way back to the old driver.</summary>
+public sealed class HistoryFileTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("dydus-test-").FullName;
+
+    private string FilePath => Path.Combine(_dir, "history.json");
+
+    private string NotePath => Path.Combine(_dir, "installing.json");
+
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+    private static HistoryEntry Entry(string id, InstallResult result = InstallResult.Failed, string? newVersion = "2.0.0.0") => new(
+        id, DateTimeOffset.UnixEpoch, @"PCI\1", "Device", "PCI\\X", new HistoryDriver("1.0.0.0", null, null, "oem1.inf"),
+        new HistoryDriver(newVersion, null, null, null), id, "Microsoft Update Catalog x", result, null, null);
+
+    private static Device Runs(string? version) => new()
+    {
+        InstanceId = @"pci\1",
+        Driver = version is null ? null : new InstalledDriver { Version = version, InfPath = "oem2.inf", Provider = "Maker" },
+    };
+
+    /// <summary>A history whose process ended in the middle of an install: the note stays, as a crash leaves it.</summary>
+    private void CutOff(HistoryEntry entry)
+    {
+        var running = HistoryFile.OpenUnchecked(FilePath);
+        running.BeginInstall(entry);
+        string note = ReadShared(NotePath);
+        running.Add(entry);
+        File.WriteAllText(NotePath, note);
+        InstallHistory.Empty.Save(FilePath);
+    }
+
+    private static string ReadShared(string path)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var reader = new StreamReader(file);
+        return reader.ReadToEnd();
+    }
+
+    [Fact]
+    public void CutOffAfterTheDriverChanged_IsInstalledAndCanBeRolledBack()
+    {
+        CutOff(Entry("a"));
+
+        var history = HistoryFile.OpenUnchecked(FilePath, () => [Runs("2.0.0.0")]).Current;
+
+        var entry = Assert.Single(history.Entries);
+        Assert.Equal(InstallResult.Installed, entry.Result);
+        Assert.Equal("oem2.inf", entry.New.InfName);
+        Assert.Equal("a", entry.BackupFolder);
+        Assert.Equal(InstallReason.Interrupted, InstallReasons.Of(entry));
+        Assert.True(Rollback.CanRollBack(history, entry));
+    }
+
+    [Theory]
+    [InlineData("1.0.0.0")]
+    [InlineData("3.0.0.0")]
+    [InlineData(null)]
+    public void CutOffAndAnotherDriverRuns_IsAFailure(string? running)
+    {
+        CutOff(Entry("a"));
+
+        var entry = Assert.Single(HistoryFile.OpenUnchecked(FilePath, () => [Runs(running)]).Current.Entries);
+
+        Assert.Equal(InstallResult.Failed, entry.Result);
+        Assert.Equal(HistoryFile.InterruptedReason, entry.Message);
+    }
+
+    [Theory]
+    [InlineData("32.0.16.2147", InstallResult.Installed)]
+    [InlineData("1.0.0.0", InstallResult.Failed)]
+    public void CutOffWithoutAKnownVersion_ANewerDriverIsThisInstall(string running, InstallResult expected)
+    {
+        CutOff(Entry("a", newVersion: null));
+
+        Assert.Equal(expected, Assert.Single(HistoryFile.OpenUnchecked(FilePath, () => [Runs(running)]).Current.Entries).Result);
+    }
+
+    [Fact]
+    public void OnlyLookingChangesNothing_TheNextRunSavesIt()
+    {
+        CutOff(Entry("a"));
+        HistoryFile.OpenUnchecked(FilePath, () => [Runs("2.0.0.0")]);
+        Assert.Empty(InstallHistory.Load(FilePath).Entries);
+        Assert.True(File.Exists(NotePath));
+
+        HistoryFile.OpenUnchecked(FilePath, () => [Runs("2.0.0.0")]).Add(Entry("b"));
+
+        Assert.Equal(["a", "b"], InstallHistory.Load(FilePath).Entries.Select(e => e.Id));
+        Assert.False(File.Exists(NotePath));
+    }
+
+    [Fact]
+    public void ANewInstallDoesNotLoseTheOneCutOffBefore()
+    {
+        CutOff(Entry("a"));
+
+        var history = HistoryFile.OpenUnchecked(FilePath, () => [Runs("2.0.0.0")]);
+        history.BeginInstall(Entry("b"));
+
+        Assert.Equal("a", Assert.Single(InstallHistory.Load(FilePath).Entries).Id);
+        history.Add(Entry("b"));
+        Assert.False(File.Exists(NotePath));
+    }
+
+    [Fact]
+    public void WhileAnInstallRuns_AReaderDoesNotCallItCutOff()
+    {
+        var running = HistoryFile.OpenUnchecked(FilePath);
+        running.BeginInstall(Entry("a"));
+
+        Assert.Empty(HistoryFile.OpenUnchecked(FilePath, () => [Runs("2.0.0.0")]).Current.Entries);
+
+        running.Add(Entry("a", InstallResult.Installed));
+        Assert.False(File.Exists(NotePath));
+        Assert.Equal(InstallResult.Installed, Assert.Single(HistoryFile.OpenUnchecked(FilePath).Current.Entries).Result);
+    }
+
+    [Fact]
+    public void ANoteCutOffWhileItWasWritten_IsNoInstall()
+    {
+        File.WriteAllText(NotePath, "{ \"schemaVer");
+
+        Assert.Empty(HistoryFile.OpenUnchecked(FilePath, () => [Runs("2.0.0.0")]).Current.Entries);
+    }
+
+    [Fact]
+    public void OnlyAnEntryThatNeedsARestartGetsTheMark()
+    {
+        var history = HistoryFile.OpenUnchecked(FilePath, session: () => "s");
+
+        history.Add(Entry("a", InstallResult.Installed));
+        history.Add(Entry("b", InstallResult.RebootRequired));
+
+        Assert.Equal([null, "s"], history.Current.Entries.Select(e => e.Session));
+    }
+}

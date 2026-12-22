@@ -221,6 +221,10 @@ public static class GpuUpdater
             try
             {
                 backup = DriverBackup.Backup(device, entryId);
+
+                // WHY "restart needed" in the note: that entry names no version, and Windows' number of the new driver is not
+                // known before it is in.
+                history.BeginInstall(Entry(history, device, offer, InstallResult.RebootRequired, null, point, backup, entryId, after: null));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
             {
