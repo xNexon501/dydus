@@ -622,6 +622,9 @@
   <data name="Gpu_RunFailed" xml:space="preserve">
     <value>The install stopped because of an error</value>
   </data>
+  <data name="Gpu_OtherCardInTheWay" xml:space="preserve">
+    <value>{0} is not offered: NVIDIA's setup would also replace the driver of {1}, and that one is newer or comes from the PC's maker.</value>
+  </data>
   <data name="Gpu_IdenticalCards" xml:space="preserve">
     <value>{0} is not offered: this PC has two identical AMD cards, and DYDUŚ does not support that yet. Windows would put the driver on both, and only one would get a backup. Nothing was downloaded.</value>
   </data>

@@ -21,12 +21,14 @@ internal sealed record NvidiaRun(HistoryEntry Card, IReadOnlyList<HistoryEntry> 
 internal static class NvidiaInstall
 {
     /// <summary>
-    /// Why the setup must not run although it is an update for <paramref name="card"/>, or null: another NVIDIA card has a newer
-    /// driver, or one from the PC's maker, and would get this one too.
+    /// Why the setup must not run although it is an update for the card, or null: another NVIDIA card has a newer driver, or one
+    /// from the PC's maker, and would get this one too. The check says so already (<see cref="GpuChecker.WithOtherCards"/>); this is
+    /// for a driver that changed since.
     /// </summary>
-    public static string? OtherCardProblem(Device card, GpuDriverOffer offer, IReadOnlyList<Device> scan) =>
-        GpuDevices.Find(scan).Where(g => g.Vendor == GpuVendor.Nvidia && !Same(g.Device, card)).FirstOrDefault(g => !GpuUpdateRule.MayGetWithAnother(offer, g.Device)) is { } other
-            ? $"NVIDIA's setup would also replace the driver of {other.Device.DisplayName}, which is newer or comes from the PC's maker"
+    /// <param name="alsoFor">The other cards the package is for (<see cref="GpuCheck.PackageAlsoFor"/>).</param>
+    public static string? OtherCardProblem(GpuDriverOffer offer, IReadOnlyList<string> alsoFor, IReadOnlyList<Device> scan) =>
+        scan.FirstOrDefault(d => alsoFor.Contains(d.InstanceId, StringComparer.OrdinalIgnoreCase) && !GpuUpdateRule.MayGetWithAnother(offer, d)) is { } other
+            ? $"NVIDIA's setup would also replace the driver of {other.DisplayName}, which is newer or comes from the PC's maker"
             : null;
 
     /// <param name="card">The card as it is now.</param>
@@ -106,8 +108,10 @@ internal static class NvidiaInstall
             var after = After(now, cards[i]);
 
             // WHY no old version when it is another one now: any change needs its way back, also one to a lower number.
+            // WHY Windows' own driver counts as none: the card falls back to it when the setup fails after it removed the old one.
             var before = VersionOf(cards[i]);
-            var decided = GpuInstaller.Decide(report, VersionOf(after) == before ? before : null, VersionOf(after), waits);
+            var has = after is null || GpuUpdateRule.HasNoVendorDriver(after) ? null : VersionOf(after);
+            var decided = GpuInstaller.Decide(report, has == before ? before : null, has, waits);
             var result = decided.Status switch
             {
                 GpuInstallStatus.Installed => InstallResult.Installed,

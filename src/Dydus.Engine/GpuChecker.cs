@@ -38,6 +38,12 @@ public sealed record GpuCheck(GpuDevice Gpu, GpuChannel? Channel, GpuDriverOffer
     /// <summary>The user changed the channel and the vendor was not asked about it yet: no offer, but nothing failed either.</summary>
     public bool NotChecked { get; init; }
 
+    /// <summary>NVIDIA only: the other cards (instance IDs) this package is for as well, or may be when their lookup failed.</summary>
+    public IReadOnlyList<string> PackageAlsoFor { get; init; } = [];
+
+    /// <summary>With <see cref="GpuUpdateState.OtherCardInTheWay"/>: that card's name.</summary>
+    public string? InTheWay { get; init; }
+
     /// <summary>The offer may be installed: an update, or the vendor's package for a card without its vendor's driver.</summary>
     public bool HasUpdate => Offer is not null && Offered(State);
 
@@ -89,7 +95,7 @@ public static class GpuChecker
                     : check);
             }
 
-            return checks;
+            return WithOtherCards(checks);
         }
         finally
         {
@@ -186,17 +192,41 @@ public static class GpuChecker
         ArgumentNullException.ThrowIfNull(check);
         ArgumentNullException.ThrowIfNull(all);
         ArgumentNullException.ThrowIfNull(chosen);
-        static bool Same(GpuCheck a, GpuCheck b) => string.Equals(a.Gpu.Device.InstanceId, b.Gpu.Device.InstanceId, StringComparison.OrdinalIgnoreCase);
         return check.Offer is not { Vendor: GpuVendor.Nvidia } offer ? [] : [.. all
-            .Where(c => c.Gpu.Vendor == GpuVendor.Nvidia
-                && !Same(c, check)
-                && !chosen.Any(i => Same(i, c))
-
-                // WHY: NVIDIA offers another file, or none, for a card this package is not for. Not known is not "none".
-                && (c.Offer is { } its ? its.DownloadUrl == offer.DownloadUrl : c.Error is not null || c.NotChecked)
+            .Where(c => IsAlsoFor(offer, check, c)
+                && !chosen.Any(i => SameCard(i, c))
                 && GpuUpdateRule.Evaluate(offer, c.Gpu.Device, null) is GpuUpdateState.UpdateAvailable or GpuUpdateState.NotInstalled)
             .Select(c => c.Gpu)];
     }
+
+    /// <summary>
+    /// The checks with what NVIDIA's setup would do to the other NVIDIA cards: an offer that would put an older driver on one of
+    /// them, or replace one from the PC's maker, is no longer offered.
+    /// </summary>
+    internal static IReadOnlyList<GpuCheck> WithOtherCards(IReadOnlyList<GpuCheck> checks) => [.. checks.Select(c =>
+    {
+        if (c.Offer is not { Vendor: GpuVendor.Nvidia } offer || checks.Where(o => IsAlsoFor(offer, c, o)).ToList() is not { Count: > 0 } others)
+        {
+            return c;
+        }
+
+        var check = c with { PackageAlsoFor = [.. others.Select(o => o.Gpu.Device.InstanceId)] };
+        return check.HasUpdate && others.Find(o => !GpuUpdateRule.MayGetWithAnother(offer, o.Gpu.Device)) is { } other
+            ? check with { State = GpuUpdateState.OtherCardInTheWay, InTheWay = other.Gpu.Device.DisplayName }
+            : check;
+    })];
+
+    /// <summary>
+    /// Whether the package offered for <paramref name="check"/> has a driver for <paramref name="other"/> too. WHY by the file:
+    /// for a card it is not for (an older one, a professional one) NVIDIA offers another file or none, and the setup leaves
+    /// that card alone. Not known is not "none".
+    /// </summary>
+    private static bool IsAlsoFor(GpuDriverOffer offer, GpuCheck check, GpuCheck other) =>
+        other.Gpu.Vendor == GpuVendor.Nvidia
+        && !SameCard(check, other)
+        && (other.Offer is { } its ? its.DownloadUrl == offer.DownloadUrl : other.Error is not null || other.NotChecked);
+
+    private static bool SameCard(GpuCheck a, GpuCheck b) => string.Equals(a.Gpu.Device.InstanceId, b.Gpu.Device.InstanceId, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// The cards after a run, without asking their makers again. WHY all of them and not only the ones that were installed:
@@ -213,7 +243,7 @@ public static class GpuChecker
         ArgumentNullException.ThrowIfNull(entries);
         ArgumentNullException.ThrowIfNull(history);
         static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
-        return [.. checks.Select(c =>
+        return WithOtherCards([.. checks.Select(c =>
         {
             string id = c.Gpu.Device.InstanceId;
             var chosen = installed.FirstOrDefault(i => Same(i.Gpu.Device.InstanceId, id));
@@ -224,9 +254,11 @@ public static class GpuChecker
                 return After(check, entry, present, wasOffered: chosen is not null || entry.Source == check.Offer?.Name, history);
             }
 
-            // WHY only when its driver changed: otherwise what the check said still holds.
-            return present is null || present.Driver?.Version == check.Gpu.Device.Driver?.Version ? check : Again(check, present, history);
-        })];
+            // WHY only when its driver changed: otherwise what the check said still holds, unless it was about another card.
+            return check.State == GpuUpdateState.OtherCardInTheWay ? Again(check, present ?? check.Gpu.Device, history)
+                : present is null || present.Driver?.Version == check.Gpu.Device.Driver?.Version ? check
+                : Again(check, present, history);
+        })]);
     }
 
     private static GpuCheck After(GpuCheck check, HistoryEntry entry, Device? now, bool wasOffered, InstallHistory history)

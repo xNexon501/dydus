@@ -190,7 +190,7 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
         _device = now.Device;
         var state = GpuChecker.Evaluate(now, _check.Channel!.Value, _offer, _history.Current).State;
         return !GpuCheck.Offered(state) ? $"the package is no longer an update for the graphics card ({state})"
-            : _offer.Vendor == GpuVendor.Nvidia ? NvidiaInstall.OtherCardProblem(_device, _offer, scan)
+            : _offer.Vendor == GpuVendor.Nvidia ? NvidiaInstall.OtherCardProblem(_offer, _check.PackageAlsoFor, scan)
             : null;
     }
 

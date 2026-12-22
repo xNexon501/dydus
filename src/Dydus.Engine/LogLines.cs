@@ -315,6 +315,7 @@ public static class LogLines
                 GpuUpdateState.NotAnUpdateForThisCard => GpuNotAnUpdate(check),
                 GpuUpdateState.CardSpecificDriver => "not offered: the current driver is made for this exact card (often by the laptop maker), and this one is generic",
                 GpuUpdateState.IdenticalCards => "not offered: another card of the same model is in this PC, and two identical cards are not supported yet",
+                GpuUpdateState.OtherCardInTheWay => $"not offered: NVIDIA's setup would also replace the driver of {check.InTheWay}, which is newer or comes from the PC's maker",
                 _ => "not offered: the installed version can't be compared",
             };
             lines.Add($"{(check.Channel == GpuChannel.Whql ? "WHQL" : check.Channel)}: {offer.Name} ({Date(offer.Date)}), {state}");

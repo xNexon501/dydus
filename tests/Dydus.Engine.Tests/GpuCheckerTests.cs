@@ -246,7 +246,8 @@ public class GpuCheckerTests
         var after = GpuChecker.AfterRun(checks, [checks[0]], [Installed621(1)], [Card(1, "32.0.16.2147").Device, checks[1].Gpu.Device], InstallHistory.Empty);
 
         Assert.Equal(GpuUpdateState.UpToDate, after[0].State);
-        Assert.Same(checks[1], after[1]);
+        Assert.True(after[1].HasUpdate);
+        Assert.Same(checks[1].Gpu, after[1].Gpu);
     }
 
     /// <summary>The other card was offered a newer release than the one that went in: that one is still an update.</summary>
@@ -298,5 +299,48 @@ public class GpuCheckerTests
         var none = Check(Card(4, Installed), null, null);
 
         Assert.Empty(GpuChecker.AlsoUpdated(card, [card, upToDate, older, none], [card]));
+    }
+
+    /// <summary>Two cards, one package: an older driver on one of them is never the price for an update of the other.</summary>
+    [Theory]
+    [InlineData("32.0.16.2550", "NVIDIA", GpuUpdateState.OtherCardInTheWay)]
+    [InlineData("32.0.15.6094", "Contoso", GpuUpdateState.OtherCardInTheWay)]
+    [InlineData("32.0.16.2147", "NVIDIA", GpuUpdateState.UpdateAvailable)]
+    public void WithOtherCards_TheSamePackageWouldReplaceANewerDriverOrAMakersOwn_IsNotOffered(string version, string provider, GpuUpdateState expected)
+    {
+        var other = Check(Card(2, version) is var card ? card with { Device = card.Device with { Driver = card.Device.Driver! with { Provider = provider } } } : null!, Nvidia("621.47"), GpuUpdateState.UpToDate);
+
+        var checks = GpuChecker.WithOtherCards([Waiting(1), other]);
+
+        Assert.Equal(expected, checks[0].State);
+        Assert.Equal(expected == GpuUpdateState.OtherCardInTheWay ? "GPU" : null, checks[0].InTheWay);
+        Assert.Equal([other.Gpu.Device.InstanceId], checks[0].PackageAlsoFor);
+        Assert.Equal(GpuUpdateState.UpToDate, checks[1].State);
+    }
+
+    /// <summary>A new card and an old one that only gets drivers of an older branch: each has its own file, neither blocks the other.</summary>
+    [Fact]
+    public void WithOtherCards_ACardOfAnOlderBranch_KeepsItsUpdate()
+    {
+        var legacy = Waiting(1, "582.10") with { Offer = Nvidia("582.10") with { DownloadUrl = new Uri("https://us.download.nvidia.com/legacy.exe") } };
+        var modern = Check(Card(2, "32.0.16.2147"), Nvidia("621.47"), GpuUpdateState.UpToDate);
+
+        var checks = GpuChecker.WithOtherCards([legacy, modern]);
+
+        Assert.True(checks[0].HasUpdate);
+        Assert.Empty(checks[0].PackageAlsoFor);
+    }
+
+    /// <summary>The card in the way got rid of its newer driver: the offer is back without a new check.</summary>
+    [Fact]
+    public void AfterRun_TheOtherCardIsNoLongerInTheWay_TheOfferIsBack()
+    {
+        var other = Check(Card(2, "32.0.16.2550"), Nvidia("621.47"), GpuUpdateState.UpToDate) with { Channel = GpuChannel.GameReady };
+        var checks = GpuChecker.WithOtherCards([Waiting(1), other]);
+        Assert.False(checks[0].HasUpdate);
+
+        var after = GpuChecker.AfterRun(checks, [], [], [checks[0].Gpu.Device, Card(2, Installed).Device], InstallHistory.Empty);
+
+        Assert.All(after, c => Assert.Equal(GpuUpdateState.UpdateAvailable, c.State));
     }
 }

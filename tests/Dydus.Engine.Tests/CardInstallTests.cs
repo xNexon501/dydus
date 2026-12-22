@@ -254,7 +254,27 @@ public sealed class CardInstallTests : IDisposable
         var other = Nvidia(2, version);
         other = version is null ? other : other with { Driver = other.Driver! with { Provider = provider } };
 
-        Assert.Equal(runs, NvidiaInstall.OtherCardProblem(Nvidia(1), _nvidia, [Nvidia(1), other]) is null);
+        Assert.Equal(runs, NvidiaInstall.OtherCardProblem(_nvidia, [other.InstanceId], [Nvidia(1), other]) is null);
+        Assert.Null(NvidiaInstall.OtherCardProblem(_nvidia, [], [Nvidia(1), other]));
+    }
+
+    /// <summary>The setup took the old driver away and then failed: Windows' own driver is no success, whatever its number.</summary>
+    [Theory]
+    [InlineData(5)]
+    [InlineData(0)]
+    public async Task Setup_LeftTheCardOnWindowsOwnDriver_IsAFailure(int exitCode)
+    {
+        _devices = [Nvidia(1), Nvidia(2)];
+
+        var run = await RunSetup(
+            () => _devices = [.. _devices.Select(d => d with { Driver = new InstalledDriver { Version = "10.0.26100.1", Provider = "Microsoft", InfPath = "display.inf" } })],
+            new InstallerRun(exitCode, TimeSpan.Zero));
+
+        Assert.All([run.Card, Assert.Single(run.Others)], e =>
+        {
+            Assert.Equal(InstallResult.Failed, e.Result);
+            Assert.Equal(run.Card.Id, e.BackupFolder);
+        });
     }
 
     [Fact]

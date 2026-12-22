@@ -41,6 +41,12 @@ public enum GpuUpdateState
     /// one of them would get a backup. WHY found before the download: the package is about 1 GB and only refuses then.
     /// </summary>
     IdenticalCards,
+
+    /// <summary>
+    /// NVIDIA: the setup would also put the driver on another card in the PC that has a newer one, or one from the PC's maker.
+    /// Not offered: there is no switch to leave a card out, and no driver is ever replaced with an older one.
+    /// </summary>
+    OtherCardInTheWay,
 }
 
 /// <summary>Whether a vendor package is an update for a GPU. Never a downgrade: an offer that isn't newer is not one.</summary>
