@@ -60,15 +60,16 @@ Under "Advanced options" on the Graphics card tab you decide about the rest:
 | Disable AMD Crash Defender | - | Yes |
 | Disable controller emulation (a virtual gamepad for AMD Link) | - | Yes |
 | Disable noise suppression | - | Yes |
+| Disable the Bug Report Tool, AMD's window after a driver crash | - | Yes |
 
-Everything is off until you tick it.
+Nothing here changes until you tick it. The ticks show what your Windows has right now, also when another program changed it.
 
 ### No driver reinstall needed
 
-You can change these options on the driver you already have, even if something other than DYDUŚ installed it. Tick what you want, click "Apply", and only those things change. Nothing is downloaded, and the driver itself stays as it is. On my RX 6800 XT, taking out Crash Defender, controller emulation and noise suppression took 7 seconds.
+You can change these options on the driver you already have, even if something other than DYDUŚ installed it. Tick what you want, click "Apply", and only those things change. The driver itself stays as it is, and nothing is downloaded. The one exception: to bring back an AMD part that another program removed, DYDUŚ needs AMD's package, and it asks you first. On my RX 6800 XT, taking out Crash Defender, controller emulation and noise suppression took 7 seconds.
 
 - **The parts are really removed**, not just switched off: their driver package, device and service go away. Only PhysX has to be installed together with the driver.
-- **You can go back.** DYDUŚ offers a restore point first, saves a copy of each AMD part before removing it, and gives every option its own "Undo" in the History.
+- **You can go back.** DYDUŚ offers a restore point first, saves a copy of each AMD part before removing it, and gives every option except PhysX its own "Undo" in the History. PhysX is uninstalled when you untick it.
 - **Your choice is remembered**, so the next driver update goes in the same way.
 
 **The driver stays signed.** DYDUŚ never edits a driver file, so the signature from Microsoft and the maker stays valid. AMD ships parts like Crash Defender as separate signed packages, so DYDUŚ leaves the whole package out. The other options are settings written after a normal, signed install. Nothing gets re-signed with a homemade certificate, and there's no "unsigned driver" warning to click away.
@@ -105,7 +106,7 @@ I'm one person, and DYDUŚ is still young. It has been running on my PC, that fr
 Fair question, driver updaters don't have a great track record. Here's what's behind DYDUŚ:
 
 - Drivers come only from the official sources listed below. Every download has to pass a signature check against the publisher it should come from before it gets anywhere near your system.
-- Over 1,900 automated tests and CodeQL code scanning run on every commit.
+- Over 2,000 automated tests and CodeQL code scanning run on every commit.
 - Driver installs are tried in a Hyper-V virtual machine first, then on real PCs.
 - Every release is built by GitHub Actions straight from this repository, with SHA-256 sums, a build attestation and an SBOM, so you can [check](#checking-a-download) that what you downloaded matches the code.
 - Every release is scanned on VirusTotal, and the link is in the release notes.
