@@ -130,7 +130,7 @@
     <value>Włącz i kontynuuj</value>
   </data>
   <data name="RestoreOff_Without" xml:space="preserve">
-    <value>Bez punktu przywracania</value>
+    <value>Kontynuuj bez niego</value>
   </data>
   <data name="Update_Installing" xml:space="preserve">
     <value>Instaluję {0} z {1}: {2}</value>
