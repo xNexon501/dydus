@@ -33,13 +33,14 @@ public static unsafe class SecureDirectory
     /// refused or needs the mark. A folder with changed files can't take the place of another one either, see
     /// <see cref="Protect"/>.
     /// </summary>
-    private static readonly string[] _repairable = ["logs", "app", "work", "installer", "amd-chipset"];
+    private static readonly string[] _repairable = ["logs", "app", "work", "installer"];
 
     /// <summary>
     /// The folders directly under <see cref="Root"/> that, with those below them, are repaired only when they have the mark
-    /// (<see cref="Protect"/>). WHY: what is in them decides what gets installed, so it must be certain that nobody changed it.
+    /// (<see cref="Protect"/>). WHY: what is in them decides what gets installed or is installed, so it must be certain that nobody
+    /// changed it.
     /// </summary>
-    private static readonly string[] _marked = ["history", "settings", "backup"];
+    private static readonly string[] _marked = ["history", "settings", "backup", "amd-chipset"];
 
     private static readonly ConcurrentQueue<string> _repairs = new();
 
@@ -237,7 +238,7 @@ public static unsafe class SecureDirectory
     {
         // WHY by handle and not by path: whoever has the access could put a link in the folder's place between the check
         // and the change, and the change would hit the link's target.
-        using var handle = Open(dir, FileSystemRights.ChangePermissions);
+        using var handle = Open(dir, FileSystemRights.ListDirectory | FileSystemRights.ChangePermissions);
         if (handle.IsInvalid)
         {
             return false;
@@ -286,7 +287,7 @@ public static unsafe class SecureDirectory
     /// <remarks>WHY a failure is ignored: the access rules, which are always checked, are what keeps others out.</remarks>
     internal static void Protect(DirectoryInfo dir, bool files, bool mark = false)
     {
-        using var handle = Open(dir, FileSystemRights.TakeOwnership);
+        using var handle = Open(dir, FileSystemRights.ListDirectory | FileSystemRights.TakeOwnership);
         if (handle.IsInvalid || File.GetAttributes(handle).HasFlag(FileAttributes.ReparsePoint))
         {
             return;
@@ -354,6 +355,7 @@ public static unsafe class SecureDirectory
     {
         foreach (var entry in dir.EnumerateFileSystemInfos("*", SearchOption.AllDirectories))
         {
+            // WHY nothing but the rules is asked for: a file another DYDUŚ holds as its lock can't be opened for reading.
             using var handle = Open(entry, default);
             if (handle.IsInvalid || !HasLevel(ReadLabel(handle), NoWriteUp, _ => true))
             {
@@ -367,7 +369,7 @@ public static unsafe class SecureDirectory
     /// <summary>The folder itself, also when it is a link, for reading its access rules and for <paramref name="change"/>.</summary>
     internal static SafeFileHandle Open(FileSystemInfo dir, FileSystemRights change) => PInvoke.CreateFile(
         dir.FullName,
-        (uint)(FileSystemRights.ReadPermissions | FileSystemRights.ReadAttributes | FileSystemRights.ListDirectory | change),
+        (uint)(FileSystemRights.ReadPermissions | FileSystemRights.ReadAttributes | change),
         FILE_SHARE_MODE.FILE_SHARE_READ | FILE_SHARE_MODE.FILE_SHARE_WRITE | FILE_SHARE_MODE.FILE_SHARE_DELETE,
         null,
         FILE_CREATION_DISPOSITION.OPEN_EXISTING,
@@ -404,6 +406,12 @@ public static unsafe class SecureDirectory
         string? reason = Untrusted(security);
         if (Environment.IsPrivilegedProcess && security.GetOwner(typeof(SecurityIdentifier)) is SecurityIdentifier owner && IsTrustedSid(owner))
         {
+            if (mark && reason is null && !security.AreAccessRulesProtected)
+            {
+                // WHY: a folder that was moved here has its rules from above. Opened, it could not be told from one a user made.
+                dir.SetAccessControl(AdminOnly());
+            }
+
             Protect(dir, protectFiles, mark && reason is null);
         }
 

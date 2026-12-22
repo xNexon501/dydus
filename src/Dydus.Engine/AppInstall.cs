@@ -82,8 +82,8 @@ public static class AppInstall
             return;
         }
 
-        // Ensure checks that the folder is still admin-only before anything in it is touched.
-        foreach (var old in SecureDirectory.Ensure(FolderName).EnumerateDirectories())
+        // WHY each folder is asked too: one that somebody else can change could turn into a link while it is deleted.
+        foreach (var old in SecureDirectory.Ensure(FolderName).EnumerateDirectories().Where(SecureDirectory.IsAdminOnly))
         {
             try
             {

@@ -26,11 +26,13 @@ internal sealed class GpuCardTogether : ICardInstall
 
     public Task Ready => _first.Ready;
 
+    public ICardInstall? GoesInWith => _first;
+
     public bool WillInstall => false;
 
     public Task InstallAsync(RestorePointHandle? point, Action<HistoryEntry> record)
     {
-        var entry = NotInstalled(_first.Problem ?? "NVIDIA's setup did not change this card's driver", point);
+        var entry = NotInstalled(_first.ProblemForOthers ?? "NVIDIA's setup did not change this card's driver", point);
         record(entry);
         if (entry.Result is InstallResult.Installed or InstallResult.RebootRequired)
         {

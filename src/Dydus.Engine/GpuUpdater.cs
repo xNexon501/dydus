@@ -170,8 +170,10 @@ public static class GpuUpdater
     }
 
     /// <summary>The GPU as a fresh scan sees it, or null when it is gone.</summary>
-    internal static GpuDevice? Fresh(GpuDevice gpu) =>
-        GpuDevices.Find(DeviceScanner.Scan()).FirstOrDefault(g => string.Equals(g.Device.InstanceId, gpu.Device.InstanceId, StringComparison.OrdinalIgnoreCase));
+    internal static GpuDevice? Fresh(GpuDevice gpu) => Among(DeviceScanner.Scan(), gpu);
+
+    internal static GpuDevice? Among(IReadOnlyList<Device> scan, GpuDevice gpu) =>
+        GpuDevices.Find(scan).FirstOrDefault(g => string.Equals(g.Device.InstanceId, gpu.Device.InstanceId, StringComparison.OrdinalIgnoreCase));
 
     /// <param name="after">The device after the install; its driver is the entry's new driver when it changed.</param>
     internal static HistoryEntry Entry(

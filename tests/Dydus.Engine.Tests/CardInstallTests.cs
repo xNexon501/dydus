@@ -26,6 +26,7 @@ public sealed class CardInstallTests : IDisposable
     private readonly List<string> _log = [];
     private readonly List<string> _deleted = [];
     private List<Device> _devices = [];
+    private Action? _onWait;
 
     public CardInstallTests() => _history = HistoryFile.OpenUnchecked(HistoryPath);
 
@@ -87,6 +88,11 @@ public sealed class CardInstallTests : IDisposable
             _log.Add($"install {id}");
             onUpdate?.Invoke(id);
             return new InstallAttempt(outcome, false, outcome == InstallOutcome.Failed ? "no" : null);
+        },
+        () =>
+        {
+            _log.Add("wait");
+            _onWait?.Invoke();
         });
 
     private void Change(int index, string version) => _devices[index] = _devices[index] with { Driver = (_devices[index].Driver ?? new InstalledDriver()) with { Version = version, InfPath = "oem40.inf" } };
@@ -186,6 +192,69 @@ public sealed class CardInstallTests : IDisposable
         var run = await RunSetup(() => { }, new InstallerRun(1, TimeSpan.Zero));
 
         Assert.All([run.Card, Assert.Single(run.Others)], e => Assert.Equal((InstallResult.RebootRequired, null), (e.Result, e.New.Version)));
+    }
+
+    /// <summary>Windows makes the card anew after its driver was replaced; a look at that moment must not cost it its way back.</summary>
+    [Fact]
+    public async Task Setup_ACardIsAwayForAMoment_IsLookedForAgain()
+    {
+        _devices = [Nvidia(1), Nvidia(2, inf: "oem13.inf")];
+        var away = _devices[1] with { Driver = new InstalledDriver { Version = New, Provider = "NVIDIA", InfPath = "oem40.inf" } };
+        _onWait = () => _devices.Add(away);
+
+        var run = await RunSetup(() =>
+        {
+            Change(0, New);
+            _devices.RemoveAt(1);
+        });
+
+        Assert.Equal((InstallResult.Installed, New), (Assert.Single(run.Others).Result, run.Others[0].New.Version));
+        Assert.Empty(_deleted);
+    }
+
+    [Fact]
+    public async Task Setup_ACardStaysAway_KeepsItsBackupAndGetsAnEntry()
+    {
+        _devices = [Nvidia(1), Nvidia(2, inf: "oem13.inf")];
+
+        var run = await RunSetup(() =>
+        {
+            Change(0, New);
+            _devices.RemoveAt(1);
+        });
+
+        var other = Assert.Single(run.Others);
+        Assert.Equal((InstallResult.RebootRequired, null, other.Id), (other.Result, other.New.Version, other.BackupFolder));
+        Assert.Empty(_deleted);
+    }
+
+    /// <summary>It is refused before the setup; if one still slips through, the change can be rolled back.</summary>
+    [Fact]
+    public async Task Setup_ACardGotALowerVersion_IsRecordedAsChanged()
+    {
+        _devices = [Nvidia(1), Nvidia(2, "32.0.16.9999")];
+
+        var run = await RunSetup(() =>
+        {
+            Change(0, New);
+            Change(1, New);
+        });
+
+        Assert.Equal((InstallResult.Installed, New), (Assert.Single(run.Others).Result, run.Others[0].New.Version));
+    }
+
+    [Theory]
+    [InlineData("32.0.15.6094", "NVIDIA", true)]
+    [InlineData("32.0.16.2147", "NVIDIA", true)]
+    [InlineData(null, "", true)]
+    [InlineData("32.0.16.2550", "NVIDIA", false)]
+    [InlineData("32.0.15.6094", "Contoso", false)]
+    public void OtherCardProblem_ANewerDriverOrAMakersOwn_StaysOnTheOtherCard(string? version, string provider, bool runs)
+    {
+        var other = Nvidia(2, version);
+        other = version is null ? other : other with { Driver = other.Driver! with { Provider = provider } };
+
+        Assert.Equal(runs, NvidiaInstall.OtherCardProblem(Nvidia(1), _nvidia, [Nvidia(1), other]) is null);
     }
 
     [Fact]

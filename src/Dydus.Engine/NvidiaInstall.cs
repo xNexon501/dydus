@@ -20,6 +20,15 @@ internal sealed record NvidiaRun(HistoryEntry Card, IReadOnlyList<HistoryEntry> 
 /// </summary>
 internal static class NvidiaInstall
 {
+    /// <summary>
+    /// Why the setup must not run although it is an update for <paramref name="card"/>, or null: another NVIDIA card has a newer
+    /// driver, or one from the PC's maker, and would get this one too.
+    /// </summary>
+    public static string? OtherCardProblem(Device card, GpuDriverOffer offer, IReadOnlyList<Device> scan) =>
+        GpuDevices.Find(scan).Where(g => g.Vendor == GpuVendor.Nvidia && !Same(g.Device, card)).FirstOrDefault(g => !GpuUpdateRule.MayGetWithAnother(offer, g.Device)) is { } other
+            ? $"NVIDIA's setup would also replace the driver of {other.Device.DisplayName}, which is newer or comes from the PC's maker"
+            : null;
+
     /// <param name="card">The card as it is now.</param>
     /// <param name="setup">Runs the checked installer.</param>
     public static async Task<NvidiaRun> RunAsync(
@@ -79,7 +88,7 @@ internal static class NvidiaInstall
         IReadOnlyList<Device> now;
         try
         {
-            now = calls.Scan();
+            now = calls.ScanAfter(cards);
         }
         catch (Win32Exception ex)
         {
@@ -95,7 +104,10 @@ internal static class NvidiaInstall
         HistoryEntry Decided(int i, bool waits)
         {
             var after = After(now, cards[i]);
-            var decided = GpuInstaller.Decide(report, VersionOf(cards[i]), VersionOf(after), waits);
+
+            // WHY no old version when it is another one now: any change needs its way back, also one to a lower number.
+            var before = VersionOf(cards[i]);
+            var decided = GpuInstaller.Decide(report, VersionOf(after) == before ? before : null, VersionOf(after), waits);
             var result = decided.Status switch
             {
                 GpuInstallStatus.Installed => InstallResult.Installed,
@@ -125,7 +137,7 @@ internal static class NvidiaInstall
         {
             var after = After(now, cards[i]);
             bool waits = allWait || NeedsRestart(after);
-            if (waits || (after is not null && VersionOf(after) != VersionOf(cards[i])))
+            if (waits || VersionOf(after) != VersionOf(cards[i]))
             {
                 others.Add(Decided(i, waits));
             }
@@ -143,7 +155,8 @@ internal static class NvidiaInstall
 
     private static DriverVersion? VersionOf(Device? device) => DriverVersion.ParseOrNull(device?.Driver?.Version);
 
-    private static bool NeedsRestart(Device? device) => device is not null && DeviceRestart.Needed(device);
+    /// <summary>WHY also one that is gone: what it has is only known when it is back, and until then its way back must stay.</summary>
+    private static bool NeedsRestart(Device? device) => device is null || DeviceRestart.Needed(device);
 
     private static bool Same(Device a, Device b) => string.Equals(a.InstanceId, b.InstanceId, StringComparison.OrdinalIgnoreCase);
 }

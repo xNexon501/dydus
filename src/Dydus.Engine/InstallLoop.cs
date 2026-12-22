@@ -406,6 +406,16 @@ internal sealed class InstallLoop : IAsyncDisposable
             first = false;
         }).ConfigureAwait(false);
         _progress?.Report(new CardFinished(card.Index));
+
+        // WHY at once: their drivers are in too, and the next install replaces the note that still names them (HistoryFile.BeginInstall).
+        foreach (var other in _cards.Where(c => !c.Done && c.Card.GoesInWith == card.Card).ToList())
+        {
+            if (await InstallAsync(other).ConfigureAwait(false) is { } stopped)
+            {
+                return stopped;
+            }
+        }
+
         return null;
     }
 
@@ -857,6 +867,9 @@ internal interface ICardInstall
 
     /// <summary>Whether <see cref="InstallAsync"/> will install something; known once <see cref="Ready"/> is done.</summary>
     bool WillInstall { get; }
+
+    /// <summary>The card whose install puts the driver on this one too; null for one with an install of its own.</summary>
+    ICardInstall? GoesInWith => null;
 
     /// <summary>Installs the package, or only records why not: at least one entry, the card's own first.</summary>
     Task InstallAsync(RestorePointHandle? point, Action<HistoryEntry> record);

@@ -7,13 +7,31 @@ namespace Dydus.Engine;
 /// <param name="Backup">See <see cref="DriverBackup.Backup"/>.</param>
 /// <param name="DeleteBackup">Deletes a backup this run made and nothing needs.</param>
 /// <param name="Update">Installs an INF on every device with an ID; the devices are those of the last scan.</param>
+/// <param name="WaitForInstalls">Waits until Windows has finished the installs it is doing.</param>
 internal sealed record CardCalls(
     Func<IReadOnlyList<Device>> Scan,
     Func<Device, string, string?> Backup,
     Action<string> DeleteBackup,
-    Func<string, string, IReadOnlyList<Device>, InstallAttempt> Update)
+    Func<string, string, IReadOnlyList<Device>, InstallAttempt> Update,
+    Action WaitForInstalls)
 {
-    public static readonly CardCalls Windows = new(DeviceScanner.Scan, DriverBackup.Backup, DriverBackup.Delete, DriverInstaller.Update);
+    public static readonly CardCalls Windows = new(DeviceScanner.Scan, DriverBackup.Backup, DriverBackup.Delete, DriverInstaller.Update, DeviceActions.WaitForInstalls);
+
+    /// <summary>
+    /// The devices after an install of <paramref name="installed"/>. WHY a second look when one is missing: a device can be away
+    /// for a moment after its driver was replaced.
+    /// </summary>
+    public IReadOnlyList<Device> ScanAfter(IReadOnlyList<Device> installed)
+    {
+        var now = Scan();
+        if (installed.All(i => now.Any(d => string.Equals(d.InstanceId, i.InstanceId, StringComparison.OrdinalIgnoreCase))))
+        {
+            return now;
+        }
+
+        WaitForInstalls();
+        return Scan();
+    }
 
     /// <summary>
     /// Backs up the drivers of all <paramref name="devices"/>, one copy for those with the same package. WHY one copy: a graphics

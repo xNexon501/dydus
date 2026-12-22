@@ -82,6 +82,14 @@ public static class GpuUpdateRule
         };
     }
 
+    /// <summary>
+    /// Whether an NVIDIA card may get <paramref name="offer"/> because the setup runs for another card: it is an update for it too,
+    /// or the driver it has. Never one that is newer, or a laptop maker's.
+    /// </summary>
+    public static bool MayGetWithAnother(GpuDriverOffer offer, Device device) =>
+        Evaluate(offer, device, null) is GpuUpdateState.UpdateAvailable or GpuUpdateState.NotInstalled
+        || (device.Driver is { } driver && IsVendorDriver(offer.Vendor, driver.Provider) && CompareNvidia(offer, driver) == 0);
+
     /// <summary>The GPU has no driver, or only Windows' own basic one; its name is then Windows' name for that driver, not the card's.</summary>
     public static bool HasNoVendorDriver(Device device)
     {

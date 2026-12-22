@@ -40,6 +40,9 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
     private (InstallResult Result, string Message)? _refused;
     private bool _keepFolder;
 
+    /// <summary>The refusal is about this card as it is now, not about the package.</summary>
+    private string? _cardProblem;
+
     /// <summary>The other cards of the run that this install is for too, and what came of it for them.</summary>
     private readonly HashSet<string> _together = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, HistoryEntry> _others = new(StringComparer.OrdinalIgnoreCase);
@@ -65,14 +68,15 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
 
     public bool WillInstall => _refused is null;
 
-    /// <summary>Why the package did not go in; null when it did or nothing was tried yet.</summary>
-    public string? Problem { get; private set; }
+    /// <summary>What an added card says when the package did not go in; null when it did or nothing was tried yet.</summary>
+    public string? ProblemForOthers { get; private set; }
 
     /// <summary>
     /// Whether <paramref name="card"/> needs no install of its own next to this one. WHY only NVIDIA: its setup puts the driver
     /// on every NVIDIA card at once, so a second run would download 1 GB and then find the card up to date.
     /// </summary>
-    public bool IsAlsoFor(CardPlan card) => _offer.Vendor == GpuVendor.Nvidia && card.Check.Offer is { Vendor: GpuVendor.Nvidia } offer && offer.Version == _offer.Version;
+    /// <remarks>WHY the file and not the version: GeForce and professional cards get different packages of one version.</remarks>
+    public bool IsAlsoFor(CardPlan card) => _offer.Vendor == GpuVendor.Nvidia && card.Check.Offer is { Vendor: GpuVendor.Nvidia } offer && offer.DownloadUrl == _offer.DownloadUrl;
 
     /// <summary>The card has a row of its own (<see cref="GpuCardTogether"/>). To be said before the installs start.</summary>
     public void AddTogether(Device card) => _together.Add(card.InstanceId);
@@ -117,6 +121,12 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
     /// <summary>Downloads and checks the package. Null when it can go in, otherwise what the history says instead.</summary>
     private async Task<(InstallResult Result, string Message)?> ProblemAsync(CancellationToken ct)
     {
+        // WHY asked here already: it takes a moment, the download 1 GB.
+        if (StateProblem() is { } unfit)
+        {
+            return (InstallResult.Failed, unfit);
+        }
+
         _progress?.Report(new DownloadStarted(_index, _count, _device));
         string installer;
         using (var downloader = GpuInstallerDownload.CreateDownloader(_offer.Vendor))
@@ -167,16 +177,21 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
     /// Why the package does not go onto the card as it is now, or null. WHY asked again right before the install too: the
     /// driver may have changed since (another tool, Windows Update).
     /// </summary>
-    private string? StateProblem()
+    private string? StateProblem() => _cardProblem = FindStateProblem();
+
+    private string? FindStateProblem()
     {
-        if (GpuUpdater.Fresh(_check.Gpu) is not { } now)
+        var scan = DeviceScanner.Scan();
+        if (GpuUpdater.Among(scan, _check.Gpu) is not { } now)
         {
             return "the graphics card is no longer present";
         }
 
         _device = now.Device;
         var state = GpuChecker.Evaluate(now, _check.Channel!.Value, _offer, _history.Current).State;
-        return GpuCheck.Offered(state) ? null : $"the package is no longer an update for the graphics card ({state})";
+        return !GpuCheck.Offered(state) ? $"the package is no longer an update for the graphics card ({state})"
+            : _offer.Vendor == GpuVendor.Nvidia ? NvidiaInstall.OtherCardProblem(_device, _offer, scan)
+            : null;
     }
 
     public HistoryEntry NotInstalled(string reason, RestorePointHandle? point) =>
@@ -200,7 +215,7 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
 
         if (problem is not null)
         {
-            Problem = problem;
+            ProblemForOthers = _cardProblem is null ? problem : "the NVIDIA card it was to go in with could not be updated; check again";
             record(NotInstalled(problem, point));
             return;
         }
@@ -237,7 +252,7 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
         // WHY only once the driver is in: without it the settings would be for the driver the user is leaving.
         if (entries[0].Result is not (InstallResult.Installed or InstallResult.RebootRequired))
         {
-            Problem = entries[0].Message;
+            ProblemForOthers = entries[0].Message;
         }
         else
         {

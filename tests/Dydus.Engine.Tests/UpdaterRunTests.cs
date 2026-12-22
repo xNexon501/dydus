@@ -159,6 +159,8 @@ public sealed class UpdaterRunTests : IDisposable
     {
         public List<UpdateEvent> All { get; } = [];
 
+        public Action<UpdateEvent>? On { get; set; }
+
         public TaskCompletionSource Waiting { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public void Report(UpdateEvent value)
@@ -167,6 +169,8 @@ public sealed class UpdaterRunTests : IDisposable
             {
                 All.Add(value);
             }
+
+            On?.Invoke(value);
 
             if (value is WaitingForDownloads)
             {
@@ -947,9 +951,11 @@ public sealed class UpdaterRunTests : IDisposable
         Assert.True(outcome.AllSucceeded);
     }
 
-    private sealed class Card(FakeWindows windows, Task ready, bool willInstall = true) : ICardInstall
+    private sealed class Card(FakeWindows windows, Task ready, bool willInstall = true, ICardInstall? goesInWith = null) : ICardInstall
     {
         public Task Ready => ready;
+
+        public ICardInstall? GoesInWith => goesInWith;
 
         public bool WillInstall => willInstall;
 
@@ -990,6 +996,32 @@ public sealed class UpdaterRunTests : IDisposable
         Assert.Equal([2, 3], events.All.OfType<EntryRecorded>().Where(e => e.Entry.Source == "maker").Select(e => e.Index));
         Assert.Equal(2, Assert.Single(events.All.OfType<CardFinished>()).Index);
         Assert.True(events.All.FindIndex(e => e is CardFinished) > events.All.FindLastIndex(e => e is EntryRecorded { Entry.Source: "maker" }));
+    }
+
+    /// <summary>
+    /// Its driver went in with the first card's, and the note that names both goes with the next install: a driver that became
+    /// ready meanwhile must not come in between.
+    /// </summary>
+    [Fact]
+    public async Task ACardThatGoesInWithAnother_IsRecordedRightAfterIt()
+    {
+        var item = Item(Device(1));
+        var windows = new FakeWindows(item.Device);
+        var events = new Events();
+        var download = new TaskCompletionSource<Updater.Fetched>();
+        var first = new Card(windows, Task.CompletedTask);
+        var second = new Card(windows, Task.CompletedTask, willInstall: false, goesInWith: first);
+        events.On = e =>
+        {
+            if (e is EntryRecorded { Index: 1 })
+            {
+                download.TrySetResult(Fetched(item));
+            }
+        };
+
+        await Run([item], Downloads(download.Task), windows, events: events, cards: [first, second]);
+
+        Assert.Equal([1, 3, 2, 4, 0], events.All.OfType<EntryRecorded>().Select(e => e.Index));
     }
 
     /// <summary>The screen adds a row for every entry and every driver found, and the numbers of both must fit together.</summary>

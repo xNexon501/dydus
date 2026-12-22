@@ -190,6 +190,20 @@ public class SecureDirectoryTests
         Assert.False(SecureDirectory.TryRepair(dir, onlyMarked: true));
     }
 
+    /// <summary>The label is read without opening the file: another DYDUŚ window holds its lock in such a folder.</summary>
+    [Fact]
+    public void TryRepair_OnlyMarked_AFileInItIsLocked()
+    {
+        Assert.SkipUnless(Environment.IsPrivilegedProcess, "Only an administrator can set the level.");
+        using var temp = new TempFolder();
+        var dir = MakeOurs(Path.Combine(temp.Path, "amd-chipset"));
+        SecureDirectory.Protect(dir, files: true, mark: true);
+        using var held = new FileStream(Path.Combine(dir.FullName, "lock"), FileMode.Create, FileAccess.ReadWrite, FileShare.None);
+        LetIn(dir);
+
+        Assert.True(SecureDirectory.TryRepair(dir, onlyMarked: true));
+    }
+
     /// <summary>A folder that 0.7.0 gave the level, or that has it from above, still gets its own mark.</summary>
     [Fact]
     public void Protect_Mark_IsAddedToTheLevelAFolderHas()

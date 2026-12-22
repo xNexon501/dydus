@@ -323,7 +323,7 @@ internal static class AmdDriverInstall
         {
             now = calls.Scan();
             attempt = calls.Update(package.Offer.MatchedId, package.InfPath, now);
-            now = calls.Scan();
+            now = calls.ScanAfter(devices);
         }
         catch (System.ComponentModel.Win32Exception ex)
         {
