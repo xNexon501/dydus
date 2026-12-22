@@ -17,7 +17,7 @@
   <a href="https://github.com/xNexon501/dydus/actions/workflows/ci.yml"><img src="https://github.com/xNexon501/dydus/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/xNexon501/dydus/releases/latest"><img src="https://img.shields.io/github/v/release/xNexon501/dydus" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later"></a>
-  <a href="https://www.virustotal.com/gui/file/6ae894abab9e16459235c176242045d5ee4b90f92ce199716239ee8612277e99/detection"><img src="https://img.shields.io/badge/VirusTotal-0.6.1%20scan%20report-blue?logo=virustotal&logoColor=white" alt="VirusTotal scan report for the 0.6.1 installer"></a>
+  <a href="https://www.virustotal.com/gui/file/12b1f75322e0ecdb0a110a433be38cf0dc3734feefa1a5f65106f4464d667d4d/detection"><img src="https://img.shields.io/badge/VirusTotal-0.7.0%20scan%20report-blue?logo=virustotal&logoColor=white" alt="VirusTotal scan report for the 0.7.0 installer"></a>
 </p>
 
 **DYDUŚ** (say *DIH-doosh*, [ˈdɨduɕ]) is my nickname. It also stands for Definitely Yours Driver Updater Software: a free, open-source driver updater that only uses trusted sources.
@@ -201,37 +201,63 @@ Every release also includes an SBOM (`.spdx.json`) that lists the components ins
 
 ## FAQ
 
-**Windows SmartScreen says "Windows protected your PC". Is it safe?**
+Click a question to open it.
+
+<details>
+<summary><b>Windows SmartScreen says "Windows protected your PC". Is it safe?</b></summary>
 
 SmartScreen warns about any program that isn't code-signed or that few people have downloaded so far. DYDUŚ isn't code-signed yet. You can [check the file](#checking-a-download), then click "More info" and "Run anyway".
 
-**The first start takes several seconds and nothing shows. Why?**
+</details>
+
+<details>
+<summary><b>The first start takes several seconds and nothing shows. Why?</b></summary>
 
 A freshly installed Windows 11 checks every new program online before it opens it, and it doesn't tell you. This part of Windows is called Smart App Control. It happens once, later starts take about half a second. If Smart App Control is fully turned on, Windows can block DYDUŚ completely, because it isn't code-signed yet.
 
-**My antivirus flags DYDUŚ. Why?**
+</details>
+
+<details>
+<summary><b>My antivirus flags DYDUŚ. Why?</b></summary>
 
 Driver updaters get flagged as "potentially unwanted" a lot, because so many of them come with ads and bundled software. On top of that, an unsigned program that asks for administrator rights and installs drivers looks suspicious to heuristics. Every release is built on GitHub from the code in this repository, and you can check it against `SHA256SUMS` and the build attestation. If your antivirus flags a release file, please open an issue with the antivirus name and the detection name, so I can report it as a false positive.
 
-**Do I still need Dell Command | Update, HP Support Assistant or Lenovo Vantage?**
+</details>
+
+<details>
+<summary><b>Do I still need Dell Command | Update, HP Support Assistant or Lenovo Vantage?</b></summary>
 
 Not for drivers. DYDUŚ reads your PC maker's own driver catalog for your model (Dell, HP, Lenovo, and Acer's driver packs), and nothing of it keeps running after you close it. What it doesn't do is BIOS and firmware updates. For those, use your PC maker's support page.
 
-**Why didn't DYDUŚ find a driver for my device?**
+</details>
+
+<details>
+<summary><b>Why didn't DYDUŚ find a driver for my device?</b></summary>
 
 Most often the installed driver is already the newest one. DYDUŚ only offers a driver when an official source has one that matches the device and is newer. Some makers don't publish their drivers to Windows Update or the Microsoft Update Catalog, and PC maker catalogs are only read for Dell, HP, Lenovo and Acer. "Check details" in the "..." menu of the results opens the check's log: which sources answered, which offers were skipped and why, and which devices weren't checked.
 
-**Is this an NVCleanstall alternative? Does it work for AMD?**
+</details>
+
+<details>
+<summary><b>Is this an NVCleanstall alternative? Does it work for AMD?</b></summary>
 
 Yes to both. You get the graphics driver without the maker's apps, plus options for the parts inside it, on NVIDIA and AMD cards. Unlike NVCleanstall, DYDUŚ is open source and never modifies the driver, so there is nothing to re-sign. [Here's the full comparison](#a-clean-graphics-driver-nvidia-and-amd), including what NVCleanstall can do and DYDUŚ can't.
 
-**Will disabling these things give me more FPS?**
+</details>
+
+<details>
+<summary><b>Will disabling these things give me more FPS?</b></summary>
 
 Don't count on it. What you get is fewer services and devices in the background, and a fix for annoyances like cut-off HDMI sound. Anyone promising you big FPS gains from this is guessing.
 
-**Does DYDUŚ send anything about me?**
+</details>
+
+<details>
+<summary><b>Does DYDUŚ send anything about me?</b></summary>
 
 No. See [Privacy](#privacy).
+
+</details>
 
 ## Privacy
 
@@ -240,6 +266,9 @@ DYDUŚ has no telemetry and no account, and it doesn't collect anything about yo
 ## Command line
 
 The installer puts the CLI in `C:\Program Files\Dydus\cli\dydus.exe`.
+
+<details>
+<summary><b>All commands</b></summary>
 
 ```text
 dydus scan                  list devices like Device Manager does
@@ -257,6 +286,8 @@ dydus background on|off     the optional background check
 ```
 
 `dydus --help` lists every option.
+
+</details>
 
 ## Building
 
