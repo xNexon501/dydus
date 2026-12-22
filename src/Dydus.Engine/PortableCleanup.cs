@@ -68,9 +68,10 @@ public static class PortableCleanup
     }
 
     /// <summary>Deletes the folders in <paramref name="parent"/> that are old enough, allowed and not in use.</summary>
-    internal static int DeleteCopies(DirectoryInfo parent, string? except, Func<DirectoryInfo, bool> allowed)
+    /// <param name="minimumAge">How old; null means the age for copies of the portable app.</param>
+    internal static int DeleteCopies(DirectoryInfo parent, string? except, Func<DirectoryInfo, bool> allowed, TimeSpan? minimumAge = null)
     {
-        var oldest = DateTime.UtcNow - _minimumAge;
+        var oldest = DateTime.UtcNow - (minimumAge ?? _minimumAge);
         return Folders(parent).Count(copy => !Same(copy, except)
             && copy.CreationTimeUtc < oldest
             && copy.LastWriteTimeUtc < oldest

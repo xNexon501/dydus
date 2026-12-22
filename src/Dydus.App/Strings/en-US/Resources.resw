@@ -131,7 +131,7 @@
     <value>Turn on and continue</value>
   </data>
   <data name="RestoreOff_Without" xml:space="preserve">
-    <value>Without a restore point</value>
+    <value>Continue without it</value>
   </data>
   <data name="Update_Installing" xml:space="preserve">
     <value>Installing {0} of {1}: {2}</value>

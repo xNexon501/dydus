@@ -118,20 +118,21 @@ public sealed partial class GpuPage
         ? []
         : [.. Enum.GetValues<GpuVendor>().Where(v => GpuOptionRun.DriverWaitsForRestart(history, v, RunningWindows.Now))];
 
-    private void OnApplyClick(object sender, RoutedEventArgs e)
+    private async void OnApplyClick(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is GpuRow { CanApply: true } row)
+        if (sender is Button { DataContext: GpuRow { CanApply: true } row } button && !await ApplyOptionsAsync(row))
         {
-            ApplyOptions(row);
+            // WHY: the button is off while Windows is read, so the focus has gone on to the next control.
+            ScreenFocus.Move(this, button);
         }
     }
 
-    /// <summary>Reads what has to change, asks, then changes it.</summary>
-    private async void ApplyOptions(GpuRow row)
+    /// <summary>Reads what has to change, asks, then changes it. False when the page still shows the cards as before.</summary>
+    private async Task<bool> ApplyOptionsAsync(GpuRow row)
     {
         if (IsRunning || Dialogs.AnyOpen)
         {
-            return;
+            return false;
         }
 
         // WHY read once: what the question shows is what gets changed.
@@ -156,7 +157,7 @@ public sealed partial class GpuPage
             // WHY every exception: this is an async void handler, so anything escaping it ends the app.
             row.ShowApply(reading: false, result: null);
             ShowError(Strings.Format("Options_ReadFailed", ex.Message));
-            return;
+            return false;
         }
 
         string partsText = parts is null ? "" : PartsText(parts);
@@ -171,13 +172,13 @@ public sealed partial class GpuPage
         // WHY checked again: an install, a new check or another question may have come up while Windows was read.
         if (changes.Count == 0 || IsRunning || Dialogs.AnyOpen || ResultsPanel.Visibility != Visibility.Visible || !await ConfirmOptionsAsync(changes, partsText, physX))
         {
-            return;
+            return false;
         }
 
         // WHY the card too: a rollback that ended behind the question has changed its driver, and the list is for the old one.
         if (IsRunning || CheckOf(card.Device) is null || TakeRun() is not var (runLock, history))
         {
-            return;
+            return false;
         }
 
         using var _ = runLock;
@@ -186,7 +187,7 @@ public sealed partial class GpuPage
         {
             // Another DYDUŚ (the command line) has installed a driver since the check. The card says so now.
             BackToCards();
-            return;
+            return true;
         }
 
         // WHY "Undo:" before it: "Disable noise suppression" over the download that brings it back says the opposite.
@@ -213,7 +214,7 @@ public sealed partial class GpuPage
 
         if (await RunAsync(runLog, "Options_RunFailed", card: null, (options, progress, ct) => EngineCalls.Current.ApplyOptions(card, changes, parts?.Offer, history, options, progress, ct)) is not { } outcome)
         {
-            return;
+            return true;
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
@@ -230,6 +231,7 @@ public sealed partial class GpuPage
             : "Options_SomeFailed");
         RunStatus.Text = RunText.NextStep(outcome);
         EndRunView(outcome);
+        return true;
     }
 
     /// <summary>What it takes to bring back the parts nobody has a copy of, or why that can't be done now.</summary>

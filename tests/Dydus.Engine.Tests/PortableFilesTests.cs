@@ -92,6 +92,26 @@ public sealed class PortableFilesTests : IDisposable
         Assert.True(File.Exists(InFolder("used", "a.dll")));
     }
 
+    /// <summary>Windows went down in the middle of an install: the 4 GB of that run go, those of a run that may still work stay.</summary>
+    [Fact]
+    public void WorkCleanup_OnlyFoldersOlderThanADay_ThatNobodyElseCanChange()
+    {
+        foreach (var (name, hours) in new[] { ("left", 30), ("today", 20), ("opened", 30) })
+        {
+            var folder = Directory.CreateDirectory(InFolder(name));
+            File.WriteAllText(InFolder(name, "driver.cab"), "x");
+            folder.CreationTimeUtc = DateTime.UtcNow.AddHours(-hours);
+            folder.LastWriteTimeUtc = DateTime.UtcNow.AddHours(-hours);
+        }
+
+        File.WriteAllText(InFolder("update.lock"), "");
+
+        Assert.Equal(1, WorkCleanup.Run(new DirectoryInfo(_folder), d => d.Name != "opened"));
+
+        Assert.Equal(["opened", "today"], new DirectoryInfo(_folder).GetDirectories().Select(d => d.Name).Order());
+        Assert.True(File.Exists(InFolder("update.lock")));
+    }
+
     [Fact]
     public void Hold_TwoAppsOfOneVersionAtATime()
     {

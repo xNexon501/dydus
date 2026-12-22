@@ -65,11 +65,20 @@ public partial class App : Application
     /// <summary>
     /// Best effort, in the background: DYDUŚ's folders get their mark, and what is no longer needed goes: the installer a
     /// portable app's "Install" downloaded (it may still run, then it stays until the next start), and the old unpacked copies
-    /// of the portable app.
+    /// of the portable app, and what an interrupted run left.
     /// </summary>
     private static void CleanUp()
     {
         SecureDirectory.MarkAll();
+        try
+        {
+            WorkCleanup.Run();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Refused: the next run says so.
+        }
+
         try
         {
             AppInstall.DeleteDownloaded();
