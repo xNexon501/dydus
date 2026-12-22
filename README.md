@@ -48,13 +48,15 @@ There's also a portable version, `Dydus-<version>-portable.exe`. It's a single f
 
 ## A clean graphics driver, NVIDIA and AMD
 
-The normal graphics driver package brings a lot more than a driver: an app, an overlay, recording, telemetry, background services. DYDUŚ finds the newest driver for your card, downloads it from NVIDIA or AMD, and installs the display driver and the sound over HDMI and DisplayPort. That's it. The NVIDIA App, ShadowPlay, FrameView and AMD's User Experience Program are not installed.
+The normal graphics driver package brings a lot more than a driver: an app, an overlay, recording, telemetry, background services. DYDUŚ finds the newest driver for your card, downloads it from NVIDIA or AMD, and installs the display driver and the sound over HDMI and DisplayPort. That's it. The NVIDIA App, ShadowPlay, FrameView, AMD Software and AMD's User Experience Program are not installed. If you want AMD Software, you can [add it](#want-the-makers-app-after-all).
 
 Under "Advanced options" on the Graphics card tab you decide about the rest:
 
 | Option | NVIDIA | AMD |
 |---|:---:|:---:|
 | Install PhysX (only some older games need it) | Yes | - |
+| Install AMD Software, without its telemetry and recording | - | Yes |
+| Open the NVIDIA Control Panel's page in the Microsoft Store | Yes | - |
 | Disable HDMI audio sleep, which cuts off the start of a sound after a moment of silence | Yes | Yes |
 | Disable MPO overlays, for a screen that flickers or goes black | Yes | Yes |
 | Disable Ansel | Yes | - |
@@ -70,13 +72,22 @@ Nothing here changes until you tick it. The ticks show what your Windows has rig
 
 ### No driver reinstall needed
 
-You can change these options on the driver you already have, even if something other than DYDUŚ installed it. Tick what you want, click "Apply", and only those things change. The driver itself stays as it is, and nothing is downloaded. The one exception: to bring back an AMD part that another program removed, DYDUŚ needs AMD's package, and it asks you first. On my RX 6800 XT, taking out Crash Defender, controller emulation and noise suppression took 7 seconds.
+You can change these options on the driver you already have, even if something other than DYDUŚ installed it. Tick what you want, click "Apply", and only those things change. The driver itself stays as it is, and nothing is downloaded. The exception: to add AMD Software, or to bring back an AMD part that another program removed, DYDUŚ needs AMD's package (about 1 GB), and it asks you first. On my RX 6800 XT, taking out Crash Defender, controller emulation and noise suppression took 7 seconds.
 
 - **The parts are really removed**, not just switched off: their driver package, device and service go away. Only PhysX has to be installed together with the driver.
 - **You can go back.** DYDUŚ offers a restore point first, saves a copy of each AMD part before removing it, and gives every option except PhysX its own "Undo" in the History. PhysX is uninstalled when you untick it.
 - **Your choice is remembered**, so the next driver update goes in the same way.
 
 **The driver stays signed.** DYDUŚ never edits a driver file, so the signature from Microsoft and the maker stays valid. AMD ships parts like Crash Defender as separate signed packages, so DYDUŚ leaves the whole package out. The other options are settings written after a normal, signed install. Nothing gets re-signed with a homemade certificate, and there's no "unsigned driver" warning to click away.
+
+### Want the maker's app after all?
+
+Both are off until you ask for them, and the driver works without them.
+
+- **AMD Software** (tuning, game settings): tick "Install AMD Software" and click "Apply", or install it together with a new driver. You get only the app from AMD's own signed package, plus Microsoft's Visual C++ library if your PC doesn't have it. No telemetry program, no recording, no VR add-on. The next driver update brings the matching version of the app and keeps your settings. Untick it to uninstall it. If you installed AMD Software with AMD's own installer, DYDUŚ leaves it alone.
+- **NVIDIA Control Panel** (the classic one, not the NVIDIA App): NVIDIA took it out of its GeForce drivers with 610.47 and no longer develops it, but it is still in the Microsoft Store. The button opens its page there, and you install it with one click.
+
+AMD's frame generation (AFMF) needs AMD Software. Whether it works without AMD's recording part, which DYDUŚ leaves out, is **untested**. If you try it, please [tell me](https://github.com/xNexon501/dydus/issues).
 
 How that compares with the best-known tools for this:
 
