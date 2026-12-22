@@ -275,4 +275,28 @@ public class GpuCheckerTests
 
         Assert.True(after.HasUpdate);
     }
+
+    [Fact]
+    public void AlsoUpdated_TheOtherNvidiaCardsTheSetupChanges_NotTheOnesInTheQuestionAlready()
+    {
+        var card = Waiting(1);
+        var other = Waiting(2);
+        var unasked = Waiting(3) with { Offer = null, State = null, Error = "no answer" };
+        var intel = Check(Gpu(IntelHwId, "32.0.101.1", "Intel Corporation"), null, null);
+
+        Assert.Equal([other.Gpu, unasked.Gpu], GpuChecker.AlsoUpdated(card, [card, other, unasked, intel], [card]));
+        Assert.Equal([unasked.Gpu], GpuChecker.AlsoUpdated(card, [card, other, unasked, intel], [card, other]));
+        Assert.Empty(GpuChecker.AlsoUpdated(intel, [card, intel], [intel]));
+    }
+
+    [Fact]
+    public void AlsoUpdated_NotACardWithTheDriverAlready_NorOneNvidiaHasAnotherFileFor()
+    {
+        var card = Waiting(1);
+        var upToDate = Check(Card(2, "32.0.16.2147"), Nvidia("621.47"), GpuUpdateState.UpToDate);
+        var older = Check(Card(3, Installed), Nvidia("582.10") with { DownloadUrl = new Uri("https://us.download.nvidia.com/older.exe") }, GpuUpdateState.UpdateAvailable);
+        var none = Check(Card(4, Installed), null, null);
+
+        Assert.Empty(GpuChecker.AlsoUpdated(card, [card, upToDate, older, none], [card]));
+    }
 }

@@ -207,6 +207,9 @@
   <data name="Update_LookingForMore" xml:space="preserve">
     <value>Szukam urządzeń, które doszły albo się zmieniły...</value>
   </data>
+  <data name="Confirm_AlsoUpdates" xml:space="preserve">
+    <value>Instalator NVIDIA zaktualizuje też: {0}.</value>
+  </data>
   <data name="Confirm_CardWhat" xml:space="preserve">
     <value>Tylko sterownik karty i dźwięku HDMI, bez aplikacji {0}.</value>
   </data>

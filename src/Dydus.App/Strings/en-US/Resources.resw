@@ -208,6 +208,9 @@
   <data name="Update_LookingForMore" xml:space="preserve">
     <value>Looking for devices that appeared or changed...</value>
   </data>
+  <data name="Confirm_AlsoUpdates" xml:space="preserve">
+    <value>NVIDIA's setup also updates: {0}.</value>
+  </data>
   <data name="Confirm_CardWhat" xml:space="preserve">
     <value>Only the display driver and its HDMI sound driver, no {0} apps.</value>
   </data>

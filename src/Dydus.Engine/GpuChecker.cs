@@ -176,6 +176,29 @@ public static class GpuChecker
             : check;
 
     /// <summary>
+    /// The cards that get the driver of <paramref name="check"/> too although nobody chose them: NVIDIA's setup leaves none out.
+    /// WHY for the question before the install: no driver changes without the user knowing it.
+    /// </summary>
+    /// <param name="all">All cards of the PC.</param>
+    /// <param name="chosen">The cards of the run; those are in the question anyway.</param>
+    public static IReadOnlyList<GpuDevice> AlsoUpdated(GpuCheck check, IEnumerable<GpuCheck> all, IReadOnlyCollection<GpuCheck> chosen)
+    {
+        ArgumentNullException.ThrowIfNull(check);
+        ArgumentNullException.ThrowIfNull(all);
+        ArgumentNullException.ThrowIfNull(chosen);
+        static bool Same(GpuCheck a, GpuCheck b) => string.Equals(a.Gpu.Device.InstanceId, b.Gpu.Device.InstanceId, StringComparison.OrdinalIgnoreCase);
+        return check.Offer is not { Vendor: GpuVendor.Nvidia } offer ? [] : [.. all
+            .Where(c => c.Gpu.Vendor == GpuVendor.Nvidia
+                && !Same(c, check)
+                && !chosen.Any(i => Same(i, c))
+
+                // WHY: NVIDIA offers another file, or none, for a card this package is not for. Not known is not "none".
+                && (c.Offer is { } its ? its.DownloadUrl == offer.DownloadUrl : c.Error is not null || c.NotChecked)
+                && GpuUpdateRule.Evaluate(offer, c.Gpu.Device, null) is GpuUpdateState.UpdateAvailable or GpuUpdateState.NotInstalled)
+            .Select(c => c.Gpu)];
+    }
+
+    /// <summary>
     /// The cards after a run, without asking their makers again. WHY all of them and not only the ones that were installed:
     /// NVIDIA's setup changes every NVIDIA card in the PC, and an old "update available" would download 1 GB for nothing.
     /// </summary>

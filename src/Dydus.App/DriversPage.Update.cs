@@ -250,7 +250,7 @@ public sealed partial class DriversPage
         foreach (var card in cards)
         {
             string what = Strings.Format("Confirm_Item", GpuRow.VersionOf(card.Check), card.Check.Offer!.Name, card.Check.Offer.DownloadFrom);
-            Add(GpuRow.CardName(card.Check.Gpu), Graphics!.AboutInstall(card) is { Length: > 0 } about ? $"{what}\n{about}" : what);
+            Add(GpuRow.CardName(card.Check.Gpu), Graphics!.AboutInstall(card, [.. cards.Select(c => c.Check)]) is { Length: > 0 } about ? $"{what}\n{about}" : what);
         }
 
         foreach (var item in items)

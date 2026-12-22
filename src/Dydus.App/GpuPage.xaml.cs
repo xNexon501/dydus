@@ -454,14 +454,27 @@ public sealed partial class GpuPage : Page
     /// <summary>Done when the ticks of the options are what Windows has; until then they may still change.</summary>
     internal Task OptionsRead => _statesRead ?? Task.CompletedTask;
 
+    /// <summary>The line about the other NVIDIA cards the setup updates; empty when there are none.</summary>
+    /// <param name="chosen">The cards of the run.</param>
+    private string AlsoUpdated(GpuCheck check, IReadOnlyCollection<GpuCheck> chosen) =>
+        GpuChecker.AlsoUpdated(check, Checks ?? [], chosen) is { Count: > 0 } others
+            ? Strings.Format("Confirm_AlsoUpdates", string.Join(", ", others.Select(g => GpuUpdateRule.HasNoVendorDriver(g.Device) ? GpuRow.CardName(g) : g.Device.DisplayName)))
+            : "";
+
     /// <summary>What the question before an install says about a card besides its version: what goes in, and its options.</summary>
-    internal string AboutInstall(CardPlan card)
+    /// <param name="chosen">The cards of the run.</param>
+    internal string AboutInstall(CardPlan card, IReadOnlyCollection<GpuCheck> chosen)
     {
         var vendor = card.Check.Gpu.Vendor;
         var lines = new List<string>();
         if (vendor is GpuVendor.Nvidia or GpuVendor.Amd)
         {
             lines.Add(Strings.Format("Confirm_CardWhat", GpuRow.VendorName(vendor)));
+        }
+
+        if (AlsoUpdated(card.Check, chosen) is { Length: > 0 } others)
+        {
+            lines.Add(others);
         }
 
         if (card.Options.Count > 0)
@@ -615,6 +628,10 @@ public sealed partial class GpuPage : Page
             GpuRow.Size(offer.SizeBytes),
             offer.DownloadFrom)));
         content.Children.Add(Dialogs.Text(offer.Vendor == GpuVendor.Intel ? Strings.Get("Gpu_ConfirmBodyIntel") : Strings.Format("Gpu_ConfirmBody", GpuRow.VendorName(offer.Vendor))));
+        if (AlsoUpdated(check, [check]) is { Length: > 0 } others)
+        {
+            content.Children.Add(Dialogs.Text(others));
+        }
 
         if (chosen.Count > 0)
         {

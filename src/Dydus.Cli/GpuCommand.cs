@@ -173,6 +173,11 @@ internal static class GpuCommand
         var offer = chosen.Offer!;
         Console.WriteLine($"Will install {offer.Name} ({offer.Date:yyyy-MM-dd}) on {chosen.Gpu.Device.DisplayName}.");
         Console.WriteLine($"     current driver {chosen.Gpu.Device.Driver?.Version ?? "none"}, download {Size(offer.SizeBytes)} from {offer.DownloadFrom}");
+        if (GpuChecker.AlsoUpdated(chosen, checks, [chosen]) is { Count: > 0 } others)
+        {
+            Console.WriteLine($"     NVIDIA's setup also updates: {string.Join(", ", others.Select(g => g.Device.DisplayName))}");
+        }
+
         if (offer.Vendor == GpuVendor.Intel)
         {
             Console.WriteLine("Installs Intel's WHQL display driver from the Microsoft Update Catalog, with the helper components");
