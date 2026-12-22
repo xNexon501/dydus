@@ -46,7 +46,7 @@ internal sealed record LeftOutPart(AmdPart Part, string InfPath);
 /// <param name="AddDownloaded">Adds a part from AMD's package that this run downloaded; true when a restart finishes it. Null when it downloaded none.</param>
 /// <param name="AppState">Whether AMD Software is there, and who brought it.</param>
 /// <param name="RemoveApp">Uninstalls it; true when a restart finishes it.</param>
-/// <param name="InstallApp">Installs it from AMD's package that this run has; true when a restart finishes it, null when this version is there already. Null when the run has no package.</param>
+/// <param name="InstallApp">Installs it from AMD's package that this run has. Null when the run has no package.</param>
 internal sealed record GpuOptionCalls(
     Func<IReadOnlyList<Device>> Scan,
     Func<GpuSetting, GpuSettingValue, Device, uint?> Read,
@@ -68,7 +68,7 @@ internal sealed record GpuOptionCalls(
     Func<AmdPart, bool>? AddDownloaded = null,
     Func<AmdAppState>? AppState = null,
     Func<bool>? RemoveApp = null,
-    Func<bool?>? InstallApp = null)
+    Func<AmdAppResult>? InstallApp = null)
 {
     public static readonly GpuOptionCalls Windows = new(
         DeviceScanner.Scan,
@@ -175,19 +175,24 @@ public static class GpuOptionRun
         }
 
         var work = SecureDirectory.CreateUnique("work");
+        bool stillRuns = false;
+        async Task<AmdFetched> FetchAsync()
+        {
+            bool withApp = changes.Contains(new(GpuOption.AmdSoftware, Apply: true));
+            var fetched = await AmdPartDownload.FetchAsync(card, parts, withApp, work.FullName, progress, ct).ConfigureAwait(false);
+            return fetched.InstallApp is { } install ? fetched with { InstallApp = InstallerStillRunsException.Watch(install, () => stillRuns = true) } : fetched;
+        }
+
         try
         {
-            return await RunAsync(card, changes, history, options, progress, GpuOptionCalls.Windows, RestorePointCalls.Windows, ct, () => AmdPartDownload.FetchAsync(card, parts, withApp: changes.Contains(new(GpuOption.AmdSoftware, Apply: true)), work.FullName, progress, ct)).ConfigureAwait(false);
+            return await RunAsync(card, changes, history, options, progress, GpuOptionCalls.Windows, RestorePointCalls.Windows, ct, FetchAsync).ConfigureAwait(false);
         }
         finally
         {
-            try
+            // WHY kept then: the installer still works with its files there.
+            if (!stillRuns)
             {
-                work.Delete(recursive: true);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                progress?.Report(new WorkFolderNotDeleted(work.FullName, ex.Message));
+                Updater.DeleteWorkFolder(work, progress);
             }
         }
     }
@@ -368,6 +373,13 @@ public static class GpuOptionRun
             var devices = DevicesOf(GpuSetting.Of(option), card, now, scan);
             if (!chosen.Contains(option))
             {
+                // WHY only when nobody asked for it: after a driver install it would fail each time, though DYDUŚ's own app is gone.
+                if (option == GpuOption.AmdSoftware && takeBack is null && IsMakersApp(calls))
+                {
+                    progress?.Report(new GpuOptionNote(option, "AMD's own setup has installed it since, so it stays as it is"));
+                    continue;
+                }
+
                 bool tried = false;
                 foreach (var device in devices)
                 {
@@ -455,16 +467,17 @@ public static class GpuOptionRun
         progress?.Report(new GpuAppInstallStarted());
         try
         {
-            bool? restart = (calls.InstallApp ?? throw new IOException("AMD's package is not there"))();
-            if (restart is null)
+            switch ((calls.InstallApp ?? throw new IOException("AMD's package is not there"))())
             {
-                progress?.Report(new GpuOptionNote(GpuOption.AmdSoftware, "this version is installed already"));
-                return;
-            }
-
-            if (restart.Value)
-            {
-                (result, message) = (InstallResult.RebootRequired, Updater.RestartReason);
+                case AmdAppResult.SameIsThere:
+                    progress?.Report(new GpuOptionNote(GpuOption.AmdSoftware, "this version is installed already"));
+                    return;
+                case AmdAppResult.NewerIsThere:
+                    progress?.Report(new GpuOptionNote(GpuOption.AmdSoftware, "a newer version is installed, so it stays"));
+                    return;
+                case AmdAppResult.RestartNeeded:
+                    (result, message) = (InstallResult.RebootRequired, Updater.RestartReason);
+                    break;
             }
         }
         catch (Exception ex) when (IsExpected(ex))
@@ -473,6 +486,19 @@ public static class GpuOptionRun
         }
 
         record(Entry(history, card, GpuOption.AmdSoftware, [], source, result, message, point));
+    }
+
+    private static bool IsMakersApp(GpuOptionCalls calls)
+    {
+        try
+        {
+            return calls.AppState?.Invoke() == AmdAppState.MakersSetup;
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            // The uninstall asks again and says what is wrong.
+            return false;
+        }
     }
 
     /// <summary>Uninstalls AMD Software when it is there; true when a restart finishes it.</summary>

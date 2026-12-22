@@ -17,7 +17,7 @@ public sealed record AmdPartOffer(IReadOnlyList<GpuOption> Parts, GpuDriverOffer
 /// <summary>What a downloaded package of AMD's has for this run.</summary>
 /// <param name="AddPart">Adds a part to Windows; true when a restart finishes it.</param>
 /// <param name="InstallApp">Installs AMD Software (<see cref="GpuOptionCalls"/>); null when nobody asked for it.</param>
-internal sealed record AmdFetched(Func<AmdPart, bool> AddPart, Func<bool?>? InstallApp);
+internal sealed record AmdFetched(Func<AmdPart, bool> AddPart, Func<AmdAppResult>? InstallApp);
 
 /// <summary>
 /// Brings AMD Software without a driver install, and brings back an AMD part that another program removed, so that DYDUŚ has no copy of it: AMD's package of the installed
@@ -123,7 +123,7 @@ public static class AmdPartDownload
             throw new PackageVerificationException($"AMD's package is not the installed release {offer.InternalBuild}");
         }
 
-        var app = withApp ? AmdSoftware.Installer(package, files, folder, offer.InternalBuild, progress, ct) : null;
+        var app = withApp ? AmdSoftware.Installer(package, files, Path.Combine(folder, "app"), offer.InternalBuild, progress, ct) : null;
         progress?.Report(new PackageVerified(0, Path.GetFileName(installer), ExpectedSigner.Amd.CommonName));
         return new AmdFetched(
             part => AmdParts.AddFrom(part, Path.GetDirectoryName(Path.Combine(package, part.FindInf(files) ?? throw new IOException("AMD's package does not have that part")))!),

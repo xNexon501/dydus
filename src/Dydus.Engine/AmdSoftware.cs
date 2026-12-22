@@ -19,11 +19,43 @@ internal enum AmdAppState
     MakersSetup,
 }
 
+/// <summary>What came of an install of AMD Software that did not fail.</summary>
+internal enum AmdAppResult
+{
+    Installed,
+    RestartNeeded,
+
+    /// <summary>This very version is there already.</summary>
+    SameIsThere,
+
+    /// <summary>A newer one is there and stays: another AMD card in the PC has a newer driver.</summary>
+    NewerIsThere,
+}
+
+/// <summary>An installer did not end in time and still works, so its files must stay.</summary>
+internal sealed class InstallerStillRunsException(string message) : IOException(message)
+{
+    /// <summary><paramref name="install"/>, with a call of <paramref name="keepFiles"/> when its installer still runs.</summary>
+    public static Func<AmdAppResult> Watch(Func<AmdAppResult> install, Action keepFiles) => () =>
+    {
+        try
+        {
+            return install();
+        }
+        catch (InstallerStillRunsException)
+        {
+            keepFiles();
+            throw;
+        }
+    };
+}
+
 /// <summary>AMD Software from a package, checked and ready to go in.</summary>
 /// <param name="MsiPath">In an admin-only folder.</param>
 /// <param name="ProductCode">Belongs to this very version.</param>
+/// <param name="Version">The app's version; null when the MSI names none that can be compared.</param>
 /// <param name="Runtime">What the app needs from Microsoft; null when AMD's installer does not have it.</param>
-internal sealed record AmdApp(string MsiPath, string ProductCode, VisualCppPackage? Runtime);
+internal sealed record AmdApp(string MsiPath, string ProductCode, Version? Version, VisualCppPackage? Runtime);
 
 /// <summary>
 /// AMD's app with the card's settings, from its own MSI in AMD's driver package. WHY the MSI and not the installer around it:
@@ -82,17 +114,20 @@ internal static class AmdSoftware
     /// that the install itself does not wait for that. WHY no exception for an app that can't be used: the driver and the other
     /// options don't need it, so only its own install fails.
     /// </summary>
-    /// <param name="folder">An admin-only folder that stays until the install.</param>
+    /// <param name="folder">A new folder in an admin-only one; made here, and it stays until the install. Gone again when the app can't be used.</param>
     /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled.</exception>
-    public static Func<bool?> Installer(string packageDirectory, IReadOnlyList<string> files, string folder, string? internalBuild, IProgress<UpdateEvent>? progress, CancellationToken ct)
+    public static Func<AmdAppResult> Installer(string packageDirectory, IReadOnlyList<string> files, string folder, string? internalBuild, IProgress<UpdateEvent>? progress, CancellationToken ct)
     {
         try
         {
+            Directory.CreateDirectory(folder);
             var app = Unpack(packageDirectory, files, folder, internalBuild, ct);
             return () => Install(app, folder, progress);
         }
         catch (Exception ex) when (GpuOptionRun.IsExpected(ex))
         {
+            // WHY: half of it can be 200 MB, and the driver and its backup still need the disk.
+            Quietly(() => Directory.Delete(folder, recursive: true));
             string why = ex.Message;
             return () => throw new IOException(why);
         }
@@ -100,7 +135,7 @@ internal static class AmdSoftware
 
     /// <summary>Takes the app's MSI out of AMD's unpacked package and checks it.</summary>
     /// <param name="files">The package's files, relative to <paramref name="packageDirectory"/>.</param>
-    /// <param name="folder">An admin-only folder; a new one is made in it.</param>
+    /// <param name="folder">An admin-only folder; new ones are made in it.</param>
     /// <param name="internalBuild">The release of the package.</param>
     /// <exception cref="PackageVerificationException">It is not there, not signed by AMD, or not of this release.</exception>
     /// <exception cref="IOException">Unpacking failed for a local reason (e.g. the disk is full).</exception>
@@ -112,7 +147,7 @@ internal static class AmdSoftware
         using var pin = new FileStream(installer, FileMode.Open, FileAccess.Read, FileShare.Read);
         RequireAmd(installer);
         string target = Directory.CreateDirectory(Path.Combine(folder, "app")).FullName;
-        string? found = null, code = null, problem = null;
+        string? found = null, code = null, version = null, problem = null;
         foreach (string msi in NsisArchive.ExtractStartingWith(pin, _msiStart, target, ".msi", ct))
         {
             // WHY the signature first: what an MSI says about itself counts only then. WHY one with another signature is passed
@@ -134,13 +169,13 @@ internal static class AmdSoftware
                 continue;
             }
 
-            (found, code) = found is null
-                ? (msi, properties.GetValueOrDefault("ProductCode"))
+            (found, code, version) = found is null
+                ? (msi, properties.GetValueOrDefault("ProductCode"), properties.GetValueOrDefault("ProductVersion"))
                 : throw new PackageVerificationException("AMD's package has AMD Software twice");
         }
 
         return found is null ? throw new PackageVerificationException(problem ?? $"{AmdDriverPackage.AppInstallerName} has no AMD Software in it")
-            : Guid.TryParseExact(code, "B", out _) ? new AmdApp(found, code!, UnpackRuntime(pin, folder, ct))
+            : Guid.TryParseExact(code, "B", out _) ? new AmdApp(found, code!, ParseVersion(version), UnpackRuntime(pin, folder, ct))
             : throw new PackageVerificationException("AMD Software names no product code");
     }
 
@@ -157,12 +192,13 @@ internal static class AmdSoftware
         return runtime;
     }
 
+    private static Version? ParseVersion(string? text) => Version.TryParse(text, out var version) ? version : null;
+
     /// <summary>Installs the app; an older version is uninstalled first. Needs an elevated process.</summary>
     /// <param name="temp">An admin-only folder.</param>
-    /// <returns>Whether Windows has to restart to finish it; null when this very version is there already.</returns>
     /// <exception cref="PackageVerificationException">The MSI changed since it was checked.</exception>
     /// <exception cref="IOException">It did not go in, or AMD's own setup installed it meanwhile.</exception>
-    private static bool? Install(AmdApp app, string temp, IProgress<UpdateEvent>? progress)
+    private static AmdAppResult Install(AmdApp app, string temp, IProgress<UpdateEvent>? progress)
     {
         if (Read() == AmdAppState.MakersSetup)
         {
@@ -170,9 +206,14 @@ internal static class AmdSoftware
         }
 
         var installed = Installed(app.ProductCode);
-        if (installed.Contains(app.ProductCode, StringComparer.OrdinalIgnoreCase))
+        if (installed.Any(p => Same(p, app.ProductCode)))
         {
-            return null;
+            return AmdAppResult.SameIsThere;
+        }
+
+        if (installed.Any(p => ParseVersion(p.Version) is { } there && there > app.Version))
+        {
+            return AmdAppResult.NewerIsThere;
         }
 
         using var pin = new FileStream(app.MsiPath, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -182,21 +223,25 @@ internal static class AmdSoftware
         bool restart = VisualCppRuntime.Ensure(app.Runtime, temp, progress);
 
         // WHY by hand: AMD's MSI refuses to go in over another version (seen in a VM), or does not look for one.
-        foreach (string old in installed)
+        foreach (var old in installed)
         {
-            restart |= Uninstall(old, app.ProductCode, temp);
+            restart |= Uninstall(old.Code, app.ProductCode, temp);
         }
 
+        // WHY asked again: the steps before took minutes, and a program without administrator rights could have used them.
+        _ = Installed(app.ProductCode);
         restart |= Run(["/i", app.MsiPath], temp, installed.Count > 0 ? "AMD Software was not installed, and the older version is gone" : "AMD Software was not installed");
-        if (!Installed(app.ProductCode).Contains(app.ProductCode, StringComparer.OrdinalIgnoreCase))
+        if (!Installed(app.ProductCode).Any(p => Same(p, app.ProductCode)))
         {
             throw new IOException("AMD's installer reported success, but AMD Software is not installed");
         }
 
         // WHY: the MSI writes the autostart entry of noise suppression also on a PC where that part is disabled.
         PartAutostart.RemoveDead();
-        return restart;
+        return restart ? AmdAppResult.RestartNeeded : AmdAppResult.Installed;
     }
+
+    private static bool Same(MsiProduct product, string code) => string.Equals(product.Code, code, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Uninstalls the app. Needs an elevated process.</summary>
     /// <returns>Whether Windows has to restart to finish it.</returns>
@@ -209,39 +254,42 @@ internal static class AmdSoftware
         }
 
         var temp = SecureDirectory.CreateUnique("work");
+        bool stillRuns = false;
         try
         {
             bool restart = false;
-            foreach (string product in Installed(null))
+            foreach (var product in Installed(null))
             {
-                restart |= Uninstall(product, replacedBy: null, temp.FullName);
+                restart |= Uninstall(product.Code, replacedBy: null, temp.FullName);
             }
 
             RemoveLeftovers();
             return restart;
         }
+        catch (InstallerStillRunsException)
+        {
+            stillRuns = true;
+            throw;
+        }
         finally
         {
-            try
+            // WHY kept then: it still works with its files there. Else it may stay too: only administrators can open it, and it is all but empty.
+            if (!stillRuns)
             {
-                temp.Delete(recursive: true);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // It stays: only administrators can open it, and it is all but empty.
+                Quietly(() => temp.Delete(recursive: true));
             }
         }
     }
 
-    /// <summary>The product codes of the installed versions.</summary>
+    /// <summary>The installed versions.</summary>
     /// <param name="next">The one that is to go in.</param>
     /// <exception cref="IOException">One of them is installed for a user alone; <see cref="MsiProduct"/> says why that is refused.</exception>
-    private static List<string> Installed(string? next)
+    private static IReadOnlyList<MsiProduct> Installed(string? next)
     {
         var products = Msi.FindProducts(AmdDriverPackage.AppUpgradeCode);
         return products.Any(p => p.ForUser) || (next is not null && Msi.IsForUser(next))
             ? throw new IOException("a copy of AMD Software is installed for one user alone; uninstall it in Windows Settings, Installed apps, first")
-            : [.. products.Select(p => p.Code)];
+            : products;
     }
 
     /// <summary>
@@ -276,18 +324,19 @@ internal static class AmdSoftware
             }
         });
 
-        static void Quietly(Action action)
+    }
+
+    private static void Quietly(Action action)
+    {
+        try
         {
-            try
-            {
-                action();
-            }
-#pragma warning disable CA1031 // WHY every exception: three services with errors of their own, and none of them may turn the uninstall into a failure.
-            catch (Exception)
+            action();
+        }
+#pragma warning disable CA1031 // WHY every exception: cleaning up asks services with errors of their own, and none of them may turn what was done into a failure.
+        catch (Exception)
 #pragma warning restore CA1031
-            {
-                // It stays.
-            }
+        {
+            // It stays.
         }
     }
 
@@ -328,9 +377,15 @@ internal static class AmdSoftware
     /// <param name="replacedBy">The product code of the version that goes in next. WHY told: AMD's MSI then keeps the user's settings.</param>
     private static bool Uninstall(string product, string? replacedBy, string temp)
     {
+        // WHY asked again right before: Windows Installer picks a copy that a program of the user registered meanwhile.
+        if (!Installed(replacedBy).Any(p => Same(p, product)))
+        {
+            return false;
+        }
+
         string[] arguments = replacedBy is null ? ["/x", product] : ["/x", product, $"UPGRADINGPRODUCTCODE={replacedBy}"];
         bool restart = Run(arguments, temp, "AMD Software was not uninstalled");
-        return Installed(null).Contains(product, StringComparer.OrdinalIgnoreCase)
+        return Installed(null).Any(p => Same(p, product))
             ? throw new IOException("AMD's installer reported success, but AMD Software is still installed")
             : restart;
     }
@@ -344,7 +399,7 @@ internal static class AmdSoftware
             Success => false,
             RestartNeeded or RestartStarted => true,
             AlreadyRunning => throw new IOException($"{failed}: another program is being installed, try again after it"),
-            null => throw new IOException($"{failed}: Windows Installer is still at it after {_timeout.TotalMinutes:0} minutes"),
+            null => throw new InstallerStillRunsException($"{failed}: Windows Installer is still at it after {_timeout.TotalMinutes:0} minutes"),
             { } code => throw new IOException($"{failed}: Windows Installer ended with code {code}"),
         };
     }

@@ -315,7 +315,7 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
         // WHY last: it takes a minute, and its MSI writes the autostart entry of a part that was just left out.
         if (_amd?.InstallApp is { } app && entries[0].Result is InstallResult.Installed or InstallResult.RebootRequired)
         {
-            GpuOptionRun.InstallApp(_device, _offer.Name, _history, point, GpuOptionCalls.Windows with { InstallApp = app }, _progress, Record);
+            GpuOptionRun.InstallApp(_device, _offer.Name, _history, point, GpuOptionCalls.Windows with { InstallApp = InstallerStillRunsException.Watch(app, () => _keepFolder = true) }, _progress, Record);
         }
     }
 

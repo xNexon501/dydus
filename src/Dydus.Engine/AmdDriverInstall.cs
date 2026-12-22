@@ -28,7 +28,7 @@ internal sealed record AmdTarget(Device Device, VerifiedPackage Package)
 /// <param name="Audio">The card's HDMI/DP audio devices the package updates; may be empty.</param>
 /// <param name="LeftOut">The parts the user does not want, already taken out of the package.</param>
 /// <param name="InstallApp">Installs AMD Software from the package (<see cref="GpuOptionCalls.InstallApp"/>); null when it is not to go in.</param>
-internal sealed record AmdPlan(AmdTarget Display, IReadOnlyList<AmdTarget> Audio, IReadOnlyList<LeftOutPart> LeftOut, Func<bool?>? InstallApp = null);
+internal sealed record AmdPlan(AmdTarget Display, IReadOnlyList<AmdTarget> Audio, IReadOnlyList<LeftOutPart> LeftOut, Func<AmdAppResult>? InstallApp = null);
 
 /// <summary>
 /// Installs the display and HDMI audio drivers from an AMD Software (Adrenalin) installer without running it: the
@@ -163,7 +163,7 @@ internal static class AmdDriverInstall
     }
 
     /// <summary>AMD Software of the same package, when it is chosen. WHY not over one from AMD's own setup: that one has recording with it, which would stay behind in the old version.</summary>
-    private static Func<bool?>? App(IReadOnlyCollection<GpuOption> chosen, string packageDirectory, IReadOnlyList<string> files, GpuDriverOffer offer, IProgress<UpdateEvent>? progress, CancellationToken ct)
+    private static Func<AmdAppResult>? App(IReadOnlyCollection<GpuOption> chosen, string packageDirectory, IReadOnlyList<string> files, GpuDriverOffer offer, IProgress<UpdateEvent>? progress, CancellationToken ct)
     {
         if (!chosen.Contains(GpuOption.AmdSoftware))
         {
@@ -183,7 +183,7 @@ internal static class AmdDriverInstall
             // The driver does not need to know; the app's install asks again and says why it failed.
         }
 
-        return AmdSoftware.Installer(packageDirectory, files, Directory.CreateDirectory(packageDirectory + "-app").FullName, offer.InternalBuild, progress, ct);
+        return AmdSoftware.Installer(packageDirectory, files, packageDirectory + "-app", offer.InternalBuild, progress, ct);
     }
 
     /// <summary>

@@ -7,12 +7,13 @@ namespace Dydus.Windows;
 
 /// <summary>An installed MSI package.</summary>
 /// <param name="Code">Its product code, with braces.</param>
+/// <param name="Version">Its <c>ProductVersion</c>; null for one of a user alone, which is not looked into.</param>
 /// <param name="ForUser">
 /// Installed for the current user alone. WHY told apart: that takes no administrator rights, so any program of the user can
 /// make one that claims any code, and Windows Installer picks it before the one of the whole PC. Changing it with
 /// administrator rights would run what that program put into it.
 /// </param>
-public sealed record MsiProduct(string Code, bool ForUser);
+public sealed record MsiProduct(string Code, string? Version, bool ForUser);
 
 /// <summary>Reads MSI packages and what Windows Installer has installed. Nothing here changes anything.</summary>
 public static unsafe class Msi
@@ -87,7 +88,12 @@ public static unsafe class Msi
         return properties;
     }
 
-    /// <summary>The installed packages that share <paramref name="upgradeCode"/>: the versions of one program.</summary>
+    /// <summary>
+    /// The installed packages that share <paramref name="upgradeCode"/>: the versions of one program. WHY each one's own package
+    /// is asked for the code too: Windows Installer also takes the list from the user's part of the registry, where any program
+    /// can write, and does not check it (tried: it returned an unrelated program of the whole PC, and one that did not exist).
+    /// Windows' copy of an installed package is in a folder only administrators can write to.
+    /// </summary>
     /// <exception cref="Win32Exception">Windows Installer could not say.</exception>
     public static IReadOnlyList<MsiProduct> FindProducts(string upgradeCode)
     {
@@ -99,9 +105,9 @@ public static unsafe class Msi
 
         var products = new List<MsiProduct>();
         Span<char> code = stackalloc char[CodeBuffer];
-        while (products.Count < MaxProducts)
+        for (uint i = 0; i < MaxProducts; i++)
         {
-            uint result = PInvoke.MsiEnumRelatedProducts(upgradeCode, (uint)products.Count, code);
+            uint result = PInvoke.MsiEnumRelatedProducts(upgradeCode, i, code);
             if (result == (uint)WIN32_ERROR.ERROR_NO_MORE_ITEMS)
             {
                 break;
@@ -109,10 +115,35 @@ public static unsafe class Msi
 
             Check(result);
             string product = new(code[..(CodeBuffer - 1)]);
-            products.Add(new MsiProduct(product, IsForUser(product)));
+            if (IsForUser(product))
+            {
+                products.Add(new MsiProduct(product, null, ForUser: true));
+            }
+            else if (MachinePackage(product) is { } package
+                && ReadProperties(package) is var properties
+                && string.Equals(properties.GetValueOrDefault("UpgradeCode"), upgradeCode, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(properties.GetValueOrDefault("ProductCode"), product, StringComparison.OrdinalIgnoreCase))
+            {
+                products.Add(new MsiProduct(product, properties.GetValueOrDefault("ProductVersion"), ForUser: false));
+            }
         }
 
         return products;
+    }
+
+    /// <summary>Windows' own copy of a package that is installed for the whole PC; null when it is not, or the copy is gone.</summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows10.0")]
+    private static string? MachinePackage(string productCode)
+    {
+        Span<char> buffer = new char[1024];
+        uint length = (uint)buffer.Length;
+        fixed (char* code = productCode)
+        fixed (char* property = "LocalPackage")
+        fixed (char* value = buffer)
+        {
+            uint result = PInvoke.MsiGetProductInfoEx(code, default, MSIINSTALLCONTEXT.MSIINSTALLCONTEXT_MACHINE, property, value, &length);
+            return result == 0 && new string(buffer[..(int)length]) is { Length: > 0 } path && File.Exists(path) ? path : null;
+        }
     }
 
     /// <summary>Whether a package with this product code is installed for the current user alone (<see cref="MsiProduct"/>).</summary>

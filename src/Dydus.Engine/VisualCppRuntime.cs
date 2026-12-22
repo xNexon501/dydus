@@ -71,9 +71,19 @@ internal static class VisualCppRuntime
         }
 
         var run = InstallerProcess.RunAsync(package.Path, ["/install", "/quiet", "/norestart"], temp, _timeout).GetAwaiter().GetResult();
-        if (run.ExitCode is not (0 or NewerIsThere or RestartStarted or RestartNeeded))
+        if (run.TimedOut)
         {
-            throw new IOException($"Microsoft's Visual C++ runtime, which AMD Software needs, was not installed: {(run.TimedOut ? "its installer is still running" : $"code {run.ExitCode}")}");
+            throw new InstallerStillRunsException("The installer of Microsoft's Visual C++ runtime, which AMD Software needs, is still running");
+        }
+
+        if (run.ExitCode == NewerIsThere)
+        {
+            return false;
+        }
+
+        if (run.ExitCode is not (0 or RestartStarted or RestartNeeded))
+        {
+            throw new IOException($"Microsoft's Visual C++ runtime, which AMD Software needs, was not installed: code {run.ExitCode}");
         }
 
         progress?.Report(new VisualCppInstalled(package.Version.ToString(3)));

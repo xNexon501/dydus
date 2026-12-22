@@ -147,9 +147,9 @@ public sealed class GpuOptionRunTests : IDisposable
         RemoveApp: () =>
         {
             _calls.Add("uninstall app");
-            if (_appError is not null)
+            if (_appError is not null || _app == AmdAppState.MakersSetup)
             {
-                throw new IOException(_appError);
+                throw new IOException(_appError ?? "AMD's own setup");
             }
 
             _app = AmdAppState.None;
@@ -985,14 +985,14 @@ public sealed class GpuOptionRunTests : IDisposable
         fetch);
 
     /// <summary>A package whose app goes in as <paramref name="install"/> says.</summary>
-    private Func<Task<AmdFetched>> Package(Func<bool?> install) => () => Task.FromResult(new AmdFetched(
+    private Func<Task<AmdFetched>> Package(Func<AmdAppResult> install) => () => Task.FromResult(new AmdFetched(
         _ => throw new InvalidOperationException("no part was asked for"),
         () =>
         {
             _calls.Add("install app");
-            bool? restart = install();
+            var result = install();
             _app = AmdAppState.Alone;
-            return restart;
+            return result;
         }));
 
     [Theory]
@@ -1003,7 +1003,7 @@ public sealed class GpuOptionRunTests : IDisposable
         Assert.Equal(new GpuOptionStatus(GpuOption.AmdSoftware, GpuOptionState.Off, false), State(GpuOption.AmdSoftware));
         Assert.Equal([new(GpuOption.AmdSoftware, true)], Changes(GpuOption.AmdSoftware));
 
-        var entry = Assert.Single((await InstallAppAsync(Package(() => restart))).Entries);
+        var entry = Assert.Single((await InstallAppAsync(Package(() => restart ? AmdAppResult.RestartNeeded : AmdAppResult.Installed))).Entries);
 
         Assert.Equal((result, message, CardId), (entry.Result, entry.Message, entry.DeviceInstanceId));
         Assert.Single(_events.OfType<GpuAppInstallStarted>());
@@ -1023,7 +1023,7 @@ public sealed class GpuOptionRunTests : IDisposable
     public async Task App_GoesInAfterThePartsAreGone()
     {
         // Its MSI writes the autostart entry of noise suppression, which is cleaned up only when the part is not there.
-        await InstallAppAsync(Package(() => false), new(GpuOption.NoiseSuppressionOff, true), new(GpuOption.OverlaysOff, true));
+        await InstallAppAsync(Package(() => AmdAppResult.Installed), new(GpuOption.NoiseSuppressionOff, true), new(GpuOption.OverlaysOff, true));
 
         Assert.Equal("install app", _calls[^1]);
         Assert.Contains("remove amdfdans.inf", _calls);
@@ -1048,10 +1048,12 @@ public sealed class GpuOptionRunTests : IDisposable
         Assert.Equal((InstallResult.Failed, "not signed by AMD"), (entry.Result, entry.Message));
     }
 
-    [Fact]
-    public async Task App_OfThisVersionIsThere_NothingIsRecorded()
+    [Theory]
+    [InlineData("SameIsThere")]
+    [InlineData("NewerIsThere")]
+    public async Task App_ThisVersionOrANewerOneIsThere_NothingIsRecorded(string result)
     {
-        Assert.Empty((await InstallAppAsync(Package(() => null))).Entries);
+        Assert.Empty((await InstallAppAsync(Package(() => Enum.Parse<AmdAppResult>(result)))).Entries);
 
         Assert.Equal(GpuOption.AmdSoftware, Assert.Single(_events.OfType<GpuOptionNote>()).Option);
     }
@@ -1090,7 +1092,7 @@ public sealed class GpuOptionRunTests : IDisposable
         Assert.Empty(_calls);
 
         _app = AmdAppState.None;
-        await InstallAppAsync(Package(() => false));
+        await InstallAppAsync(Package(() => AmdAppResult.Installed));
         Apply(GpuOption.AmdSoftware);
         Assert.Empty(_calls);
 
@@ -1100,9 +1102,26 @@ public sealed class GpuOptionRunTests : IDisposable
     }
 
     [Fact]
+    public async Task App_ReplacedByAmdsOwnSetup_IsLeftAloneByEveryLaterDriver_AndAnUndoSaysWhy()
+    {
+        var entry = Assert.Single((await InstallAppAsync(Package(() => AmdAppResult.Installed))).Entries);
+        _app = AmdAppState.MakersSetup;
+
+        Apply();
+
+        Assert.Empty(_recorded);
+        Assert.Empty(_calls);
+        Assert.Equal(GpuOption.AmdSoftware, Assert.Single(_events.OfType<GpuOptionNote>()).Option);
+
+        var undone = Undo(entry).Entry;
+        Assert.Equal((InstallResult.Failed, "AMD's own setup"), (undone.Result, undone.Message));
+        Assert.Equal(AmdAppState.MakersSetup, _app);
+    }
+
+    [Fact]
     public async Task App_GoneMeanwhile_IsUndoneWithoutAnUninstall()
     {
-        var entry = Assert.Single((await InstallAppAsync(Package(() => false))).Entries);
+        var entry = Assert.Single((await InstallAppAsync(Package(() => AmdAppResult.Installed))).Entries);
         _app = AmdAppState.None;
 
         Assert.Equal(InstallResult.RolledBack, Undo(entry).Entry.Result);
