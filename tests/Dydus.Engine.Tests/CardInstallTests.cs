@@ -94,7 +94,8 @@ public sealed class CardInstallTests : IDisposable
         {
             _log.Add("wait");
             _onWait?.Invoke();
-        });
+        },
+        device => $"release of {device.FriendlyName}");
 
     private void Change(int index, string version) => _devices[index] = _devices[index] with { Driver = (_devices[index].Driver ?? new InstalledDriver()) with { Version = version, InfPath = "oem40.inf" } };
 
@@ -569,12 +570,13 @@ public sealed class CardInstallTests : IDisposable
                 Change(first, version);
                 Change(first + 1, version);
             }),
-            new LeftOutPart(AmdPart.Of(GpuOption.CrashDefenderOff)!, @"C:\work-left-out\amdfendr\amdfendr.inf"));
+            new LeftOutPart(AmdPart.Of(GpuOption.CrashDefenderOff)!, Path.Combine("work-left-out", "amdfendr", "amdfendr.inf")));
 
         Assert.Equal(["backup Radeon 1", $"install {ModelId}", "backup AMD audio 1", $"install {AudioId}", "save amdfendr", "remove amdfendr.inf"], _log);
         Assert.Equal(["Radeon 1", "Radeon 2", "AMD audio 1", "AMD audio 2", "Radeon 1"], entries.Select(e => e.DeviceName));
         Assert.All(entries, e => Assert.Equal(InstallResult.Installed, e.Result));
         Assert.All(entries.Take(2), e => Assert.Equal(("32.0.21025.1024", "26.12.1", entries[0].Id), (e.Old.Version, e.New.Release, e.BackupFolder)));
+        Assert.Equal(["release of Radeon 1", "release of Radeon 2"], entries.Take(2).Select(e => e.Old.Release));
         Assert.Equal(5, entries.Select(e => e.Id).Distinct().Count());
         Assert.False(File.Exists(NotePath));
     }

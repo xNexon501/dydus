@@ -8,14 +8,16 @@ namespace Dydus.Engine;
 /// <param name="DeleteBackup">Deletes a backup this run made and nothing needs.</param>
 /// <param name="Update">Installs an INF on every device with an ID; the devices are those of the last scan.</param>
 /// <param name="WaitForInstalls">Waits until Windows has finished the installs it is doing.</param>
+/// <param name="AmdVersion">See <see cref="GpuChecker.AmdVersionOf"/>.</param>
 internal sealed record CardCalls(
     Func<IReadOnlyList<Device>> Scan,
     Func<Device, string, string?> Backup,
     Action<string> DeleteBackup,
     Func<string, string, IReadOnlyList<Device>, InstallAttempt> Update,
-    Action WaitForInstalls)
+    Action WaitForInstalls,
+    Func<Device, string?> AmdVersion)
 {
-    public static readonly CardCalls Windows = new(DeviceScanner.Scan, DriverBackup.Backup, DriverBackup.Delete, DriverInstaller.Update, DeviceActions.WaitForInstalls);
+    public static readonly CardCalls Windows = new(DeviceScanner.Scan, DriverBackup.Backup, DriverBackup.Delete, DriverInstaller.Update, DeviceActions.WaitForInstalls, GpuChecker.AmdVersionOf);
 
     /// <summary>
     /// The devices after an install of <paramref name="installed"/>. WHY a second look when one is missing: a device can be away

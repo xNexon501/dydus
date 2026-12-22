@@ -230,7 +230,7 @@ internal static class AmdDriverInstall
     public static void Install(AmdPlan plan, GpuDriverOffer offer, HistoryFile history, RestorePointHandle? point, CardCalls calls, GpuOptionCalls optionCalls, IProgress<UpdateEvent>? progress, Action<HistoryEntry> record)
     {
         // WHY read before the install: the package writes its own version into the same value.
-        var before = plan.Display.Together.Prepend(plan.Display.Device).Select(GpuChecker.AmdVersionOf).ToList();
+        var before = plan.Display.Together.Prepend(plan.Display.Device).Select(calls.AmdVersion).ToList();
         var displays = InstallOn(plan.Display, offer, history, point, calls, progress);
         foreach (var (entry, release) in displays.Zip(before))
         {
