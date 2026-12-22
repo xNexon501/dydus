@@ -509,6 +509,10 @@ public static class Updater
                 {
                     loop.Add([found.Item], Download([found.Item], loop.Next, graphics: true, found.Refused), graphics: true);
                 }
+                else if (cardInstalls.Find(c => c.IsAlsoFor(card)) is { } first)
+                {
+                    loop.Add(new GpuCardTogether(card, first, history, loop.Next, progress));
+                }
                 else
                 {
                     var install = new GpuCardInstall(card, history, loop.Next, count, firstVerified, progress, stop.Token);

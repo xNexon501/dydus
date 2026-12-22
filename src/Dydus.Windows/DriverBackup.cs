@@ -50,6 +50,11 @@ public static unsafe class DriverBackup
         CopyTree(source, target.FullName);
     }
 
+    /// <summary>Deletes the backup folder of a history entry that was not needed. One that is not there is fine.</summary>
+    /// <exception cref="IOException">A file could not be deleted.</exception>
+    /// <exception cref="UnauthorizedAccessException">The folder can't be trusted.</exception>
+    public static void Delete(string entryFolder) => OpenEntry(entryFolder)?.Delete(recursive: true);
+
     /// <summary>The DriverStore copy of a published INF (<c>oem23.inf</c> -> <c>...\FileRepository\dal.inf_amd64_...\dal.inf</c>).</summary>
     public static string DriverStoreInf(string publishedInf)
     {

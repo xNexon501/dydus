@@ -441,7 +441,7 @@ public sealed partial class GpuPage : Page
         }
 
         _restartFirst = RestartFirst(history.Current);
-        await UpdateCheckAsync(check, outcome.Entries[0]);
+        await UpdateChecksAsync([check], outcome, history.Current);
         ShowSummary(check, outcome);
         if (autoRestart && outcome.RebootRequired && !Activity.CloseWhenDone)
         {
@@ -484,15 +484,7 @@ public sealed partial class GpuPage : Page
         // WHY: a check of this tab that still runs saw the cards before the run, and would show them that way again.
         _checkCancel?.Cancel();
         _restartFirst = RestartFirst(history);
-        foreach (var card in cards)
-        {
-            string id = card.Check.Gpu.Device.InstanceId;
-            if (outcome.Entries.FirstOrDefault(e => e.Option is null && string.Equals(e.DeviceInstanceId, id, StringComparison.OrdinalIgnoreCase)) is { } entry)
-            {
-                await UpdateCheckAsync(card.Check, entry);
-            }
-        }
-
+        await UpdateChecksAsync([.. cards.Select(c => c.Check)], outcome, history);
         ReadStates();
     }
 
@@ -690,37 +682,25 @@ public sealed partial class GpuPage : Page
         }
     }
 
-    /// <summary>The card in <see cref="Checks"/> as it is after the run, without asking its maker again.</summary>
-    private async Task UpdateCheckAsync(GpuCheck check, HistoryEntry entry)
+    /// <summary>Shows all cards as they are after a run, without asking their makers again.</summary>
+    /// <param name="installed">The checks the run went by.</param>
+    private async Task UpdateChecksAsync(IReadOnlyList<GpuCheck> installed, UpdateOutcome outcome, InstallHistory history)
     {
-        Device? now = null;
+        IReadOnlyList<Device>? now = null;
         try
         {
-            now = (await Task.Run(EngineCalls.Current.Scan)).FirstOrDefault(d => string.Equals(d.InstanceId, check.Gpu.Device.InstanceId, StringComparison.OrdinalIgnoreCase));
+            now = await Task.Run(EngineCalls.Current.Scan);
         }
         catch (System.ComponentModel.Win32Exception)
         {
-            // The devices can't be read now; the entry alone says what was installed.
+            // The devices can't be read now; the entries alone say what was installed.
         }
 
-        var device = RunAftermath.DeviceAfter(entry, check.Gpu.Device, now);
-        if (GpuUpdateRule.HasNoVendorDriver(now ?? check.Gpu.Device) && !GpuUpdateRule.HasNoVendorDriver(device))
+        if (Checks is { } checks)
         {
-            // WHY the maker as the name: until the restart Windows names the card after its own basic driver.
-            device = device with { FriendlyName = GpuRow.VendorName(check.Gpu.Vendor) };
+            Checks = GpuChecker.AfterRun(checks, installed, outcome.Entries, now, history);
         }
 
-        var next = (check with { Gpu = check.Gpu with { Device = device } }) switch
-        {
-            var c when entry.Result is InstallResult.Installed or InstallResult.RebootRequired => c with
-            {
-                State = GpuUpdateState.UpToDate,
-                AmdVersion = c.Gpu.Vendor == GpuVendor.Amd ? c.Offer!.Version : null,
-            },
-            var c when entry.Result == InstallResult.KeptCurrent => c with { State = GpuUpdateState.NotAnUpdateForThisCard, EarlierAttempt = entry },
-            var c => c,
-        };
-        Checks = Checks?.Select(c => string.Equals(c.Gpu.Device.InstanceId, device.InstanceId, StringComparison.OrdinalIgnoreCase) ? next : c).ToList();
         ShowRows();
         Changed?.Invoke(this, EventArgs.Empty);
     }
@@ -801,14 +781,14 @@ public sealed partial class GpuPage : Page
                 }
                 else
                 {
-                    // The card's HDMI audio device (AMD) gets its own entry.
-                    var audio = new UpdateItem
+                    // The card's HDMI audio device (AMD) and the PC's other NVIDIA cards get their own entries.
+                    var part = new UpdateItem
                     {
                         Name = r.Entry.DeviceName,
                         Versions = $"{r.Entry.Old.Version ?? Strings.Get("Row_None")} -> {r.Entry.New.Version ?? "?"}",
                     };
-                    audio.Done(r.Entry);
-                    _runItems.Add(audio);
+                    part.Done(r.Entry);
+                    _runItems.Add(part);
                 }
 
                 break;

@@ -217,4 +217,62 @@ public class GpuCheckerTests
 
         Assert.Equal(GpuUpdateState.UpdateAvailable, GpuChecker.TwinsRefused(check, [one, other]).State);
     }
+
+    private static GpuDevice Card(int number, string version) =>
+        Gpu(NvidiaHwId, version) is var gpu ? gpu with { Device = gpu.Device with { InstanceId = $@"PCI\card\{number}" } } : null!;
+
+    private static HistoryEntry Installed621(int number, string source = "GeForce Game Ready Driver 621.47", InstallResult result = InstallResult.Installed) => new(
+        $"id-{number}", DateTimeOffset.UnixEpoch, $@"PCI\card\{number}", "GPU", NvidiaHwId,
+        new HistoryDriver(Installed, null, "NVIDIA", "oem1.inf"), new HistoryDriver("32.0.16.2147", null, "NVIDIA", "oem2.inf"), null, source, result, null, null);
+
+    private static GpuCheck Waiting(int number, string offered = "621.47") => Check(Card(number, Installed), Nvidia(offered), GpuUpdateState.UpdateAvailable) with { Channel = GpuChannel.GameReady };
+
+    /// <summary>NVIDIA's setup did both cards; the other one's row must not offer the same 1 GB again.</summary>
+    [Fact]
+    public void AfterRun_TheOtherCardTheSetupChanged_IsUpToDateToo()
+    {
+        var checks = new[] { Waiting(1), Waiting(2) };
+
+        var after = GpuChecker.AfterRun(checks, [checks[0]], [Installed621(1), Installed621(2)], [Card(1, "32.0.16.2147").Device, Card(2, "32.0.16.2147").Device], InstallHistory.Empty);
+
+        Assert.All(after, c => Assert.Equal((GpuUpdateState.UpToDate, "32.0.16.2147"), (c.State!.Value, c.Gpu.Device.Driver!.Version)));
+    }
+
+    [Fact]
+    public void AfterRun_ACardThatWasLeftAlone_KeepsItsOffer()
+    {
+        var checks = new[] { Waiting(1), Waiting(2) };
+
+        var after = GpuChecker.AfterRun(checks, [checks[0]], [Installed621(1)], [Card(1, "32.0.16.2147").Device, checks[1].Gpu.Device], InstallHistory.Empty);
+
+        Assert.Equal(GpuUpdateState.UpToDate, after[0].State);
+        Assert.Same(checks[1], after[1]);
+    }
+
+    /// <summary>The other card was offered a newer release than the one that went in: that one is still an update.</summary>
+    [Fact]
+    public void AfterRun_AnotherReleaseWasOfferedForTheOtherCard_IsComparedAgain()
+    {
+        var checks = new[] { Waiting(1), Waiting(2, "630.10") };
+
+        var after = GpuChecker.AfterRun(checks, [checks[0]], [Installed621(1), Installed621(2)], [Card(1, "32.0.16.2147").Device, Card(2, "32.0.16.2147").Device], InstallHistory.Empty);
+
+        Assert.Equal((GpuUpdateState.UpdateAvailable, "32.0.16.2147"), (after[1].State!.Value, after[1].Gpu.Device.Driver!.Version));
+    }
+
+    [Fact]
+    public void AfterRun_TheDevicesCanNotBeRead_TheEntriesSayWhatIsIn()
+    {
+        var after = Assert.Single(GpuChecker.AfterRun([Waiting(1)], [Waiting(1)], [Installed621(1, result: InstallResult.RebootRequired)], null, InstallHistory.Empty));
+
+        Assert.Equal((GpuUpdateState.UpToDate, "32.0.16.2147"), (after.State!.Value, after.Gpu.Device.Driver!.Version));
+    }
+
+    [Fact]
+    public void AfterRun_Failed_TheOfferStays()
+    {
+        var after = Assert.Single(GpuChecker.AfterRun([Waiting(1)], [Waiting(1)], [Installed621(1, result: InstallResult.Failed)], [Card(1, Installed).Device], InstallHistory.Empty));
+
+        Assert.True(after.HasUpdate);
+    }
 }

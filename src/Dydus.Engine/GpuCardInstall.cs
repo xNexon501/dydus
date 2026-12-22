@@ -40,6 +40,10 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
     private (InstallResult Result, string Message)? _refused;
     private bool _keepFolder;
 
+    /// <summary>The other cards of the run that this install is for too, and what came of it for them.</summary>
+    private readonly HashSet<string> _together = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, HistoryEntry> _others = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Starts the download and the checks.</summary>
     /// <param name="index">The card's row in the run.</param>
     /// <param name="firstVerified">Completed when the package passed every check.</param>
@@ -60,6 +64,21 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
     public Task Ready { get; }
 
     public bool WillInstall => _refused is null;
+
+    /// <summary>Why the package did not go in; null when it did or nothing was tried yet.</summary>
+    public string? Problem { get; private set; }
+
+    /// <summary>
+    /// Whether <paramref name="card"/> needs no install of its own next to this one. WHY only NVIDIA: its setup puts the driver
+    /// on every NVIDIA card at once, so a second run would download 1 GB and then find the card up to date.
+    /// </summary>
+    public bool IsAlsoFor(CardPlan card) => _offer.Vendor == GpuVendor.Nvidia && card.Check.Offer is { Vendor: GpuVendor.Nvidia } offer && offer.Version == _offer.Version;
+
+    /// <summary>The card has a row of its own (<see cref="GpuCardTogether"/>). To be said before the installs start.</summary>
+    public void AddTogether(Device card) => _together.Add(card.InstanceId);
+
+    /// <summary>What the setup did to a card that was added; null when it did not change it.</summary>
+    public HistoryEntry? EntryOf(Device card) => _others.GetValueOrDefault(card.InstanceId);
 
     private async Task PrepareAsync(TaskCompletionSource firstVerified, CancellationToken ct)
     {
@@ -181,6 +200,7 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
 
         if (problem is not null)
         {
+            Problem = problem;
             record(NotInstalled(problem, point));
             return;
         }
@@ -198,11 +218,28 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
         }
         else
         {
-            Record(await RunInstallerAsync(point).ConfigureAwait(false));
+            var ran = await RunInstallerAsync(point).ConfigureAwait(false);
+            Record(ran.Card);
+            foreach (var other in ran.Others)
+            {
+                // A card with a row of its own in this run gets the entry there.
+                if (_together.Contains(other.DeviceInstanceId))
+                {
+                    _others[other.DeviceInstanceId] = other;
+                }
+                else
+                {
+                    record(other);
+                }
+            }
         }
 
         // WHY only once the driver is in: without it the settings would be for the driver the user is leaving.
-        if (entries[0].Result is InstallResult.Installed or InstallResult.RebootRequired)
+        if (entries[0].Result is not (InstallResult.Installed or InstallResult.RebootRequired))
+        {
+            Problem = entries[0].Message;
+        }
+        else
         {
             // Removing the parts of an AMD package has said it already.
             if (_options.Count > 0 && _amd is not { LeftOut.Count: > 0 })
@@ -223,81 +260,25 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
         }
     }
 
-    /// <summary>Backs up the card's driver and runs the maker's installer.</summary>
-    private async Task<HistoryEntry> RunInstallerAsync(RestorePointHandle? point)
+    /// <summary>Runs NVIDIA's setup, with a backup of every NVIDIA card first (<see cref="NvidiaInstall"/>).</summary>
+    private async Task<NvidiaRun> RunInstallerAsync(RestorePointHandle? point)
     {
-        string entryId = _history.Current.NewId(DateTimeOffset.Now);
-        string? backup = null;
-        HistoryEntry Entry(InstallResult result, string? message, Device? after = null) => GpuUpdater.Entry(_history, _device, _offer, result, message, point, backup, entryId, after);
-
-        // WHY before the backup: copying the old driver takes seconds too, and from here on this card is what the run works on.
-        _progress?.Report(new GpuInstallStarted(_device, _offer.Version));
-        try
-        {
-            backup = DriverBackup.Backup(_device, entryId);
-
-            // WHY "restart needed" in the note: that entry names no version, and Windows' number of the new driver is not known
-            // before it is in.
-            _history.BeginInstall(Entry(InstallResult.RebootRequired, null));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
-        {
-            backup = null;
-            return Entry(InstallResult.Failed, $"backup failed, not installed: {ex.Message}");
-        }
-
-        InstallerRun ran;
-        try
-        {
-            string temp = Directory.CreateDirectory(Path.Combine(_run.FullName, "temp")).FullName;
-            ran = await InstallerProcess.RunAsync(_pin!.Name, GpuInstaller.Arguments(_offer.Vendor, _options, _pcf), temp, GpuUpdater.InstallTimeout).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            // WHY every exception, with the backup in the entry: the installer may have started (or been blocked by security
-            // software); either way the run must end in a history entry that keeps the way back.
-            return Entry(InstallResult.Failed, $"the installer could not be run: {ex.Message}");
-        }
+        var ran = await NvidiaInstall.RunAsync(
+            _device,
+            _offer,
+            _history,
+            point,
+            () =>
+            {
+                string temp = Directory.CreateDirectory(Path.Combine(_run.FullName, "temp")).FullName;
+                return InstallerProcess.RunAsync(_pin!.Name, GpuInstaller.Arguments(_offer.Vendor, _options, _pcf), temp, GpuUpdater.InstallTimeout);
+            },
+            CardCalls.Windows,
+            _progress).ConfigureAwait(false);
 
         // WHY keep the folder: an installer that did not finish may still be using it.
         _keepFolder = ran.TimedOut;
-        Device? after;
-        try
-        {
-            after = GpuUpdater.Fresh(_check.Gpu)?.Device;
-        }
-        catch (Win32Exception ex)
-        {
-            return Entry(InstallResult.Failed, $"the graphics card could not be checked after the install: {ex.Message}");
-        }
-
-        if (ran.TimedOut)
-        {
-            return Entry(InstallResult.Failed, GpuUpdater.TimedOutReason, after);
-        }
-
-        var decided = GpuInstaller.Decide(
-            GpuInstaller.Interpret(_offer.Vendor, ran.ExitCode!.Value),
-            DriverVersion.ParseOrNull(_device.Driver?.Version),
-            DriverVersion.ParseOrNull(after?.Driver?.Version),
-            after is not null && DeviceRestart.Needed(after));
-        var result = decided.Status switch
-        {
-            GpuInstallStatus.Installed => InstallResult.Installed,
-            GpuInstallStatus.RebootRequired => InstallResult.RebootRequired,
-            _ => InstallResult.Failed,
-        };
-        string? message = decided.Message;
-        if (result == InstallResult.RebootRequired)
-        {
-            message ??= Updater.RestartReason;
-        }
-        else if (result == InstallResult.Installed && GpuUpdater.ProblemAfterInstall(_device, after) is { } problem)
-        {
-            message = message is null ? problem : $"{message}; {problem}";
-        }
-
-        return Entry(result, message, after);
+        return ran;
     }
 
     /// <summary>Waits for a stopped download or check and deletes the work folder.</summary>

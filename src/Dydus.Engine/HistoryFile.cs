@@ -80,7 +80,16 @@ public sealed class HistoryFile
         Save(Current.Add(entry with { Run = _run ?? entry.Id, Session = session }));
         NoteRestart(session, newRun: _run is null);
         _run ??= entry.Id;
-        if (_note is { } note && note.EntryIds.Remove(entry.Id) && note.EntryIds.Count == 0)
+        LeftAlone(entry.Id);
+    }
+
+    /// <summary>
+    /// The install that <see cref="BeginInstall"/> noted did not touch the device of the entry with this ID, so that one is not
+    /// added. The note goes with the last of its entries.
+    /// </summary>
+    public void LeftAlone(string entryId)
+    {
+        if (_note is { } note && note.EntryIds.Remove(entryId) && note.EntryIds.Count == 0)
         {
             _note = null;
             note.File.Dispose();
@@ -90,7 +99,7 @@ public sealed class HistoryFile
 
     /// <summary>
     /// Notes on the disk that the install of <paramref name="entries"/> (one package, on one or more devices) starts now;
-    /// <see cref="Add"/> of the entries with the same IDs ends it. WHY: the driver's backup is made before the install and the entry written after it, so a crash in
+    /// <see cref="Add"/> of the entries with the same IDs, or <see cref="LeftAlone"/>, ends it. WHY: the driver's backup is made before the install and the entry written after it, so a crash in
     /// between left a changed driver that the history knew nothing about, with no way back.
     /// </summary>
     /// <exception cref="IOException">The note can't be written.</exception>

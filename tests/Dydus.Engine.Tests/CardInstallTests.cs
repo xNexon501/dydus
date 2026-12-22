@@ -1,0 +1,413 @@
+using Dydus.Core.DriverPackages;
+using Dydus.Core.Drivers;
+using Dydus.Core.Gpu;
+using Dydus.Core.Hardware;
+using Dydus.Core.History;
+using Dydus.Windows;
+using Dydus.Windows.Trust;
+
+namespace Dydus.Engine.Tests;
+
+/// <summary>
+/// One install that changes several devices: NVIDIA's setup every NVIDIA card, AMD's HDMI audio driver the audio of every AMD
+/// card. Each of them needs its backup before it and its history entry after it, or its old driver is gone for good.
+/// </summary>
+public sealed class CardInstallTests : IDisposable
+{
+    private const string Old = "32.0.15.6094";
+    private const string New = "32.0.16.2147";
+    private const string AudioId = @"HDAUDIO\FUNC_01&VEN_1002&DEV_AA01&SUBSYS_00AA0100&REV_1008";
+
+    private static readonly DriverVersion _audioVersion = new(10, 0, 1, 45);
+    private static readonly DateOnly _audioDate = new(2026, 11, 1);
+
+    private readonly string _dir = Directory.CreateTempSubdirectory("dydus-test-").FullName;
+    private readonly HistoryFile _history;
+    private readonly List<string> _log = [];
+    private readonly List<string> _deleted = [];
+    private List<Device> _devices = [];
+
+    public CardInstallTests() => _history = HistoryFile.OpenUnchecked(HistoryPath);
+
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+    private string HistoryPath => Path.Combine(_dir, "history.json");
+
+    private string NotePath => Path.Combine(_dir, "installing.json");
+
+    private static readonly GpuDriverOffer _nvidia = new()
+    {
+        Vendor = GpuVendor.Nvidia,
+        Channel = GpuChannel.GameReady,
+        Title = "GeForce Game Ready Driver",
+        Version = "621.47",
+        Date = new DateOnly(2026, 12, 1),
+    };
+
+    private static readonly GpuDriverOffer _amd = new()
+    {
+        Vendor = GpuVendor.Amd,
+        Channel = GpuChannel.Recommended,
+        Title = "AMD Software",
+        Version = "26.12.1",
+        Date = new DateOnly(2026, 12, 1),
+    };
+
+    private static Device Nvidia(int number, string? version = Old, string inf = "oem12.inf") => new()
+    {
+        InstanceId = $@"PCI\VEN_10DE&DEV_2684\{number}",
+        FriendlyName = $"GeForce {number}",
+        ClassName = "Display",
+        HardwareIds = [@"PCI\VEN_10DE&DEV_2684&SUBSYS_00000000&REV_A1"],
+        Driver = version is null ? null : new InstalledDriver { Version = version, Provider = "NVIDIA", InfPath = inf },
+    };
+
+    private static Device Audio(int number, string version = "10.0.1.30", string hardwareId = AudioId) => new()
+    {
+        InstanceId = $@"HDAUDIO\{number}",
+        FriendlyName = $"AMD audio {number}",
+        ClassName = "MEDIA",
+        HardwareIds = [hardwareId],
+        Driver = new InstalledDriver { Version = version, Date = new DateOnly(2025, 1, 1), Provider = "Advanced Micro Devices", InfPath = "oem20.inf" },
+    };
+
+    private static DriverOffer AudioOffer() => new(
+        new DriverCandidate { Source = "AMD Software", Id = "26.12.1", Title = "AMD Software", Version = _audioVersion, Date = _audioDate, HardwareIds = [AudioId] }, AudioId, 0);
+
+    private CardCalls Calls(Action<string>? onUpdate = null, InstallOutcome outcome = InstallOutcome.Installed, string? backupFails = null) => new(
+        () => [.. _devices],
+        (device, id) =>
+        {
+            _log.Add($"backup {device.FriendlyName}");
+            return device.FriendlyName == backupFails ? throw new IOException("full") : device.Driver is null ? null : id;
+        },
+        _deleted.Add,
+        (id, _, _) =>
+        {
+            _log.Add($"install {id}");
+            onUpdate?.Invoke(id);
+            return new InstallAttempt(outcome, false, outcome == InstallOutcome.Failed ? "no" : null);
+        });
+
+    private void Change(int index, string version) => _devices[index] = _devices[index] with { Driver = (_devices[index].Driver ?? new InstalledDriver()) with { Version = version, InfPath = "oem40.inf" } };
+
+    private async Task<NvidiaRun> RunSetup(Action setup, InstallerRun? answer = null, CardCalls? calls = null)
+    {
+        var run = await NvidiaInstall.RunAsync(
+            _devices[0], _nvidia, _history, null,
+            () =>
+            {
+                _log.Add("setup");
+                Assert.True(File.Exists(NotePath));
+                setup();
+                return Task.FromResult(answer ?? new InstallerRun(0, TimeSpan.FromMinutes(1)));
+            },
+            calls ?? Calls(), null);
+        Record(run.Others.Prepend(run.Card));
+        return run;
+    }
+
+    /// <summary>The note of the install goes with its last entry, also when a card got none.</summary>
+    private void Record(IEnumerable<HistoryEntry> entries)
+    {
+        foreach (var entry in entries)
+        {
+            _history.Add(entry);
+        }
+
+        Assert.False(File.Exists(NotePath));
+    }
+
+    [Fact]
+    public async Task Setup_EveryNvidiaCardIsBackedUpFirst_AndEachChangedOneGetsItsEntry()
+    {
+        _devices = [Nvidia(1), Nvidia(2, "32.0.15.5000", "oem13.inf")];
+
+        var run = await RunSetup(() =>
+        {
+            Change(0, New);
+            Change(1, New);
+        });
+
+        Assert.Equal(["backup GeForce 1", "backup GeForce 2", "setup"], _log);
+        var other = Assert.Single(run.Others);
+        Assert.All([run.Card, other], e => Assert.Equal((InstallResult.Installed, New), (e.Result, e.New.Version)));
+        Assert.Equal((Old, "32.0.15.5000"), (run.Card.Old.Version, other.Old.Version));
+        Assert.Equal((run.Card.Id, other.Id), (run.Card.BackupFolder, other.BackupFolder));
+        Assert.NotEqual(run.Card.Id, other.Id);
+        Assert.Empty(_deleted);
+    }
+
+    /// <summary>The package has 1 to 2 GB; both ways back work from one copy.</summary>
+    [Fact]
+    public async Task Setup_CardsWithTheSamePackage_ShareOneBackup()
+    {
+        _devices = [Nvidia(1), Nvidia(2)];
+
+        var run = await RunSetup(() =>
+        {
+            Change(0, New);
+            Change(1, New);
+        });
+
+        Assert.Equal(["backup GeForce 1", "setup"], _log);
+        Assert.Equal(run.Card.BackupFolder, Assert.Single(run.Others).BackupFolder);
+        Assert.Empty(_deleted);
+    }
+
+    [Fact]
+    public async Task Setup_ACardItLeftAlone_NoEntryAndNoBackupLeft()
+    {
+        _devices = [Nvidia(1), Nvidia(2, inf: "oem13.inf")];
+
+        var run = await RunSetup(() => Change(0, New));
+
+        Assert.Empty(run.Others);
+        Assert.Equal(Assert.Single(_deleted), run.Card.Id[..^1] + "2");
+    }
+
+    [Fact]
+    public async Task Setup_ACardLeftAlone_ButItsBackupIsTheOneTheOtherNeeds_ItStays()
+    {
+        _devices = [Nvidia(1), Nvidia(2)];
+
+        var run = await RunSetup(() => Change(0, New));
+
+        Assert.Empty(run.Others);
+        Assert.Empty(_deleted);
+    }
+
+    /// <summary>Nothing shows yet which cards get the driver at the restart, so each one keeps its way back.</summary>
+    [Fact]
+    public async Task Setup_RestartNeededAndNothingChangedYet_AllCardsWait()
+    {
+        _devices = [Nvidia(1), Nvidia(2)];
+
+        var run = await RunSetup(() => { }, new InstallerRun(1, TimeSpan.Zero));
+
+        Assert.All([run.Card, Assert.Single(run.Others)], e => Assert.Equal((InstallResult.RebootRequired, null), (e.Result, e.New.Version)));
+    }
+
+    [Fact]
+    public async Task Setup_RestartNeededButTheCardHasTheDriver_TheUnchangedOneWasLeftAlone()
+    {
+        _devices = [Nvidia(1), Nvidia(2)];
+
+        var run = await RunSetup(() => Change(0, New), new InstallerRun(1, TimeSpan.Zero));
+
+        Assert.Equal(InstallResult.RebootRequired, run.Card.Result);
+        Assert.Empty(run.Others);
+    }
+
+    [Fact]
+    public async Task Setup_StillRunsAtTheLimit_EveryCardKeepsItsBackupAndItsEntry()
+    {
+        _devices = [Nvidia(1), Nvidia(2, inf: "oem13.inf")];
+
+        var run = await RunSetup(() => { }, new InstallerRun(null, TimeSpan.FromHours(1)));
+
+        Assert.True(run.TimedOut);
+        Assert.All([run.Card, Assert.Single(run.Others)], e =>
+        {
+            Assert.Equal((InstallResult.Failed, GpuUpdater.TimedOutReason), (e.Result, e.Message));
+            Assert.Equal(e.Id, e.BackupFolder);
+        });
+        Assert.Empty(_deleted);
+    }
+
+    [Fact]
+    public async Task Setup_FailedAndChangedNothing_OnlyTheCardSaysSo()
+    {
+        _devices = [Nvidia(1), Nvidia(2)];
+
+        var run = await RunSetup(() => { }, new InstallerRun(5, TimeSpan.Zero));
+
+        Assert.Equal((InstallResult.Failed, "the NVIDIA installer ended with code 5"), (run.Card.Result, run.Card.Message));
+        Assert.Empty(run.Others);
+    }
+
+    [Fact]
+    public async Task Setup_CouldNotBeRun_EveryCardKeepsItsWayBack()
+    {
+        _devices = [Nvidia(1), Nvidia(2)];
+
+        var run = await RunSetup(() => throw new InvalidOperationException("blocked"));
+
+        Assert.All([run.Card, Assert.Single(run.Others)], e => Assert.Equal("the installer could not be run: blocked", e.Message));
+    }
+
+    [Fact]
+    public async Task Setup_TheSecondBackupFails_NothingRunsAndTheFirstBackupGoes()
+    {
+        _devices = [Nvidia(1), Nvidia(2, inf: "oem13.inf")];
+
+        var run = await RunSetup(() => { }, calls: Calls(backupFails: "GeForce 2"));
+
+        Assert.Equal(["backup GeForce 1", "backup GeForce 2"], _log);
+        Assert.Equal((InstallResult.Failed, null, "backup failed, not installed: full"), (run.Card.Result, run.Card.BackupFolder, run.Card.Message));
+        Assert.Empty(run.Others);
+        Assert.Equal([run.Card.Id], _deleted);
+    }
+
+    /// <summary>DYDUŚ was ended in the middle: at the next start both cards are in the history, with their backups.</summary>
+    [Fact]
+    public async Task Setup_CutOff_TheNoteHasEveryCard()
+    {
+        _devices = [Nvidia(1), Nvidia(2)];
+        string copy = Path.Combine(_dir, "cut");
+        Directory.CreateDirectory(copy);
+        await RunSetup(() =>
+        {
+            // The note is held open for writing here.
+            using var note = new FileStream(NotePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var to = File.Create(Path.Combine(copy, "installing.json"));
+            note.CopyTo(to);
+        });
+
+        var found = HistoryFile.OpenUnchecked(Path.Combine(copy, "history.json"), () => [Nvidia(1, New), Nvidia(2, New)]).Current.Entries;
+
+        Assert.Equal(["GeForce 1", "GeForce 2"], found.Select(e => e.DeviceName));
+        Assert.All(found, e => Assert.Equal((InstallResult.Installed, New), (e.Result, e.New.Version)));
+        Assert.All(found, e => Assert.NotNull(e.BackupFolder));
+    }
+
+    private AmdTarget Target(params Device[] together) => new(_devices[0], new VerifiedPackage(@"C:\work\audio.inf", AudioOffer(), @"C:\work")) { Together = together };
+
+    [Fact]
+    public void AmdAudio_OneInstall_EveryDeviceBackedUpFirst_AndAnEntryForEach()
+    {
+        _devices = [Audio(1), Audio(2)];
+
+        var entries = AmdDriverInstall.InstallOn(Target(_devices[1]), _amd, _history, null, Calls(_ =>
+        {
+            Assert.True(File.Exists(NotePath));
+            Change(0, "10.0.1.45");
+            Change(1, "10.0.1.45");
+        }), null);
+
+        // One package, one copy.
+        Assert.Equal(["backup AMD audio 1", $"install {AudioId}"], _log);
+        Assert.Equal(["AMD audio 1", "AMD audio 2"], entries.Select(e => e.DeviceName));
+        Assert.All(entries, e => Assert.Equal((InstallResult.Installed, "10.0.1.30", "10.0.1.45", entries[0].Id), (e.Result, e.Old.Version, e.New.Version, e.BackupFolder)));
+        Assert.Equal(2, entries.Select(e => e.Id).Distinct().Count());
+        Record(entries);
+    }
+
+    [Fact]
+    public void AmdAudio_WindowsKeepsTheOtherOnesDriver_NotAFailure()
+    {
+        _devices = [Audio(1), Audio(2)];
+
+        var entries = AmdDriverInstall.InstallOn(Target(_devices[1]), _amd, _history, null, Calls(_ => Change(0, "10.0.1.45")), null);
+
+        Assert.Equal([InstallResult.Installed, InstallResult.KeptCurrent], entries.Select(e => e.Result));
+        Record(entries);
+    }
+
+    [Fact]
+    public void AmdAudio_BackupFails_NothingIsInstalledOnAnyOfThem()
+    {
+        _devices = [Audio(1), Audio(2) with { Driver = Audio(2).Driver! with { InfPath = "oem21.inf" } }];
+
+        var entries = AmdDriverInstall.InstallOn(Target(_devices[1]), _amd, _history, null, Calls(backupFails: "AMD audio 2"), null);
+
+        Assert.DoesNotContain(_log, l => l.StartsWith("install", StringComparison.Ordinal));
+        Assert.All(entries, e => Assert.Equal((InstallResult.Failed, null), (e.Result, e.BackupFolder)));
+        Assert.Equal([entries[0].Id], _deleted);
+    }
+
+    [Fact]
+    public void Together_TheAudioOfTheOtherAmdCards()
+    {
+        _devices = [Audio(1), Audio(2), Audio(3, hardwareId: @"HDAUDIO\FUNC_01&VEN_10EC&DEV_0897")];
+
+        Assert.Equal([_devices[1]], AmdDriverInstall.Together(_devices[0], AudioOffer(), _devices, _devices, _ => AudioId));
+    }
+
+    /// <summary>A device with the ID that is not on an AMD card in this PC, for example one in a dock.</summary>
+    [Fact]
+    public void Together_AnotherDeviceHasTheId_Refused()
+    {
+        _devices = [Audio(1), Audio(2)];
+
+        var ex = Assert.Throws<PackageVerificationException>(() => AmdDriverInstall.Together(_devices[0], AudioOffer(), _devices, [_devices[0]], _ => AudioId));
+
+        Assert.Contains("1 other device(s) share the ID", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>It has a newer driver: Windows could still put this one on it, because it looks at the date first.</summary>
+    [Fact]
+    public void Together_NoUpdateForTheOther_Refused()
+    {
+        _devices = [Audio(1), Audio(2, "10.0.1.99")];
+
+        Assert.Throws<PackageVerificationException>(() => AmdDriverInstall.Together(_devices[0], AudioOffer(), _devices, _devices, _ => null));
+    }
+
+    [Fact]
+    public void Together_TheOtherHasTheDriverAlready_IsLeftOut()
+    {
+        var has = Audio(2) with { Driver = new InstalledDriver { Version = _audioVersion.ToString(), Date = _audioDate, InfPath = "oem20.inf" } };
+        _devices = [Audio(1), has];
+
+        Assert.Empty(AmdDriverInstall.Together(_devices[0], AudioOffer(), _devices, _devices, _ => null));
+    }
+
+    /// <summary>A Radeon and a processor with AMD graphics: two cards, each with its own HDMI audio, all under the same ID.</summary>
+    private static List<Device> TwoAmdCards(string audioVersion = "10.0.1.30")
+    {
+        static Device Function(int bus, int function, string className, string id) => new()
+        {
+            InstanceId = $@"PCI\{id}\{bus}",
+            ClassName = className,
+            HardwareIds = [$@"PCI\{id}&SUBSYS_00000000&REV_C1"],
+            ParentInstanceId = $"bridge {bus}",
+            Address = (uint)function,
+            Driver = new InstalledDriver { Version = "32.0.1.1", Provider = "Advanced Micro Devices, Inc." },
+        };
+
+        var devices = new List<Device>();
+        for (int bus = 1; bus <= 2; bus++)
+        {
+            var controller = Function(bus, 1, "System", "VEN_1002&DEV_AB28");
+            devices.AddRange([Function(bus, 0, "Display", $"VEN_1002&DEV_73B{bus}"), controller, Audio(bus, audioVersion) with { ParentInstanceId = controller.InstanceId, Enumerator = "HDAUDIO" }]);
+        }
+
+        return devices;
+    }
+
+    private static AmdPlan Plan(List<Device> devices) => new(
+        new AmdTarget(devices[0], new VerifiedPackage(@"C:\work\u.inf", new DriverOffer(AudioOffer().Candidate, devices[0].HardwareIds[0], 0), @"C:\work")),
+        [new AmdTarget(devices[2], new VerifiedPackage(@"C:\work\audio.inf", AudioOffer(), @"C:\work")) { Together = [devices[5]] }],
+        []);
+
+    [Fact]
+    public void Refresh_BothAudioDevicesStillThere_StayTogether()
+    {
+        var devices = TwoAmdCards();
+
+        var plan = AmdDriverInstall.Refresh(Plan(devices), devices, null);
+
+        Assert.Equal([devices[5]], Assert.Single(plan.Audio).Together);
+    }
+
+    /// <summary>The other card went in first in the same run and brought it for both.</summary>
+    [Fact]
+    public void Refresh_TheAudioDriverIsThereAlready_IsNotInstalledAgain()
+    {
+        var devices = TwoAmdCards();
+        var now = devices.ConvertAll(d => d.ClassName == "MEDIA" ? d with { Driver = d.Driver! with { Version = _audioVersion.ToString(), Date = _audioDate } } : d);
+
+        Assert.Empty(AmdDriverInstall.Refresh(Plan(devices), now, null).Audio);
+    }
+
+    [Fact]
+    public void Refresh_ANewDeviceWithTheIdThatWasNotChecked_TheAudioStaysAsItIs()
+    {
+        var devices = TwoAmdCards();
+        var plan = Plan(devices);
+        plan = plan with { Audio = [plan.Audio[0] with { Together = [] }] };
+
+        Assert.Empty(AmdDriverInstall.Refresh(plan, devices, null).Audio);
+    }
+}

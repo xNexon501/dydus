@@ -175,6 +175,69 @@ public static class GpuChecker
             ? check with { State = GpuUpdateState.IdenticalCards, EarlierAttempt = null }
             : check;
 
+    /// <summary>
+    /// The cards after a run, without asking their makers again. WHY all of them and not only the ones that were installed:
+    /// NVIDIA's setup changes every NVIDIA card in the PC, and an old "update available" would download 1 GB for nothing.
+    /// </summary>
+    /// <param name="checks">The cards as they were checked.</param>
+    /// <param name="installed">The checks the run went by; each takes the place of the one in <paramref name="checks"/>.</param>
+    /// <param name="entries">What came of the run.</param>
+    /// <param name="now">The devices after it; null when they can't be read, then the entries alone say what was installed.</param>
+    public static IReadOnlyList<GpuCheck> AfterRun(IReadOnlyList<GpuCheck> checks, IReadOnlyList<GpuCheck> installed, IReadOnlyList<HistoryEntry> entries, IReadOnlyList<Device>? now, InstallHistory history)
+    {
+        ArgumentNullException.ThrowIfNull(checks);
+        ArgumentNullException.ThrowIfNull(installed);
+        ArgumentNullException.ThrowIfNull(entries);
+        ArgumentNullException.ThrowIfNull(history);
+        static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        return [.. checks.Select(c =>
+        {
+            string id = c.Gpu.Device.InstanceId;
+            var chosen = installed.FirstOrDefault(i => Same(i.Gpu.Device.InstanceId, id));
+            var check = chosen ?? c;
+            var present = now?.FirstOrDefault(d => Same(d.InstanceId, id));
+            if (entries.FirstOrDefault(e => e.Option is null && Same(e.DeviceInstanceId, id)) is { } entry)
+            {
+                return After(check, entry, present, wasOffered: chosen is not null || entry.Source == check.Offer?.Name, history);
+            }
+
+            // WHY only when its driver changed: otherwise what the check said still holds.
+            return present is null || present.Driver?.Version == check.Gpu.Device.Driver?.Version ? check : Again(check, present, history);
+        })];
+    }
+
+    private static GpuCheck After(GpuCheck check, HistoryEntry entry, Device? now, bool wasOffered, InstallHistory history)
+    {
+        var device = RunAftermath.DeviceAfter(entry, check.Gpu.Device, now);
+        if (GpuUpdateRule.HasNoVendorDriver(now ?? check.Gpu.Device) && !GpuUpdateRule.HasNoVendorDriver(device))
+        {
+            // WHY the maker as the name: until the restart Windows names the card after its own basic driver.
+            device = device with { FriendlyName = check.Gpu.Vendor == GpuVendor.Nvidia ? "NVIDIA" : check.Gpu.Vendor == GpuVendor.Amd ? "AMD" : "Intel" };
+        }
+
+        var next = check with { Gpu = check.Gpu with { Device = device } };
+        return entry.Result switch
+        {
+            InstallResult.Installed or InstallResult.RebootRequired when !wasOffered => Again(check, device, history),
+            InstallResult.Installed or InstallResult.RebootRequired => next with
+            {
+                State = GpuUpdateState.UpToDate,
+                AmdVersion = check.Gpu.Vendor == GpuVendor.Amd ? check.Offer!.Version : null,
+            },
+            InstallResult.KeptCurrent => next with { State = GpuUpdateState.NotAnUpdateForThisCard, EarlierAttempt = entry },
+            _ => next,
+        };
+    }
+
+    /// <summary>The same offer for the card as it is now.</summary>
+    private static GpuCheck Again(GpuCheck check, Device device, InstallHistory history)
+    {
+        var gpu = check.Gpu with { Device = device };
+        return check is { Offer: { } offer, Channel: { } channel } && check.State != GpuUpdateState.IdenticalCards
+            ? Evaluate(gpu, channel, offer, history) with { AmdVersion = gpu.Vendor == GpuVendor.Amd ? AmdVersionOf(device) : null }
+            : check with { Gpu = gpu };
+    }
+
     private static async Task<GpuCheck> CheckOneAsync(IGpuDriverSource source, GpuDevice gpu, GpuChannel channel, InstallHistory? history, CancellationToken ct)
     {
         GpuDriverOffer? offer;
