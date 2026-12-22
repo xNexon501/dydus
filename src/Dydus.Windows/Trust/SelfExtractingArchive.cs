@@ -46,20 +46,9 @@ public static class SelfExtractingArchive
     /// <exception cref="UnauthorizedAccessException">Writing the output was denied.</exception>
     public static IReadOnlyList<string> ExtractFolders(FileStream installer, IReadOnlyCollection<string> folders, string targetDirectory, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(installer);
         ArgumentNullException.ThrowIfNull(folders);
-        string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(targetDirectory)) + Path.DirectorySeparatorChar;
-        if (Directory.EnumerateFileSystemEntries(root).Any())
-        {
-            throw new PackageVerificationException($"Extraction folder is not empty: {root}");
-        }
-
         string[] prefixes = [.. folders.Select(f => f.Replace('\\', '/').Trim('/') + "/")];
-        return Run(installer, root, () =>
-        {
-            var (start, length) = Locate(installer.SafeFileHandle);
-            return ExtractSevenZip(installer.SafeFileHandle, start, length, key => prefixes.Any(p => key.StartsWith(p, StringComparison.OrdinalIgnoreCase)), root, ct);
-        });
+        return ExtractWhere(installer, key => prefixes.Any(p => key.StartsWith(p, StringComparison.OrdinalIgnoreCase)), targetDirectory, ct);
     }
 
     /// <summary>
@@ -73,28 +62,39 @@ public static class SelfExtractingArchive
     /// <exception cref="UnauthorizedAccessException">Writing the output was denied.</exception>
     public static IReadOnlyList<string> ExtractFiles(FileStream installer, string folder, string extension, string targetDirectory, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(installer);
         ArgumentNullException.ThrowIfNull(folder);
         ArgumentNullException.ThrowIfNull(extension);
+        string prefix = folder.Replace('\\', '/').Trim('/') + "/";
+        return ExtractWhere(
+            installer,
+            key => key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                && key.IndexOf('/', prefix.Length) < 0
+                && key.EndsWith(extension, StringComparison.OrdinalIgnoreCase),
+            targetDirectory,
+            ct);
+    }
+
+    /// <summary>
+    /// Extracts the files whose path in the archive (with <c>/</c>) <paramref name="selected"/> accepts. Same checks, limits
+    /// and return value as <see cref="ExtractFolders"/>.
+    /// </summary>
+    /// <exception cref="PackageVerificationException">Not an archive we accept, a bad name, a limit exceeded, or the data is broken.</exception>
+    /// <exception cref="IOException">Writing the output failed (e.g. the disk is full): a local problem, not the package's.</exception>
+    /// <exception cref="UnauthorizedAccessException">Writing the output was denied.</exception>
+    public static IReadOnlyList<string> ExtractWhere(FileStream installer, Func<string, bool> selected, string targetDirectory, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(installer);
+        ArgumentNullException.ThrowIfNull(selected);
         string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(targetDirectory)) + Path.DirectorySeparatorChar;
         if (Directory.EnumerateFileSystemEntries(root).Any())
         {
             throw new PackageVerificationException($"Extraction folder is not empty: {root}");
         }
 
-        string prefix = folder.Replace('\\', '/').Trim('/') + "/";
         return Run(installer, root, () =>
         {
             var (start, length) = Locate(installer.SafeFileHandle);
-            return ExtractSevenZip(
-                installer.SafeFileHandle,
-                start,
-                length,
-                key => key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-                    && key.IndexOf('/', prefix.Length) < 0
-                    && key.EndsWith(extension, StringComparison.OrdinalIgnoreCase),
-                root,
-                ct);
+            return ExtractSevenZip(installer.SafeFileHandle, start, length, selected, root, ct);
         });
     }
 

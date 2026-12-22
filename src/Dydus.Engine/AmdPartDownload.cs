@@ -78,7 +78,7 @@ public static class AmdPartDownload
         !string.IsNullOrWhiteSpace(installed) && string.Equals(offer.InternalBuild?.Trim(), installed.Trim(), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Downloads and checks the package, and unpacks its display driver folder, where the parts are.
+    /// Downloads and checks the package, and unpacks the parts from it.
     /// </summary>
     /// <param name="folder">A new, empty, admin-only folder.</param>
     /// <returns>Adds a part from there to Windows; true when a restart finishes it.</returns>
@@ -109,7 +109,7 @@ public static class AmdPartDownload
 
         progress?.Report(new GpuPackageExtracting(card.Device));
         string package = Directory.CreateDirectory(Path.Combine(folder, "package")).FullName;
-        var files = SelfExtractingArchive.ExtractFolders(pin, [AmdDriverPackage.DisplayFolder], package, ct);
+        var files = SelfExtractingArchive.ExtractWhere(pin, AmdDriverPackage.IsForParts, package, ct);
         var infs = PackageVerifier.ReadInfs(package, files, AmdParts.Platform(), out _);
         if (!infs.Any(i => AmdDriverPackage.ReleaseMismatch(i.Inf.File, offer.InternalBuild) is null))
         {

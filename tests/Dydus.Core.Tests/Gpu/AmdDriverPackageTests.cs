@@ -85,4 +85,14 @@ public class AmdDriverPackageTests
     {
         Assert.Equal(["Packages/Drivers/Display", "Packages/Drivers/Audio/hdmi"], AmdDriverPackage.Folders);
     }
+    [Theory]
+    [InlineData("Packages/Drivers/Display/WT6A_INF/u0206089.inf", true)]
+    [InlineData("Packages/Drivers/Display/WT6A_INF/amdfendr/amdfendr.inf", true)]
+    [InlineData("packages/drivers/display/WT6A_INF/AMDXE/amdxe.sys", true)]
+    [InlineData("Packages/Drivers/Display/WT6A_INF/amdfdans/x64/a.dll", true)]
+    [InlineData("Packages/Drivers/Display/WT6A_INF/B206089/amdkmdag.sys", false)]
+    [InlineData("Packages/Drivers/Display/WT6A_INF/amdfendrx/a.sys", false)]
+    [InlineData("Packages/Drivers/Audio/hdmi/wt64a/AtihdWT6.inf", false)]
+    [InlineData("Packages/Drivers/DisplayOther/amdxe/amdxe.sys", false)]
+    public void For_a_part_only_its_folder_and_the_infs_are_taken(string path, bool taken) => Assert.Equal(taken, AmdDriverPackage.IsForParts(path));
 }

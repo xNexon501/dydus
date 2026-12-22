@@ -18,6 +18,19 @@ public static class AmdDriverPackage
     public static IReadOnlyList<string> Folders { get; } = [DisplayFolder, AudioFolder];
 
     /// <summary>
+    /// The files of the installer that bring a part back: the parts' own folders, and the INFs, which name the release. WHY not
+    /// the display folder whole: in 26.12.1 it unpacks to 2.2 GB, these files to 66 MB.
+    /// </summary>
+    /// <param name="path">The file's path in the archive, with <c>/</c>.</param>
+    public static bool IsForParts(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        return path.StartsWith(DisplayFolder + "/", StringComparison.OrdinalIgnoreCase)
+            && (path.EndsWith(".inf", StringComparison.OrdinalIgnoreCase)
+                || AmdPart.All.Any(p => path.Contains($"/{Path.GetFileNameWithoutExtension(p.InfName)}/", StringComparison.OrdinalIgnoreCase)));
+    }
+
+    /// <summary>
     /// Null when the display INF writes exactly the offered internal build as <c>ReleaseVersion</c> into the driver
     /// key; otherwise why not. WHY: the installer's file version only names the marketing release (26.11.2), which
     /// several driver branches share; the INF is covered by the WHQL catalog, so this ties the signed driver to the
