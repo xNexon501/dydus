@@ -61,6 +61,9 @@ public sealed class GpuOptionRunTests : IDisposable
 
     private static string Key(GpuSetting s, GpuSettingValue v, Device d) => s.Place == GpuSettingPlace.Machine ? $"PC|{v.Name}" : $"{d.InstanceId}|{v.Name}";
 
+    /// <summary>Whether an entry made now would get this ID. WHY some seconds back too: the ID has the second in it, and the clock goes on.</summary>
+    private bool IsNewId(string id) => Enumerable.Range(0, 30).Any(s => _history.Current.NewId(DateTimeOffset.Now.AddSeconds(-s)) == id);
+
     private GpuOptionCalls Calls() => new(
         () => _devices,
         (s, v, d) => _values.TryGetValue(Key(s, v, d), out uint value) ? value : null,
@@ -95,11 +98,11 @@ public sealed class GpuOptionRunTests : IDisposable
                 throw new IOException(_saveError);
             }
 
-            _calls.Add($"save {Path.GetFileName(folder)} {id == _history.Current.NewId(DateTimeOffset.Now)}");
+            _calls.Add($"save {Path.GetFileName(folder)} {IsNewId(id)}");
         },
         (part, backup) =>
         {
-            Assert.Equal(_history.Current.NewId(DateTimeOffset.Now), backup);
+            Assert.True(IsNewId(backup), backup);
             _calls.Add($"remove {part.InfName}");
             bool restart = _remove(part);
             _parts.Remove(part.Option);
