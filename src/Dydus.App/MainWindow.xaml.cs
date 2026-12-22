@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Dydus.Core;
 using Dydus.Core.Background;
+using Dydus.Engine;
 using Dydus.Windows;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -54,6 +55,11 @@ public sealed partial class MainWindow : Window
         {
             Navigation.SelectedItem = ToolsItem;
             ToolsView.OpenOffline();
+        };
+        DriversView.OpenCleanupRequested += (_, _) =>
+        {
+            Navigation.SelectedItem = ToolsItem;
+            ToolsView.OpenCleanup();
         };
         DriversView.RestoreRequested += (_, entryId) =>
         {
@@ -185,6 +191,15 @@ public sealed partial class MainWindow : Window
         {
             Navigation.SelectedItem = GpuItem;
             GpuView.CheckFromNotification();
+        }
+    }
+
+    /// <summary>Not when the user has already started something: their click comes first.</summary>
+    internal void ShowAfterRestart(RestartSummary summary)
+    {
+        if (!Activity.Busy && !Dialogs.AnyOpen && ReferenceEquals(Navigation.SelectedItem, DriversItem))
+        {
+            DriversView.ShowAfterRestart(summary);
         }
     }
 

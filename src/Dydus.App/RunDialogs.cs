@@ -233,7 +233,7 @@ internal static class RunText
     {
         ArgumentNullException.ThrowIfNull(outcome);
         return outcome.Stop == UpdateStop.NoRestorePoint ? Strings.Get("Summary_NoRestorePointWhy")
-            : outcome.RebootRequired ? Strings.Get("Summary_RestartToFinish")
+            : outcome.RebootRequired ? Strings.Get("Summary_RestartHere")
             : "";
     }
 }

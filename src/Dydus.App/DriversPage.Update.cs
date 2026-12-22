@@ -17,6 +17,9 @@ public sealed partial class DriversPage
 {
     private readonly ObservableCollection<UpdateItem> _items = [];
     private bool _restorePointSettled;
+
+    /// <summary>The user chose to install without a restore point in the last run.</summary>
+    private bool _withoutRestorePoint;
     private int _installing = -1;
 
     /// <summary>The rows of the graphics cards in the run, by their device.</summary>
@@ -38,7 +41,13 @@ public sealed partial class DriversPage
     /// <summary>An update run of this tab is going (not one of the Graphics card tab).</summary>
     private bool _updating;
 
-    private async void OnUpdateClick(object sender, RoutedEventArgs e)
+    private async void OnUpdateClick(object sender, RoutedEventArgs e) => await InstallTickedAsync(after: null);
+
+    /// <summary>Asks, then installs what is ticked.</summary>
+    /// <param name="after">
+    /// Set after a restart the user clicked in DYDUŚ: the rest goes in without another question, as it was chosen before.
+    /// </param>
+    private async Task InstallTickedAsync(RestartSummary? after)
     {
         if (_results is not { } results)
         {
@@ -61,7 +70,7 @@ public sealed partial class DriversPage
             return;
         }
 
-        if (await ConfirmAsync(plan.Items, cards) is not { } autoRestart)
+        if ((after is null ? await ConfirmAsync(plan.Items, cards) : false) is not { } autoRestart)
         {
             return;
         }
@@ -122,7 +131,7 @@ public sealed partial class DriversPage
         Activity.Updating = true;
         try
         {
-            var options = new UpdateOptions(AskWhenRestoreOff: AskRestoreOffAsync);
+            var options = new UpdateOptions(SkipRestorePoint: after?.Note.WithoutRestorePoint == true, AskWhenRestoreOff: AskRestoreOffAsync);
             var progress = new Progress<UpdateEvent>(e =>
             {
                 if (LogLines.Event(e) is { } line)
@@ -172,7 +181,19 @@ public sealed partial class DriversPage
             DiscardAcerPack();
         }
 
+        if (outcome.RebootRequired)
+        {
+            var leftOut = LeftOut();
+            bool withoutPoint = _withoutRestorePoint || after?.Note.WithoutRestorePoint == true;
+            await Task.Run(() => AfterRestart.Remember(leftOut, withoutPoint));
+        }
+
         ShowSummary(outcome, history.Current, runLog.Path);
+        if (after is not null && DoneCount(after) is > 0 and var before)
+        {
+            UpdateStatus.Text = string.Join(" ", new[] { Strings.Format("Restarted_Before", before), UpdateStatus.Text }.Where(t => t.Length > 0));
+        }
+
         if (autoRestart && outcome.RebootRequired && !Activity.CloseWhenDone)
         {
             // WHY released here: the restart is refused while a run holds the lock, and this run has ended.
@@ -279,6 +300,7 @@ public sealed partial class DriversPage
         UpdateStatus.Text = Strings.Get("Update_Starting");
         RestorePointText.Text = "";
         _restorePointSettled = false;
+        _withoutRestorePoint = false;
         _installing = -1;
         UpdateProgress.Opacity = 1;
         UpdateProgress.Maximum = _items.Count;
@@ -366,6 +388,7 @@ public sealed partial class DriversPage
 
                 break;
             case RestorePointStarted or RestorePointOff or RestorePointTurningOn or RestorePointReady or RestorePointReused or RestorePointSkipped:
+                _withoutRestorePoint |= e is RestorePointSkipped;
                 RestorePointText.Text = RunText.RestorePoint(e, out bool settled) ?? "";
                 _restorePointSettled |= settled;
                 break;

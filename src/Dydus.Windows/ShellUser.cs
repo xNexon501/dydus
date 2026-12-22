@@ -109,6 +109,14 @@ public static class ShellUser
         return result;
     }
 
+    /// <summary>The SID of the user of the shell on this desktop: who is logged on, whatever account this process runs as.</summary>
+    /// <exception cref="UnauthorizedAccessException">There is no shell, or its token could not be read.</exception>
+    public static string Sid()
+    {
+        using var shell = OpenShellIdentity();
+        return shell.User?.Value ?? throw new UnauthorizedAccessException("The Windows shell's account has no SID.");
+    }
+
     /// <summary>The user of the shell (<c>explorer.exe</c>) on this desktop, with its token.</summary>
     private static WindowsIdentity OpenShellIdentity()
     {

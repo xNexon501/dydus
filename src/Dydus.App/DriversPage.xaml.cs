@@ -68,6 +68,9 @@ public sealed partial class DriversPage : Page
     /// <summary>The user asked for "PC without internet" on the Tools tab.</summary>
     internal event EventHandler? OpenOfflineToolRequested;
 
+    /// <summary>The user asked for "Old driver packages" on the Tools tab.</summary>
+    internal event EventHandler? OpenCleanupRequested;
+
     /// <summary>The user asked to put back the driver a history entry (by ID) replaced.</summary>
     internal event EventHandler<string>? RestoreRequested;
 
@@ -94,11 +97,14 @@ public sealed partial class DriversPage : Page
     }
 
     /// <param name="tickFound">Tick the updates the last background check notified (see <see cref="FoundTicks"/>).</param>
-    private async void Scan(bool tickFound)
+    private async void Scan(bool tickFound) => await ScanAsync(tickFound);
+
+    /// <returns>The scan ended and its results are shown.</returns>
+    private async Task<bool> ScanAsync(bool tickFound)
     {
         if (!await TakeOverAsync())
         {
-            return;
+            return false;
         }
 
         CloseOldMessages();
@@ -120,7 +126,7 @@ public sealed partial class DriversPage : Page
                 ShowError(Strings.Format("Error_Architecture", dump.System.Architecture));
                 steps.View.Log($"Unsupported processor architecture: {dump.System.Architecture}");
                 steps.View.Save(LogResult.Failed, $"unsupported processor architecture {dump.System.Architecture}");
-                return;
+                return false;
             }
 
             var progress = new Progress<CheckEvent>(e => OnCheckEvent(steps, e));
@@ -169,6 +175,7 @@ public sealed partial class DriversPage : Page
             DiscardAcerPack();
             _folder = null;
             ShowResults(new CheckResults(dump, platform, run, steps.View, ResultSource.Scan, DateTimeOffset.Now) { History = history, CardFailed = cardFailed }, ticks);
+            return true;
         }
         catch (OperationCanceledException)
         {
@@ -194,6 +201,8 @@ public sealed partial class DriversPage : Page
             _cancel = null;
             _stepTimer.Stop();
         }
+
+        return false;
     }
 
     /// <summary>The Graphics card tab's check as a step of the scan. False when a card could not be checked. Never throws.</summary>
@@ -340,7 +349,7 @@ public sealed partial class DriversPage : Page
             CheckLog.Detach();
         }
 
-        foreach (var p in (FrameworkElement[])[StartPanel, CheckingPanel, ResultsPanel, UpdatePanel])
+        foreach (var p in (FrameworkElement[])[StartPanel, RestartedPanel, CheckingPanel, ResultsPanel, UpdatePanel])
         {
             p.Visibility = p == panel ? Visibility.Visible : Visibility.Collapsed;
         }

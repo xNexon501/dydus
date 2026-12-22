@@ -76,8 +76,10 @@ public sealed class HistoryFile
     public void Add(HistoryEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        Save(Current.Add(entry with { Run = _run ?? entry.Id, Session = PendingRestart.Asked(entry) ? _session() : null }));
+        string? session = PendingRestart.Asked(entry) ? _session() : null;
+        Save(Current.Add(entry with { Run = _run ?? entry.Id, Session = session }));
         _run ??= entry.Id;
+        NoteRestart(session);
         if (_note is { } note && note.EntryIds.Remove(entry.Id) && note.EntryIds.Count == 0)
         {
             _note = null;
@@ -117,6 +119,25 @@ public sealed class HistoryFile
         }
 
         _note = ([.. entries.Select(e => e.Id)], note);
+    }
+
+    /// <summary>Notes for the next start that something waits for a restart, unless it is noted already.</summary>
+    private void NoteRestart(string? session)
+    {
+        string path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Path)!, "restart.json");
+        if (session is null || RestartNote.Load(path)?.Session == session)
+        {
+            return;
+        }
+
+        try
+        {
+            new RestartNote(session, Continue: false, LeftOut: [], WithoutRestorePoint: false).Save(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Only the summary after the restart is lost.
+        }
     }
 
     private void Save(InstallHistory next)

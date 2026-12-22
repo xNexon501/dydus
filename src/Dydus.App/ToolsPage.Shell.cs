@@ -71,6 +71,13 @@ public sealed partial class ToolsPage
     /// <summary>Opens "PC without internet", from the Drivers tab when a scan found no connection.</summary>
     internal void OpenOffline() => Open(Tool.Offline);
 
+    /// <summary>Opens "Old driver packages" and reads them, from the summary after a restart.</summary>
+    internal void OpenCleanup()
+    {
+        Open(Tool.Cleanup);
+        Find(afterRemoval: false);
+    }
+
     private void OnBackClick(object sender, RoutedEventArgs e) => ShowTiles();
 
     /// <summary>Back to the tiles, from the link above the title or a second click on "Tools" in the menu.</summary>

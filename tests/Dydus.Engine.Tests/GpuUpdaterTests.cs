@@ -96,4 +96,21 @@ public sealed class GpuUpdaterTests : IDisposable
 
     [Fact]
     public void ProblemAfterInstall_CardGone_Nothing() => Assert.Null(GpuUpdater.ProblemAfterInstall(Card("32.0.15.8000"), null));
+
+    /// <summary>A card is ticked like the other updates, but not right after the user took that very release back.</summary>
+    [Fact]
+    public void RolledBackRelease_IsNotTickedAgain_ANewerOneIs()
+    {
+        var check = new GpuCheck(GpuDevices.From(Card("32.0.15.8000"))!, GpuChannel.GameReady, _offer, GpuUpdateState.UpdateAvailable, null, null);
+        var installed = Entry(InstallResult.Installed, Card("32.0.16.2140"));
+        _history.Add(installed);
+        Assert.False(GpuUpdater.WasRolledBack(_history.Current, check));
+
+        _history.Add(installed with { Id = "id-2", Result = InstallResult.RolledBack, Source = Rollback.SourcePrefix + "id-1" });
+        Assert.True(GpuUpdater.WasRolledBack(_history.Current, check));
+        Assert.False(GpuUpdater.WasRolledBack(_history.Current, check with { Offer = _offer with { Version = "622.10" } }));
+
+        _history.Add(installed with { Id = "id-3" });
+        Assert.False(GpuUpdater.WasRolledBack(_history.Current, check));
+    }
 }

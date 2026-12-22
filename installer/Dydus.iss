@@ -86,7 +86,7 @@ Name: "{autodesktop}\DYDUŚ"; Filename: "{app}\Dydus.exe"; Tasks: desktopicon
 Filename: "{app}\Dydus.exe"; Description: "{cm:LaunchProgram,DYDUŚ}"; Flags: postinstall nowait runascurrentuser; Check: ShouldLaunch
 
 [UninstallRun]
-; Turns the background check off: deletes the scheduled task, the notifier's files and its notification registration.
+; Turns the background check off: deletes the scheduled tasks, the notifier's files and its notification registration.
 ; --uninstall also removes a task another account turned on (its notifier is about to be deleted).
 Filename: "{app}\cli\dydus.exe"; Parameters: "background off --uninstall"; Flags: runhidden; RunOnceId: "BackgroundOff"
 

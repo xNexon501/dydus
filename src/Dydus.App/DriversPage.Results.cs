@@ -375,7 +375,7 @@ public sealed partial class DriversPage
             {
                 // WHY not with an Acer pack's or a folder's results: that install takes its drivers only from there.
                 (check.State == GpuUpdateState.NotInstalled ? missing : updates).Add(results.Source == ResultSource.Scan && Graphics is not { IsRunning: true }
-                    ? CardToTick(check, parts, keepSelection?.GetValueOrDefault(gpu.Device.InstanceId, true) ?? true)
+                    ? CardToTick(check, parts, results.History, keepSelection)
                     : WaitingCard(check, parts));
                 continue;
             }
@@ -410,12 +410,13 @@ public sealed partial class DriversPage
     }
 
     /// <summary>The row of a graphics card that is installed together with the ticked drivers.</summary>
-    private ActionRow CardToTick(GpuCheck check, string? tip, bool ticked)
+    private ActionRow CardToTick(GpuCheck check, string? tip, InstallHistory? history, IReadOnlyDictionary<string, bool>? keepSelection)
     {
+        bool undone = history is not null && GpuUpdater.WasRolledBack(history, check);
         var row = new ActionRow
         {
             Name = GpuRow.CardName(check.Gpu),
-            Text = check.State == GpuUpdateState.NotInstalled ? Strings.Get("Card_Missing") : "",
+            Text = undone ? Strings.Get("Card_RolledBack") : check.State == GpuUpdateState.NotInstalled ? Strings.Get("Card_Missing") : "",
             Versions = GpuRow.VersionsOf(check),
             Source = GpuRow.SourceOf(check),
             Button = Strings.Get("Card_Options"),
@@ -423,7 +424,7 @@ public sealed partial class DriversPage
             Card = check,
             Clicked = OpenGraphics,
         };
-        row.IsSelected = ticked;
+        row.IsSelected = keepSelection?.TryGetValue(check.Gpu.Device.InstanceId, out bool kept) == true ? kept : !undone;
         return row;
     }
 

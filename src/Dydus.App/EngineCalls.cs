@@ -1,4 +1,5 @@
 using Dydus.Core.Background;
+using Dydus.Core.DriverPackages;
 using Dydus.Core.Drivers;
 using Dydus.Core.Gpu;
 using Dydus.Core.Hardware;
@@ -93,8 +94,29 @@ internal sealed record EngineCalls
     public Action<Func<NotificationState, NotificationState>> ChangeNotifications { get; init; } =
         change => NotificationFile.Update(change, resetUnreadable: false);
 
-    /// <summary>Restarts Windows; an error text when Windows refused.</summary>
-    public Func<string?> Restart { get; init; } = SystemRestart.Restart;
+    /// <summary>Restarts Windows, after which the app opens once by itself; an error text when Windows refused.</summary>
+    public Func<string?> Restart { get; init; } = () =>
+    {
+        AfterRestart.Prepare(Environment.ProcessPath!);
+        string? error = SystemRestart.Restart();
+        if (error is not null)
+        {
+            AfterRestart.Cancel();
+        }
+
+        return error;
+    };
+
+    /// <summary>What was done before Windows was restarted; null when there is nothing to say.</summary>
+    public Func<RestartSummary?> TakeRestart { get; init; } = AfterRestart.Take;
+
+    /// <summary>How many driver packages Windows does not need any more, and their size.</summary>
+    public Func<(int Count, long Bytes)> FindOldPackages { get; init; } = () =>
+    {
+        // WHY not the ones of devices that are not connected: those may come back and need them.
+        var old = StoreCleaner.Find().Candidates.Where(c => c.Reason == CleanupReason.OlderVersion).ToList();
+        return (old.Count, StoreCleanup.TotalSize(old));
+    };
 
 #if DEBUG
     public static void Replace(EngineCalls calls) => Current = calls;

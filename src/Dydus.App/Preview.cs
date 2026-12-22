@@ -19,7 +19,7 @@ namespace Dydus.App;
 /// <summary>
 /// Shows the app with made-up results, for screens that no single PC has (missing drivers, every notice at once, failed
 /// installs). Development builds only: a release build compiles none of this.
-/// <c>Dydus.exe --preview new-pc|laptop|up-to-date|offline|cards [--lang pl|en] [--theme light|dark] [--fast] [--restore-off]</c>.
+/// <c>Dydus.exe --preview new-pc|laptop|up-to-date|offline|cards [--lang pl|en] [--theme light|dark] [--fast] [--restore-off] [--restarted] [--continue]</c>.
 /// WHY refused with admin rights: on the Tools tab only the list of devices is made up, and without admin rights Windows
 /// itself refuses to change a device or a driver. What needs no admin rights (the background check's task and its files in the user's
 /// profile) is made up too, or the preview would change the real ones. Start it with the environment variable <c>__COMPAT_LAYER=RunAsInvoker</c>.
@@ -102,6 +102,8 @@ internal static partial class Preview
             ReadNotifications = () => _notifications,
             ChangeNotifications = change => _notifications = change(_notifications),
             Restart = () => "this is a preview, Windows is not restarted",
+            TakeRestart = () => rest.Contains("--restarted") || rest.Contains("--continue") ? Restarted(rest.Contains("--continue")) : null,
+            FindOldPackages = () => (12, 1_430_000_000),
         });
         On = true;
         return true;
@@ -117,6 +119,15 @@ internal static partial class Preview
     {
         error = null;
         return HistoryFile.OpenUnchecked(HistoryPath);
+    }
+
+    private static RestartSummary Restarted(bool goOn)
+    {
+        var history = HistoryFile.OpenUnchecked(HistoryPath);
+        var rows = _pc.Rows.Where(r => r.Newer is not null).Take(6).ToList();
+        List<HistoryEntry> entries = [.. rows.Select((r, i) => EntryFor(history, r.Device, r.Newer!, r.Device.HardwareIds[0], i == 4 ? InstallResult.Failed : InstallResult.RebootRequired, null))];
+        _changed.Clear();
+        return new RestartSummary(entries, new RestartNote("before", goOn, [], WithoutRestorePoint: false));
     }
 
     private static BackgroundStatus? _background;

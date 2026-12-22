@@ -28,6 +28,7 @@ public partial class App : Application
                 root.RequestedTheme = theme;
             }
 
+            ShowAfterRestart(window);
             return;
         }
 
@@ -39,7 +40,24 @@ public partial class App : Application
             window.DispatcherQueue.TryEnqueue(() => window.CheckFromNotification(tab));
         }
 
+        else
+        {
+            ShowAfterRestart(window);
+        }
+
         _ = Task.Run(CleanUp);
+    }
+
+    /// <summary>
+    /// After a restart that drivers needed: what was done, and the rest when the restart was clicked in DYDUŚ. WHY read in the
+    /// background: the window must not wait for it.
+    /// </summary>
+    private static async void ShowAfterRestart(MainWindow window)
+    {
+        if (await Task.Run(EngineCalls.Current.TakeRestart) is { } summary)
+        {
+            window.ShowAfterRestart(summary);
+        }
     }
 
     /// <summary>

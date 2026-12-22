@@ -121,6 +121,27 @@
                        TextAlignment="Center" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </StackPanel>
 
+        <!-- Once after a restart that drivers needed: what was done. Nothing else is said on this screen. -->
+        <StackPanel x:Name="RestartedPanel" Grid.Row="1" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="560" Spacing="12">
+            <Grid Width="128" Height="128" Margin="0,0,0,12">
+                <ProgressRing x:Name="RestartedRing" IsIndeterminate="False" Width="128" Height="128" AutomationProperties.AccessibilityView="Raw"
+                              Background="{ThemeResource ControlStrokeColorDefaultBrush}" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                <TextBlock x:Name="RestartedCount" Style="{StaticResource TitleLargeTextBlockStyle}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           AutomationProperties.AccessibilityView="Raw" />
+            </Grid>
+            <TextBlock x:Name="RestartedTitle" Style="{StaticResource TitleTextBlockStyle}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
+            <TextBlock x:Name="RestartedDetail" Style="{StaticResource BodyTextBlockStyle}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                       Visibility="{x:Bind local:ScreenText.WhenAny(RestartedDetail.Text), Mode=OneWay}" />
+            <!-- WHY its room is always there: it is read after the screen is shown, and the buttons must not move. -->
+            <StackPanel x:Name="RestartedOld" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="12" MinHeight="32" Opacity="0">
+                <TextBlock x:Name="RestartedOldText" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Button x:Name="RestartedCleanButton" x:Uid="Restarted_Clean" IsEnabled="False" Click="OnRestartedCleanClick" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="12" Margin="0,8,0,0">
+                <Button x:Name="RestartedDoneButton" x:Uid="Restarted_Done" Style="{StaticResource AccentButtonStyle}" Padding="24,10" Click="OnRestartedDoneClick" />
+            </StackPanel>
+        </StackPanel>
+
         <!-- Checking: the steps of the scan and the update check, with a details log underneath. WHY in a scroll area: the
              open log and an added step don't fit a small window, and "Cancel" must stay reachable. -->
         <ScrollViewer x:Name="CheckingPanel" Grid.Row="1" Visibility="Collapsed" IsTabStop="False">

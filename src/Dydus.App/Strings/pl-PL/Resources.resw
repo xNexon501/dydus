@@ -180,6 +180,45 @@
   <data name="Confirm_CardWhat" xml:space="preserve">
     <value>Tylko sterownik karty i dźwięku HDMI, bez aplikacji {0}.</value>
   </data>
+  <data name="Summary_RestartHere" xml:space="preserve">
+    <value>Uruchom ponownie Windows, żeby dokończyć. Po kliknięciu przycisku niżej DYDUŚ otworzy się potem raz sam i dokończy resztę.</value>
+  </data>
+  <data name="Card_RolledBack" xml:space="preserve">
+    <value>Niezaznaczony, bo przywrócono poprzedni sterownik</value>
+  </data>
+  <data name="Restarted_Undone_One" xml:space="preserve">
+    <value>Przywrócono 1 sterownik</value>
+  </data>
+  <data name="Restarted_Undone_Few" xml:space="preserve">
+    <value>Przywrócono {0} sterowniki</value>
+  </data>
+  <data name="Restarted_Undone_Many" xml:space="preserve">
+    <value>Przywrócono {0} sterowników</value>
+  </data>
+  <data name="Restarted_Options" xml:space="preserve">
+    <value>Zmiany karty graficznej są gotowe</value>
+  </data>
+  <data name="Restarted_Failed" xml:space="preserve">
+    <value>Nie zainstalowano: {0}. Powód jest w zakładce Historia.</value>
+  </data>
+  <data name="Restarted_Nothing" xml:space="preserve">
+    <value>Sprawdzone jeszcze raz, nie ma już nic do zainstalowania.</value>
+  </data>
+  <data name="Restarted_NotChecked" xml:space="preserve">
+    <value>Nie udało się sprawdzić reszty. Przeskanuj komputer, gdy będzie internet.</value>
+  </data>
+  <data name="Restarted_Before" xml:space="preserve">
+    <value>Przed restartem: {0} zainstalowanych.</value>
+  </data>
+  <data name="Restarted_Old" xml:space="preserve">
+    <value>Stare paczki sterowników: {0}, {1}</value>
+  </data>
+  <data name="Restarted_Clean.Content" xml:space="preserve">
+    <value>Posprzątaj</value>
+  </data>
+  <data name="Restarted_Done.Content" xml:space="preserve">
+    <value>Gotowe</value>
+  </data>
   <data name="Item_Installing" xml:space="preserve">
     <value>Instalowanie...</value>
   </data>

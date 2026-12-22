@@ -18,7 +18,7 @@ internal static class BackgroundCommand
                 ["on"] => On(CheckFrequency.Weekly),
                 ["on", "--frequency", var name] when Frequency(name) is { } frequency => On(frequency),
                 ["off"] => Off(anotherAccountToo: false),
-                ["off", "--uninstall"] => Off(anotherAccountToo: true),
+                ["off", "--uninstall"] => Uninstall(),
                 _ => Usage(),
             };
         }
@@ -28,6 +28,13 @@ internal static class BackgroundCommand
             Console.Error.WriteLine($"Error: {ex.Message}");
             return 1;
         }
+    }
+
+    private static int Uninstall()
+    {
+        // The task that opens DYDUŚ once after a restart must not outlive it.
+        AfterRestart.Cancel();
+        return Off(anotherAccountToo: true);
     }
 
     private static int Usage()

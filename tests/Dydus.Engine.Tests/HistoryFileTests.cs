@@ -139,4 +139,36 @@ public sealed class HistoryFileTests : IDisposable
 
         Assert.Equal([null, "s"], history.Current.Entries.Select(e => e.Session));
     }
+
+    /// <summary>The next start tells about it once; what the user chose for after the restart stays when more is installed.</summary>
+    [Fact]
+    public void ADriverThatNeedsARestart_IsNotedForTheNextStart()
+    {
+        string note = Path.Combine(_dir, "restart.json");
+        var history = HistoryFile.OpenUnchecked(FilePath, session: () => "s");
+        history.Add(Entry("a", InstallResult.Installed));
+        Assert.False(File.Exists(note));
+
+        history.Add(Entry("b", InstallResult.RebootRequired));
+        (RestartNote.Load(note)! with { LeftOut = ["PCI\\Y"] }).Save(note);
+        history.Add(Entry("c", InstallResult.RebootRequired));
+
+        Assert.Equal(["PCI\\Y"], RestartNote.Load(note)!.LeftOut);
+        Assert.False(RestartNote.Load(note)!.Continue);
+    }
+
+    /// <summary>The whole run is told about, not only the drivers that needed the restart; an older run is not.</summary>
+    [Fact]
+    public void AfterTheRestart_EveryEntryOfThoseRuns()
+    {
+        var older = HistoryFile.OpenUnchecked(FilePath, session: () => "before");
+        older.Add(Entry("old", InstallResult.RebootRequired));
+        var run = HistoryFile.OpenUnchecked(FilePath, session: () => "s");
+        run.Add(Entry("a", InstallResult.Installed));
+        run.Add(Entry("b", InstallResult.RebootRequired));
+        run.Add(Entry("c"));
+
+        Assert.Equal(["a", "b", "c"], AfterRestart.Entries(run.Current, "s").Select(e => e.Id));
+        Assert.Empty(AfterRestart.Entries(run.Current, "other"));
+    }
 }

@@ -82,6 +82,24 @@ public static class GpuUpdater
     }
 
     /// <summary>
+    /// The user put the previous driver back after this very release: it is still the newest one, and must not be ticked by
+    /// itself again.
+    /// </summary>
+    public static bool WasRolledBack(InstallHistory history, GpuCheck check)
+    {
+        ArgumentNullException.ThrowIfNull(history);
+        ArgumentNullException.ThrowIfNull(check);
+        var last = history.Entries.LastOrDefault(e => e.IsDriver
+            && string.Equals(e.DeviceInstanceId, check.Gpu.Device.InstanceId, StringComparison.OrdinalIgnoreCase)
+            && e.Result is InstallResult.Installed or InstallResult.RebootRequired or InstallResult.RolledBack);
+        return last is { Result: InstallResult.RolledBack }
+            && last.Source.StartsWith(Rollback.SourcePrefix, StringComparison.Ordinal)
+            && check.Offer is { } offer
+            && history.Entries.FirstOrDefault(e => e.Id == last.Source[Rollback.SourcePrefix.Length..]) is { } undone
+            && (undone.Source == offer.Name || (offer.Package is { } package && undone.Source.EndsWith(" " + package.Candidate.Id, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    /// <summary>
     /// The warning for a device whose new driver is in, but which Windows says does not work (e.g. code 43); null when
     /// it reports nothing. WHY a warning and not a failed install: the driver did change, so the entry must keep
     /// offering the way back. Which codes count: <see cref="ProblemCodes.MeansNotWorking"/>.
