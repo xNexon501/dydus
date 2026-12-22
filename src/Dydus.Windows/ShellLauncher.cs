@@ -7,7 +7,7 @@ using IServiceProvider = Windows.Win32.System.Com.IServiceProvider;
 namespace Dydus.Windows;
 
 /// <summary>
-/// Opens web pages through the Windows shell that is already running. WHY: this process runs as administrator, and a
+/// Opens web pages and pages of the Microsoft Store through the Windows shell that is already running. WHY: this process runs as administrator, and a
 /// browser it started itself would run as administrator too. Explorer runs as the logged-on user, so what it starts does
 /// as well (Raymond Chen, "How can I launch an unelevated process from my elevated process").
 /// </summary>
@@ -18,23 +18,45 @@ public static class ShellLauncher
 
     private const int ShowNormal = 1;
 
+    private const int ProductIdLength = 12;
+
     /// <summary>Opens <paramref name="page"/> in the user's browser.</summary>
     /// <returns>Null when Explorer took it, else why not.</returns>
     /// <exception cref="ArgumentException">Not a web page. WHY refused: the shell would run whatever else it is given.</exception>
-    public static async Task<string?> OpenPageAsync(Uri page)
+    public static Task<string?> OpenPageAsync(Uri page)
     {
         ArgumentNullException.ThrowIfNull(page);
-        if (!page.IsAbsoluteUri || page.Scheme != Uri.UriSchemeHttps)
-        {
-            throw new ArgumentException("Only https addresses are opened.", nameof(page));
-        }
+        return page.IsAbsoluteUri && page.Scheme == Uri.UriSchemeHttps
+            ? StartAsync(page.AbsoluteUri)
+            : throw new ArgumentException("Only https addresses are opened.", nameof(page));
+    }
 
+    /// <summary>Opens the page of one product in the Microsoft Store app. Nothing is installed by that.</summary>
+    /// <param name="productId">The product's ID in the Store, 12 letters and digits.</param>
+    /// <returns>Null when Explorer took it, else why not. A PC without the Store is not noticed here.</returns>
+    /// <exception cref="ArgumentException">Not a product ID.</exception>
+    public static Task<string?> OpenStorePageAsync(string productId) => StartAsync(StorePage(productId));
+
+    /// <summary>
+    /// The address Microsoft documents for a product's page in the Store app. WHY built here from the ID alone: the Store takes
+    /// other commands in the same kind of address, and the shell would run whatever else it is given.
+    /// </summary>
+    internal static string StorePage(string productId)
+    {
+        ArgumentNullException.ThrowIfNull(productId);
+        return productId.Length == ProductIdLength && productId.All(char.IsAsciiLetterOrDigit)
+            ? $"ms-windows-store://pdp/?ProductId={productId}"
+            : throw new ArgumentException("Not a product ID of the Microsoft Store.", nameof(productId));
+    }
+
+    private static async Task<string?> StartAsync(string address)
+    {
         var done = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
             try
             {
-                Open(page.AbsoluteUri);
+                Open(address);
                 done.SetResult(null);
             }
 #pragma warning disable CA1031 // WHY every exception: it is on its own thread, where one would end the app; the caller then copies the address.
