@@ -449,19 +449,8 @@ public sealed partial class GpuPage : Page
         }
     }
 
-    /// <summary>
-    /// The cards as the Drivers tab installs them together with the other drivers: with the options ticked here. WHY it waits:
-    /// the ticks may still change to what Windows has.
-    /// </summary>
-    internal async Task<IReadOnlyList<CardPlan>> PlanAsync(IReadOnlyList<GpuCheck> checks)
-    {
-        if (checks.Count > 0 && _statesRead is { } reading)
-        {
-            await reading;
-        }
-
-        return [.. checks.Select(c => new CardPlan(c, AppConfig.Settings.OptionsFor(c.Gpu.Vendor)))];
-    }
+    /// <summary>Done when the ticks of the options are what Windows has; until then they may still change.</summary>
+    internal Task OptionsRead => _statesRead ?? Task.CompletedTask;
 
     /// <summary>What the question before an install says about a card besides its version: what goes in, and its options.</summary>
     internal string AboutInstall(CardPlan card)
@@ -490,6 +479,8 @@ public sealed partial class GpuPage : Page
     /// <summary>The Drivers tab installed cards in its own run: shows them as they are now.</summary>
     internal async Task TakeOverAsync(IReadOnlyList<CardPlan> cards, UpdateOutcome outcome, InstallHistory history)
     {
+        // WHY: a check of this tab that still runs saw the cards before the run, and would show them that way again.
+        _checkCancel?.Cancel();
         _restartFirst = RestartFirst(history);
         foreach (var card in cards)
         {

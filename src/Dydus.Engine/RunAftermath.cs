@@ -1,3 +1,4 @@
+using Dydus.Core.DriverPackages;
 using Dydus.Core.Drivers;
 using Dydus.Core.Hardware;
 using Dydus.Core.History;
@@ -22,16 +23,34 @@ public static class RunAftermath
         ArgumentNullException.ThrowIfNull(run);
         var newer = outcome.LookedUp.ToDictionary(r => r.Device.InstanceId, StringComparer.OrdinalIgnoreCase);
         var known = run.Results.Select(r => r.Device.InstanceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var all = run.Results.Select(r => newer.GetValueOrDefault(r.Device.InstanceId, r)).Concat(outcome.LookedUp.Where(r => !known.Contains(r.Device.InstanceId)));
-        if (now is not null)
+        List<DeviceResult> all = [.. run.Results.Select(r => newer.GetValueOrDefault(r.Device.InstanceId, r)).Concat(outcome.LookedUp.Where(r => !known.Contains(r.Device.InstanceId)))];
+
+        // WHY: Windows made some devices anew under another instance ID; their old one would stay on the list, and what the
+        // run did not get to could not be installed from it.
+        var taken = all.Select(r => r.Device.InstanceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var results = new List<DeviceResult>();
+        foreach (var result in all)
         {
-            // WHY out: Windows made the device anew under another instance ID, and its old one would stay on the list.
-            var gone = now.Where(d => !known.Contains(d.InstanceId) && d.HardwareIds.Count > 0).Select(d => d.HardwareIds[0]).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var here = now.Select(d => d.InstanceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            all = all.Where(r => here.Contains(r.Device.InstanceId) || r.Device.HardwareIds.Count == 0 || !gone.Contains(r.Device.HardwareIds[0]));
+            if (now is null || now.Any(d => string.Equals(d.InstanceId, result.Device.InstanceId, StringComparison.OrdinalIgnoreCase)))
+            {
+                results.Add(result);
+            }
+            else if (DeviceMatch.Find(result.Device, now, taken) is { } again)
+            {
+                taken.Add(again.InstanceId);
+                results.Add(result with { Device = again, Check = result.Check is { } check ? check with { Device = again } : null });
+            }
+            else if (!outcome.LookedUp.Any(l => l.Device != result.Device && SameKind(l.Device, result.Device)))
+            {
+                // Away and not back: what was found for it still counts.
+                results.Add(result);
+            }
         }
 
-        return Apply(run with { Results = [.. all] }, outcome.Entries, now);
+        return Apply(run with { Results = results }, outcome.Entries, now);
+
+        static bool SameKind(Device a, Device b) =>
+            a.HardwareIds.Count > 0 && b.HardwareIds.Count > 0 && string.Equals(a.HardwareIds[0], b.HardwareIds[0], StringComparison.OrdinalIgnoreCase);
     }
 
     /// <inheritdoc cref="Apply(CheckRun, UpdateOutcome, IReadOnlyList{Device}?)"/>

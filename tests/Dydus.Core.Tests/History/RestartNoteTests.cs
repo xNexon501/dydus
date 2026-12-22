@@ -20,6 +20,24 @@ public sealed class RestartNoteTests : IDisposable
         Assert.Equal(["PCI\\X"], note.LeftOut);
     }
 
+    /// <summary>Without a click the rest goes in only right after the restart, for the user who clicked it, after a run that allowed it.</summary>
+    [Fact]
+    public void MayContinue_OnlySoonForTheSameUserAndWhenTheTicksAreKnown()
+    {
+        var clicked = new DateTimeOffset(2026, 12, 22, 12, 0, 0, TimeSpan.Zero);
+        var note = new RestartNote("s", Continue: true, [], WithoutRestorePoint: false, clicked, "S-1-5-21-1");
+        var hours = TimeSpan.FromHours(2);
+
+        Assert.True(note.MayContinue(clicked.AddMinutes(5), "S-1-5-21-1", hours));
+        Assert.False(note.MayContinue(clicked.AddHours(3), "S-1-5-21-1", hours));
+        Assert.False(note.MayContinue(clicked.AddMinutes(-5), "S-1-5-21-1", hours));
+        Assert.False(note.MayContinue(clicked.AddMinutes(5), "S-1-5-21-2", hours));
+        Assert.False(note.MayContinue(clicked.AddMinutes(5), null, hours));
+        Assert.False((note with { Continue = false }).MayContinue(clicked.AddMinutes(5), "S-1-5-21-1", hours));
+        Assert.False((note with { LeftOut = null }).MayContinue(clicked.AddMinutes(5), "S-1-5-21-1", hours));
+        Assert.False((note with { User = null }).MayContinue(clicked.AddMinutes(5), null, hours));
+    }
+
     /// <summary>A broken note must never keep the app from starting: it is like none.</summary>
     [Theory]
     [InlineData("")]

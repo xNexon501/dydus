@@ -38,6 +38,7 @@ public partial class App : Application
         {
             // Deferred: the window shows first, then the check starts in it.
             window.DispatcherQueue.TryEnqueue(() => window.CheckFromNotification(tab));
+            _ = Task.Run(AfterRestart.DeleteTask);
         }
 
         else

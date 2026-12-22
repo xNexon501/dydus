@@ -166,7 +166,7 @@ public sealed partial class DriversPage : Page
             if (tickFound)
             {
                 List<GpuCheck> waiting = [.. Graphics?.Checks?.Where(c => c.HasUpdate) ?? []];
-                (ticks, string line) = await Task.Run(() => FoundTicks(run, waiting));
+                (ticks, string line) = await Task.Run(() => FoundTicks(run, waiting, history));
                 steps.View.Log(line);
                 steps.View.SaveAgain();
             }

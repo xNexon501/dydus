@@ -167,6 +167,38 @@ internal static class AmdDriverInstall
     }
 
     /// <summary>
+    /// The plan with its devices as they are now. WHY: other drivers can go in for minutes after the package was checked, and
+    /// the backups and the history must be about the devices of this moment. An audio device that is gone or another one now
+    /// is left out: the package was not checked for it.
+    /// </summary>
+    /// <exception cref="PackageVerificationException">The card is not the one the package was checked for, or another device shares its ID now.</exception>
+    internal static AmdPlan Refresh(AmdPlan plan, IReadOnlyList<Device> now, IProgress<UpdateEvent>? progress)
+    {
+        AmdTarget? Fresh(AmdTarget target) =>
+            now.FirstOrDefault(d => string.Equals(d.InstanceId, target.Device.InstanceId, StringComparison.OrdinalIgnoreCase)) is { } device
+            && device.HardwareIds.SequenceEqual(target.Device.HardwareIds, StringComparer.OrdinalIgnoreCase)
+            && InstallPlan.SharingId(device, target.Package.Offer.MatchedId, now).Count == 0
+                ? target with { Device = device }
+                : null;
+
+        var display = Fresh(plan.Display) ?? throw new PackageVerificationException("the graphics card changed since the package was checked");
+        var audio = new List<AmdTarget>();
+        foreach (var target in plan.Audio)
+        {
+            if (Fresh(target) is { } fresh)
+            {
+                audio.Add(fresh);
+            }
+            else
+            {
+                progress?.Report(new GpuPartSkipped(target.Device, "it changed since the package was checked"));
+            }
+        }
+
+        return plan with { Display = display, Audio = audio };
+    }
+
+    /// <summary>
     /// AMD's own versions next to Windows' numbers, so the history reads like the Graphics card tab (26.8.2 -> 26.11.2).
     /// </summary>
     internal static HistoryEntry WithReleases(HistoryEntry display, string? before, string offered) => display with

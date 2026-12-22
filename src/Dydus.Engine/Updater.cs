@@ -396,6 +396,9 @@ public static class Updater
 
         using var downloaders = new Downloaders();
         using var files = new RunFiles(options.MaxParallelDownloads);
+
+        // WHY only two at a time: they all come from the same stick or disk, and more only slow each other down.
+        using var copies = new SemaphoreSlim(2);
         var downloads = new List<Task>();
         var cardInstalls = new List<GpuCardInstall>();
         int count = plan.Count + cards.Count;
@@ -421,7 +424,7 @@ public static class Updater
                         : new Lookup(item.Best!, Guid.Empty, MakerRefusal.HistorySource(item.Best!.Candidate));
 
                     // WHY no download for AMD's chipset package: the check already unpacked it into its admin-only cache.
-                    return folder is not null ? await folder.Copy(new FolderItem(item, index, count, found.Offer, found.Source, run.FullName, progress), token).ConfigureAwait(false)
+                    return folder is not null ? await CopyAsync(new FolderItem(item, index, count, found.Offer, found.Source, run.FullName, progress), token).ConfigureAwait(false)
                         : pack is null && !AmdChipset.IsFrom(found.Offer.Candidate)
                         ? await DownloadAsync(catalog, downloaders.For(found.Offer.Candidate, graphics), item, index, count, found, files, run.FullName, progress, token).ConfigureAwait(false)
                         : new Fetched(found.Offer, pack?.Folder ?? "", found.Source);
@@ -431,6 +434,22 @@ public static class Updater
             return started;
         }
 
+        async Task<Fetched> CopyAsync(FolderItem item, CancellationToken token)
+        {
+            await copies.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                return await folder!.Copy(item, token).ConfigureAwait(false);
+            }
+            finally
+            {
+                copies.Release();
+            }
+        }
+
+        // WHY first: with nothing but cards that are refused, no restore point is made for nothing.
+        var intel = cards.Where(c => c.Check.Offer!.Vendor == GpuVendor.Intel).ToDictionary(c => c, c => GpuUpdater.IntelItem(c.Check, history.Current));
+        bool nothing = plan.Count == 0 && followUp is null && cards.All(c => intel.TryGetValue(c, out var item) && item.Refused is not null);
         Task<RestorePointStep>? restore = null;
         InstallLoop? loop = null;
         IReadOnlyList<DeviceResult> lookedUp = [];
@@ -438,26 +457,25 @@ public static class Updater
         {
             // WHY begun first: it can take a while, and it must exist before the first install; the downloads run
             // meanwhile.
-            restore = count == 0 && followUp is null
+            restore = nothing
                 ? Task.FromResult(new RestorePointStep(null))
                 : RunRestorePoint.BeginAsync(options, plan.Count == 0 && cards.Count > 0 ? "graphics driver update" : "driver updates", firstVerified.Task, progress, stop.Token);
-            var more = followUp is null ? null : new MoreWork(
+            var moreWork = followUp is null ? null : new MoreWork(
                 followUp.HasUnchecked,
                 async (planned, entries, token) =>
                 {
-                    var found = await followUp.FindAsync(planned, entries, platform, history.Current, log, token).ConfigureAwait(false);
-                    lookedUp = found.LookedUp;
-                    return found.Items;
+                    var (more, all) = await followUp.FindAsync(planned, entries, platform, history.Current, log, token).ConfigureAwait(false);
+                    lookedUp = all;
+                    return more;
                 },
                 (items, first) => Download(items, first, graphics: false));
-            loop = new InstallLoop(InstallCalls.Windows(platform, pack, folder), restore, firstVerified, history, progress, more, stop.Token, ct);
+            loop = new InstallLoop(InstallCalls.Windows(platform, pack, folder), restore, firstVerified, history, progress, moreWork, stop.Token, ct);
             loop.Add(plan, Download(plan, 0, graphics: false));
             foreach (var card in cards)
             {
-                if (card.Check.Offer!.Vendor == GpuVendor.Intel)
+                if (intel.TryGetValue(card, out var found))
                 {
-                    var (item, refused) = GpuUpdater.IntelItem(card.Check, history.Current);
-                    loop.Add([item], Download([item], loop.Next, graphics: true, refused), graphics: true);
+                    loop.Add([found.Item], Download([found.Item], loop.Next, graphics: true, found.Refused), graphics: true);
                 }
                 else
                 {

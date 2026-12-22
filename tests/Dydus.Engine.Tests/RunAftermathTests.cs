@@ -25,6 +25,20 @@ public class RunAftermathTests
         Assert.DoesNotContain(after.Results, r => r.CatalogPending);
     }
 
+    /// <summary>Stopped after the bus driver: the devices behind it are new ones for Windows, but what waits for them stays on the list.</summary>
+    [Fact]
+    public void Apply_ADeviceMadeAnewThatTheRunDidNotGetTo_KeepsItsOffer()
+    {
+        var before = new Device { InstanceId = "OLD", HardwareIds = ["O"] };
+        var offer = new DriverOffer(new DriverCandidate { Source = "Test", Id = "1", Title = "X", Version = new DriverVersion(2, 0, 0, 0), Date = new DateOnly(2026, 1, 1) }, "O", 0);
+        var run = new CheckRun([new DeviceResult(before, new DeviceUpdateCheck(before, UpdateStatus.UpdateAvailable, offer, false, []), null, false)], [], false, [], []);
+
+        var after = Assert.Single(RunAftermath.Apply(run, new UpdateOutcome([], UpdateStop.Cancelled), [before with { InstanceId = "NEW" }]).Results);
+
+        Assert.Equal(DeviceStatus.UpdateAvailable, after.Status);
+        Assert.Equal("NEW", after.Check!.Device.InstanceId);
+    }
+
     private static Device Dev(string id, string? version, uint? problem = null) => new()
     {
         InstanceId = id,

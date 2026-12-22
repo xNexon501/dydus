@@ -969,4 +969,45 @@ public sealed class UpdaterRunTests : IDisposable
         Assert.Equal(InstallResult.Failed, outcome.Entries[0].Result);
         Assert.Empty(windows.Log);
     }
+
+    /// <summary>Windows installs on the first and leaves the twin alone, because its driver is newer than the package's own number.</summary>
+    [Fact]
+    public async Task ATwinThatWindowsLeavesAlone_KeptItsDriver()
+    {
+        var first = Item(Device(1));
+        var second = Item(Device(2, version: "1.9.0.0") with { HardwareIds = first.Device.HardwareIds });
+        FakeWindows windows = null!;
+        windows = new FakeWindows(first.Device, second.Device) { OnInstall = () => windows.Devices[1] = second.Device };
+
+        var outcome = await Run([first, second], Downloads(Task.FromResult(Fetched(first)), Task.FromResult(Fetched(second))), windows);
+
+        Assert.Equal([InstallResult.Installed, InstallResult.KeptCurrent], outcome.Entries.Select(e => e.Result));
+        Assert.True(outcome.Entries[1].KeptOldDriver);
+    }
+
+    /// <summary>A twin plugged in while the package is checked again must not get the driver without a backup.</summary>
+    [Fact]
+    public async Task ATwinThatAppearsDuringASecondCheck_StopsTheInstall()
+    {
+        var item = Item(Device(1));
+        int checks = 0;
+        FakeWindows windows = null!;
+        windows = new FakeWindows(item.Device with { Driver = item.Device.Driver! with { Version = "1.1.0.0" } })
+        {
+            PrepareAnswer = device =>
+            {
+                if (++checks == 2)
+                {
+                    windows.Devices.Add(device with { InstanceId = "TWIN" });
+                }
+
+                return (new VerifiedPackage("C:\\work\\a.inf", item.Best!, "C:\\work"), null);
+            },
+        };
+
+        var entry = Assert.Single((await Run([item], Downloads(Task.FromResult(Fetched(item))), windows)).Entries);
+
+        Assert.Equal(InstallReason.SharedId, InstallReasons.Of(entry));
+        Assert.Empty(windows.Installs);
+    }
 }

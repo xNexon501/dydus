@@ -47,32 +47,35 @@ public sealed partial class DriversPage
     /// <param name="after">
     /// Set after a restart the user clicked in DYDUŚ: the rest goes in without another question, as it was chosen before.
     /// </param>
-    private async Task InstallTickedAsync(RestartSummary? after)
+    /// <returns>A run was made, whatever came of it.</returns>
+    private async Task<bool> InstallTickedAsync(RestartSummary? after)
     {
+        // WHY before the ticks are read: what is read here is what gets installed.
+        await (Graphics?.OptionsRead ?? Task.CompletedTask);
         if (_results is not { } results)
         {
-            return;
+            return false;
         }
 
         var ids = Rows.Where(r => r.IsSelected && r.Check is not null).Select(r => r.Check!.Device.InstanceId).ToList();
         List<GpuCheck> chosenCards = [.. CardRows.Where(r => r.IsSelected).Select(r => r.Card!)];
         if (ids.Count + chosenCards.Count == 0 || Dialogs.AnyOpen)
         {
-            return;
+            return false;
         }
 
         // Named devices: storage controllers the user ticked one by one are included. Offers that would change another
         // device too are left out again here; their rows have no checkbox, so this only matters if the list changes in between.
         var plan = UpdatePlanner.Plan(results.Run, results.Dump.Devices, ids);
-        var cards = Graphics is null ? [] : await Graphics.PlanAsync(chosenCards);
-        if (plan.Items.Count + cards.Count == 0 || Dialogs.AnyOpen)
+        IReadOnlyList<CardPlan> cards = [.. chosenCards.Select(c => new CardPlan(c, AppConfig.Settings.OptionsFor(c.Gpu.Vendor)))];
+        if (plan.Items.Count + cards.Count == 0)
         {
-            return;
+            return false;
         }
 
         if ((after is null ? await ConfirmAsync(plan.Items, cards) : false) is not { } autoRestart)
         {
-            return;
+            return false;
         }
 
         CloseOldMessages();
@@ -85,20 +88,20 @@ public sealed partial class DriversPage
         {
             // WHY catch: the work folder is refused when it can't be trusted, and an exception here would end the app.
             ShowRunError(ex.Message);
-            return;
+            return false;
         }
 
         using var _ = runLock;
         if (runLock is null)
         {
             ShowRunError(Strings.Get("Error_LockHeld"));
-            return;
+            return false;
         }
 
         if (EngineCalls.Current.OpenHistory(out string? historyError) is not { } history)
         {
             ShowRunError(Strings.Format("Error_History", historyError ?? ""));
-            return;
+            return false;
         }
 
         // WHY last, right before the run: cancelled or refused above, the remaining devices are still checked later.
@@ -106,7 +109,7 @@ public sealed partial class DriversPage
         // already fixed.
         if (!await TakeOverAsync())
         {
-            return;
+            return false;
         }
 
         // WHY again: a background round may have added to the results while the question was open.
@@ -157,7 +160,7 @@ public sealed partial class DriversPage
             UpdateTitle.Text = Strings.Get("Gpu_RunFailed");
             UpdateStatus.Text = "";
             ShowSummaryButtons(rebootRequired: false, ended: false);
-            return;
+            return true;
         }
         finally
         {
@@ -181,14 +184,11 @@ public sealed partial class DriversPage
             DiscardAcerPack();
         }
 
-        if (outcome.RebootRequired)
-        {
-            var leftOut = LeftOut();
-            bool withoutPoint = _withoutRestorePoint || after?.Note.WithoutRestorePoint == true;
-            await Task.Run(() => AfterRestart.Remember(leftOut, withoutPoint));
-        }
-
-        ShowSummary(outcome, history.Current, runLog.Path);
+        // WHY not after a stopped run or one from a folder: the user did not want the rest, or not from the internet.
+        var leftOut = outcome.Stop == UpdateStop.Completed && results.Source == ResultSource.Scan ? LeftOut() : null;
+        bool withoutPoint = _withoutRestorePoint || after?.Note.WithoutRestorePoint == true;
+        bool goesOn = await Task.Run(() => EngineCalls.Current.RememberForRestart(leftOut, withoutPoint));
+        ShowSummary(outcome, history.Current, runLog.Path, goesOn);
         if (after is not null && DoneCount(after) is > 0 and var before)
         {
             UpdateStatus.Text = string.Join(" ", new[] { Strings.Format("Restarted_Before", before), UpdateStatus.Text }.Where(t => t.Length > 0));
@@ -200,6 +200,8 @@ public sealed partial class DriversPage
             runLock.Dispose();
             await RunDialogs.CountdownRestartAsync(this, ShowRunError);
         }
+
+        return true;
     }
 
     /// <summary>The confirm dialog. Null when the user cancelled, otherwise whether to restart automatically.</summary>
@@ -432,10 +434,10 @@ public sealed partial class DriversPage
     /// After a run: what failed first, then what needs a look, then the graphics card that still waits, then what is in.
     /// WHY in this order: seven green rows on top hide the one the user has to do something about.
     /// </summary>
-    private void ShowSummary(UpdateOutcome outcome, InstallHistory history, string? logPath)
+    private void ShowSummary(UpdateOutcome outcome, InstallHistory history, string? logPath, bool goesOn)
     {
         UpdateTitle.Text = RunText.Headline(outcome);
-        UpdateStatus.Text = RunText.NextStep(outcome);
+        UpdateStatus.Text = RunText.NextStep(outcome, goesOn);
         if (!_restorePointSettled)
         {
             // The run ended before a restore point was made (cancelled, or System Restore unavailable).

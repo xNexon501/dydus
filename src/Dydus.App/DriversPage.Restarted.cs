@@ -1,7 +1,9 @@
 using System.Globalization;
+using Dydus.Core;
 using Dydus.Core.DriverPackages;
 using Dydus.Core.History;
 using Dydus.Engine;
+using Dydus.Windows;
 using Microsoft.UI.Xaml;
 
 namespace Dydus.App;
@@ -12,6 +14,9 @@ namespace Dydus.App;
 /// </summary>
 public sealed partial class DriversPage
 {
+    /// <summary>How long the connection may take after the logon.</summary>
+    private static readonly TimeSpan _internetWait = TimeSpan.FromSeconds(30);
+
     internal async void ShowAfterRestart(RestartSummary summary)
     {
         if (_updating || IsChecking || _results is not null)
@@ -19,19 +24,41 @@ public sealed partial class DriversPage
             return;
         }
 
-        if (!summary.Note.Continue)
+        if (summary.Note is not { Continue: true, LeftOut: { } left })
         {
             ShowRestarted(summary, "");
             return;
         }
 
-        if (!await ScanAsync(tickFound: false) || _results is not { Run.Offline: false })
+        // WHY the same limit as before any install, only without the question: nobody may be there to plug the charger in.
+        if (PowerInfo.Battery() is (BatteryAdvice.TooLow, var percent))
+        {
+            ShowRestarted(summary, Strings.Format("Battery_TooLow", percent ?? 0));
+            return;
+        }
+
+        ShowRestarted(summary, Strings.Get("Restarted_Checking"));
+        await Task.Run(() => Connectivity.WaitForInternetAsync(_internetWait, CancellationToken.None));
+        if (RestartedPanel.Visibility != Visibility.Visible || _updating || IsChecking)
+        {
+            // "Done", or the user started something else.
+            return;
+        }
+
+        if (!await ScanAsync(tickFound: false) || _results is not { } results)
+        {
+            // Cancelled, or an error the page shows.
+            ShowRestarted(summary, "");
+            return;
+        }
+
+        if (results.Run.Offline)
         {
             ShowRestarted(summary, Strings.Get("Restarted_NotChecked"));
             return;
         }
 
-        var leftOut = summary.Note.LeftOut.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var leftOut = left.ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var row in Rows.Where(r => r.IsSelected && r.Check!.Device.HardwareIds.Any(leftOut.Contains)))
         {
             row.IsSelected = false;
@@ -44,7 +71,11 @@ public sealed partial class DriversPage
 
         if (Rows.Any(r => r.IsSelected) || CardRows.Any(r => r.IsSelected))
         {
-            await InstallTickedAsync(summary);
+            if (!await InstallTickedAsync(summary))
+            {
+                // Refused before it started; the page says why.
+                ShowRestarted(summary, "");
+            }
         }
         else
         {
@@ -67,7 +98,7 @@ public sealed partial class DriversPage
     private async void ShowRestarted(RestartSummary summary, string detail)
     {
         int installed = DoneCount(summary);
-        int undone = summary.Entries.Count(e => e.Result == InstallResult.RolledBack);
+        int undone = summary.Entries.Count(e => e.Option is null && e.Result == InstallResult.RolledBack);
         int failed = summary.Entries.Count(e => RunMarks.Of(e) == RunMark.Failed);
         var title = new List<string>();
         if (installed > 0)
@@ -80,7 +111,8 @@ public sealed partial class DriversPage
             title.Add(Strings.Count("Restarted_Undone", undone));
         }
 
-        RestartedTitle.Text = title.Count > 0 ? string.Join(", ", title) : Strings.Get("Restarted_Options");
+        RestartedTitle.Text = title.Count > 0 ? string.Join(", ", title)
+            : Strings.Get(summary.Entries.Any(e => e.Option is not null) ? "Restarted_Options" : "Summary_Nothing");
         RestartedCount.Text = (installed + undone).ToString(CultureInfo.CurrentCulture);
         RestartedRing.Value = failed == 0 ? 100 : 100.0 * (installed + undone) / (installed + undone + failed);
         RestartedDetail.Text = string.Join('\n', new[] { failed > 0 ? Strings.Format("Restarted_Failed", failed) : "", detail }.Where(t => t.Length > 0));

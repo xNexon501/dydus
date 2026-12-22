@@ -138,10 +138,12 @@ public class UpdatePlannerTests
     public void Plan_ATwinThatRunsThisVersionAlready_IsNotInTheWay()
     {
         var first = Twin(1);
-        var current = Twin(2, "2.0.0.0").Device;
+        var device = Twin(2).Device;
+        var current = device with { Driver = new InstalledDriver { Version = "2.0.0.0", Date = new DateOnly(2026, 1, 1) } };
 
         Assert.Single(UpdatePlanner.Plan(Run(first), [first.Device, current], null).Items);
-        Assert.Empty(UpdatePlanner.Plan(Run(first), [first.Device, current with { Driver = new InstalledDriver { Version = "1.0.0.0" } }], null).Items);
+        Assert.Empty(UpdatePlanner.Plan(Run(first), [first.Device, device with { Driver = new InstalledDriver { Version = "1.0.0.0", Date = new DateOnly(2026, 1, 1) } }], null).Items);
+        Assert.Empty(UpdatePlanner.Plan(Run(first), [first.Device, device with { Driver = new InstalledDriver { Version = "2.0.0.0", Date = new DateOnly(2025, 1, 1) } }], null).Items);
     }
 
     /// <summary>The second is out because of a third device, so the first one's twin is not in the run either.</summary>

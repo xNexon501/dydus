@@ -182,7 +182,7 @@
     <value>Only the display driver and its HDMI sound driver, no {0} apps.</value>
   </data>
   <data name="Summary_RestartHere" xml:space="preserve">
-    <value>Restart Windows to finish. With the button below DYDUŚ opens once by itself afterwards and does the rest.</value>
+    <value>Restart Windows to finish. With the button below DYDUŚ opens once by itself afterwards.</value>
   </data>
   <data name="Card_RolledBack" xml:space="preserve">
     <value>Not ticked, because you put the previous driver back</value>
@@ -209,7 +209,7 @@
     <value>The rest could not be checked. Scan your PC when you are online.</value>
   </data>
   <data name="Restarted_Before" xml:space="preserve">
-    <value>Before the restart: {0} installed.</value>
+    <value>Installed before the restart: {0}.</value>
   </data>
   <data name="Restarted_Old" xml:space="preserve">
     <value>Old driver packages: {0}, {1}</value>
@@ -219,6 +219,12 @@
   </data>
   <data name="Restarted_Done.Content" xml:space="preserve">
     <value>Done</value>
+  </data>
+  <data name="Summary_RestartGoesOn" xml:space="preserve">
+    <value>Restart Windows to finish. With the button below DYDUŚ opens once by itself afterwards and installs what is left.</value>
+  </data>
+  <data name="Restarted_Checking" xml:space="preserve">
+    <value>In a moment DYDUŚ checks for what is left and installs it.</value>
   </data>
   <data name="Item_Installing" xml:space="preserve">
     <value>Installing...</value>

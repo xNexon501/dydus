@@ -86,7 +86,7 @@ public sealed partial class DriversPage
     /// </summary>
     /// <param name="run">The check.</param>
     /// <param name="cards">The graphics cards with a driver to install.</param>
-    private static (IReadOnlyDictionary<string, bool>? Ticks, string LogLine) FoundTicks(CheckRun run, IReadOnlyList<GpuCheck> cards)
+    private static (IReadOnlyDictionary<string, bool>? Ticks, string LogLine) FoundTicks(CheckRun run, IReadOnlyList<GpuCheck> cards, InstallHistory? history)
     {
         NotificationState state;
         try
@@ -102,7 +102,7 @@ public sealed partial class DriversPage
         var ticks = FoundSelection.Ticks(
             state.Found,
             run.Results.Select(r => (r.Device.InstanceId, ResultSections.Classify(r, settings) is { } section && ResultSections.SelectedByDefault(section, settings)))
-                .Concat(cards.Select(c => (c.Gpu.Device.InstanceId, true))));
+                .Concat(cards.Select(c => (c.Gpu.Device.InstanceId, history is null || !GpuUpdater.WasRolledBack(history, c)))));
         return (ticks, ticks is null
             ? "No driver updates were notified, the usual ones are selected"
             : $"Selected the updates from the notification: {ticks.Count(t => t.Value)}");
@@ -373,9 +373,12 @@ public sealed partial class DriversPage
             var check = Graphics?.CheckOf(gpu.Device);
             if (check is { HasUpdate: true })
             {
-                // WHY not with an Acer pack's or a folder's results: that install takes its drivers only from there.
-                (check.State == GpuUpdateState.NotInstalled ? missing : updates).Add(results.Source == ResultSource.Scan && Graphics is not { IsRunning: true }
-                    ? CardToTick(check, parts, results.History, keepSelection)
+                // WHY not with an Acer pack's or a folder's results: that install takes its drivers only from there. WHY not two
+                // NVIDIA cards: NVIDIA's setup changes both at once, so the second one's turn would come without a backup.
+                bool canTick = results.Source == ResultSource.Scan && Graphics is not { IsRunning: true }
+                    && !(gpu.Vendor == GpuVendor.Nvidia && results.Run.Gpus.Count(g => g.Vendor == GpuVendor.Nvidia) > 1);
+                (check.State == GpuUpdateState.NotInstalled ? missing : updates).Add(canTick
+                    ? CardToTick(check, parts, results, keepSelection)
                     : WaitingCard(check, parts));
                 continue;
             }
@@ -410,13 +413,16 @@ public sealed partial class DriversPage
     }
 
     /// <summary>The row of a graphics card that is installed together with the ticked drivers.</summary>
-    private ActionRow CardToTick(GpuCheck check, string? tip, InstallHistory? history, IReadOnlyDictionary<string, bool>? keepSelection)
+    private ActionRow CardToTick(GpuCheck check, string? tip, CheckResults results, IReadOnlyDictionary<string, bool>? keepSelection)
     {
-        bool undone = history is not null && GpuUpdater.WasRolledBack(history, check);
+        bool undone = results.History is { } history && GpuUpdater.WasRolledBack(history, check);
+        var failed = results.Failed.GetValueOrDefault(check.Gpu.Device.InstanceId);
         var row = new ActionRow
         {
             Name = GpuRow.CardName(check.Gpu),
-            Text = undone ? Strings.Get("Card_RolledBack") : check.State == GpuUpdateState.NotInstalled ? Strings.Get("Card_Missing") : "",
+            Text = undone ? Strings.Get("Card_RolledBack")
+                : failed is not null ? Strings.Format("Row_LastTime", DeviceText.Reason(failed) ?? "")
+                : check.State == GpuUpdateState.NotInstalled ? Strings.Get("Card_Missing") : "",
             Versions = GpuRow.VersionsOf(check),
             Source = GpuRow.SourceOf(check),
             Button = Strings.Get("Card_Options"),
@@ -424,7 +430,7 @@ public sealed partial class DriversPage
             Card = check,
             Clicked = OpenGraphics,
         };
-        row.IsSelected = keepSelection?.TryGetValue(check.Gpu.Device.InstanceId, out bool kept) == true ? kept : !undone;
+        row.IsSelected = keepSelection?.TryGetValue(check.Gpu.Device.InstanceId, out bool kept) == true ? kept : !undone && failed is null;
         return row;
     }
 

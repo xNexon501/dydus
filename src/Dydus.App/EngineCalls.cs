@@ -107,6 +107,9 @@ internal sealed record EngineCalls
         return error;
     };
 
+    /// <inheritdoc cref="AfterRestart.Remember"/>
+    public Func<IReadOnlyCollection<string>?, bool, bool> RememberForRestart { get; init; } = AfterRestart.Remember;
+
     /// <summary>What was done before Windows was restarted; null when there is nothing to say.</summary>
     public Func<RestartSummary?> TakeRestart { get; init; } = AfterRestart.Take;
 

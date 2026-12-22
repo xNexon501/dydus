@@ -26,11 +26,11 @@ public sealed class FollowUp(CheckRun check, HardwareDump dump, AppSettings sett
     /// <summary>The check did not get an answer for every device.</summary>
     public bool HasUnchecked => check.Results.Any(r => r.CatalogPending || r.Error is not null);
 
-    /// <param name="planned">What the run had to do so far.</param>
+    /// <param name="planned">What the run had to do so far, with the instance ID each device had in the plan.</param>
     /// <param name="entries">What came of it.</param>
     /// <returns>The drivers to go on with, and everything looked up at the end of this run so far.</returns>
     internal async Task<(IReadOnlyList<DeviceUpdateCheck> Items, IReadOnlyList<DeviceResult> LookedUp)> FindAsync(
-        IReadOnlyList<DeviceUpdateCheck> planned,
+        IReadOnlyList<(string PlannedId, DeviceUpdateCheck Item)> planned,
         IReadOnlyList<HistoryEntry> entries,
         TargetPlatform platform,
         InstallHistory history,
@@ -40,21 +40,31 @@ public sealed class FollowUp(CheckRun check, HardwareDump dump, AppSettings sett
         // WHY first: a device whose install Windows is still busy with looks like one without a driver.
         await Task.Run(DeviceActions.WaitForInstalls, ct).WaitAsync(ct).ConfigureAwait(false);
         var now = DeviceScanner.Scan();
-        var todo = ToLookUp([.. check.Results.Select(r => _lookedUp.GetValueOrDefault(r.Device.InstanceId, r))], _before, now, planned, entries);
-        _before = now;
+        var checkedIds = check.Results.Select(r => r.Device.InstanceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        List<DeviceResult> results =
+        [
+            .. check.Results.Select(r => _lookedUp.GetValueOrDefault(r.Device.InstanceId, r)),
+            .. _lookedUp.Values.Where(r => !checkedIds.Contains(r.Device.InstanceId)),
+        ];
+        var plannedIds = planned.SelectMany(p => new[] { p.PlannedId, p.Item.Device.InstanceId }).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var todo = ToLookUp(results, _before, now, plannedIds, entries, settings);
         if (todo.Count == 0)
         {
+            _before = now;
             log?.Invoke("Nothing new after the installs");
             return ([], [.. _lookedUp.Values]);
         }
 
         log?.Invoke($"New, changed or not checked yet, looked up now: {string.Join(", ", todo.Select(d => d.DisplayName))}");
-        if (planned.Any(p => InstallPlan.WaitsForAllDownloads(p.Device.ClassName)))
+        if (planned.Any(p => InstallPlan.WaitsForAllDownloads(p.Item.Device.ClassName)))
         {
-            await WaitForInternetAsync(ct).ConfigureAwait(false);
+            await Connectivity.WaitForInternetAsync(_internetWait, ct).ConfigureAwait(false);
         }
 
         var run = await UpdateChecker.CheckAgainAsync(dump with { Devices = now }, todo, platform, history, log, ct).ConfigureAwait(false);
+
+        // WHY only now: after a look that failed, the next one has to find the same devices again.
+        _before = now;
         foreach (var result in run.Results)
         {
             _lookedUp[result.Device.InstanceId] = result;
@@ -71,15 +81,16 @@ public sealed class FollowUp(CheckRun check, HardwareDump dump, AppSettings sett
     /// <summary>The devices that need a look: new ones, changed ones, and the ones the check got no answer for.</summary>
     /// <param name="results">The check's results, with later ones in their place.</param>
     /// <param name="before">The devices those results are about.</param>
+    /// <param name="plannedIds">Instance IDs of the devices the run had a driver for.</param>
     internal static IReadOnlyList<Device> ToLookUp(
         IReadOnlyList<DeviceResult> results,
         IReadOnlyList<Device> before,
         IReadOnlyList<Device> now,
-        IReadOnlyList<DeviceUpdateCheck> planned,
-        IReadOnlyList<HistoryEntry> entries)
+        IReadOnlySet<string> plannedIds,
+        IReadOnlyList<HistoryEntry> entries,
+        AppSettings settings)
     {
         var known = before.DistinctBy(d => d.InstanceId, StringComparer.OrdinalIgnoreCase).ToDictionary(d => d.InstanceId, StringComparer.OrdinalIgnoreCase);
-        var plannedIds = planned.Select(p => p.Device.InstanceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var tried = entries.GroupBy(e => e.DeviceInstanceId, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Last().Result, StringComparer.OrdinalIgnoreCase);
         var unanswered = results.Where(r => r.CatalogPending || r.Error is not null).Select(r => r.Device.InstanceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
@@ -89,6 +100,11 @@ public sealed class FollowUp(CheckRun check, HardwareDump dump, AppSettings sett
             .Where(r => r.Status == DeviceStatus.UpdateAvailable && r.Device.HardwareIds.Count > 0 && !plannedIds.Contains(r.Device.InstanceId))
             .Select(r => r.Device.HardwareIds[0])
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // The same for a device that is ignored: the rule names its old instance ID.
+        var here = now.Select(d => d.InstanceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var ignored = settings.Ignored.Select(r => r.DeviceInstanceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        leftOut.UnionWith(before.Where(d => !here.Contains(d.InstanceId) && ignored.Contains(d.InstanceId) && d.HardwareIds.Count > 0).Select(d => d.HardwareIds[0]));
         return [.. UpdateChecker.Checkable(now).Devices.Where(IsDue)];
 
         bool IsDue(Device device)
@@ -111,15 +127,6 @@ public sealed class FollowUp(CheckRun check, HardwareDump dump, AppSettings sett
                 || unanswered.Contains(device.InstanceId)
                 || was!.Driver != device.Driver
                 || (was.ProblemCode != device.ProblemCode && ProblemCodes.IsDriverProblem(device.ProblemCode));
-        }
-    }
-
-    private static async Task WaitForInternetAsync(CancellationToken ct)
-    {
-        long until = Environment.TickCount64 + (long)_internetWait.TotalMilliseconds;
-        while (!Connectivity.MayHaveInternet() && Environment.TickCount64 < until)
-        {
-            await Task.Delay(TimeSpan.FromMilliseconds(500), ct).ConfigureAwait(false);
         }
     }
 }

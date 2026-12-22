@@ -229,11 +229,12 @@ internal static class RunText
     }
 
     /// <summary>The line under the headline: what is left to do. Empty for nothing.</summary>
-    public static string NextStep(UpdateOutcome outcome)
+    /// <param name="goesOn">After the restart DYDUŚ installs the rest by itself.</param>
+    public static string NextStep(UpdateOutcome outcome, bool goesOn = false)
     {
         ArgumentNullException.ThrowIfNull(outcome);
         return outcome.Stop == UpdateStop.NoRestorePoint ? Strings.Get("Summary_NoRestorePointWhy")
-            : outcome.RebootRequired ? Strings.Get("Summary_RestartHere")
+            : outcome.RebootRequired ? Strings.Get(goesOn ? "Summary_RestartGoesOn" : "Summary_RestartHere")
             : "";
     }
 }

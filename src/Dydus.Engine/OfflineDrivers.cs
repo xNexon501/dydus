@@ -483,7 +483,7 @@ public static class OfflineDrivers
 
             // A CAB is the file itself; an unpacked package is its folder.
             string path = package.Kind == OfflinePackageKind.Cab ? PackageFolder.PathIn(copy, package.Files[0].Path) : copy;
-            return new Updater.Fetched(offer, path, source);
+            return new Updater.Fetched(offer, path, source) { Folder = dir };
         },
         ct);
 
@@ -498,8 +498,7 @@ public static class OfflineDrivers
         // still fails here.
         if (package.Kind == OfflinePackageKind.Cab)
         {
-            string packageDir = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(fetched.Cab)!)!, "package")).FullName;
-            return PackageVerifier.Verify(fetched.Cab, packageDir, device, fetched.Offer, platform, ExpectedSigner.MicrosoftWhql, acceptRevocationOffline: true);
+            return PackageVerifier.Verify(fetched.Cab, fetched.CreatePackageFolder(), device, fetched.Offer, platform, ExpectedSigner.MicrosoftWhql, acceptRevocationOffline: true);
         }
 
         var files = package.Files.Select(f => f.Path.Replace('/', '\\')).ToList();

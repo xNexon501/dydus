@@ -1,6 +1,7 @@
 using Dydus.Core.Drivers;
 using Dydus.Core.Hardware;
 using Dydus.Core.History;
+using Dydus.Core.Settings;
 using Dydus.Sources;
 
 namespace Dydus.Engine.Tests;
@@ -26,7 +27,7 @@ public class FollowUpTests
         device, DateTimeOffset.UnixEpoch, device, device, device, new HistoryDriver(null, null, null, null), new HistoryDriver(null, null, null, null), null, "x", result, null, null);
 
     private static IEnumerable<string> LookedUp(DeviceResult[] results, Device[] now, string[]? planned = null, params HistoryEntry[] entries) =>
-        FollowUp.ToLookUp(results, [.. results.Select(r => r.Device)], now, [.. results.Where(r => planned?.Contains(r.Device.InstanceId) == true).Select(r => r.Check!)], entries).Select(d => d.InstanceId);
+        FollowUp.ToLookUp(results, [.. results.Select(r => r.Device)], now, (planned ?? []).ToHashSet(), entries, AppSettings.Default).Select(d => d.InstanceId);
 
     [Fact]
     public void NothingChanged_NothingToLookUp()
@@ -60,6 +61,17 @@ public class FollowUpTests
     {
         var device = Dev("A");
         Assert.Empty(LookedUp([Result(device, UpdateStatus.UpdateAvailable)], [device with { InstanceId = "A&new" }, Dev("A", "1.5.0.0")]));
+    }
+
+    /// <summary>The rule names the instance ID the device had before Windows made it anew.</summary>
+    [Fact]
+    public void AnIgnoredDevice_StaysIgnoredUnderItsNewId()
+    {
+        var device = Dev("A");
+        var settings = AppSettings.Default.Ignore(new IgnoredUpdate("A", "A", null));
+
+        Assert.Empty(FollowUp.ToLookUp([Result(device)], [device], [device with { InstanceId = "A&new" }], new HashSet<string>(), [], settings));
+        Assert.Single(FollowUp.ToLookUp([Result(device)], [device], [device with { InstanceId = "A&new" }], new HashSet<string>(), [], AppSettings.Default));
     }
 
     [Theory]

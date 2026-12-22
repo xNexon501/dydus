@@ -13,8 +13,8 @@ public static class SharedIds
 {
     /// <summary>
     /// The other devices that would get <paramref name="item"/>'s driver too, although <paramref name="planned"/> does not
-    /// have them with the same package. Empty: it can be installed. A device that already runs this version is left out,
-    /// Windows keeps its driver as it is.
+    /// have them with the same package. Empty: it can be installed. A device that already runs this version, and not one with
+    /// an older date, is left out: Windows keeps its driver as it is.
     /// </summary>
     /// <param name="offer">The offer as it goes in: the package's own INF may name another version than the source did.</param>
     public static IReadOnlyList<Device> NotPlanned(DeviceUpdateCheck item, DriverOffer offer, IEnumerable<Device> present, IReadOnlyCollection<DeviceUpdateCheck> planned)
@@ -25,7 +25,7 @@ public static class SharedIds
         return item.MissingAddons.Count > 0
             ? [] // An add-on leaves the driver alone, and Windows gives it to every device it fits anyway.
             : [.. InstallPlan.SharingId(item.Device, offer.MatchedId, present).Where(d =>
-                DriverVersion.ParseOrNull(d.Driver?.Version) != offer.Candidate.Version
+                !(DriverVersion.ParseOrNull(d.Driver?.Version) == offer.Candidate.Version && d.Driver?.Date >= offer.Candidate.Date)
                 && !planned.Any(p => IsFor(p, d) && SamePackage(p, item)))];
     }
 

@@ -103,6 +103,7 @@ internal static partial class Preview
             ChangeNotifications = change => _notifications = change(_notifications),
             Restart = () => "this is a preview, Windows is not restarted",
             TakeRestart = () => rest.Contains("--restarted") || rest.Contains("--continue") ? Restarted(rest.Contains("--continue")) : null,
+            RememberForRestart = (leftOut, _) => leftOut is not null,
             FindOldPackages = () => (12, 1_430_000_000),
         });
         On = true;

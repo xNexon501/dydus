@@ -100,7 +100,7 @@
     <value>Anuluj</value>
   </data>
   <data name="Confirm_Body" xml:space="preserve">
-    <value>DYDUŚ najpierw tworzy punkt przywracania systemu i robi kopię zapasową każdego zastępowanego sterownika. Podczas wymiany sterownika urządzenie może na chwilę przestać działać: ekran może mignąć, a sieć na moment się rozłączyć. Jeśli w trakcie dojdą nowe urządzenia, dostaną sterowniki od razu, w tym samym przebiegu.</value>
+    <value>DYDUŚ najpierw tworzy punkt przywracania systemu i robi kopię zapasową każdego zastępowanego sterownika. Podczas wymiany sterownika urządzenie może na chwilę przestać działać: ekran może mignąć, a sieć na moment się rozłączyć. Jeśli w trakcie pojawią się nowe urządzenia, od razu dostaną swoje sterowniki.</value>
   </data>
   <data name="Confirm_StorageWarning" xml:space="preserve">
     <value>Zaznaczono sterownik kontrolera dysków. Jeśli nie będzie działał z Twoim komputerem, Windows może się nie uruchomić. Punkt przywracania pozwala to cofnąć.</value>
@@ -181,7 +181,7 @@
     <value>Tylko sterownik karty i dźwięku HDMI, bez aplikacji {0}.</value>
   </data>
   <data name="Summary_RestartHere" xml:space="preserve">
-    <value>Uruchom ponownie Windows, żeby dokończyć. Po kliknięciu przycisku niżej DYDUŚ otworzy się potem raz sam i dokończy resztę.</value>
+    <value>Uruchom ponownie Windows, żeby dokończyć. Po kliknięciu przycisku niżej DYDUŚ otworzy się potem raz sam.</value>
   </data>
   <data name="Card_RolledBack" xml:space="preserve">
     <value>Niezaznaczony, bo przywrócono poprzedni sterownik</value>
@@ -208,16 +208,22 @@
     <value>Nie udało się sprawdzić reszty. Przeskanuj komputer, gdy będzie internet.</value>
   </data>
   <data name="Restarted_Before" xml:space="preserve">
-    <value>Przed restartem: {0} zainstalowanych.</value>
+    <value>Zainstalowane przed restartem: {0}.</value>
   </data>
   <data name="Restarted_Old" xml:space="preserve">
-    <value>Stare paczki sterowników: {0}, {1}</value>
+    <value>Stare pakiety sterowników: {0}, {1}</value>
   </data>
   <data name="Restarted_Clean.Content" xml:space="preserve">
     <value>Posprzątaj</value>
   </data>
   <data name="Restarted_Done.Content" xml:space="preserve">
     <value>Gotowe</value>
+  </data>
+  <data name="Summary_RestartGoesOn" xml:space="preserve">
+    <value>Uruchom ponownie Windows, żeby dokończyć. Po kliknięciu przycisku niżej DYDUŚ otworzy się potem raz sam i zainstaluje resztę.</value>
+  </data>
+  <data name="Restarted_Checking" xml:space="preserve">
+    <value>Za chwilę DYDUŚ sprawdzi, co zostało, i to zainstaluje.</value>
   </data>
   <data name="Item_Installing" xml:space="preserve">
     <value>Instalowanie...</value>

@@ -78,8 +78,8 @@ public sealed class HistoryFile
         ArgumentNullException.ThrowIfNull(entry);
         string? session = PendingRestart.Asked(entry) ? _session() : null;
         Save(Current.Add(entry with { Run = _run ?? entry.Id, Session = session }));
+        NoteRestart(session, newRun: _run is null);
         _run ??= entry.Id;
-        NoteRestart(session);
         if (_note is { } note && note.EntryIds.Remove(entry.Id) && note.EntryIds.Count == 0)
         {
             _note = null;
@@ -121,18 +121,26 @@ public sealed class HistoryFile
         _note = ([.. entries.Select(e => e.Id)], note);
     }
 
-    /// <summary>Notes for the next start that something waits for a restart, unless it is noted already.</summary>
-    private void NoteRestart(string? session)
+    /// <summary>
+    /// Notes for the next start that something waits for a restart, unless it is noted already. WHY every new run takes back
+    /// what the one before allowed to go on by itself: it may have changed what the user wants (a rollback, a restore from a
+    /// backup). A finished run from a scan's results allows it again (<see cref="AfterRestart.Remember"/>).
+    /// </summary>
+    private void NoteRestart(string? session, bool newRun)
     {
         string path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Path)!, "restart.json");
-        if (session is null || RestartNote.Load(path)?.Session == session)
+        var note = RestartNote.Load(path);
+        var next = session is not null && note?.Session != session ? new RestartNote(session, Continue: false, LeftOut: null, WithoutRestorePoint: false)
+            : newRun && note is not null ? note with { Continue = false, LeftOut = null }
+            : note;
+        if (next is null || next == note)
         {
             return;
         }
 
         try
         {
-            new RestartNote(session, Continue: false, LeftOut: [], WithoutRestorePoint: false).Save(path);
+            next.Save(path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

@@ -157,6 +157,22 @@ public sealed class HistoryFileTests : IDisposable
         Assert.False(RestartNote.Load(note)!.Continue);
     }
 
+    /// <summary>A rollback or a restore after the run: the rest of that run must not go in by itself any more, only after a new click.</summary>
+    [Fact]
+    public void AnotherRunAfterwards_NothingGoesOnByItself()
+    {
+        string note = Path.Combine(_dir, "restart.json");
+        HistoryFile.OpenUnchecked(FilePath, session: () => "s").Add(Entry("a", InstallResult.RebootRequired));
+        (RestartNote.Load(note)! with { LeftOut = [], Continue = true }).Save(note);
+
+        HistoryFile.OpenUnchecked(FilePath, session: () => "s").Add(Entry("b", InstallResult.Installed));
+
+        var after = RestartNote.Load(note)!;
+        Assert.Equal("s", after.Session);
+        Assert.Null(after.LeftOut);
+        Assert.False(after.Continue);
+    }
+
     /// <summary>The whole run is told about, not only the drivers that needed the restart; an older run is not.</summary>
     [Fact]
     public void AfterTheRestart_EveryEntryOfThoseRuns()

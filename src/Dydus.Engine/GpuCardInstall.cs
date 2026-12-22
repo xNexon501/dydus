@@ -164,8 +164,12 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
         try
         {
             problem = _refused?.Message ?? StateProblem();
+            if (problem is null && _amd is not null)
+            {
+                _amd = AmdDriverInstall.Refresh(_amd, DeviceScanner.Scan(), _progress);
+            }
         }
-        catch (Win32Exception ex)
+        catch (Exception ex) when (ex is Win32Exception or PackageVerificationException)
         {
             problem = ex.Message;
         }

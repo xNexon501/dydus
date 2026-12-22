@@ -22,12 +22,18 @@ internal sealed class InstallLoop : IAsyncDisposable
     /// <summary>How often a run looks for more at its end. WHY a limit: a device that keeps changing must not keep the run going.</summary>
     internal const int MaxLooks = 3;
 
+    /// <summary>How often a package is checked again because its device changed meanwhile.</summary>
+    private const int MaxChecks = 3;
+
     /// <summary>A planned driver.</summary>
     private sealed class Slot(int index, DeviceUpdateCheck item, Task<Updater.Fetched> download, bool graphics)
     {
         public int Index => index;
 
         public DeviceUpdateCheck Item { get; set; } = item;
+
+        /// <summary>The instance ID the plan names. The device can have another one by now.</summary>
+        public string PlannedId { get; } = item.Device.InstanceId;
 
         public Task<Updater.Fetched> Download => download;
 
@@ -70,7 +76,6 @@ internal sealed class InstallLoop : IAsyncDisposable
     private readonly SemaphoreSlim _checks;
     private readonly List<Slot> _slots = [];
     private readonly List<CardSlot> _cards = [];
-    private readonly List<Task> _downloads = [];
     private readonly SortedDictionary<int, HistoryEntry> _entries = [];
     private readonly HashSet<string> _known = new(StringComparer.OrdinalIgnoreCase);
 
@@ -120,7 +125,6 @@ internal sealed class InstallLoop : IAsyncDisposable
     /// <param name="graphics">They are Intel graphics cards.</param>
     public void Add(IReadOnlyList<DeviceUpdateCheck> items, DownloadRun<Updater.Fetched> downloads, bool graphics = false)
     {
-        _downloads.Add(downloads.Completion);
         for (int i = 0; i < items.Count; i++)
         {
             var slot = new Slot(_next++, items[i], downloads.Items[i], graphics);
@@ -246,7 +250,7 @@ internal sealed class InstallLoop : IAsyncDisposable
             return false;
         }
 
-        var rest = AllDoneAsync([.. _downloads, .. _slots.Select(s => s.Ready)]);
+        var rest = AllDoneAsync(_slots.Where(s => !s.Done).Select(s => s.Ready));
         if (!rest.IsCompleted)
         {
             AnnounceNetwork();
@@ -301,7 +305,7 @@ internal sealed class InstallLoop : IAsyncDisposable
         IReadOnlyList<DeviceUpdateCheck> found;
         try
         {
-            found = await _more.Find([.. _slots.Select(s => s.Item)], [.. _entries.Values], _ct).ConfigureAwait(false);
+            found = await _more.Find([.. _slots.Select(s => (s.PlannedId, s.Item))], [.. _entries.Values], _ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !_ct.IsCancellationRequested)
         {
@@ -415,7 +419,8 @@ internal sealed class InstallLoop : IAsyncDisposable
         await _checks.WaitAsync(_background).ConfigureAwait(false);
         try
         {
-            return await Task.Run(() => Check(slot, fetched, slot.Item.Device), _background).ConfigureAwait(false);
+            // WHY not needed any more: it went in together with a device that shares its ID.
+            return slot.Done ? new Checked(fetched, slot.Item.Device, null, null, null) : await Task.Run(() => Check(slot, fetched, slot.Item.Device), _background).ConfigureAwait(false);
         }
         finally
         {
@@ -472,56 +477,67 @@ internal sealed class InstallLoop : IAsyncDisposable
             return null;
         }
 
-        // WHY before the scan: making a restore point can take a minute, and the devices must be read right before the install.
-        if (ready.Package is not null && await RestoreStopAsync().ConfigureAwait(false) is { } stop)
-        {
-            return stop;
-        }
-
         IReadOnlyList<Device> now;
-        try
+        Device device;
+        for (int check = 1; ; check++)
         {
-            now = _calls.Scan();
-        }
-        catch (Win32Exception ex)
-        {
-            Fail(slot, ex.Message, ready.Fetched);
-            return null;
-        }
-
-        // WHY a fresh scan: the package must fit the device as it is now, not as it was at check time (an earlier install in
-        // this run may have changed it, too).
-        if (DeviceMatch.Find(slot.Item.Device, now, _known) is not { } device)
-        {
-            if (slot.WaitedFor)
+            // WHY before the scan: making a restore point can take a minute, and the devices must be read right before the
+            // install.
+            if (ready.Package is not null && await RestoreStopAsync().ConfigureAwait(false) is { } stop)
             {
-                Fail(slot, "the device is no longer present", ready.Fetched);
+                return stop;
             }
 
-            slot.Missing = !slot.WaitedFor;
-            return null;
-        }
+            try
+            {
+                now = _calls.Scan();
+            }
+            catch (Win32Exception ex)
+            {
+                Fail(slot, ex.Message, ready.Fetched);
+                return null;
+            }
 
-        slot.Item = slot.Item with { Device = device };
-        if (Refusal(slot, device) is { } refusal)
-        {
-            Fail(slot, refusal, ready.Fetched);
-            return null;
-        }
+            // WHY a fresh scan: the package must fit the device as it is now, not as it was at check time (an earlier install
+            // in this run may have changed it, too).
+            if (DeviceMatch.Find(slot.Item.Device, now, _known) is not { } found)
+            {
+                if (slot.WaitedFor)
+                {
+                    Fail(slot, "the device is no longer present", ready.Fetched);
+                }
 
-        if (!slot.Graphics && GpuPackageComponents.Find(now).Any(d => IsDevice(d, device.InstanceId)))
-        {
-            Fail(slot, "this device belongs to a graphics card's driver package and is not updated on its own", ready.Fetched);
-            return null;
-        }
+                slot.Missing = !slot.WaitedFor;
+                return null;
+            }
 
-        if (!DeviceMatch.IsUnchanged(ready.Device, device))
-        {
+            device = found;
+            slot.Item = slot.Item with { Device = device };
+            if (Refusal(slot, device) is { } refusal)
+            {
+                Fail(slot, refusal, ready.Fetched);
+                return null;
+            }
+
+            if (!slot.Graphics && GpuPackageComponents.Find(now).Any(d => IsDevice(d, device.InstanceId)))
+            {
+                Fail(slot, "this device belongs to a graphics card's driver package and is not updated on its own", ready.Fetched);
+                return null;
+            }
+
+            if (DeviceMatch.IsUnchanged(ready.Device, device))
+            {
+                break;
+            }
+
+            if (check > MaxChecks)
+            {
+                Fail(slot, "not installed: the device kept changing while its package was checked", ready.Fetched);
+                return null;
+            }
+
+            // WHY everything above again afterwards: the check takes a while, and Windows may be making devices anew right now.
             ready = Check(slot, ready.Fetched!, device);
-            if (ready.Package is not null && await RestoreStopAsync().ConfigureAwait(false) is { } late)
-            {
-                return late;
-            }
         }
 
         if (ready.Error is { } error)
@@ -640,6 +656,12 @@ internal sealed class InstallLoop : IAsyncDisposable
             }
 
             var (result, message) = Updater.InfResult(attempt, version, after);
+            if (i > 0 && result == InstallResult.Failed && attempt.Outcome == InstallOutcome.Installed && after is not null && after.Driver == device.Driver)
+            {
+                // WHY not a failure: the call went well for the first device, and Windows left this one alone on purpose.
+                (result, message) = Updater.InfResult(new InstallAttempt(InstallOutcome.NotBetter, false, null), version, after);
+            }
+
             if (result == InstallResult.Installed)
             {
                 message = GpuUpdater.ProblemAfterInstall(device, after);
@@ -820,10 +842,11 @@ internal interface ICardInstall
 /// <summary>The work a run finds at its end.</summary>
 /// <param name="HasUnchecked">The check did not get to every device, so there is something to look for even when nothing was installed.</param>
 /// <param name="Find">
-/// The drivers for devices that appeared or changed, or were not looked up yet; gets what was planned and what came of it.
+/// The drivers for devices that appeared or changed, or were not looked up yet; gets what was planned (with the instance ID
+/// each device had in the plan) and what came of it.
 /// </param>
 /// <param name="Download">Starts the downloads of what was found; the number is the first one's row.</param>
 internal sealed record MoreWork(
     bool HasUnchecked,
-    Func<IReadOnlyList<DeviceUpdateCheck>, IReadOnlyList<HistoryEntry>, CancellationToken, Task<IReadOnlyList<DeviceUpdateCheck>>> Find,
+    Func<IReadOnlyList<(string PlannedId, DeviceUpdateCheck Item)>, IReadOnlyList<HistoryEntry>, CancellationToken, Task<IReadOnlyList<DeviceUpdateCheck>>> Find,
     Func<IReadOnlyList<DeviceUpdateCheck>, int, DownloadRun<Updater.Fetched>> Download);
