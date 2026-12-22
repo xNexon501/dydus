@@ -130,10 +130,10 @@ public static class AmdChipset
             {
                 return Load(release.Revision, release.Date, platform);
             }
-            catch (PackageVerificationException ex)
+            catch (Exception ex) when (ex is PackageVerificationException or UnauthorizedAccessException)
             {
-                // WHY unpacked again: a damaged copy (files removed or changed since) would otherwise fail every check
-                // until AMD publishes its next revision.
+                // WHY unpacked again: a damaged copy (files removed or changed since), or one the user looked into with
+                // Explorer's "Continue", would otherwise fail every check until AMD publishes its next revision.
                 log?.Invoke($"{AmdChipsetPage.SourceName} {release.Revision}: the unpacked copy can't be used ({ex.Message}); unpacking it again");
                 Forget(release.Revision, platform, log);
             }

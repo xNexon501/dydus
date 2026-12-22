@@ -28,12 +28,18 @@ public static unsafe class SecureDirectory
 
     /// <summary>
     /// The folders directly under <see cref="Root"/> whose added access is taken away instead of refused, like the root's.
-    /// WHY only these: nothing in them gets installed or decides what is. In the root itself and in "app" (the portable app's
-    /// versions) there are only folders with their own check: one that a user put in place of ours is owned by that user, and
-    /// one a user was let into is refused. A folder with changed files can't take the place of another one either, see
+    /// WHY only these: nothing in "logs" gets installed or decides what is. In the root itself and in the others there are only
+    /// folders with their own check: one that a user put in place of ours is owned by that user, and one a user was let into is
+    /// refused or needs the mark. A folder with changed files can't take the place of another one either, see
     /// <see cref="Protect"/>.
     /// </summary>
-    private static readonly string[] _repairable = ["logs", "app"];
+    private static readonly string[] _repairable = ["logs", "app", "work", "installer", "amd-chipset"];
+
+    /// <summary>
+    /// The folders directly under <see cref="Root"/> that, with those below them, are repaired only when they have the mark
+    /// (<see cref="Protect"/>). WHY: what is in them decides what gets installed, so it must be certain that nobody changed it.
+    /// </summary>
+    private static readonly string[] _marked = ["history", "settings", "backup"];
 
     private static readonly ConcurrentQueue<string> _repairs = new();
 
@@ -45,6 +51,12 @@ public static unsafe class SecureDirectory
 
     /// <summary>SYSTEM_MANDATORY_LABEL_NO_WRITE_UP: a process of a lower level can't change the object.</summary>
     private const int NoWriteUp = 1;
+
+    /// <summary>
+    /// SYSTEM_MANDATORY_LABEL_NO_EXECUTE_UP: a process of a lower level can't start the object. Used as the mark, see
+    /// <see cref="Protect"/>; nothing in the marked folders is a program that runs from there.
+    /// </summary>
+    private const int NoExecuteUp = 4;
 
     /// <summary><c>%ProgramData%\DYDUŚ</c>.</summary>
     public static string Root =>
@@ -64,17 +76,53 @@ public static unsafe class SecureDirectory
         }
 
         // WHY not the root's own files: the level would then reach "work" too. There are none.
-        var dir = EnsureLevel(new DirectoryInfo(Root), canRepair: true, protectFiles: false);
-        bool canRepair = true;
+        var dir = EnsureLevel(new DirectoryInfo(Root), canRepair: true, protectFiles: false, mark: false);
+        string[] parts = relativePath.Split('\\', '/');
+        bool canRepair = _repairable.Contains(parts[0], StringComparer.OrdinalIgnoreCase);
+        bool mark = _marked.Contains(parts[0], StringComparer.OrdinalIgnoreCase);
         bool protectFiles = ProtectsFiles(relativePath);
-        foreach (string part in relativePath.Split('\\', '/'))
+        foreach (string part in parts)
         {
-            canRepair = canRepair && _repairable.Contains(part, StringComparer.OrdinalIgnoreCase);
-            dir = EnsureLevel(new DirectoryInfo(Path.Combine(dir.FullName, part)), canRepair, protectFiles);
+            dir = EnsureLevel(new DirectoryInfo(Path.Combine(dir.FullName, part)), canRepair, protectFiles, mark);
             canRepair = false;
         }
 
         return dir;
+    }
+
+    /// <summary>
+    /// Marks the folders that are there and that nobody else was let into (<see cref="Protect"/>), so that one the user looks
+    /// into later is repaired and not refused. WHY at the start of the app: a backup's folder is otherwise not touched before
+    /// a rollback needs it. Needs an elevated process.
+    /// </summary>
+    public static void MarkAll()
+    {
+        foreach (string name in _marked.Where(n => Directory.Exists(Path.Combine(Root, n))))
+        {
+            try
+            {
+                foreach (var below in Ensure(name).EnumerateDirectories())
+                {
+                    TryEnsure(Path.Combine(name, below.Name));
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Refused: whoever needs the folder says so.
+            }
+        }
+
+        static void TryEnsure(string path)
+        {
+            try
+            {
+                Ensure(path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // As above; the other folders still get their mark.
+            }
+        }
     }
 
     /// <summary>
@@ -90,13 +138,13 @@ public static unsafe class SecureDirectory
             throw new IOException($"Folder already exists: {dir.FullName}");
         }
 
-        return EnsureLevel(dir, canRepair: false, ProtectsFiles(relativeParent));
+        return EnsureLevel(dir, canRepair: false, ProtectsFiles(relativeParent), mark: false);
     }
 
     /// <summary>
     /// Whether the files get the high level too (<see cref="Protect"/>). WHY not in "work": Windows starts a program with the
     /// level of its file at most, and AMD's unpacker there is started as SYSTEM, which is above "high". Nothing in it outlives
-    /// a run, and a "work" that a user was let into is refused.
+    /// a run, and a run's folder that a user was let into is refused.
     /// </summary>
     internal static bool ProtectsFiles(string relativePath) => !relativePath.Split('\\', '/')[0].Equals("work", StringComparison.OrdinalIgnoreCase);
 
@@ -183,8 +231,9 @@ public static unsafe class SecureDirectory
     /// folder without access gives the user's account full control for good, so just looking at the logs would lock DYDUŚ out.
     /// A window that still shows the folder does not block this.
     /// </summary>
+    /// <param name="onlyMarked">Only when nobody without administrator rights can have changed anything in it (<see cref="Protect"/>).</param>
     /// <returns>False when it is not such a folder, or Windows refused.</returns>
-    internal static bool TryRepair(DirectoryInfo dir)
+    internal static bool TryRepair(DirectoryInfo dir, bool onlyMarked = false)
     {
         // WHY by handle and not by path: whoever has the access could put a link in the folder's place between the check
         // and the change, and the change would hit the link's target.
@@ -203,7 +252,7 @@ public static unsafe class SecureDirectory
 
             var security = new HandleSecurity(handle);
             var added = AddedAccess(security);
-            if (added.Count == 0)
+            if (added.Count == 0 || (onlyMarked && !(IsMarked(ReadLabel(handle)) && AllHaveTheLevel(dir))))
             {
                 return false;
             }
@@ -231,18 +280,26 @@ public static unsafe class SecureDirectory
     /// that access a program could change the history or the settings, or write a log, rename "logs" to "history" and take the
     /// access away again. Then nothing shows it: administrators own the folder and the file. Tried with a limited process:
     /// every step of it works without the level, none with it, and it can't take the level away.
+    /// The level alone doesn't say since when: a folder that was opened before it had one gets it too, while it is refused. So
+    /// <paramref name="mark"/> is for one that nobody else has access to now: from then on it can only have been looked into.
     /// </summary>
     /// <remarks>WHY a failure is ignored: the access rules, which are always checked, are what keeps others out.</remarks>
-    internal static void Protect(DirectoryInfo dir, bool files)
+    internal static void Protect(DirectoryInfo dir, bool files, bool mark = false)
     {
         using var handle = Open(dir, FileSystemRights.TakeOwnership);
-        if (handle.IsInvalid || File.GetAttributes(handle).HasFlag(FileAttributes.ReparsePoint) || IsProtected(ReadLabel(handle), files))
+        if (handle.IsInvalid || File.GetAttributes(handle).HasFlag(FileAttributes.ReparsePoint))
+        {
+            return;
+        }
+
+        var now = ReadLabel(handle);
+        if (IsProtected(now, files) && (!mark || IsMarked(now)))
         {
             return;
         }
 
         byte[] label = new byte[sizeof(int) + _highIntegrity.BinaryLength];
-        label[0] = NoWriteUp;
+        label[0] = (byte)(mark ? NoWriteUp | NoExecuteUp : NoWriteUp);
         _highIntegrity.GetBinaryForm(label, sizeof(int));
         var acl = new RawAcl(GenericAcl.AclRevision, 1);
         acl.InsertAce(0, new CustomAce(IntegrityLabel, files ? AceFlags.ContainerInherit | AceFlags.ObjectInherit : AceFlags.ContainerInherit, label));
@@ -272,16 +329,43 @@ public static unsafe class SecureDirectory
     }
 
     /// <summary>Whether the label is at least the one <see cref="Protect"/> sets.</summary>
-    internal static bool IsProtected(RawAcl? label, bool files) => label is not null && label.Cast<GenericAce>().OfType<CustomAce>().Any(ace =>
+    internal static bool IsProtected(RawAcl? label, bool files) =>
+        HasLevel(label, NoWriteUp, flags => flags.HasFlag(files ? AceFlags.ContainerInherit | AceFlags.ObjectInherit : AceFlags.ContainerInherit));
+
+    /// <summary>
+    /// Whether <see cref="Protect"/> marked this very folder. WHY not one that has the mark from the folder above: that one is
+    /// marked on its own, whoever was let into the folders below it.
+    /// </summary>
+    internal static bool IsMarked(RawAcl? label) => HasLevel(label, NoWriteUp | NoExecuteUp, flags => !flags.HasFlag(AceFlags.Inherited));
+
+    private static bool HasLevel(RawAcl? label, int mask, Func<AceFlags, bool> flags) => label is not null && label.Cast<GenericAce>().OfType<CustomAce>().Any(ace =>
         ace.AceType == IntegrityLabel
-        && ace.AceFlags.HasFlag(files ? AceFlags.ContainerInherit | AceFlags.ObjectInherit : AceFlags.ContainerInherit)
+        && flags(ace.AceFlags)
         && !ace.AceFlags.HasFlag(AceFlags.InheritOnly)
         && ace.GetOpaque() is { Length: > sizeof(int) } data
-        && (data[0] & NoWriteUp) != 0
+        && (data[0] & mask) == mask
         && new SecurityIdentifier(data, sizeof(int)).CompareTo(_highIntegrity) >= 0);
 
+    /// <summary>
+    /// Whether everything in the folder has the level. WHY asked, though it passes the level on: a file that was moved in keeps
+    /// what it had, and one without the level could have been changed while the user had access.
+    /// </summary>
+    private static bool AllHaveTheLevel(DirectoryInfo dir)
+    {
+        foreach (var entry in dir.EnumerateFileSystemInfos("*", SearchOption.AllDirectories))
+        {
+            using var handle = Open(entry, default);
+            if (handle.IsInvalid || !HasLevel(ReadLabel(handle), NoWriteUp, _ => true))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>The folder itself, also when it is a link, for reading its access rules and for <paramref name="change"/>.</summary>
-    internal static SafeFileHandle Open(DirectoryInfo dir, FileSystemRights change) => PInvoke.CreateFile(
+    internal static SafeFileHandle Open(FileSystemInfo dir, FileSystemRights change) => PInvoke.CreateFile(
         dir.FullName,
         (uint)(FileSystemRights.ReadPermissions | FileSystemRights.ReadAttributes | FileSystemRights.ListDirectory | change),
         FILE_SHARE_MODE.FILE_SHARE_READ | FILE_SHARE_MODE.FILE_SHARE_WRITE | FILE_SHARE_MODE.FILE_SHARE_DELETE,
@@ -297,7 +381,9 @@ public static unsafe class SecureDirectory
         public void Save(SafeFileHandle folder) => Persist(folder, AccessControlSections.Access);
     }
 
-    private static DirectoryInfo EnsureLevel(DirectoryInfo dir, bool canRepair, bool protectFiles)
+    /// <param name="canRepair">Added access is always taken away.</param>
+    /// <param name="mark">Added access is taken away when the folder has the mark, and it gets the mark now if nobody else has access.</param>
+    private static DirectoryInfo EnsureLevel(DirectoryInfo dir, bool canRepair, bool protectFiles, bool mark)
     {
         // Create with the ACL in one step, so the folder never exists with an inherited (user-writable) ACL.
         // An existing folder is left as it is and checked below.
@@ -315,13 +401,13 @@ public static unsafe class SecureDirectory
 
         // WHY before the check: also a folder that is refused below must not be changed until the user has put it right.
         var security = dir.GetAccessControl();
+        string? reason = Untrusted(security);
         if (Environment.IsPrivilegedProcess && security.GetOwner(typeof(SecurityIdentifier)) is SecurityIdentifier owner && IsTrustedSid(owner))
         {
-            Protect(dir, protectFiles);
+            Protect(dir, protectFiles, mark && reason is null);
         }
 
-        string? reason = Untrusted(security);
-        if (reason is not null && canRepair && Environment.IsPrivilegedProcess && TryRepair(dir))
+        if (reason is not null && (canRepair || mark) && Environment.IsPrivilegedProcess && TryRepair(dir, onlyMarked: !canRepair))
         {
             reason = Untrusted(dir.GetAccessControl());
         }

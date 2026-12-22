@@ -125,6 +125,90 @@ public class SecureDirectoryTests
         Assert.NotNull(SecureDirectory.Untrusted(target.GetAccessControl()));
     }
 
+    /// <summary>The history, looked into with Explorer: marked while only administrators had access, so nothing in it was changed.</summary>
+    [Fact]
+    public void TryRepair_OnlyMarked_AFolderMarkedBeforeItWasOpened()
+    {
+        Assert.SkipUnless(Environment.IsPrivilegedProcess, "Only an administrator can set the level.");
+        using var temp = new TempFolder();
+        var dir = MakeOurs(Path.Combine(temp.Path, "history"));
+        File.WriteAllText(Path.Combine(dir.FullName, "history.json"), "x");
+        SecureDirectory.Protect(dir, files: true, mark: true);
+        LetIn(dir);
+
+        Assert.True(SecureDirectory.TryRepair(dir, onlyMarked: true));
+
+        Assert.Null(SecureDirectory.Untrusted(dir.GetAccessControl()));
+        Assert.True(SecureDirectory.IsMarked(Label(dir)));
+    }
+
+    /// <summary>0.7.0 gives the level also to a folder that was opened before; what happened in it until then is not known.</summary>
+    [Fact]
+    public void TryRepair_OnlyMarked_NotAFolderThatGotOnlyTheLevel()
+    {
+        Assert.SkipUnless(Environment.IsPrivilegedProcess, "Only an administrator can set the level.");
+        using var temp = new TempFolder();
+        var dir = MakeWithAddedAccess(Path.Combine(temp.Path, "history"));
+        SecureDirectory.Protect(dir, files: true);
+
+        Assert.False(SecureDirectory.TryRepair(dir, onlyMarked: true));
+
+        Assert.NotNull(SecureDirectory.Untrusted(dir.GetAccessControl()));
+    }
+
+    /// <summary>The backup folder passes its label on, also to a backup that someone was let into before.</summary>
+    [Fact]
+    public void TryRepair_OnlyMarked_NotAFolderThatHasTheMarkFromAbove()
+    {
+        Assert.SkipUnless(Environment.IsPrivilegedProcess, "Only an administrator can set the level.");
+        using var temp = new TempFolder();
+        var backup = MakeOurs(Path.Combine(temp.Path, "backup"));
+        var opened = MakeWithAddedAccess(Path.Combine(backup.FullName, "20261222-1"));
+
+        SecureDirectory.Protect(backup, files: true, mark: true);
+        SecureDirectory.Protect(opened, files: true);
+
+        Assert.True(SecureDirectory.IsProtected(Label(opened), files: true));
+        Assert.False(SecureDirectory.IsMarked(Label(opened)));
+        Assert.False(SecureDirectory.TryRepair(opened, onlyMarked: true));
+    }
+
+    /// <summary>A file that was moved in keeps the level it had; without one it could have been changed.</summary>
+    [Fact]
+    public void TryRepair_OnlyMarked_NotWithAFileThatHasNoLevel()
+    {
+        Assert.SkipUnless(Environment.IsPrivilegedProcess, "Only an administrator can set the level.");
+        using var temp = new TempFolder();
+        var dir = MakeOurs(Path.Combine(temp.Path, "backup"));
+        SecureDirectory.Protect(dir, files: true, mark: true);
+        string outside = Path.Combine(temp.Path, "driver.sys");
+        File.WriteAllText(outside, "x");
+        var below = dir.CreateSubdirectory("below");
+        File.Move(outside, Path.Combine(below.FullName, "driver.sys"));
+        LetIn(dir);
+
+        Assert.False(SecureDirectory.TryRepair(dir, onlyMarked: true));
+    }
+
+    /// <summary>A folder that 0.7.0 gave the level, or that has it from above, still gets its own mark.</summary>
+    [Fact]
+    public void Protect_Mark_IsAddedToTheLevelAFolderHas()
+    {
+        Assert.SkipUnless(Environment.IsPrivilegedProcess, "Only an administrator can set the level.");
+        using var temp = new TempFolder();
+        var dir = MakeOurs(Path.Combine(temp.Path, "backup"));
+        SecureDirectory.Protect(dir, files: true);
+        Assert.False(SecureDirectory.IsMarked(Label(dir)));
+
+        SecureDirectory.Protect(dir, files: true, mark: true);
+        var below = dir.CreateSubdirectory("20261222-1");
+        SecureDirectory.Protect(below, files: true, mark: true);
+        SecureDirectory.Protect(dir, files: true);
+
+        Assert.True(SecureDirectory.IsMarked(Label(dir)));
+        Assert.True(SecureDirectory.IsMarked(Label(below)));
+    }
+
     [Fact]
     public void IsAdminOnly_NotForAFolderSomeoneWasLetInto_NorALinkToOurs()
     {
@@ -239,12 +323,25 @@ public class SecureDirectoryTests
 
     private static DirectoryInfo MakeWithAddedAccess(string path)
     {
-        var security = SecureDirectory.AdminOnly();
+        var dir = MakeOurs(path);
+        LetIn(dir);
+        return dir;
+    }
+
+    private static DirectoryInfo MakeOurs(string path)
+    {
+        var dir = new DirectoryInfo(path);
+        dir.Create(SecureDirectory.AdminOnly());
+        return dir;
+    }
+
+    /// <summary>What Explorer's "Continue" does.</summary>
+    private static void LetIn(DirectoryInfo dir)
+    {
+        var security = dir.GetAccessControl();
         security.AddAccessRule(new FileSystemAccessRule(
             _users, FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
-        var dir = new DirectoryInfo(path);
-        dir.Create(security);
-        return dir;
+        dir.SetAccessControl(security);
     }
 
     private sealed class TempFolder : IDisposable
