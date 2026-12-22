@@ -20,6 +20,7 @@ public class InstallReasonsTests
     [InlineData("SHA-256 of https://x/y.cab does not match what the source published.", InstallReason.Damaged)]
     [InlineData("Not enough free disk space for y.cab: 700 MB needed, 20 MB free on the drive of C:\\x.", InstallReason.NoDiskSpace)]
     [InlineData("no INF in the package lists PCI\\X for this system", InstallReason.NotForDevice)]
+    [InlineData("the package only has an add-on, not a driver, (extension INF) for PCI\\X", InstallReason.NotForDevice)]
     [InlineData("a.sys is not covered by x.cat: not signed", InstallReason.Signature)]
     [InlineData("x.inf names no catalog file, so it can't be signed", InstallReason.Signature)]
     [InlineData("the device is no longer present", InstallReason.DeviceGone)]

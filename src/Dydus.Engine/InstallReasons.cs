@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Dydus.Core.DriverPackages;
 using Dydus.Core.Drivers;
 using Dydus.Core.History;
 
@@ -88,6 +89,7 @@ public static partial class InstallReasons
         ("is not an update for th", InstallReason.NotNewer),
         ("is no longer an update for th", InstallReason.NotNewer),
         ("no INF in the package lists", InstallReason.NotForDevice),
+        (PackageCheck.AddonNotDriver, InstallReason.NotForDevice),
         ("does not list this device", InstallReason.NotForDevice),
         ("is not for this version of Windows", InstallReason.NotForDevice),
         (" matches the device on ", InstallReason.NotForDevice),

@@ -17,7 +17,7 @@ public static class PackageCheck
     /// <summary>
     /// The one INF that lists <paramref name="offer"/>'s matched ID for this platform, has the offered version, names
     /// a catalog that is in the package, lists only files that are in the package, and still passes the ranker as an
-    /// update on the same ID. Null with a reason otherwise.
+    /// update on the same ID. Never an extension INF (<see cref="CanBeTheDriver"/>). Null with a reason otherwise.
     /// </summary>
     /// <param name="packageFiles">Every file of the extracted package, relative to its folder.</param>
     public static PackageChoice? Choose(
@@ -42,6 +42,15 @@ public static class PackageCheck
             return null;
         }
 
+        // WHY refused here too and not only when the offer is made: the source's metadata may not name the class. Windows
+        // installs an extension INF on any device with the ID and reports success, whoever made the PC it was written
+        // for (seen 2026-12: another PC maker's audio extension on an Acer laptop), while the driver stays as it was.
+        if (listing.RemoveAll(i => IsExtension(i.Inf)) > 0 && listing.Count == 0)
+        {
+            reason = $"the package only has {AddonNotDriver} (extension INF) for {offer.MatchedId}";
+            return null;
+        }
+
         if (listing.Count > 1)
         {
             // WHY refuse instead of picking one: Windows would rank them itself, and guessing which one it takes
@@ -58,15 +67,25 @@ public static class PackageCheck
     /// <summary>The class of extension INFs (Microsoft Learn, "Using an Extension INF File").</summary>
     private static readonly Guid _extensionClass = new("e2f84ce7-8efa-411c-aa69-97454ca4cb57");
 
+    /// <summary>In the reason when a package brings no driver for the device, only an extension INF.</summary>
+    public const string AddonNotDriver = "an add-on, not a driver,";
+
+    /// <summary>True for an extension INF, which adds settings or files to a device that already has its driver.</summary>
+    public static bool IsExtension(DriverInf inf)
+    {
+        ArgumentNullException.ThrowIfNull(inf);
+        return inf.ClassGuid == _extensionClass;
+    }
+
     /// <summary>
-    /// True for an INF <see cref="ChooseUpdate"/> may pick as a device's driver: validly signed and not an extension INF.
+    /// True for an INF <see cref="Choose"/> and <see cref="ChooseUpdate"/> may pick as a device's driver: validly signed and not an extension INF.
     /// WHY no extension INFs: Windows installs one on top of the device's driver, never as it, so it is no second
     /// candidate for the device (HP's SoftPaqs ship one next to the base INF, for the same hardware ID).
     /// </summary>
     public static bool CanBeTheDriver(DriverInf inf)
     {
         ArgumentNullException.ThrowIfNull(inf);
-        return inf.HasValidSignature && inf.ClassGuid != _extensionClass;
+        return inf.HasValidSignature && !IsExtension(inf);
     }
 
     /// <summary>
@@ -79,7 +98,7 @@ public static class PackageCheck
     {
         ArgumentNullException.ThrowIfNull(inf);
         return inf.Inf.HasValidSignature
-            && (inf.Inf.ClassGuid == _extensionClass
+            && (IsExtension(inf.Inf)
                 || (inf.HardwareIds.Count > 0 && inf.HardwareIds.All(id => id.StartsWith(@"SWC\", StringComparison.OrdinalIgnoreCase))));
     }
 

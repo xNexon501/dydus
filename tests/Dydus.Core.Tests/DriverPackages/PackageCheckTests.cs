@@ -187,6 +187,30 @@ public class PackageCheckTests
         Assert.Contains("2 INFs", reason, StringComparison.Ordinal);
     }
 
+    private static string ExtensionInf() => Inf()
+        .Replace("Class       = Net", "Class       = Extension", StringComparison.Ordinal)
+        .Replace("{4d36e972-e325-11ce-bfc1-08002be10318}", "{e2f84ce7-8efa-411c-aa69-97454ca4cb57}", StringComparison.Ordinal);
+
+    [Fact]
+    public void Choose_OnlyAnExtensionInfListsTheId_IsRefused()
+    {
+        // Everything else fits: ID, version, date, catalog and files. Windows would report success for it.
+        Assert.Null(Choose(Read(ExtensionInf()), out string? reason));
+        Assert.Contains(PackageCheck.AddonNotDriver, reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Choose_ExtensionInfNextToTheDriver_TakesTheDriver()
+    {
+        string[] files = ["base\\netwtw.inf", "base\\netwtw.cat", "base\\drivers\\Netwtw.sys", "base\\drivers\\fw\\Netwtw.dat", "ext\\netwtw.inf"];
+
+        var choice = PackageCheck.Choose(
+            [Read(ExtensionInf(), "ext\\netwtw.inf"), Read(Inf(), "base\\netwtw.inf")], files, Ax210(), CatalogOffer(), _win11, out string? reason);
+
+        Assert.Null(reason);
+        Assert.Equal("base\\netwtw.inf", choice?.Inf.RelativePath);
+    }
+
     [Fact]
     public void Choose_ModelsOnlyForArm64_IsRefused()
     {
@@ -303,13 +327,9 @@ public class PackageCheckTests
     [Fact]
     public void ChooseUpdate_ExtensionInfForTheSameDevice_IsNotASecondCandidate()
     {
-        string extension = Inf()
-            .Replace("Class       = Net", "Class       = Extension", StringComparison.Ordinal)
-            .Replace("{4d36e972-e325-11ce-bfc1-08002be10318}", "{e2f84ce7-8efa-411c-aa69-97454ca4cb57}", StringComparison.Ordinal);
-
         string[] files = ["base\\netwtw.inf", "base\\netwtw.cat", "base\\drivers\\Netwtw.sys", "base\\drivers\\fw\\Netwtw.dat", "ext\\netwtw.inf"];
 
-        var choice = ChooseUpdate([Read(Inf(), "base\\netwtw.inf"), Read(extension, "ext\\netwtw.inf")], out string? reason, files);
+        var choice = ChooseUpdate([Read(Inf(), "base\\netwtw.inf"), Read(ExtensionInf(), "ext\\netwtw.inf")], out string? reason, files);
 
         Assert.Null(reason);
         Assert.Equal("base\\netwtw.inf", choice?.Inf.RelativePath);
