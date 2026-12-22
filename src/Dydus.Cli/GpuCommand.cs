@@ -178,19 +178,6 @@ internal static class GpuCommand
             Console.WriteLine($"     {(offer.Vendor == GpuVendor.Nvidia ? "NVIDIA's setup also updates" : "Windows also puts the driver on")}: {string.Join(", ", others.Select(g => g.Device.DisplayName))}");
         }
 
-        if (offer.Vendor == GpuVendor.Intel)
-        {
-            Console.WriteLine("Installs Intel's WHQL display driver from the Microsoft Update Catalog, with the helper components");
-            Console.WriteLine("the driver package itself brings. No Intel installer runs. The screen may go dark for a moment.");
-            Console.WriteLine("A rollback later puts back the previous display driver, not those helper components.");
-        }
-        else
-        {
-            Console.WriteLine("Installs the display driver and the card's HDMI audio driver, with the helper components the driver");
-            Console.WriteLine($"package itself brings, but no {offer.Vendor} apps. The screen may go dark for a moment during the install.");
-            Console.WriteLine("A rollback later puts back the previous drivers, not those helper components.");
-        }
-
         // WHY the app's choice: an install takes back what is not chosen, so without it the command line would undo the app's ticks.
         var settings = SettingsFile.Load(out string? settingsError);
         if (settingsError is not null && GpuOptions.For(offer.Vendor).Count > 0)
@@ -200,6 +187,20 @@ internal static class GpuCommand
         }
 
         var chosenOptions = settings.OptionsFor(offer.Vendor);
+        if (offer.Vendor == GpuVendor.Intel)
+        {
+            Console.WriteLine("Installs Intel's WHQL display driver from the Microsoft Update Catalog, with the helper components");
+            Console.WriteLine("the driver package itself brings. No Intel installer runs. The screen may go dark for a moment.");
+            Console.WriteLine("A rollback later puts back the previous display driver, not those helper components.");
+        }
+        else
+        {
+            Console.WriteLine("Installs the display driver and the card's HDMI audio driver, with the helper components the driver");
+            string apps = chosenOptions.Contains(GpuOption.AmdSoftware) ? "and AMD Software" : $"but no {offer.Vendor} apps";
+            Console.WriteLine($"package itself brings, {apps}. The screen may go dark for a moment during the install.");
+            Console.WriteLine("A rollback later puts back the previous drivers, not those helper components.");
+        }
+
         if (chosenOptions.Count > 0)
         {
             Console.WriteLine($"Advanced options, as chosen in the app: {string.Join(", ", chosenOptions.Select(GpuOptions.Name))}.");
