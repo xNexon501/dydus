@@ -64,6 +64,8 @@ Under "Advanced options" on the Graphics card tab you decide about the rest:
 
 Nothing here changes until you tick it. The ticks show what your Windows has right now, also when another program changed it.
 
+![DYDUŚ Graphics card tab: the open advanced options of an AMD Radeon RX 6800 XT, each with a short explanation](.github/readme/graphics-card.png)
+
 ### No driver reinstall needed
 
 You can change these options on the driver you already have, even if something other than DYDUŚ installed it. Tick what you want, click "Apply", and only those things change. The driver itself stays as it is, and nothing is downloaded. The one exception: to bring back an AMD part that another program removed, DYDUŚ needs AMD's package, and it asks you first. On my RX 6800 XT, taking out Crash Defender, controller emulation and noise suppression took 7 seconds.
@@ -138,8 +140,6 @@ After that, every few months, or whenever a device acts up or a new game wants a
 - Shows a log of every check and install, so you can see exactly what it did.
 - Has a command line version, `dydus.exe`.
 - Speaks English and Polish.
-
-![DYDUŚ Graphics card tab: an AMD Radeon card with its driver version, up to date](.github/readme/graphics-card.png)
 
 ![DYDUŚ Tools tab: four tiles, devices with problems, PC without internet, driver backup and old driver packages](.github/readme/tools.png)
 
