@@ -28,6 +28,9 @@ internal static partial class PartAutostart
     private const string FileName = "dydus-autostart.json";
     private const int MaxFileBytes = 64 * 1024;
 
+    /// <summary>WHY: any program of the user can write the value. A longer one is not AMD's, and saved it could make the file too big to read back.</summary>
+    private const int MaxCommand = 1024;
+
     /// <summary>The part's own folder in <c>System32</c>; null when it has none.</summary>
     internal static string? FolderOf(AmdPart part) => part.Option switch
     {
@@ -37,12 +40,13 @@ internal static partial class PartAutostart
     };
 
     /// <summary>Copies the entries into the part's backup, before the part is removed.</summary>
+    /// <returns>The saved ones, for <see cref="RemoveLeftovers"/>.</returns>
     /// <exception cref="IOException">They could not be saved.</exception>
-    public static void Save(AmdPart part, string backupFolder)
+    public static IReadOnlyList<PartAutostartEntry> Save(AmdPart part, string backupFolder)
     {
         if (part.Option != GpuOption.NoiseSuppressionOff)
         {
-            return;
+            return [];
         }
 
         var entries = Read(FolderOf(part)!);
@@ -51,13 +55,15 @@ internal static partial class PartAutostart
             var folder = DriverBackup.OpenEntry(backupFolder) ?? throw new IOException("the backup folder is gone");
             File.WriteAllText(Path.Combine(folder.FullName, FileName), Serialize(entries));
         }
+
+        return entries;
     }
 
     /// <summary>
     /// After the part is gone: deletes the entries that point at a file that is not there any more, and the part's folder
-    /// when it is empty. WHY only empty and never with its content: whatever is still in it is not known to be the part's.
+    /// when it is empty. WHY only the saved entries: another user may have logged on since. WHY only empty and never with its content: whatever is still in it is not known to be the part's.
     /// </summary>
-    public static void RemoveLeftovers(AmdPart part)
+    public static void RemoveLeftovers(AmdPart part, IReadOnlyList<PartAutostartEntry> saved)
     {
         if (FolderOf(part) is not { } folder)
         {
@@ -68,7 +74,7 @@ internal static partial class PartAutostart
         {
             if (part.Option == GpuOption.NoiseSuppressionOff)
             {
-                foreach (var entry in Read(folder).Where(e => !File.Exists(ProgramOf(e.Command, folder))))
+                foreach (var entry in Read(folder).Where(e => saved.Any(s => s.Sid == e.Sid && s.Command == e.Command) && !File.Exists(ProgramOf(e.Command, folder))))
                 {
                     foreach (string name in (string[])[RunKey, ApprovedKey])
                     {
@@ -149,6 +155,12 @@ internal static partial class PartAutostart
     /// <summary>The program a command starts when it lies directly in <paramref name="folder"/>, else null.</summary>
     internal static string? ProgramOf(string command, string folder)
     {
+        // The registry keeps a null character inside a text, and a path with one is an exception.
+        if (command.Length > MaxCommand || command.Contains('\0', StringComparison.Ordinal))
+        {
+            return null;
+        }
+
         string text = command.Trim();
         int end = text.StartsWith('"') ? text.IndexOf('"', 1) : text.Length;
         string program = end < 0 ? "" : text.StartsWith('"') ? text[1..end] : text;

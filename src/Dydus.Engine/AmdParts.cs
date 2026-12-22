@@ -39,9 +39,9 @@ internal static class AmdParts
     /// <exception cref="IOException">Something is left of it; the message says what.</exception>
     public static bool Remove(AmdPart part, string backupFolder)
     {
-        PartAutostart.Save(part, backupFolder);
+        var saved = PartAutostart.Save(part, backupFolder);
         bool restart = RemovePackages(part);
-        PartAutostart.RemoveLeftovers(part);
+        PartAutostart.RemoveLeftovers(part, saved);
         return restart;
     }
 

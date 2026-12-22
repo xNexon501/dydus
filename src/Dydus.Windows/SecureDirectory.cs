@@ -63,12 +63,14 @@ public static unsafe class SecureDirectory
             throw new ArgumentException($"Not a plain relative path: {relativePath}", nameof(relativePath));
         }
 
-        var dir = EnsureLevel(new DirectoryInfo(Root), canRepair: true);
+        // WHY not the root's own files: the level would then reach "work" too. There are none.
+        var dir = EnsureLevel(new DirectoryInfo(Root), canRepair: true, protectFiles: false);
         bool canRepair = true;
+        bool protectFiles = ProtectsFiles(relativePath);
         foreach (string part in relativePath.Split('\\', '/'))
         {
             canRepair = canRepair && _repairable.Contains(part, StringComparer.OrdinalIgnoreCase);
-            dir = EnsureLevel(new DirectoryInfo(Path.Combine(dir.FullName, part)), canRepair);
+            dir = EnsureLevel(new DirectoryInfo(Path.Combine(dir.FullName, part)), canRepair, protectFiles);
             canRepair = false;
         }
 
@@ -88,8 +90,15 @@ public static unsafe class SecureDirectory
             throw new IOException($"Folder already exists: {dir.FullName}");
         }
 
-        return EnsureLevel(dir, canRepair: false);
+        return EnsureLevel(dir, canRepair: false, ProtectsFiles(relativeParent));
     }
+
+    /// <summary>
+    /// Whether the files get the high level too (<see cref="Protect"/>). WHY not in "work": Windows starts a program with the
+    /// level of its file at most, and AMD's unpacker there is started as SYSTEM, which is above "high". Nothing in it outlives
+    /// a run, and a "work" that a user was let into is refused.
+    /// </summary>
+    internal static bool ProtectsFiles(string relativePath) => !relativePath.Split('\\', '/')[0].Equals("work", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// True for a folder (not a link) that only SYSTEM and Administrators can change. A look, not a guarantee for later: for a
@@ -217,19 +226,17 @@ public static unsafe class SecureDirectory
 
     /// <summary>
     /// Gives the folder and those below it Windows' integrity level "high", so that a program without administrator rights can't
-    /// create, rename, delete or change the access of anything in them, not even one whose user was given full control
-    /// (Explorer's "Continue"); looking stays possible. WHY: with that access a program could write a log, rename "logs" to
-    /// "history" and take the access away again. Then nothing shows it: administrators own the folder and the file. Tried with
-    /// a limited process: every step of it works without the level, none with it, and it can't take the level away.
+    /// create or rename anything in them or change their access, not even one whose user was given full control (Explorer's
+    /// "Continue"); looking stays possible. With <paramref name="files"/> it can't change or delete the files either. WHY: with
+    /// that access a program could change the history or the settings, or write a log, rename "logs" to "history" and take the
+    /// access away again. Then nothing shows it: administrators own the folder and the file. Tried with a limited process:
+    /// every step of it works without the level, none with it, and it can't take the level away.
     /// </summary>
-    /// <remarks>
-    /// WHY not the files too: Windows starts a program with the level of its file at most, and DYDUŚ has AMD's unpacker started
-    /// as SYSTEM, which is above "high". WHY a failure is ignored: the access rules, checked before, are what keeps others out.
-    /// </remarks>
-    internal static void Protect(DirectoryInfo dir)
+    /// <remarks>WHY a failure is ignored: the access rules, which are always checked, are what keeps others out.</remarks>
+    internal static void Protect(DirectoryInfo dir, bool files)
     {
         using var handle = Open(dir, FileSystemRights.TakeOwnership);
-        if (handle.IsInvalid || File.GetAttributes(handle).HasFlag(FileAttributes.ReparsePoint) || IsProtected(ReadLabel(handle)))
+        if (handle.IsInvalid || File.GetAttributes(handle).HasFlag(FileAttributes.ReparsePoint) || IsProtected(ReadLabel(handle), files))
         {
             return;
         }
@@ -238,7 +245,7 @@ public static unsafe class SecureDirectory
         label[0] = NoWriteUp;
         _highIntegrity.GetBinaryForm(label, sizeof(int));
         var acl = new RawAcl(GenericAcl.AclRevision, 1);
-        acl.InsertAce(0, new CustomAce(IntegrityLabel, AceFlags.ContainerInherit, label));
+        acl.InsertAce(0, new CustomAce(IntegrityLabel, files ? AceFlags.ContainerInherit | AceFlags.ObjectInherit : AceFlags.ContainerInherit, label));
         byte[] bytes = new byte[acl.BinaryLength];
         acl.GetBinaryForm(bytes, 0);
         fixed (byte* pointer = bytes)
@@ -264,10 +271,10 @@ public static unsafe class SecureDirectory
         }
     }
 
-    /// <summary>Whether the label is at least the one <see cref="Protect"/> sets, for the folder and those below it.</summary>
-    internal static bool IsProtected(RawAcl? label) => label is not null && label.Cast<GenericAce>().OfType<CustomAce>().Any(ace =>
+    /// <summary>Whether the label is at least the one <see cref="Protect"/> sets.</summary>
+    internal static bool IsProtected(RawAcl? label, bool files) => label is not null && label.Cast<GenericAce>().OfType<CustomAce>().Any(ace =>
         ace.AceType == IntegrityLabel
-        && ace.AceFlags.HasFlag(AceFlags.ContainerInherit)
+        && ace.AceFlags.HasFlag(files ? AceFlags.ContainerInherit | AceFlags.ObjectInherit : AceFlags.ContainerInherit)
         && !ace.AceFlags.HasFlag(AceFlags.InheritOnly)
         && ace.GetOpaque() is { Length: > sizeof(int) } data
         && (data[0] & NoWriteUp) != 0
@@ -290,7 +297,7 @@ public static unsafe class SecureDirectory
         public void Save(SafeFileHandle folder) => Persist(folder, AccessControlSections.Access);
     }
 
-    private static DirectoryInfo EnsureLevel(DirectoryInfo dir, bool canRepair)
+    private static DirectoryInfo EnsureLevel(DirectoryInfo dir, bool canRepair, bool protectFiles)
     {
         // Create with the ACL in one step, so the folder never exists with an inherited (user-writable) ACL.
         // An existing folder is left as it is and checked below.
@@ -306,7 +313,14 @@ public static unsafe class SecureDirectory
             throw new UnauthorizedAccessException($"Refusing {dir.FullName}: it is a link, not a folder.");
         }
 
-        string? reason = Untrusted(dir.GetAccessControl());
+        // WHY before the check: also a folder that is refused below must not be changed until the user has put it right.
+        var security = dir.GetAccessControl();
+        if (Environment.IsPrivilegedProcess && security.GetOwner(typeof(SecurityIdentifier)) is SecurityIdentifier owner && IsTrustedSid(owner))
+        {
+            Protect(dir, protectFiles);
+        }
+
+        string? reason = Untrusted(security);
         if (reason is not null && canRepair && Environment.IsPrivilegedProcess && TryRepair(dir))
         {
             reason = Untrusted(dir.GetAccessControl());
@@ -316,11 +330,6 @@ public static unsafe class SecureDirectory
         {
             throw new UnauthorizedAccessException(
                 $"Refusing {dir.FullName}: {reason}. DYDUŚ only uses folders that just SYSTEM and Administrators can open. If you opened this folder in Explorer and clicked \"Continue\", remove your account under Properties, Security, Advanced. Deleting the folder also deletes what DYDUŚ keeps in it.");
-        }
-
-        if (Environment.IsPrivilegedProcess)
-        {
-            Protect(dir);
         }
 
         return dir;

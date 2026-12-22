@@ -81,6 +81,8 @@ internal static class AmdBugReportTool
         }
 
         // WHY checked again, though only admins can write there: it goes into Windows' own folder, and the driver starts it.
+        // WHY held open: what is copied is what was checked.
+        using var pin = new FileStream(copy, FileMode.Open, FileAccess.Read, FileShare.Read);
         requireSigner(copy);
         File.Copy(copy, program);
         string shortcut = Path.Combine(shortcutFolder, ShortcutName), savedShortcut = Path.Combine(backup, ShortcutName);

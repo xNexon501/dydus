@@ -19,6 +19,14 @@ public sealed class PartAutostartTests
     public void ProgramOf_OnlyAProgramInThePartsFolder(string command, bool ours) =>
         Assert.Equal(ours, PartAutostart.ProgramOf(command, Folder) is not null);
 
+    /// <summary>Any program of the user can write the value, and none of these may stop the option.</summary>
+    [Fact]
+    public void ProgramOf_ACommandMadeToCauseTrouble_IsNotOurs()
+    {
+        Assert.Null(PartAutostart.ProgramOf("C:\\Windows\\System32\\AMD\\ANR\\a" + '\0' + "b.exe", Folder));
+        Assert.Null(PartAutostart.ProgramOf("\"C:\\Windows\\System32\\AMD\\ANR\\a.exe\" " + new string('x', 70_000), Folder));
+    }
+
     [Theory]
     [InlineData("S-1-5-21-2162082263-3044275727-6490043-1000", true)]
     [InlineData("S-1-12-1-1111111111-2222222222-3333333333-444444444", true)]

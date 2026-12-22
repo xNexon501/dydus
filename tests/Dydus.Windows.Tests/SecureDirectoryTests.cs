@@ -140,25 +140,61 @@ public class SecureDirectoryTests
     }
 
     /// <summary>What a program could do with access Explorer added is shut off for the folder, those below it and new ones.</summary>
-    [Fact]
-    public void Protect_GivesTheFolderAndThoseBelowItTheHighLevel_ButNoFile()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Protect_GivesTheFolderAndThoseBelowItTheHighLevel_AndTheFilesOnlyWhenAsked(bool files)
     {
         Assert.SkipUnless(Environment.IsPrivilegedProcess, "Only an administrator can set the level.");
         using var temp = new TempFolder();
         var dir = MakeWithAddedAccess(Path.Combine(temp.Path, "ours"));
         var below = dir.CreateSubdirectory("run");
         File.WriteAllText(Path.Combine(dir.FullName, "log.txt"), "x");
-        Assert.False(SecureDirectory.IsProtected(Label(dir)));
+        Assert.False(SecureDirectory.IsProtected(Label(dir), files));
 
-        SecureDirectory.Protect(dir);
-        SecureDirectory.Protect(dir);
+        SecureDirectory.Protect(dir, files);
+        SecureDirectory.Protect(dir, files);
+        File.WriteAllText(Path.Combine(below.FullName, "later.txt"), "x");
 
-        Assert.True(SecureDirectory.IsProtected(Label(dir)));
-        Assert.True(SecureDirectory.IsProtected(Label(below)));
-        Assert.True(SecureDirectory.IsProtected(Label(dir.CreateSubdirectory("later"))));
-        Assert.Null(Label(new DirectoryInfo(Path.Combine(dir.FullName, "log.txt"))));
+        Assert.True(SecureDirectory.IsProtected(Label(dir), files));
+        Assert.True(SecureDirectory.IsProtected(Label(below), files));
+        Assert.True(SecureDirectory.IsProtected(Label(dir.CreateSubdirectory("later")), files));
+        Assert.Equal(files, Label(new DirectoryInfo(Path.Combine(dir.FullName, "log.txt"))) is not null);
+        Assert.Equal(files, Label(new DirectoryInfo(Path.Combine(below.FullName, "later.txt"))) is not null);
         Assert.Contains(dir.GetAccessControl().GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>(), r => r.IdentityReference == _administrators);
     }
+
+    /// <summary>The root passes its level on to the folders only; one that keeps something then gets it for its files as well.</summary>
+    [Fact]
+    public void Protect_AFolderThatHasTheLevelFromAbove_GetsItForItsFilesToo()
+    {
+        Assert.SkipUnless(Environment.IsPrivilegedProcess, "Only an administrator can set the level.");
+        using var temp = new TempFolder();
+        var root = Directory.CreateDirectory(Path.Combine(temp.Path, "root"));
+        SecureDirectory.Protect(root, files: false);
+        var history = root.CreateSubdirectory("history");
+        string file = Path.Combine(history.FullName, "history.json");
+        File.WriteAllText(file, "x");
+        Assert.True(SecureDirectory.IsProtected(Label(history), files: false));
+
+        SecureDirectory.Protect(history, files: true);
+
+        Assert.True(SecureDirectory.IsProtected(Label(history), files: true));
+        Assert.NotNull(Label(new DirectoryInfo(file)));
+
+        // What goes out of the folder is an ordinary file again: a restored program or driver must not keep the level.
+        string copy = Path.Combine(temp.Path, "copy.json");
+        File.Copy(file, copy);
+        Assert.Null(Label(new DirectoryInfo(copy)));
+    }
+
+    [Theory]
+    [InlineData("history", true)]
+    [InlineData("backup\\20261222-1", true)]
+    [InlineData("work", false)]
+    [InlineData("Work\\run", false)]
+    [InlineData("app\\work", true)]
+    public void ProtectsFiles_EverywhereButInWork(string path, bool expected) => Assert.Equal(expected, SecureDirectory.ProtectsFiles(path));
 
     [Fact]
     public void Protect_LeavesALinksTargetAlone()
@@ -167,7 +203,7 @@ public class SecureDirectoryTests
         using var temp = new TempFolder();
         var target = Directory.CreateDirectory(Path.Combine(temp.Path, "target"));
 
-        SecureDirectory.Protect((DirectoryInfo)Directory.CreateSymbolicLink(Path.Combine(temp.Path, "link"), target.FullName));
+        SecureDirectory.Protect((DirectoryInfo)Directory.CreateSymbolicLink(Path.Combine(temp.Path, "link"), target.FullName), files: true);
 
         Assert.Null(Label(target));
     }
@@ -188,11 +224,12 @@ public class SecureDirectoryTests
         var acl = new RawAcl(GenericAcl.AclRevision, 1);
         acl.InsertAce(0, new CustomAce((AceType)0x11, flags, data));
 
-        Assert.Equal(expected, SecureDirectory.IsProtected(acl));
+        Assert.Equal(expected, SecureDirectory.IsProtected(acl, files: false));
+        Assert.Equal(expected && flags.HasFlag(AceFlags.ObjectInherit), SecureDirectory.IsProtected(acl, files: true));
     }
 
     [Fact]
-    public void IsProtected_NotWithoutALabel() => Assert.False(SecureDirectory.IsProtected(null));
+    public void IsProtected_NotWithoutALabel() => Assert.False(SecureDirectory.IsProtected(null, files: false));
 
     private static RawAcl? Label(DirectoryInfo dir)
     {
