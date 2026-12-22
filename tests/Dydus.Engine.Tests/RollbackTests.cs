@@ -404,4 +404,14 @@ public class RollbackTests
         Assert.Equal([same], Rollback.TakesAlong(Entry("1", InstallResult.Installed), present));
         Assert.Empty(Rollback.TakesAlong(Entry("1", InstallResult.Installed, device: "PCI\\C\\1"), present));
     }
+
+    [Fact]
+    public void TakesAlong_AmdCardsToo_ButNotIntels()
+    {
+        static Device[] Two(string hardwareId) => [Running("PCI\\A\\1", "2.0.0.0") with { HardwareIds = [hardwareId] }, Running("PCI\\B\\1", "2.0.0.0") with { HardwareIds = [hardwareId] }];
+        var amd = Two(@"PCI\VEN_1002&DEV_73BF&REV_C1");
+
+        Assert.Equal([amd[1]], Rollback.TakesAlong(Entry("1", InstallResult.Installed), amd));
+        Assert.Empty(Rollback.TakesAlong(Entry("1", InstallResult.Installed), Two(@"PCI\VEN_8086&DEV_4680")));
+    }
 }

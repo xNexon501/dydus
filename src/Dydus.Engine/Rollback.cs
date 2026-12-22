@@ -288,14 +288,14 @@ public static class Rollback
     }
 
     /// <summary>
-    /// The other NVIDIA cards that a rollback of <paramref name="entry"/> takes along, for the question before it: those that run
-    /// the same driver package.
+    /// The other NVIDIA or AMD cards that a rollback of <paramref name="entry"/> takes along, for the question before it: those that
+    /// run the same driver package.
     /// </summary>
     public static IReadOnlyList<Device> TakesAlong(HistoryEntry entry, IReadOnlyList<Device> present)
     {
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentNullException.ThrowIfNull(present);
-        var cards = GpuDevices.Find(present).Where(g => g.Vendor == GpuVendor.Nvidia).Select(g => g.Device).ToList();
+        var cards = GpuDevices.Find(present).Where(g => g.Vendor is GpuVendor.Nvidia or GpuVendor.Amd).Select(g => g.Device).ToList();
         return cards.Find(d => string.Equals(d.InstanceId, entry.DeviceInstanceId, StringComparison.OrdinalIgnoreCase)) is { Driver.InfPath: { } inf } card
             ? [.. cards.Where(d => d != card && string.Equals(d.Driver?.InfPath, inf, StringComparison.OrdinalIgnoreCase))]
             : [];
