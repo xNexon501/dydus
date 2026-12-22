@@ -123,6 +123,22 @@ public sealed class PortableFilesTests : IDisposable
         Assert.Equal(10, asked);
     }
 
+    [Fact]
+    public void Unpack_ANameThatLeadsOut_IsRefused()
+    {
+        string inner = Directory.CreateDirectory(InFolder("inner")).FullName;
+        using var zip = new MemoryStream();
+        using (var archive = new ZipArchive(zip, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            Add(archive, "../inner2/a.dll", "library");
+        }
+
+        zip.Position = 0;
+
+        Assert.Throws<IOException>(() => PortableFiles.Unpack(zip, inner));
+        Assert.False(Directory.Exists(InFolder("inner2")));
+    }
+
     private void Unpack()
     {
         using var zip = new MemoryStream();

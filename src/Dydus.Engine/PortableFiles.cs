@@ -84,12 +84,20 @@ public static class PortableFiles
     /// Writes every file of the ZIP that is not in <paramref name="folder"/> yet, or not with its full length (an antivirus
     /// took it away, or the disk was full the last time).
     /// </summary>
+    /// <exception cref="IOException">A file could not be written, or its name leads out of the folder.</exception>
     internal static void Unpack(Stream zip, string folder)
     {
+        string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) + Path.DirectorySeparatorChar;
         using var archive = new ZipArchive(zip, ZipArchiveMode.Read);
         foreach (var entry in archive.Entries.Where(e => e.Name.Length > 0))
         {
-            string path = Path.Combine(folder, entry.FullName.Replace('/', Path.DirectorySeparatorChar));
+            // WHY checked, though the ZIP is our own and inside the exe: the app writes here with administrator rights.
+            string path = Path.GetFullPath(Path.Combine(root, entry.FullName.Replace('/', Path.DirectorySeparatorChar)));
+            if (!path.StartsWith(root, StringComparison.Ordinal))
+            {
+                throw new IOException($"'{entry.FullName}' leads out of the folder");
+            }
+
             if (IsComplete(path, entry.Length))
             {
                 continue;
