@@ -241,6 +241,24 @@ public static unsafe class DeviceActions
     }
 
     /// <summary>
+    /// Has Windows look again for what belongs to a device ("Scan for hardware changes", for this one device) and waits until
+    /// what it found is installed. Restarts nothing.
+    /// </summary>
+    public static void FindChildren(string instanceId)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(instanceId);
+        fixed (char* id = instanceId)
+        {
+            if (PInvoke.CM_Locate_DevNode(out uint device, id, CM_LOCATE_DEVNODE_FLAGS.CM_LOCATE_DEVNODE_NORMAL) == CONFIGRET.CR_SUCCESS)
+            {
+                // The result is not needed: the caller looks whether the device it waits for is there.
+                _ = PInvoke.CM_Reenumerate_DevNode(device, CM_REENUMERATE_FLAGS.CM_REENUMERATE_SYNCHRONOUS);
+                WaitForInstalls();
+            }
+        }
+    }
+
+    /// <summary>
     /// Waits until Windows has no device installs pending (<c>CM_WaitNoPendingInstallEvents</c>), up to a minute.
     /// WHY: re-enumeration returns before the new device's driver is installed, so the device's status read right
     /// after would still be the one from before the install.

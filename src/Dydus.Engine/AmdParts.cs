@@ -1,5 +1,6 @@
 using Dydus.Core.DriverPackages;
 using Dydus.Core.Gpu;
+using Dydus.Core.Hardware;
 using Dydus.Core.Inf;
 using Dydus.Windows;
 using Dydus.Windows.Trust;
@@ -93,8 +94,8 @@ internal static class AmdParts
     }
 
     /// <summary>
-    /// Adds the saved part to the driver store. That is enough: its INF creates the part's device itself (seen in a VM), and
-    /// for a software component of the card <c>DiInstallDriverW</c> installs it on the device that waits for it.
+    /// Adds the saved part to the driver store. For most parts that is enough: the INF creates the part's device itself (seen in
+    /// a VM). Noise suppression is a software component of the card, and the device it waits for went with the part.
     /// </summary>
     /// <returns>Whether Windows has to restart to finish it.</returns>
     /// <exception cref="PackageVerificationException">The saved copy failed its signature check.</exception>
@@ -120,7 +121,30 @@ internal static class AmdParts
         var inf = PackageInf.Read(part.InfName, DriverInf.Load(path), Platform());
         PackageVerifier.VerifyCoverage(folder, inf, ExpectedSigner.MicrosoftWhql, acceptRevocationOffline: true);
         var added = DriverInstaller.AddPackage(path);
-        return added.Error is { } error ? throw new IOException(error) : added.RebootRequired;
+        return added.Error is { } error ? throw new IOException(error) : added.RebootRequired || !ComesBack(part);
+    }
+
+    /// <summary>
+    /// Whether the part's device is there with its driver, after the card was asked for it when it is not. WHY: seen on an RX
+    /// 6800 XT, Windows took the package of noise suppression back and reported success, but the card's component was missing
+    /// until Windows looked for it (or, without that, until the next start).
+    /// </summary>
+    private static bool ComesBack(AmdPart part)
+    {
+        var devices = DeviceScanner.Scan();
+        if (IsThere(devices))
+        {
+            return true;
+        }
+
+        foreach (var card in devices.Where(d => d.ClassName == "Display" && d.HardwareIds.Any(id => id.StartsWith(@"PCI\VEN_1002&", StringComparison.OrdinalIgnoreCase))))
+        {
+            DeviceActions.FindChildren(card.InstanceId);
+        }
+
+        return IsThere(DeviceScanner.Scan());
+
+        bool IsThere(IReadOnlyList<Device> now) => now.Any(d => d.Driver is not null && d.HardwareIds.Contains(part.HardwareId, StringComparer.OrdinalIgnoreCase));
     }
 
     /// <summary>
