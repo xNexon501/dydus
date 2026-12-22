@@ -20,13 +20,16 @@ public static class LogLines
         DownloadStarted d => $"[{d.Index + 1}/{d.Count}] Downloading {d.Device.DisplayName}...",
         DownloadFinished { Shared: true } d => $"[{d.Index + 1}] Same file as another driver of this run, downloaded once: {d.Download.FileName} ({Size(d.Bytes)})",
         DownloadFinished d => $"[{d.Index + 1}] Downloaded {d.Download.Url.AbsoluteUri} ({Size(d.Bytes)}), {Hashes(d.Download)}",
+        DownloadJoined j => $"[{j.Index + 1}] Another driver of this run is downloading the same file, waiting for it",
         VerifyStarted v => $"[{v.Index + 1}] Checking the signature...",
         PackageVerified v => $"[{v.Index + 1}] Verified: {v.File} is signed by {v.Signer} and fits the device",
+        NotGoingIn n => $"[{n.Index + 1}] Does not go in: {n.Reason}",
         WaitingForDownloads w => $"[{w.Index + 1}] Waiting for the other downloads before the network driver (its install drops the connection)...",
         CatalogBusyWait q => $"[{q.Index + 1}] Microsoft Update Catalog is busy, waiting {Seconds(q.Wait)} s",
         RestorePointStarted => "Creating a restore point...",
         RestorePointTurningOn => "Turning System Restore on for the system drive...",
         RestorePointOff o => o.ByPolicy ? "System Restore is turned off by a policy" : "System Restore is turned off",
+        RestorePointAsked => "Asking what to do without System Restore...",
         RestorePointSkipped => "Going on without a restore point (chosen by the user)",
         RestorePointReused r => $"Windows creates at most one restore point per 24 hours, so it kept the existing one{When(r.Point)} (#{r.Point.SequenceNumber}). It also covers this run.",
         RestorePointReady r => $"Restore point #{r.Point.SequenceNumber} created",
@@ -35,6 +38,9 @@ public static class LogLines
         InstallStarted s => $"[{s.Index + 1}/{s.Count}] Installing {s.Device.DisplayName} {s.Version}...",
         LookingForMore => "Looking for devices that appeared or changed...",
         LookingFailed f => $"The look for new devices failed: {f.Error}",
+        WaitingForDevices w => $"{string.Concat(w.Indices.Select(i => $"[{i + 1}] "))}The device is not there, giving Windows a few more seconds...",
+        MoreFound { Items.Count: 0 } => "Nothing more to install",
+        RunEnding => "Cleaning up...",
         MoreFound m => $"Found {m.Items.Count} more: {string.Join("; ", m.Items.Select(Planned))}",
         EntryRecorded r => $"[{r.Index + 1}] {Entry(r.Entry)}",
         WorkFolderNotDeleted w => $"Warning: could not delete {w.Path}: {w.Error}",
@@ -129,6 +135,31 @@ public static class LogLines
             UpdateStop.NoRestorePoint => (LogResult.Failed, NoRestorePoint(outcome.RestorePointError)),
             UpdateStop.Cancelled => (LogResult.Cancelled, "cancelled: " + counts),
             _ => (outcome.AllSucceeded ? LogResult.Succeeded : installed + kept + options.Count - failedOptions > 0 ? LogResult.Partly : LogResult.Failed, counts),
+        };
+    }
+
+    /// <summary>What the time of a run went to, for its log's last line.</summary>
+    public static string Times(RunTimes times)
+    {
+        ArgumentNullException.ThrowIfNull(times);
+        var parts = times.Parts.Select(p => $"{Name(p.Activity)} {RunLog.Seconds(p.Time)}{(p.Activity == RunActivity.Downloading ? Speed(p.Time) : "")}").ToList();
+        return $"{(parts.Count == 0 ? "" : $"Partly at the same time: {string.Join(", ", parts)}. ")}Nothing going on: {RunLog.Seconds(times.Idle)}";
+
+        string Speed(TimeSpan time) => string.Create(CultureInfo.InvariantCulture, $" ({Size(times.Bytes)}, {times.Bytes / Math.Max(time.TotalSeconds, 0.1) / (1024 * 1024):0.0} MB/s)");
+
+        static string Name(RunActivity activity) => activity switch
+        {
+            RunActivity.Lookup => "asking the catalog",
+            RunActivity.Downloading => "downloading",
+            RunActivity.Copying => "copying",
+            RunActivity.Checking => "unpacking and checking",
+            RunActivity.Installing => "installing",
+            RunActivity.RestorePoint => "making the restore point",
+            RunActivity.Question => "System Restore question",
+            RunActivity.Catalog => "waiting for the busy catalog",
+            RunActivity.Devices => "waiting for devices",
+            RunActivity.Looking => "looking for more",
+            _ => "cleaning up",
         };
     }
 

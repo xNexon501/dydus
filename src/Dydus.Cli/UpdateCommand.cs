@@ -3,6 +3,7 @@ using Dydus.Core.Drivers;
 using Dydus.Core.Hardware;
 using Dydus.Core.History;
 using Dydus.Core.Inf;
+using Dydus.Core.Logging;
 using Dydus.Core.Settings;
 using Dydus.Engine;
 using Dydus.Sources;
@@ -345,13 +346,24 @@ internal static class UpdateCommand
         }
 
         var updateOptions = new UpdateOptions(options.SkipRestorePoint);
-        var events = new SyncProgress<UpdateEvent>(PrintProgress);
+        var run = new RunProgress(plan.Items, [], downloads: install is null);
+        var events = new SyncProgress<UpdateEvent>(e =>
+        {
+            // WHY a lock: downloads and checks report from their own threads.
+            lock (run)
+            {
+                run.Add(e);
+            }
+
+            PrintProgress(e);
+        });
 
         // WHY no look for more after named devices: the user asked for exactly those.
         var followUp = options.DeviceIds is null ? new FollowUp(check, dump, settings) : null;
         var outcome = install is null
             ? await Updater.RunAsync(plan.Items, [], followUp, platform, history, updateOptions, events, options.Log, ct).ConfigureAwait(false)
             : await install(plan.Items, updateOptions, events).ConfigureAwait(false);
+        Console.Error.WriteLine($"Time: {RunLog.Seconds(run.Read().Elapsed)} in total. {LogLines.Times(run.Times())}");
         switch (outcome.Stop)
         {
             case UpdateStop.NoRestorePoint:
@@ -375,7 +387,7 @@ internal static class UpdateCommand
             case CatalogBusyWait q:
                 Console.Error.WriteLine($"[{q.Index + 1}] {CatalogWaitText(q.Wait)}");
                 break;
-            case DownloadStarted or DownloadFinished or CopyStarted or CopyFinished or PackageVerified or RestorePointStarted or RestorePointReused or RestorePointNotClosed or WaitingForDownloads or AddonStaged or InstallStarted or LookingForMore or LookingFailed or MoreFound or WorkFolderNotDeleted:
+            case DownloadStarted or DownloadFinished or CopyStarted or CopyFinished or PackageVerified or NotGoingIn or RestorePointStarted or RestorePointReused or RestorePointNotClosed or WaitingForDownloads or WaitingForDevices or AddonStaged or InstallStarted or LookingForMore or LookingFailed or MoreFound or WorkFolderNotDeleted:
                 Console.Error.WriteLine(LogLines.Event(e));
                 break;
         }

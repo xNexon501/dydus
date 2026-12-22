@@ -35,6 +35,9 @@ public sealed partial class DriversPage : Page
         _stepTimer = DispatcherQueue.CreateTimer();
         _stepTimer.Interval = TimeSpan.FromSeconds(1);
         _stepTimer.Tick += (_, _) => _steps?.Tick();
+        _runTimer = DispatcherQueue.CreateTimer();
+        _runTimer.Interval = RunText.Tick;
+        _runTimer.Tick += (_, _) => ShowRun();
 
         // WHY joined: both warnings matter, and the bar shows one message. WHY a warning for the settings: with the
         // defaults, updates the user chose to ignore are listed and selected again.

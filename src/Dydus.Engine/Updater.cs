@@ -32,6 +32,15 @@ public sealed record DownloadProgressed(int Index, DownloadProgress Progress) : 
 /// <param name="Shared">Another item of the run needs the same file and downloaded it.</param>
 public sealed record DownloadFinished(int Index, PackageDownload Download, long Bytes, bool Shared = false) : UpdateEvent;
 
+/// <summary>The Microsoft Update Catalog is asked for the item's package and its address.</summary>
+public sealed record LookupStarted(int Index) : UpdateEvent;
+
+/// <summary>The file is known, <paramref name="Bytes"/> long as its source says; it is downloaded as soon as there is a free place.</summary>
+public sealed record DownloadQueued(int Index, long? Bytes) : UpdateEvent;
+
+/// <summary>Another item of the run is downloading the same file; this one waits for it.</summary>
+public sealed record DownloadJoined(int Index) : UpdateEvent;
+
 public sealed record VerifyStarted(int Index) : UpdateEvent;
 
 /// <summary>
@@ -39,6 +48,12 @@ public sealed record VerifyStarted(int Index) : UpdateEvent;
 /// <paramref name="Signer"/> and fits the device as it is now. The install comes next.
 /// </summary>
 public sealed record PackageVerified(int Index, string File, string Signer) : UpdateEvent;
+
+/// <summary>
+/// The download or the check of the package ended with <paramref name="Reason"/>, so it does not go in. WHY not left to the
+/// item's history entry: that one comes when it is its turn, minutes later when a long install runs.
+/// </summary>
+public sealed record NotGoingIn(int Index, string Reason) : UpdateEvent;
 
 /// <summary>A network driver waits for the other downloads, since its install drops the connection.</summary>
 public sealed record WaitingForDownloads(int Index) : UpdateEvent;
@@ -57,6 +72,9 @@ public sealed record RestorePointTurningOn : UpdateEvent;
 /// <summary>System Restore is off; the caller is asked once the first package has passed verification.</summary>
 public sealed record RestorePointOff(bool ByPolicy) : UpdateEvent;
 
+/// <summary>The user is asked what to do without System Restore.</summary>
+public sealed record RestorePointAsked : UpdateEvent;
+
 /// <summary>The user chose to install without a restore point.</summary>
 public sealed record RestorePointSkipped : UpdateEvent;
 
@@ -73,12 +91,18 @@ public sealed record InstallStarted(int Index, int Count, Device Device, DriverV
 /// <summary>An add-on of the driver was added to the driver store before the install, or was not: <paramref name="Error"/> says why.</summary>
 public sealed record AddonStaged(int Index, string Inf, string? Error) : UpdateEvent;
 
+/// <summary>The graphics card in row <paramref name="Index"/> is done, with its options.</summary>
+public sealed record CardFinished(int Index) : UpdateEvent;
+
+/// <summary>Everything else is in, and these items' devices are not there: Windows gets a few more seconds to make them anew.</summary>
+public sealed record WaitingForDevices(IReadOnlyList<int> Indices) : UpdateEvent;
+
 /// <summary>The planned drivers are in; the run looks for devices that appeared or changed through them.</summary>
 public sealed record LookingForMore : UpdateEvent;
 
 public sealed record LookingFailed(string Error) : UpdateEvent;
 
-/// <summary>Drivers the run found at its end and goes on with; the first one is row <paramref name="FirstIndex"/>.</summary>
+/// <summary>Drivers the run found at its end and goes on with (none: it ends); the first one is row <paramref name="FirstIndex"/>.</summary>
 public sealed record MoreFound(int FirstIndex, IReadOnlyList<DeviceUpdateCheck> Items) : UpdateEvent;
 
 /// <summary>
@@ -86,6 +110,9 @@ public sealed record MoreFound(int FirstIndex, IReadOnlyList<DeviceUpdateCheck> 
 /// driver, its options); those have row numbers after all the others.
 /// </summary>
 public sealed record EntryRecorded(int Index, HistoryEntry Entry) : UpdateEvent;
+
+/// <summary>Nothing more goes in. The restore point is closed and the downloads are deleted, which takes a moment.</summary>
+public sealed record RunEnding : UpdateEvent;
 
 public sealed record WorkFolderNotDeleted(string Path, string Error) : UpdateEvent;
 
@@ -416,6 +443,11 @@ public static class Updater
                         throw new SourceException(refused);
                     }
 
+                    if (pack is null && folder is null && item.Best!.Candidate is { Download: null } candidate && !AmdChipset.IsFrom(candidate))
+                    {
+                        progress?.Report(new LookupStarted(index));
+                    }
+
                     // WHY no lookup or download with a pack or a folder: the package is already here; each item only
                     // points at it. The history source is the same as for a download, so a maker package that kept the
                     // current driver is not offered again either way.
@@ -490,6 +522,7 @@ public static class Updater
         }
         finally
         {
+            progress?.Report(new RunEnding());
             await stop.CancelAsync().ConfigureAwait(false);
 
             // WHY wait: downloads and checks may still use the work folder, and a restore point this run began has to be
@@ -593,6 +626,7 @@ public static class Updater
 
         // WHY asked here and not in the lookup: the address is taken from Microsoft's live answer, right before the file.
         var download = found.Offer.Candidate.Download ?? await catalog.GetDownloadAsync(found.UpdateId, ct).ConfigureAwait(false);
+        progress?.Report(new DownloadQueued(index, found.Offer.Candidate.SizeBytes));
         var bytes = progress is null ? null : new InlineProgress<DownloadProgress>(p => progress.Report(new DownloadProgressed(index, p)));
         var (cab, shared) = await files.GetAsync(
             download,
@@ -601,6 +635,7 @@ public static class Updater
                 progress?.Report(new DownloadStarted(index, count, item.Device));
                 return downloader.DownloadAsync(download, dir, ct, bytes);
             },
+            () => progress?.Report(new DownloadJoined(index)),
             ct).ConfigureAwait(false);
         progress?.Report(new DownloadFinished(index, download, new FileInfo(cab).Length, shared));
         return new Fetched(found.Offer, cab, found.Source) { Folder = dir };

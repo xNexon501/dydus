@@ -318,6 +318,7 @@ internal static partial class Preview
         {
             await Wait(2, ct).ConfigureAwait(false);
             progress.Report(new RestorePointOff(false));
+            progress.Report(new RestorePointAsked());
             switch (await options.AskWhenRestoreOff!(false, ct).ConfigureAwait(false))
             {
                 case RestorePointChoice.Cancel:
@@ -363,6 +364,11 @@ internal static partial class Preview
             var card = cards[index - plan.Count];
             var entry = CardEntry(history, card.Check, result, message);
             Add(index, entry);
+            if (card.Options.Count > 0)
+            {
+                progress.Report(new GpuOptionsStarted());
+            }
+
             foreach (var option in card.Options.Where(o => o != GpuOption.PhysX && result is InstallResult.Installed or InstallResult.RebootRequired))
             {
                 Add(next++, OptionEntry(entry, option) with { Id = history.Current.NewId(DateTimeOffset.Now) });
@@ -403,8 +409,14 @@ internal static partial class Preview
 
             progress.Report(new VerifyStarted(i));
             await Wait(1.5, ct).ConfigureAwait(false);
-            progress.Report(new PackageVerified(i, "preview.inf", "Microsoft Windows Hardware Compatibility Publisher"));
+            progress.Report(EndingOf(i) is { Result: InstallResult.Failed } failed
+                ? new NotGoingIn(i, failed.Message ?? "")
+                : new PackageVerified(i, "preview.inf", "Microsoft Windows Hardware Compatibility Publisher"));
         }
+
+        Ending? EndingOf(int i) => i < plan.Count
+            ? _pc.Rows.First(r => r.Device.InstanceId == plan[i].Device.InstanceId).Ending
+            : _pc.Cards.First(c => c.Device.InstanceId == cards[i - plan.Count].Check.Gpu.Device.InstanceId).Ending;
 
         var ready = Enumerable.Range(0, count).ToDictionary(i => i, ReadyAsync);
         bool IsNetwork(int i) => i < plan.Count && InstallPlan.WaitsForAllDownloads(plan[i].Device.ClassName);
@@ -428,9 +440,7 @@ internal static partial class Preview
                 }
 
                 ct.ThrowIfCancellationRequested();
-                var ending = at < plan.Count
-                    ? _pc.Rows.First(r => r.Device.InstanceId == plan[at].Device.InstanceId).Ending
-                    : _pc.Cards.First(c => c.Device.InstanceId == cards[at - plan.Count].Check.Gpu.Device.InstanceId).Ending;
+                var ending = EndingOf(at);
                 if (ending is not { Result: InstallResult.Failed })
                 {
                     progress.Report(at < plan.Count
@@ -440,10 +450,17 @@ internal static partial class Preview
                 }
 
                 Record(at, ending?.Result ?? InstallResult.Installed, ending?.Message);
+                if (at >= plan.Count)
+                {
+                    progress.Report(new CardFinished(at));
+                }
             }
 
             progress.Report(new LookingForMore());
             await Wait(2, ct).ConfigureAwait(false);
+            progress.Report(new MoreFound(next, []));
+            progress.Report(new RunEnding());
+            await Wait(2, CancellationToken.None).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -653,6 +670,7 @@ internal static partial class Preview
             progress.Report(new EntryRecorded(entries.Count - 1, entry));
         }
 
+        progress.Report(new RunEnding());
         return new UpdateOutcome(entries, UpdateStop.Completed);
     }
 

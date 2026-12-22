@@ -17,7 +17,8 @@ internal sealed class RunFiles(int maxParallel) : IDisposable
     /// (<c>Shared</c>). WHY by SHA-256: the downloader has checked it, so an equal hash is the same file. Without one
     /// nothing is shared. When the other item's download fails, this one downloads the file itself.
     /// </summary>
-    public async Task<(string Path, bool Shared)> GetAsync(PackageDownload download, Func<Task<string>> fetch, CancellationToken ct)
+    /// <param name="joined">Called when another item is downloading the file and this one waits for it.</param>
+    public async Task<(string Path, bool Shared)> GetAsync(PackageDownload download, Func<Task<string>> fetch, Action? joined, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(download);
         ArgumentNullException.ThrowIfNull(fetch);
@@ -31,6 +32,11 @@ internal sealed class RunFiles(int maxParallel) : IDisposable
         while (true)
         {
             var used = _byHash.GetOrAdd(key, own);
+            if (used != own && !used.Value.IsCompleted)
+            {
+                joined?.Invoke();
+            }
+
             try
             {
                 return (await used.Value.ConfigureAwait(false), used != own);

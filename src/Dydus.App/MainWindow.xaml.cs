@@ -38,6 +38,8 @@ public sealed partial class MainWindow : Window
         {
             LimitSize();
             Content.XamlRoot.Changed += (_, _) => LimitSize();
+            using var process = System.Diagnostics.Process.GetCurrentProcess();
+            AppLogs.WindowShown(process.StartTime);
         };
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "dydus.ico"));
         AppWindow.Closing += OnClosing;

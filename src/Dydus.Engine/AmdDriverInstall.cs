@@ -162,6 +162,11 @@ internal static class AmdDriverInstall
 
         if (display.Result is InstallResult.Installed or InstallResult.RebootRequired)
         {
+            if (plan.LeftOut.Count > 0)
+            {
+                progress?.Report(new GpuOptionsStarted());
+            }
+
             GpuOptionRun.RemoveParts(plan.Display.Device, plan.LeftOut, offer.Name, history, point, GpuOptionCalls.Windows, record);
         }
     }
@@ -213,6 +218,9 @@ internal static class AmdDriverInstall
         string source = offer.Name;
         string entryId = history.Current.NewId(DateTimeOffset.Now);
         string? backup;
+
+        // WHY before the backup: copying the old driver takes seconds too, and from here on this card is what the run works on.
+        progress?.Report(new GpuInstallStarted(device, package.Offer.Candidate.Version.ToString()));
         try
         {
             backup = DriverBackup.Backup(device, entryId);
@@ -224,7 +232,6 @@ internal static class AmdDriverInstall
             return Updater.Entry(history, device, package.Offer, source, null, InstallResult.Failed, $"backup failed, not installed: {ex.Message}", point);
         }
 
-        progress?.Report(new GpuInstallStarted(device, package.Offer.Candidate.Version.ToString()));
         var attempt = DriverInstaller.Update(package.Offer.MatchedId, package.InfPath);
         Device? after;
         try

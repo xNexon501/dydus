@@ -50,9 +50,12 @@ public sealed class RunLog
 
     private readonly Lock _lock = new();
     private readonly Queue<string> _lines = new();
+    private readonly TimeProvider _time;
+    private readonly long _startedAt;
     private int _dropped;
+    private bool _ended;
 
-    public RunLog(LogKind kind, DateTimeOffset startedUtc)
+    public RunLog(LogKind kind, DateTimeOffset startedUtc, TimeProvider? time = null)
     {
         if (kind == LogKind.Crash)
         {
@@ -61,6 +64,8 @@ public sealed class RunLog
 
         Kind = kind;
         Started = startedUtc;
+        _time = time ?? TimeProvider.System;
+        _startedAt = _time.GetTimestamp();
     }
 
     public LogKind Kind { get; }
@@ -113,10 +118,35 @@ public sealed class RunLog
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>
+    /// The line that says how long the operation took. Only the first call adds one: a check's log is saved again when
+    /// background rounds add to it, long after the check has ended. WHY not from the header's two times: they are the PC's
+    /// clock, which can be set in between.
+    /// </summary>
+    /// <param name="parts">What the time went to.</param>
+    public void End(string? parts = null)
+    {
+        lock (_lock)
+        {
+            if (_ended)
+            {
+                return;
+            }
+
+            _ended = true;
+        }
+
+        Line($"Time: {Seconds(_time.GetElapsedTime(_startedAt))} in total{(parts is null ? "" : $". {parts}")}");
+    }
+
+    /// <summary>A duration as logs write it, e.g. <c>201.3 s</c>.</summary>
+    public static string Seconds(TimeSpan time) => string.Create(CultureInfo.InvariantCulture, $"{time.TotalSeconds:0.0} s");
+
     internal void OnSaved() => Saved?.Invoke(this, EventArgs.Empty);
 
     /// <summary>The file's text: a header (kind, times, version, Windows, result, summary), then the lines.</summary>
-    public string Format(LogResult result, string summary, DateTimeOffset finishedUtc, string version, string windowsVersion)
+    /// <param name="appStart">When the app was started and how long its window took; null when not known.</param>
+    public string Format(LogResult result, string summary, DateTimeOffset finishedUtc, string version, string windowsVersion, string? appStart = null)
     {
         ArgumentNullException.ThrowIfNull(summary);
         var text = new StringBuilder();
@@ -125,6 +155,11 @@ public sealed class RunLog
         text.Append(CultureInfo.InvariantCulture, $"{LogFiles.FinishedLabel}{finishedUtc.UtcDateTime.ToString(LogFiles.HeaderTimeFormat, CultureInfo.InvariantCulture)}\n");
         text.Append(CultureInfo.InvariantCulture, $"Version: {version}\n");
         text.Append(CultureInfo.InvariantCulture, $"Windows: {windowsVersion}\n");
+        if (appStart is not null)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"App started (UTC): {appStart}\n");
+        }
+
         text.Append(CultureInfo.InvariantCulture, $"{LogFiles.ResultLabel}{LogFiles.Token(result)}\n");
         text.Append(CultureInfo.InvariantCulture, $"Summary: {summary.ReplaceLineEndings(" ")}\n\n");
         text.Append(Text);

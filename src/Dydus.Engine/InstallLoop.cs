@@ -273,6 +273,7 @@ internal sealed class InstallLoop : IAsyncDisposable
             return false;
         }
 
+        _progress?.Report(new WaitingForDevices([.. missing.Select(s => s.Index)]));
         await Task.Run(_calls.WaitForInstalls, _ct).WaitAsync(_ct).ConfigureAwait(false);
         long until = Environment.TickCount64 + (long)_calls.MissingWait.TotalMilliseconds;
         while ((TryScan() is not { } now || missing.Any(s => DeviceMatch.Find(s.Item.Device, now, _known) is null)) && Environment.TickCount64 < until)
@@ -313,12 +314,12 @@ internal sealed class InstallLoop : IAsyncDisposable
             return false;
         }
 
+        _progress?.Report(new MoreFound(_next, found));
         if (found.Count == 0)
         {
             return false;
         }
 
-        _progress?.Report(new MoreFound(_next, found));
         Add(found, _more.Download(found, _next));
         (_networkTurn, _networkAnnounced) = (false, false);
         return true;
@@ -404,11 +405,36 @@ internal sealed class InstallLoop : IAsyncDisposable
             Record(first ? card.Index : _next++, entry);
             first = false;
         }).ConfigureAwait(false);
+        _progress?.Report(new CardFinished(card.Index));
         return null;
     }
 
-    /// <summary>The package of <paramref name="slot"/> once it is downloaded, unpacked and checked for the device as the plan has it.</summary>
+    /// <summary>
+    /// The package of <paramref name="slot"/> once it is downloaded, unpacked and checked for the device as the plan has it.
+    /// Says at once when nothing came of it.
+    /// </summary>
     private async Task<Checked> CheckWhenThereAsync(Slot slot)
+    {
+        try
+        {
+            var ready = await GetCheckedAsync(slot).ConfigureAwait(false);
+            if ((ready.Error ?? ready.NotAnUpdate) is { } reason)
+            {
+                _progress?.Report(new NotGoingIn(slot.Index, reason));
+            }
+
+            return ready;
+        }
+        catch (Exception ex) when (!_background.IsCancellationRequested)
+        {
+            _progress?.Report(new NotGoingIn(slot.Index, FailureOf(ex)));
+            throw;
+        }
+    }
+
+    private static string FailureOf(Exception ex) => ex is OperationCanceledException ? "the download timed out" : ex.Message;
+
+    private async Task<Checked> GetCheckedAsync(Slot slot)
     {
         var fetched = await slot.Download.ConfigureAwait(false);
         if (Refusal(slot, slot.Item.Device) is { } refusal)
@@ -473,7 +499,7 @@ internal sealed class InstallLoop : IAsyncDisposable
         catch (Exception ex) when (ex is not OperationCanceledException || !_ct.IsCancellationRequested)
         {
             // WHY every exception: drivers may already be installed by now, so one item's failure must not end the run.
-            Fail(slot, ex is OperationCanceledException ? "the download timed out" : ex.Message);
+            Fail(slot, FailureOf(ex));
             return null;
         }
 

@@ -160,6 +160,7 @@
                                     <FontIcon Glyph="&#xEA3A;" FontSize="16" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Visibility="{x:Bind WaitingVisibility, Mode=OneWay}" />
                                     <ProgressRing Width="16" Height="16" IsActive="{x:Bind IsRunning, Mode=OneWay}" Visibility="{x:Bind RunningVisibility, Mode=OneWay}" />
                                     <FontIcon Glyph="&#xE73E;" FontSize="16" Foreground="{ThemeResource SystemFillColorSuccessBrush}" Visibility="{x:Bind DoneVisibility, Mode=OneWay}" />
+                                    <FontIcon Glyph="&#xE823;" FontSize="16" Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="{x:Bind PartlyVisibility, Mode=OneWay}" />
                                     <FontIcon Glyph="&#xE711;" FontSize="16" Foreground="{ThemeResource SystemFillColorCriticalBrush}" Visibility="{x:Bind FailedVisibility, Mode=OneWay}" />
                                     <FontIcon Glyph="&#xE738;" FontSize="16" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Visibility="{x:Bind SkippedVisibility, Mode=OneWay}" />
                                 </Grid>
@@ -303,7 +304,7 @@
                 <TextBlock x:Name="RestorePointText" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
-            <ProgressBar x:Name="UpdateProgress" Grid.Row="1" Margin="{StaticResource PageSideMargin}" MaxWidth="{StaticResource PageMaxWidth}" />
+            <local:RunBar x:Name="UpdateProgress" Grid.Row="1" Margin="{StaticResource PageSideMargin}" MaxWidth="{StaticResource PageMaxWidth}" />
 
             <ScrollViewer x:Name="UpdateScroll" Grid.Row="2" IsTabStop="False">
                 <Grid Padding="{StaticResource PageSideMargin}">

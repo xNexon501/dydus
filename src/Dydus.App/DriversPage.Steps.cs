@@ -37,13 +37,22 @@ public sealed partial class DriversPage
 
     private ScanSteps ShowScanSteps()
     {
-        var view = ShowSteps("Check_Title", CheckSteps.Step("Step_Scan"), CheckSteps.Step("Step_WindowsUpdate"), CheckSteps.Step("Step_Catalog"), CheckSteps.Step("Step_Graphics"));
+        var view = ShowSteps(
+            "Check_Title",
+            CheckSteps.Step("Step_Scan", "device scan"),
+            CheckSteps.Step("Step_WindowsUpdate", "Windows Update"),
+            CheckSteps.Step("Step_Catalog", "Microsoft Update Catalog"),
+            CheckSteps.Step("Step_Graphics", "graphics cards"));
         return new ScanSteps(view, view.Items[0], view.Items[1], view.Items[2], view.Items[3]);
     }
 
     private AcerSteps ShowAcerSteps()
     {
-        var view = ShowSteps("Check_AcerTitle", CheckSteps.Step("Step_AcerDownload"), CheckSteps.Step("Step_AcerRead"), CheckSteps.Step("Step_AcerUnpack"));
+        var view = ShowSteps(
+            "Check_AcerTitle",
+            CheckSteps.Step("Step_AcerDownload", "download"),
+            CheckSteps.Step("Step_AcerRead", "reading"),
+            CheckSteps.Step("Step_AcerUnpack", "unpacking"));
         return new AcerSteps(view, view.Items[0], view.Items[1], view.Items[2]);
     }
 
@@ -186,7 +195,7 @@ public sealed partial class DriversPage
                 s.View.Log($"Windows Update failed: {f.Message}");
                 break;
             case OemCatalogStarted o:
-                s.Oem = new CheckStep { Title = Strings.Format("Step_OemCatalog", o.Source), Detail = Strings.Get("Step_OemCatalog_What") };
+                s.Oem = new CheckStep { Title = Strings.Format("Step_OemCatalog", o.Source), LogName = $"{o.Source} catalog", Detail = Strings.Get("Step_OemCatalog_What") };
                 s.View.Items.Insert(s.View.Items.IndexOf(s.Catalog), s.Oem);
                 s.View.Start(s.Oem);
                 s.View.Log($"{o.Source}: reading the driver catalog for this PC model");
@@ -200,7 +209,7 @@ public sealed partial class DriversPage
                 s.View.Log($"{f.Source} catalog failed: {f.Message}");
                 break;
             case AmdChipsetStarted:
-                s.Amd = CheckSteps.Step("Step_AmdChipset");
+                s.Amd = CheckSteps.Step("Step_AmdChipset", "AMD chipset package");
                 s.View.Items.Insert(s.View.Items.IndexOf(s.Catalog), s.Amd);
                 s.View.Start(s.Amd);
                 s.View.Log("AMD chipset package: reading AMD's support page");
@@ -232,9 +241,15 @@ public sealed partial class DriversPage
                 s.View.Log($"[{p.Done}/{p.Total}] {p.DeviceName}");
                 break;
             case CatalogFinished f:
-                CheckSteps.Done(s.Catalog, f.NotChecked == 0
-                    ? Strings.Format("Step_CatalogDone", f.Checked)
-                    : Strings.Format("Step_CatalogPartly", f.Checked, f.NotChecked));
+                if (f.NotChecked == 0)
+                {
+                    CheckSteps.Done(s.Catalog, Strings.Format("Step_CatalogDone", f.Checked));
+                }
+                else
+                {
+                    CheckSteps.Partly(s.Catalog, Strings.Format("Step_CatalogPartly", f.Checked, f.NotChecked));
+                }
+
                 break;
         }
     }

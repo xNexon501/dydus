@@ -219,6 +219,7 @@ public static class GpuOptionRun
                 // WHY every exception, and only the parts fail: the other changes don't need the package.
                 string why = ex is OperationCanceledException ? "the download timed out" : ex.Message;
                 calls = calls with { AddDownloaded = _ => throw new IOException(why) };
+                progress?.Report(new NotGoingIn(0, why));
             }
         }
 
@@ -278,6 +279,7 @@ public static class GpuOptionRun
         }
         finally
         {
+            progress?.Report(new RunEnding());
             if (!await RunRestorePoint.EndAsync(restorePoint, restore).ConfigureAwait(false))
             {
                 progress?.Report(new RestorePointNotClosed());

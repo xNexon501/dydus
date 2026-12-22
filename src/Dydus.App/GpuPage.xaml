@@ -235,6 +235,7 @@
         <Grid x:Name="RunPanel" Grid.Row="1" Visibility="Collapsed" RowSpacing="12">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -246,8 +247,9 @@
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <TextBlock x:Name="RunNotes" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
             </StackPanel>
+            <local:RunBar x:Name="RunNumbersBar" Grid.Row="1" Margin="{StaticResource PageSideMargin}" MaxWidth="{StaticResource PageMaxWidth}" />
 
-            <ScrollViewer Grid.Row="1" IsTabStop="False">
+            <ScrollViewer Grid.Row="2" IsTabStop="False">
                 <Grid Padding="{StaticResource PageSideMargin}">
                     <ItemsControl x:Name="RunList" MaxWidth="{StaticResource PageMaxWidth}">
                         <ItemsControl.ItemTemplate>
@@ -277,9 +279,9 @@
             </ScrollViewer>
 
             <!-- What the run downloads, checks and installs, line by line, as it happens. -->
-            <local:LiveLog x:Name="RunLogView" Grid.Row="2" Margin="{StaticResource PageSideMargin}" MaxWidth="{StaticResource PageMaxWidth}" />
+            <local:LiveLog x:Name="RunLogView" Grid.Row="3" Margin="{StaticResource PageSideMargin}" MaxWidth="{StaticResource PageMaxWidth}" />
 
-            <Border Grid.Row="3" Style="{StaticResource PageBar}">
+            <Border Grid.Row="4" Style="{StaticResource PageBar}">
                 <Grid MaxWidth="{StaticResource PageMaxWidth}">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
                         <Button x:Name="StopButton" x:Uid="Update_Stop" Click="OnStopClick" />

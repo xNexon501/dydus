@@ -113,6 +113,9 @@ public sealed partial class UpdateItem : INotifyPropertyChanged
         IsBusy = true;
     }
 
+    /// <param name="card">A graphics card: its maker's setup takes minutes and says nothing meanwhile.</param>
+    internal void Installing(TimeSpan time, bool card) => Busy(Strings.Format(card ? "Gpu_InstallTime" : "Item_InstallingTime", RunText.Time(time)));
+
     internal void Downloading(DownloadProgress p)
     {
         if (_finished)

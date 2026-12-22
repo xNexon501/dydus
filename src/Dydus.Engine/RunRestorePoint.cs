@@ -58,6 +58,7 @@ internal static class RunRestorePoint
                 // WHY wait for a verified package: a run that ends up installing nothing (every lookup failed) must
                 // not ask, and must not turn System Restore on. If none ever verifies, the run's end cancels this.
                 await firstVerified.WaitAsync(ct).ConfigureAwait(false);
+                progress?.Report(new RestorePointAsked());
                 choice = await ask(byPolicy, ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)

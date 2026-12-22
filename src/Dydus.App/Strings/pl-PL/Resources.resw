@@ -132,9 +132,6 @@
   <data name="RestoreOff_Without" xml:space="preserve">
     <value>Bez punktu przywracania</value>
   </data>
-  <data name="Update_Starting" xml:space="preserve">
-    <value>Pobieranie...</value>
-  </data>
   <data name="Update_Installing" xml:space="preserve">
     <value>Instaluję {0} z {1}: {2}</value>
   </data>
@@ -173,6 +170,39 @@
   </data>
   <data name="Item_Ready" xml:space="preserve">
     <value>Sprawdzony, czeka na swoją kolej</value>
+  </data>
+  <data name="Item_SameFile" xml:space="preserve">
+    <value>Pobiera się razem z innym sterownikiem</value>
+  </data>
+  <data name="Item_NotGoingIn" xml:space="preserve">
+    <value>Nie zostanie zainstalowany</value>
+  </data>
+  <data name="Item_WaitingForDevice" xml:space="preserve">
+    <value>Czeka, aż Windows znowu znajdzie urządzenie</value>
+  </data>
+  <data name="Item_InstallingTime" xml:space="preserve">
+    <value>Instalowanie ({0})</value>
+  </data>
+  <data name="Update_WaitingForRestorePoint" xml:space="preserve">
+    <value>Pakiety są gotowe, czekam na punkt przywracania...</value>
+  </data>
+  <data name="Update_Options" xml:space="preserve">
+    <value>Zmieniam opcje karty graficznej...</value>
+  </data>
+  <data name="Update_WaitingForDevices" xml:space="preserve">
+    <value>Czekam, aż Windows znowu znajdzie urządzenie...</value>
+  </data>
+  <data name="Run_Downloaded" xml:space="preserve">
+    <value>Pobrano {0} MB</value>
+  </data>
+  <data name="Run_DownloadedOf" xml:space="preserve">
+    <value>Pobrano {0} z {1} MB</value>
+  </data>
+  <data name="Run_Speed" xml:space="preserve">
+    <value>{0} MB/s</value>
+  </data>
+  <data name="Run_Time" xml:space="preserve">
+    <value>Czas: {0}</value>
   </data>
   <data name="Update_LookingForMore" xml:space="preserve">
     <value>Szukam urządzeń, które doszły albo się zmieniły...</value>
@@ -224,9 +254,6 @@
   </data>
   <data name="Restarted_Checking" xml:space="preserve">
     <value>Za chwilę DYDUŚ sprawdzi, co zostało, i to zainstaluje.</value>
-  </data>
-  <data name="Item_Installing" xml:space="preserve">
-    <value>Instalowanie...</value>
   </data>
   <data name="Result_Installed" xml:space="preserve">
     <value>Zainstalowano</value>

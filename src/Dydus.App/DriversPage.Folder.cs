@@ -97,7 +97,7 @@ public sealed partial class DriversPage
         }
 
         CloseOldMessages();
-        var view = ShowSteps("Check_OfflineTitle", CheckSteps.Step("Step_Scan"), CheckSteps.Step("Step_OfflineRead"));
+        var view = ShowSteps("Check_OfflineTitle", CheckSteps.Step("Step_Scan", "device scan"), CheckSteps.Step("Step_OfflineRead", "reading the folder"));
         var (scanStep, readStep) = (view.Items[0], view.Items[1]);
         using var cancel = new CancellationTokenSource();
         _cancel = cancel;

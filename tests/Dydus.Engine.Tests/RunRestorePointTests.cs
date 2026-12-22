@@ -154,7 +154,7 @@ public class RunRestorePointTests
         Assert.Equal(new RestorePointStep(null), step);
         Assert.Equal([false], asked);
         Assert.Equal(0, restore.EnableCalls);
-        Assert.Equal([typeof(RestorePointStarted), typeof(RestorePointOff), typeof(RestorePointSkipped)], events.Types);
+        Assert.Equal([typeof(RestorePointStarted), typeof(RestorePointOff), typeof(RestorePointAsked), typeof(RestorePointSkipped)], events.Types);
     }
 
     [Fact]
@@ -231,7 +231,7 @@ public class RunRestorePointTests
         Assert.Equal(1, restore.EnableCalls);
         Assert.Equal(2, restore.BeginNames.Count);
         Assert.Equal(
-            [typeof(RestorePointStarted), typeof(RestorePointOff), typeof(RestorePointTurningOn), typeof(RestorePointReady)],
+            [typeof(RestorePointStarted), typeof(RestorePointOff), typeof(RestorePointAsked), typeof(RestorePointTurningOn), typeof(RestorePointReady)],
             events.Types);
     }
 

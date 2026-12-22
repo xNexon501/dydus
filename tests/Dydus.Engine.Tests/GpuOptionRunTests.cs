@@ -960,7 +960,7 @@ public sealed class GpuOptionRunTests : IDisposable
         [new(GpuOption.ControllerEmulationOff, false), new(GpuOption.OverlaysOff, true)],
         _history,
         new UpdateOptions(SkipRestorePoint: true),
-        null,
+        new Updater.InlineProgress<UpdateEvent>(_events.Add),
         Calls(),
         RestorePointCalls.Windows,
         ct,
@@ -995,6 +995,9 @@ public sealed class GpuOptionRunTests : IDisposable
 
         var outcome = await BringBackAsync(() => throw new InvalidDataException("not signed by AMD"), TestContext.Current.CancellationToken);
 
+        // Said before the other changes start, so its row does not look busy meanwhile.
+        Assert.Equal(new NotGoingIn(0, "not signed by AMD"), _events[0]);
+        Assert.IsType<RunEnding>(_events[^1]);
         Assert.Equal(
             [(GpuOption.ControllerEmulationOff, false, "not signed by AMD"), (GpuOption.OverlaysOff, true, null)],
             outcome.Entries.OrderBy(e => GpuOptionRun.OptionOf(e)).Select(e => (GpuOptionRun.OptionOf(e)!.Value, e.Result != InstallResult.Failed, e.Result == InstallResult.Failed ? e.Message : null)));

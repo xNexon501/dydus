@@ -110,6 +110,38 @@ public sealed class LogFilesTests : IDisposable
             text);
     }
 
+    private sealed class Clock : TimeProvider
+    {
+        public long Ticks { get; set; }
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => Ticks;
+    }
+
+    [Fact]
+    public void End_SaysHowLongItTook_OnlyOnce()
+    {
+        var clock = new Clock();
+        var log = new RunLog(LogKind.Check, _started, clock);
+        clock.Ticks = TimeSpan.FromSeconds(14.23).Ticks;
+        log.End("Partly at the same time: scan 0.4 s");
+        clock.Ticks = TimeSpan.FromMinutes(9).Ticks;
+        log.End();
+
+        Assert.EndsWith("  Time: 14.2 s in total. Partly at the same time: scan 0.4 s", log.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain('\n', log.Text);
+    }
+
+    [Fact]
+    public void End_WithoutParts_HasTheTotalOnly()
+    {
+        var log = new RunLog(LogKind.Fix, _started, new Clock());
+        log.End();
+
+        Assert.EndsWith("  Time: 0.0 s in total", log.Text, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(LogResult.Succeeded)]
     [InlineData(LogResult.Failed)]
@@ -117,7 +149,8 @@ public sealed class LogFilesTests : IDisposable
     [InlineData(LogResult.Cancelled)]
     public void ParseResult_ReadsWhatFormatWrote(LogResult result)
     {
-        string text = new RunLog(LogKind.Cleanup, _started).Format(result, "s", _started, "0.1.0", "10.0");
+        string text = new RunLog(LogKind.Cleanup, _started).Format(result, "s", _started, "0.1.0", "10.0", "2026-12-09 14:29:00, window after 1.9 s");
+        Assert.Contains("\nApp started (UTC): 2026-12-09 14:29:00, window after 1.9 s\nResult: ", text, StringComparison.Ordinal);
 
         Assert.Equal(result, LogFiles.ParseResult(text));
     }

@@ -205,6 +205,32 @@ internal static class RunText
 
     private static string When(DateTimeOffset time) => time.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture);
 
+    /// <summary>How often a run's numbers are shown again. WHY not once a second: a tick that comes a little late skips one.</summary>
+    public static readonly TimeSpan Tick = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>Minutes and seconds, e.g. <c>3:05</c>.</summary>
+    public static string Time(TimeSpan time) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{(int)time.TotalMinutes}:{time.Seconds:00}");
+
+    /// <summary>What a run is doing, or what holds it up.</summary>
+    /// <param name="nameOf">The name in a row of the run.</param>
+    public static string Status(RunNumbers now, Func<int, string> nameOf)
+    {
+        ArgumentNullException.ThrowIfNull(now);
+        ArgumentNullException.ThrowIfNull(nameOf);
+        return now.Phase switch
+        {
+            // WHY counted by what is done: the packages go in as they are ready, not from top to bottom.
+            RunPhase.Installing => Strings.Format("Update_Installing", Math.Min(now.Done + 1, now.Count), now.Count, nameOf(now.Installing[0])),
+            RunPhase.Options => Strings.Get("Update_Options"),
+            RunPhase.RestorePoint => Strings.Get("Update_WaitingForRestorePoint"),
+            RunPhase.CatalogBusy => CatalogWait(now.CatalogWait),
+            RunPhase.WaitingForDevices => Strings.Get("Update_WaitingForDevices"),
+            RunPhase.LookingForMore => Strings.Get("Update_LookingForMore"),
+            RunPhase.Ending => Strings.Get("Update_Finishing"),
+            _ => Strings.Get("Update_Working"),
+        };
+    }
+
     /// <summary>
     /// An item's line while it waits for the Microsoft Update Catalog request limit. WHY a clock time and not a live
     /// countdown: the wait is fixed when it starts, so the time it ends needs no timer. The 59 s round the minute up,

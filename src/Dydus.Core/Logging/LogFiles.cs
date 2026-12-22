@@ -97,10 +97,11 @@ public static class LogFiles
     /// <see cref="Kept"/> operation logs. Never throws: a log that can't be written must not stop what it logs.
     /// </summary>
     /// <param name="folder">Called inside the guard, so a folder that can't be opened is one more failure it swallows.</param>
+    /// <param name="appStart">See <see cref="RunLog.Format"/>.</param>
     /// <returns>The file written, or null when it could not be.</returns>
-    public static string? Write(Func<string> folder, RunLog log, LogResult result, string summary, DateTimeOffset nowUtc, string version, string windowsVersion)
+    public static string? Write(Func<string> folder, RunLog log, LogResult result, string summary, DateTimeOffset nowUtc, string version, string windowsVersion, string? appStart = null)
     {
-        string? written = TryWrite(folder, log, result, summary, nowUtc, version, windowsVersion);
+        string? written = TryWrite(folder, log, result, summary, nowUtc, version, windowsVersion, appStart);
 
         if (written is not null)
         {
@@ -119,13 +120,13 @@ public static class LogFiles
         return written;
     }
 
-    private static string? TryWrite(Func<string> folder, RunLog log, LogResult result, string summary, DateTimeOffset nowUtc, string version, string windowsVersion)
+    private static string? TryWrite(Func<string> folder, RunLog log, LogResult result, string summary, DateTimeOffset nowUtc, string version, string windowsVersion, string? appStart)
     {
         try
         {
             ArgumentNullException.ThrowIfNull(folder);
             ArgumentNullException.ThrowIfNull(log);
-            string text = log.Format(result, summary, nowUtc, version, windowsVersion);
+            string text = log.Format(result, summary, nowUtc, version, windowsVersion, appStart);
             string directory = folder();
             Directory.CreateDirectory(directory);
             string path;

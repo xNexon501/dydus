@@ -88,6 +88,11 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
                 _ => ex.Message,
             });
         }
+
+        if (_refused is { } refused && !ct.IsCancellationRequested)
+        {
+            _progress?.Report(new NotGoingIn(_index, refused.Message));
+        }
     }
 
     /// <summary>Downloads and checks the package. Null when it can go in, otherwise what the history says instead.</summary>
@@ -199,6 +204,12 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
         // WHY only once the driver is in: without it the settings would be for the driver the user is leaving.
         if (entries[0].Result is InstallResult.Installed or InstallResult.RebootRequired)
         {
+            // Removing the parts of an AMD package has said it already.
+            if (_options.Count > 0 && _amd is not { LeftOut.Count: > 0 })
+            {
+                _progress?.Report(new GpuOptionsStarted());
+            }
+
             GpuOptionRun.ApplySettings(
                 _check.Gpu,
                 _options,
@@ -219,6 +230,8 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
         string? backup = null;
         HistoryEntry Entry(InstallResult result, string? message, Device? after = null) => GpuUpdater.Entry(_history, _device, _offer, result, message, point, backup, entryId, after);
 
+        // WHY before the backup: copying the old driver takes seconds too, and from here on this card is what the run works on.
+        _progress?.Report(new GpuInstallStarted(_device, _offer.Version));
         try
         {
             backup = DriverBackup.Backup(_device, entryId);
@@ -233,7 +246,6 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
             return Entry(InstallResult.Failed, $"backup failed, not installed: {ex.Message}");
         }
 
-        _progress?.Report(new GpuInstallStarted(_device, _offer.Version));
         InstallerRun ran;
         try
         {

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Dydus.Core;
 using Dydus.Core.Logging;
 using Dydus.Windows;
@@ -23,8 +24,21 @@ public static class AppLogs
     public static string Folder => SecureDirectory.Ensure("logs").FullName;
 #endif
 
-    /// <summary>Saves <paramref name="log"/> (again, when it was saved before). Never throws; null when it could not be saved.</summary>
-    public static string? Save(RunLog log, LogResult result, string summary)
+    /// <summary>When the app was started and how long its window took, for every log's header.</summary>
+    private static string? _appStart;
+
+    /// <summary>The window is there. WHY in the logs: a slow start on someone else's PC is only known from them.</summary>
+    /// <param name="startedUtc">When Windows started the process; a portable app unpacks itself after that.</param>
+    public static void WindowShown(DateTimeOffset startedUtc) => _appStart = string.Create(
+        CultureInfo.InvariantCulture,
+        $"{startedUtc.UtcDateTime:yyyy-MM-dd HH:mm:ss}, window after {RunLog.Seconds(DateTimeOffset.UtcNow - startedUtc)}");
+
+    /// <summary>
+    /// Ends <paramref name="log"/> with how long it took and saves it (again, when it was saved before). Never throws; null
+    /// when it could not be saved.
+    /// </summary>
+    /// <param name="times">What its time went to (<see cref="RunLog.End"/>).</param>
+    public static string? Save(RunLog log, LogResult result, string summary, string? times = null)
     {
         ArgumentNullException.ThrowIfNull(log);
         foreach (string repair in SecureDirectory.TakeRepairs())
@@ -32,24 +46,27 @@ public static class AppLogs
             log.Line(repair);
         }
 
-        return LogFiles.Write(() => Folder, log, result, summary, DateTimeOffset.UtcNow, ProductInfo.Version, Environment.OSVersion.Version.ToString());
+        log.End(times);
+        return LogFiles.Write(() => Folder, log, result, summary, DateTimeOffset.UtcNow, ProductInfo.Version, Environment.OSVersion.Version.ToString(), _appStart);
     }
 
-    /// <summary>Ends an update run's log with how it ended and saves it.</summary>
-    public static string? Save(RunLog log, UpdateOutcome outcome)
+    /// <summary>Ends an update run's log with how it ended and what its time went to, and saves it.</summary>
+    public static string? Save(RunLog log, UpdateOutcome outcome, RunProgress run)
     {
         ArgumentNullException.ThrowIfNull(log);
+        ArgumentNullException.ThrowIfNull(run);
         var (result, summary) = LogLines.Outcome(outcome);
         log.Line($"Done: {summary}");
-        return Save(log, result, summary);
+        return Save(log, result, summary, LogLines.Times(run.Times()));
     }
 
     /// <summary>Ends a log with an error that stopped the operation and saves it.</summary>
-    public static string? SaveFailure(RunLog log, string error)
+    /// <param name="run">The update run that broke off, if it was one.</param>
+    public static string? SaveFailure(RunLog log, string error, RunProgress? run = null)
     {
         ArgumentNullException.ThrowIfNull(log);
         log.Line($"Failed: {error}");
-        return Save(log, LogResult.Failed, error);
+        return Save(log, LogResult.Failed, error, run is null ? null : LogLines.Times(run.Times()));
     }
 
     /// <summary>

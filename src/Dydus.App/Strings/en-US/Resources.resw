@@ -133,9 +133,6 @@
   <data name="RestoreOff_Without" xml:space="preserve">
     <value>Without a restore point</value>
   </data>
-  <data name="Update_Starting" xml:space="preserve">
-    <value>Downloading...</value>
-  </data>
   <data name="Update_Installing" xml:space="preserve">
     <value>Installing {0} of {1}: {2}</value>
   </data>
@@ -174,6 +171,39 @@
   </data>
   <data name="Item_Ready" xml:space="preserve">
     <value>Checked, waiting for its turn</value>
+  </data>
+  <data name="Item_SameFile" xml:space="preserve">
+    <value>Downloading together with another driver</value>
+  </data>
+  <data name="Item_NotGoingIn" xml:space="preserve">
+    <value>Will not be installed</value>
+  </data>
+  <data name="Item_WaitingForDevice" xml:space="preserve">
+    <value>Waiting for Windows to find the device again</value>
+  </data>
+  <data name="Item_InstallingTime" xml:space="preserve">
+    <value>Installing ({0})</value>
+  </data>
+  <data name="Update_WaitingForRestorePoint" xml:space="preserve">
+    <value>Packages are ready, waiting for the restore point...</value>
+  </data>
+  <data name="Update_Options" xml:space="preserve">
+    <value>Changing the options of the graphics card...</value>
+  </data>
+  <data name="Update_WaitingForDevices" xml:space="preserve">
+    <value>Waiting for Windows to find a device again...</value>
+  </data>
+  <data name="Run_Downloaded" xml:space="preserve">
+    <value>Downloaded {0} MB</value>
+  </data>
+  <data name="Run_DownloadedOf" xml:space="preserve">
+    <value>Downloaded {0} of {1} MB</value>
+  </data>
+  <data name="Run_Speed" xml:space="preserve">
+    <value>{0} MB/s</value>
+  </data>
+  <data name="Run_Time" xml:space="preserve">
+    <value>Time: {0}</value>
   </data>
   <data name="Update_LookingForMore" xml:space="preserve">
     <value>Looking for devices that appeared or changed...</value>
@@ -225,9 +255,6 @@
   </data>
   <data name="Restarted_Checking" xml:space="preserve">
     <value>In a moment DYDUŚ checks for what is left and installs it.</value>
-  </data>
-  <data name="Item_Installing" xml:space="preserve">
-    <value>Installing...</value>
   </data>
   <data name="Result_Installed" xml:space="preserve">
     <value>Installed</value>

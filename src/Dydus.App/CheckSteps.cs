@@ -12,6 +12,9 @@ public enum StepState
     Waiting,
     Running,
     Done,
+
+    /// <summary>Done, but not with everything: the rest comes later.</summary>
+    Partly,
     Failed,
     Skipped,
 }
@@ -28,6 +31,14 @@ public sealed partial class CheckStep : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public required string Title { get; init; }
+
+    /// <summary>Its name in the log, which is English.</summary>
+    public required string LogName { get; init; }
+
+    /// <summary>How long it ran; null until it has ended.</summary>
+    internal TimeSpan? Took { get; private set; }
+
+    internal TimeSpan Running => TimeSpan.FromMilliseconds(Environment.TickCount64 - StartedAt);
 
     /// <summary>The line under the title: first what the step is for, then what it does now, then how it ended.</summary>
     public string Detail
@@ -51,12 +62,18 @@ public sealed partial class CheckStep : INotifyPropertyChanged
         get => _state;
         set
         {
+            if (_state == StepState.Running && value != StepState.Running)
+            {
+                Took = Running;
+            }
+
             if (Set(ref _state, value))
             {
                 OnPropertyChanged(nameof(WaitingVisibility));
                 OnPropertyChanged(nameof(RunningVisibility));
                 OnPropertyChanged(nameof(IsRunning));
                 OnPropertyChanged(nameof(DoneVisibility));
+                OnPropertyChanged(nameof(PartlyVisibility));
                 OnPropertyChanged(nameof(FailedVisibility));
                 OnPropertyChanged(nameof(SkippedVisibility));
                 OnPropertyChanged(nameof(BarOpacity));
@@ -73,6 +90,8 @@ public sealed partial class CheckStep : INotifyPropertyChanged
     public bool IsRunning => _state == StepState.Running;
 
     public Visibility DoneVisibility => Is(StepState.Done);
+
+    public Visibility PartlyVisibility => Is(StepState.Partly);
 
     public Visibility FailedVisibility => Is(StepState.Failed);
 
@@ -149,7 +168,7 @@ internal sealed class CheckSteps
     public string LogText => _log.Text;
 
     /// <summary>A step with its title and, under <c>&lt;key&gt;_What</c>, one sentence on what it is for.</summary>
-    public static CheckStep Step(string key) => new() { Title = Strings.Get(key), Detail = Strings.Get(key + "_What") };
+    public static CheckStep Step(string key, string logName) => new() { Title = Strings.Get(key), LogName = logName, Detail = Strings.Get(key + "_What") };
 
     /// <summary>Starts <paramref name="step"/>; a step still running before it is done by now (the check moved on).</summary>
     /// <param name="detail">What it does now; null leaves the sentence on what the step is for.</param>
@@ -187,11 +206,7 @@ internal sealed class CheckSteps
     }
 
     /// <summary>How long a step has been running, as minutes and seconds.</summary>
-    private static string TimeText(CheckStep step)
-    {
-        var time = TimeSpan.FromMilliseconds(Environment.TickCount64 - step.StartedAt);
-        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{(int)time.TotalMinutes}:{time.Seconds:00}");
-    }
+    private static string TimeText(CheckStep step) => RunText.Time(step.Running);
 
     /// <summary>Done; a step that can't be measured says how long it took.</summary>
     public static void Answered(CheckStep step) =>
@@ -205,6 +220,13 @@ internal sealed class CheckSteps
         }
 
         step.State = StepState.Done;
+    }
+
+    /// <summary>Ended without some of what it was to do. WHY not simply done: a green tick says that nothing is missing.</summary>
+    public static void Partly(CheckStep step, string detail)
+    {
+        step.Detail = detail;
+        step.State = StepState.Partly;
     }
 
     /// <summary>WHY no message: it is a technical English one; the log under the steps has it.</summary>
@@ -238,7 +260,17 @@ internal sealed class CheckSteps
     public void Save(LogResult result, string summary)
     {
         _saved = (result, summary);
-        AppLogs.Save(_log, result, summary);
+        AppLogs.Save(_log, result, summary, Times());
+    }
+
+    /// <summary>How long each step took; a cancelled check has some that did not finish.</summary>
+    private string? Times()
+    {
+        var parts = Items
+            .Select(s => s.Took is { } took ? $"{s.LogName} {RunLog.Seconds(took)}" : s.State == StepState.Running ? $"{s.LogName} {RunLog.Seconds(s.Running)} (not finished)" : null)
+            .OfType<string>()
+            .ToList();
+        return parts.Count == 0 ? null : $"Partly at the same time: {string.Join(", ", parts)}";
     }
 
     /// <summary>Saves the lines added since the last <see cref="Save"/>, with its result. Nothing when never saved.</summary>

@@ -27,8 +27,10 @@ public sealed partial class GpuPage : Page
     private IReadOnlyList<GpuRow> _rows = [];
     private CancellationTokenSource? _checkCancel;
     private CancellationTokenSource? _runCancel;
-    private readonly DispatcherQueueTimer _installTimer;
-    private long _installStarted;
+    private readonly DispatcherQueueTimer _runTimer;
+
+    /// <summary>The run in numbers, while one goes on.</summary>
+    private RunProgress? _run;
     private bool _restorePointSettled;
     private bool _laptop;
 
@@ -42,9 +44,9 @@ public sealed partial class GpuPage : Page
     {
         InitializeComponent();
         RunList.ItemsSource = _runItems;
-        _installTimer = DispatcherQueue.CreateTimer();
-        _installTimer.Interval = TimeSpan.FromSeconds(1);
-        _installTimer.Tick += (_, _) => ShowInstallTime();
+        _runTimer = DispatcherQueue.CreateTimer();
+        _runTimer.Interval = RunText.Tick;
+        _runTimer.Tick += (_, _) => ShowRun();
 
         // An option ticked on one card can belong to the others too, and an undo in the history takes a tick away.
         AppConfig.Changed += (_, _) => ShowOptions();
@@ -428,12 +430,12 @@ public sealed partial class GpuPage : Page
         using var _ = runLock;
         StartRunView(
             Strings.Format("Gpu_RunTitle", check.Offer!.Name),
-            Strings.Get("Update_Starting"),
+            "",
             [new UpdateItem { Name = GpuRow.CardName(check.Gpu), Versions = GpuRow.VersionsOf(check), Status = Strings.Get("Item_Queued") }]);
         var runLog = new RunLog(LogKind.GraphicsUpdate, DateTimeOffset.UtcNow);
         RunLogView.Attach(runLog);
         runLog.Line($"Planned: {LogLines.Planned(card)}");
-        if (await RunAsync(runLog, "Gpu_RunFailed", (options, progress, ct) => EngineCalls.Current.UpdateGraphics(card, history, options, progress, ct)) is not { } outcome)
+        if (await RunAsync(runLog, "Gpu_RunFailed", card, (options, progress, ct) => EngineCalls.Current.UpdateGraphics(card, history, options, progress, ct)) is not { } outcome)
         {
             return;
         }
@@ -532,13 +534,22 @@ public sealed partial class GpuPage : Page
 
     /// <summary>Runs an install or a change of options in the run view and saves its log. Null when it broke off; the view says so.</summary>
     /// <param name="failedTitle">The view's title then.</param>
+    /// <param name="card">The card that is installed; null for a change of options.</param>
     private async Task<UpdateOutcome?> RunAsync(
         RunLog runLog,
         string failedTitle,
+        CardPlan? card,
         Func<UpdateOptions, IProgress<UpdateEvent>, CancellationToken, Task<UpdateOutcome>> run)
     {
         using var cancel = new CancellationTokenSource();
         _runCancel = cancel;
+        var numbers = new RunProgress([], card is null ? [] : [card]);
+        _run = numbers;
+
+        // WHY not for options: they take seconds, and a download they need has a bar in its own row.
+        RunNumbersBar.Visibility = card is null ? Visibility.Collapsed : Visibility.Visible;
+        ShowRun();
+        _runTimer.Start();
         UpdateOutcome outcome;
         IsRunning = true;
         Activity.Updating = true;
@@ -553,14 +564,21 @@ public sealed partial class GpuPage : Page
                     runLog.Line(line);
                 }
 
+                numbers.Add(e);
                 OnUpdateEvent(e);
+
+                // WHY not for bytes: they come many times a second, and the timer shows them.
+                if (e is not DownloadProgressed)
+                {
+                    ShowRun();
+                }
             });
             outcome = await Task.Run(() => run(options, progress, cancel.Token), CancellationToken.None);
         }
         catch (Exception ex)
         {
             // WHY every exception: this is an async void handler, so anything escaping it ends the app mid-run.
-            AppLogs.SaveFailure(runLog, ex.Message);
+            AppLogs.SaveFailure(runLog, ex.Message, numbers);
             IsRunning = false;
             Changed?.Invoke(this, EventArgs.Empty);
             ShowError(ex.Message);
@@ -577,13 +595,14 @@ public sealed partial class GpuPage : Page
         }
         finally
         {
-            _installTimer.Stop();
+            _run = null;
+            _runTimer.Stop();
             _runCancel = null;
             IsRunning = false;
             Activity.Updating = false;
         }
 
-        AppLogs.Save(runLog, outcome);
+        AppLogs.Save(runLog, outcome, numbers);
 
         // Before the Drivers tab shows the card again.
         Activity.RestartDue |= outcome.RebootRequired;
@@ -649,10 +668,26 @@ public sealed partial class GpuPage : Page
         ScreenFocus.Move(this, StopButton);
     }
 
-    private void ShowInstallTime()
+    /// <summary>The run's numbers: the bar, what it is doing, and the time in the card's row while it is installed.</summary>
+    private void ShowRun()
     {
-        var time = TimeSpan.FromMilliseconds(Environment.TickCount64 - _installStarted);
-        _runItems[0].Busy(Strings.Format("Gpu_InstallTime", $"{(int)time.TotalMinutes}:{time.Seconds:00}"));
+        if (_run?.Read() is not { } now)
+        {
+            return;
+        }
+
+        RunNumbersBar.Show(now);
+        if (now.Installing.Count > 0)
+        {
+            _runItems[0].Installing(now.InstallTime, card: true);
+        }
+
+        // WHY not for a change of options: it has rows for what it does, and one sentence of its own. WHY the check of
+        // the button: after "Stop", and while the maker's setup runs, the line says why it can't be stopped.
+        if (now.Phase == RunPhase.Ending || (StopButton.IsEnabled && _waitingOptions.Count == 0))
+        {
+            RunStatus.Text = RunText.Status(now, row => _runItems[row].Name);
+        }
     }
 
     /// <summary>The card in <see cref="Checks"/> as it is after the run, without asking its maker again.</summary>
@@ -722,11 +757,17 @@ public sealed partial class GpuPage : Page
                 card.Downloading(p.Progress);
                 break;
             case CatalogBusyWait q:
-                card.Busy(RunText.CatalogWait(q.Wait));
+                // WHY no bar: nothing happens to it until then.
+                card.Wait(RunText.CatalogWait(q.Wait));
                 break;
             case DownloadFinished:
-                card.IsBusy = false;
-                card.Status = Strings.Get("Item_Downloaded");
+                card.Wait(Strings.Get("Item_Downloaded"));
+                break;
+            case PackageVerified:
+                card.Wait(Strings.Get("Item_Ready"));
+                break;
+            case NotGoingIn:
+                card.Wait(Strings.Get(_waitingOptions.Count > 0 ? "Option_NotChanged" : "Item_NotGoingIn"));
                 break;
             case VerifyStarted:
                 card.Busy(Strings.Get("Item_Verifying"));
@@ -738,15 +779,10 @@ public sealed partial class GpuPage : Page
                 RunNotes.Text = (RunNotes.Text.Length > 0 ? RunNotes.Text + "\n" : "") + Strings.Format("Gpu_PartSkipped", s.Device.DisplayName, s.Reason);
                 RunNotes.Visibility = Visibility.Visible;
                 break;
-            case GpuInstallStarted s:
+            case GpuInstallStarted:
                 // WHY no Stop from here: the vendor's setup or the PnP install can't be stopped halfway safely.
                 StopButton.IsEnabled = false;
                 RunStatus.Text = Strings.Get("Gpu_Installing");
-
-                // WHY the time: the maker's setup reports no progress, and some installs take minutes.
-                _installStarted = Environment.TickCount64;
-                ShowInstallTime();
-                _installTimer.Start();
                 break;
             case GpuOptionsStarted:
                 StopButton.IsEnabled = false;
@@ -761,7 +797,6 @@ public sealed partial class GpuPage : Page
             case EntryRecorded r:
                 if (r.Index == 0)
                 {
-                    _installTimer.Stop();
                     card.Done(r.Entry);
                 }
                 else
@@ -776,6 +811,10 @@ public sealed partial class GpuPage : Page
                     _runItems.Add(audio);
                 }
 
+                break;
+            case RunEnding:
+                // Nothing goes in any more, so there is nothing left to stop.
+                StopButton.IsEnabled = false;
                 break;
             case RestorePointNotClosed:
                 ShowWarning(Strings.Get("Warning_RestorePointNotClosed"));
@@ -819,6 +858,7 @@ public sealed partial class GpuPage : Page
     /// <param name="ended">False when the run broke off with an error: what it changed is not known, so only a new check helps.</param>
     private void ShowSummaryButtons(bool rebootRequired, bool ended)
     {
+        RunNumbersBar.End();
         StopButton.Visibility = Visibility.Collapsed;
         RestartButton.Visibility = rebootRequired ? Visibility.Visible : Visibility.Collapsed;
         DoneButton.Visibility = ended ? Visibility.Visible : Visibility.Collapsed;

@@ -7,6 +7,7 @@ using Dydus.Core.History;
 using Dydus.Core.Logging;
 using Dydus.Engine;
 using Dydus.Windows;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -20,7 +21,10 @@ public sealed partial class DriversPage
 
     /// <summary>The user chose to install without a restore point in the last run.</summary>
     private bool _withoutRestorePoint;
-    private int _installing = -1;
+
+    /// <summary>The run in numbers, from its start until its result is shown.</summary>
+    private RunProgress? _run;
+    private readonly DispatcherQueueTimer _runTimer;
 
     /// <summary>The rows of the graphics cards in the run, by their device.</summary>
     private readonly Dictionary<string, int> _cardRows = new(StringComparer.OrdinalIgnoreCase);
@@ -114,7 +118,10 @@ public sealed partial class DriversPage
 
         // WHY again: a background round may have added to the results while the question was open.
         results = _results ?? results;
-        StartUpdateView(plan.Items, cards);
+        var folder = results.Source == ResultSource.Folder ? _folder : null;
+        var pack = results.Source == ResultSource.AcerPack ? _acerPack : null;
+        var run = new RunProgress(plan.Items, cards, downloads: folder is null && pack is null);
+        StartUpdateView(plan.Items, cards, run);
         var runLog = new RunLog(LogKind.Update, DateTimeOffset.UtcNow);
         UpdateLog.Attach(runLog);
         foreach (var item in plan.Items)
@@ -142,10 +149,15 @@ public sealed partial class DriversPage
                     runLog.Line(line);
                 }
 
+                run.Add(e);
                 OnUpdateEvent(e);
+
+                // WHY not for bytes: they come many times a second, and the timer shows them.
+                if (e is not DownloadProgressed)
+                {
+                    ShowRun();
+                }
             });
-            var pack = results.Source == ResultSource.AcerPack ? _acerPack : null;
-            var folder = results.Source == ResultSource.Folder ? _folder : null;
             outcome = await Task.Run(
                 () => folder is not null
                     ? folder.Install(plan.Items, results.Platform, history, options, progress, runLog.Line, cancel.Token)
@@ -155,7 +167,12 @@ public sealed partial class DriversPage
         catch (Exception ex)
         {
             // WHY every exception: this is an async void handler, so anything escaping it ends the app mid-run.
-            AppLogs.SaveFailure(runLog, ex.Message);
+            AppLogs.SaveFailure(runLog, ex.Message, run);
+            foreach (var item in _items)
+            {
+                item.IsBusy = false;
+            }
+
             ShowRunError(ex.Message);
             UpdateTitle.Text = Strings.Get("Gpu_RunFailed");
             UpdateStatus.Text = "";
@@ -165,12 +182,14 @@ public sealed partial class DriversPage
         finally
         {
             _cancel = null;
+            _run = null;
+            _runTimer.Stop();
             _updating = false;
             Activity.Updating = false;
         }
 
         // WHY saved before anything else is shown: the summary's "Show log" opens the file.
-        AppLogs.Save(runLog, outcome);
+        AppLogs.Save(runLog, outcome, run);
         UpdateStatus.Text = Strings.Get("Update_Finishing");
         if (cards.Count > 0)
         {
@@ -278,7 +297,7 @@ public sealed partial class DriversPage
     private Task<RestorePointChoice> AskRestoreOffAsync(bool byPolicy, CancellationToken ct) =>
         RunDialogs.AskRestoreOffAsync(this, text => RestorePointText.Text = text, byPolicy, ct);
 
-    private void StartUpdateView(IReadOnlyList<DeviceUpdateCheck> items, IReadOnlyList<CardPlan> cards)
+    private void StartUpdateView(IReadOnlyList<DeviceUpdateCheck> items, IReadOnlyList<CardPlan> cards, RunProgress run)
     {
         _continueTimer.Stop();
         _summary = null;
@@ -298,22 +317,41 @@ public sealed partial class DriversPage
         UpdateList.ItemsSource = _items;
         UpdateList.Visibility = Visibility.Visible;
         SummaryList.Visibility = Visibility.Collapsed;
-        UpdateTitle.Text = Strings.Count("Update_Title", _items.Count);
-        UpdateStatus.Text = Strings.Get("Update_Starting");
         RestorePointText.Text = "";
         _restorePointSettled = false;
         _withoutRestorePoint = false;
-        _installing = -1;
-        UpdateProgress.Opacity = 1;
-        UpdateProgress.Maximum = _items.Count;
-        UpdateProgress.Value = 0;
         StopButton.Visibility = Visibility.Visible;
         StopButton.IsEnabled = true;
         RestartButton.Visibility = Visibility.Collapsed;
         DoneButton.Visibility = Visibility.Collapsed;
         RescanButton.Visibility = Visibility.Collapsed;
+        _run = run;
+        ShowRun();
+        _runTimer.Start();
         Show(UpdatePanel);
         FocusOn(StopButton);
+    }
+
+    /// <summary>The run's numbers: the bar, what it is doing, and the time in the rows that are being installed.</summary>
+    private void ShowRun()
+    {
+        if (_run?.Read() is not { } now)
+        {
+            return;
+        }
+
+        UpdateTitle.Text = Strings.Count("Update_Title", now.Count);
+        UpdateProgress.Show(now);
+        foreach (int row in now.Installing)
+        {
+            _items[row].Installing(now.InstallTime, _cardRows.ContainsValue(row));
+        }
+
+        // WHY the check of the button: after "Stop" the line says that the run is stopping.
+        if (StopButton.IsEnabled || now.Phase == RunPhase.Ending)
+        {
+            UpdateStatus.Text = RunText.Status(now, row => _items[row].Name);
+        }
     }
 
     private void OnUpdateEvent(UpdateEvent e)
@@ -328,6 +366,12 @@ public sealed partial class DriversPage
                 break;
             case DownloadFinished f:
                 _items[f.Index].Wait(Strings.Get("Item_Downloaded"));
+                break;
+            case DownloadJoined j:
+                _items[j.Index].Wait(Strings.Get("Item_SameFile"));
+                break;
+            case NotGoingIn n:
+                _items[n.Index].Wait(Strings.Get("Item_NotGoingIn"));
                 break;
             case CopyStarted c:
                 _items[c.Index].Busy(Strings.Get("Item_Copying"));
@@ -348,21 +392,21 @@ public sealed partial class DriversPage
                 _items[w.Index].Wait(Strings.Get("Item_WaitingForDownloads"));
                 break;
             case CatalogBusyWait q:
-                _items[q.Index].Busy(RunText.CatalogWait(q.Wait));
+                // WHY no bar: nothing happens to it until then.
+                _items[q.Index].Wait(RunText.CatalogWait(q.Wait));
                 break;
             case InstallStarted s:
-                ShowInstalling(s.Index);
+                BringIntoView(s.Index);
                 break;
+            case GpuInstallStarted s when CardRow(s.Device) is { } card:
+                BringIntoView(card);
+                break;
+            case WaitingForDevices w:
+                foreach (int row in w.Indices)
+                {
+                    _items[row].Wait(Strings.Get("Item_WaitingForDevice"));
+                }
 
-            // The audio driver of an AMD package has no row before its entry: the card's own row stands for it.
-            case GpuInstallStarted s when (CardRow(s.Device) ?? CardRow(null)) is { } card:
-                ShowInstalling(card);
-                break;
-            case GpuOptionsStarted when StopButton.IsEnabled:
-                UpdateStatus.Text = Strings.Get("Options_Running");
-                break;
-            case LookingForMore when StopButton.IsEnabled:
-                UpdateStatus.Text = Strings.Get("Update_LookingForMore");
                 break;
             case MoreFound m:
                 foreach (var item in m.Items)
@@ -370,24 +414,18 @@ public sealed partial class DriversPage
                     _items.Add(UpdateItem.From(item));
                 }
 
-                ShowRowCount();
                 break;
             case EntryRecorded r:
                 if (r.Index == _items.Count)
                 {
                     _items.Add(UpdateItem.From(r.Entry));
-                    ShowRowCount();
                 }
 
                 _items[r.Index].Done(r.Entry);
-                UpdateProgress.Value = Math.Min(UpdateProgress.Maximum, UpdateProgress.Value + 1);
-
-                // WHY: "Installing X..." must not stay up once X is done; a disabled Stop means "Stopping..." is shown.
-                if (r.Index == _installing && StopButton.IsEnabled)
-                {
-                    UpdateStatus.Text = Strings.Get("Update_Working");
-                }
-
+                break;
+            case RunEnding:
+                // Nothing goes in any more, so there is nothing left to stop.
+                StopButton.IsEnabled = false;
                 break;
             case RestorePointStarted or RestorePointOff or RestorePointTurningOn or RestorePointReady or RestorePointReused or RestorePointSkipped:
                 _withoutRestorePoint |= e is RestorePointSkipped;
@@ -403,32 +441,10 @@ public sealed partial class DriversPage
         }
     }
 
-    /// <summary>The row of a graphics card, or, with null, of the last one installed.</summary>
-    private int? CardRow(Device? device) => device is null
-        ? (_cardRows.ContainsValue(_installing) ? _installing : null)
-        : _cardRows.TryGetValue(device.InstanceId, out int row) ? row : null;
+    private int? CardRow(Device device) => _cardRows.TryGetValue(device.InstanceId, out int row) ? row : null;
 
-    private void ShowInstalling(int index)
-    {
-        _items[index].Busy(Strings.Get("Item_Installing"));
-
-        // WHY the check of the button: after "Stop" the line says that the run is stopping. WHY counted by what is done: the
-        // packages go in as they are ready, not from top to bottom.
-        if (StopButton.IsEnabled)
-        {
-            UpdateStatus.Text = Strings.Format("Update_Installing", (int)UpdateProgress.Value + 1, _items.Count, _items[index].Name);
-        }
-
-        _installing = index;
+    private void BringIntoView(int index) =>
         (UpdateList.ContainerFromIndex(index) as FrameworkElement)?.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.5 });
-    }
-
-    /// <summary>The run got more rows than it was planned with.</summary>
-    private void ShowRowCount()
-    {
-        UpdateTitle.Text = Strings.Count("Update_Title", _items.Count);
-        UpdateProgress.Maximum = _items.Count;
-    }
 
     /// <summary>
     /// After a run: what failed first, then what needs a look, then the graphics card that still waits, then what is in.
@@ -560,7 +576,7 @@ public sealed partial class DriversPage
     /// <param name="ended">False when the run broke off with an error: what it changed is not known, so only a new scan helps.</param>
     private void ShowSummaryButtons(bool rebootRequired, bool ended)
     {
-        UpdateProgress.Opacity = 0;
+        UpdateProgress.End();
         StopButton.Visibility = Visibility.Collapsed;
         RestartButton.Visibility = rebootRequired ? Visibility.Visible : Visibility.Collapsed;
         DoneButton.Visibility = ended ? Visibility.Visible : Visibility.Collapsed;

@@ -862,8 +862,52 @@ public sealed class UpdaterRunTests : IDisposable
 
         Assert.Equal(["install Device 1", "install Device 2"], windows.Installs);
         Assert.Equal(2, outcome.Entries.Count);
-        Assert.Equal(1, Assert.Single(events.All.OfType<MoreFound>()).FirstIndex);
+
+        // The second one is empty: the run has looked once more and found nothing.
+        Assert.Equal([1, 0], events.All.OfType<MoreFound>().Select(m => m.Items.Count));
+        Assert.Equal(1, events.All.OfType<MoreFound>().First().FirstIndex);
         Assert.Equal(1, events.All.OfType<EntryRecorded>().Last().Index);
+    }
+
+    /// <summary>A long install runs, and another package fails meanwhile: its row must not look busy until its turn comes.</summary>
+    [Fact]
+    public async Task WhatDoesNotGoIn_IsSaidAtOnce()
+    {
+        var (first, lost, refused) = (Item(Device(1)), Item(Device(2)), Item(Device(3)));
+        var events = new Events();
+        IReadOnlyList<UpdateEvent> duringTheInstall = [];
+        var windows = new FakeWindows(first.Device, lost.Device, refused.Device)
+        {
+            PrepareAnswer = d => d.FriendlyName == "Device 3" ? throw new InvalidOperationException("bad signature") : (new VerifiedPackage("C:\\work\\a.inf", first.Best!, "C:\\work"), null),
+            OnInstall = () =>
+            {
+                Assert.True(SpinWait.SpinUntil(() => { lock (events.All) { return events.All.OfType<NotGoingIn>().Count() == 2; } }, TimeSpan.FromSeconds(10)));
+                lock (events.All)
+                {
+                    duringTheInstall = [.. events.All];
+                }
+            },
+        };
+
+        var outcome = await Run(
+            [first, lost, refused],
+            Downloads(Task.FromResult(Fetched(first)), Task.FromException<Updater.Fetched>(new IOException("lost")), Task.FromResult(Fetched(refused))),
+            windows,
+            events: events);
+
+        Assert.Equal([new NotGoingIn(1, "lost"), new NotGoingIn(2, "bad signature")], duringTheInstall.OfType<NotGoingIn>().OrderBy(n => n.Index));
+        Assert.Equal(["lost", "bad signature"], outcome.Entries.Skip(1).Select(e => e.Message));
+    }
+
+    [Fact]
+    public async Task ADeviceThatIsGone_IsWaitedForAloud()
+    {
+        var item = Item(Device(1));
+        var events = new Events();
+
+        await Run([item], Downloads(Task.FromResult(Fetched(item))), new FakeWindows(), events: events);
+
+        Assert.Equal([0], Assert.Single(events.All.OfType<WaitingForDevices>()).Indices);
     }
 
     [Fact]
@@ -944,6 +988,22 @@ public sealed class UpdaterRunTests : IDisposable
         // The card's own row comes after the drivers', the row of its part after all the others.
         Assert.Equal(["Device 1", "Device 2", "card", "sound of the card"], outcome.Entries.Select(e => e.DeviceName));
         Assert.Equal([2, 3], events.All.OfType<EntryRecorded>().Where(e => e.Entry.Source == "maker").Select(e => e.Index));
+        Assert.Equal(2, Assert.Single(events.All.OfType<CardFinished>()).Index);
+        Assert.True(events.All.FindIndex(e => e is CardFinished) > events.All.FindLastIndex(e => e is EntryRecorded { Entry.Source: "maker" }));
+    }
+
+    /// <summary>The screen adds a row for every entry and every driver found, and the numbers of both must fit together.</summary>
+    [Fact]
+    public async Task WhatIsFoundAfterACard_GetsTheRowsAfterTheCardsParts()
+    {
+        var found = Item(Device(1));
+        var windows = new FakeWindows(found.Device);
+        var events = new Events();
+
+        await Run([], Downloads(), windows, events: events, more: More(false, [found]), cards: new Card(windows, Task.CompletedTask));
+
+        Assert.Equal(2, events.All.OfType<MoreFound>().First().FirstIndex);
+        Assert.Equal([0, 1, 2], events.All.OfType<EntryRecorded>().Select(e => e.Index));
     }
 
     [Fact]
