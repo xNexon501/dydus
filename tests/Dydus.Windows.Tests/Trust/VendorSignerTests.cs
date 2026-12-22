@@ -49,6 +49,20 @@ public sealed class VendorSignerTests
     }
 
     [Fact]
+    public void Amd_ChainThroughTheCrossCertificate_Fits_ButOnlyToTheRootWindowsStillTrusts()
+    {
+        // Sectigo's file with the R46 root, which AMD's issuer certificate points to, holds two cross-certificates (2026-12-22).
+        var chain = Chain("amd");
+        X509Certificate2[] userTrust = [chain[0], chain[1], Load("amd-crossroot"), Load("amd-oldroot")];
+        X509Certificate2[] aaa = [chain[0], chain[1], Load("amd-aaacrossroot"), Load("amd-aaaroot")];
+
+        Assert.Null(ExpectedSigner.Amd.Mismatch(userTrust));
+        Assert.NotNull(ExpectedSigner.Nvidia.Mismatch(userTrust));
+        Assert.NotNull(ExpectedSigner.Amd.Mismatch(aaa));
+        Assert.NotNull(ExpectedSigner.Amd.Mismatch(userTrust[..3]));
+    }
+
+    [Fact]
     public void EachVendorRefusesTheOthersInstaller()
     {
         Assert.NotNull(ExpectedSigner.Nvidia.Mismatch(Chain("amd")));

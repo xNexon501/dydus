@@ -51,14 +51,23 @@ public sealed record ExpectedSigner(string CommonName, string Organization, stri
     /// <summary>
     /// AMD Software (Adrenalin) installers. Seen on 26.11.2 "-a.exe" (drivers.amd.com, 2026-11-30): leaf "Advanced
     /// Micro Devices" (O "Advanced Micro Devices", valid to 2027-04), issued by "Sectigo Public Code Signing CA R36",
-    /// root "Sectigo Public Code Signing Root R46". When AMD's next certificate chains to another root, this check
-    /// refuses the package until that root is seen and added here.
+    /// root "Sectigo Public Code Signing Root R46". WHY the second root: the issuer's certificate points to a file of Sectigo's
+    /// that also holds the R46 root cross-signed by "USERTrust RSA Certification Authority" (seen 2026-12-22), and which of the
+    /// two Windows picks depends on the certificates the machine has seen. WHY not the third one in that file, "AAA Certificate
+    /// Services": it is no longer in Microsoft's root program (list of 2026-11-07), so Windows does not trust a chain that ends
+    /// there. When AMD's next certificate chains to another root, this check refuses the package until that root is seen and
+    /// added here.
     /// </summary>
     public static ExpectedSigner Amd { get; } = new(
         "Advanced Micro Devices",
         "Advanced Micro Devices",
         CodeSigningEku,
-        new HashSet<string>(["CCBBF9E1485AF63CE47ABF8E9E648C2504FC319D"], StringComparer.OrdinalIgnoreCase));
+        new HashSet<string>(
+            [
+                "CCBBF9E1485AF63CE47ABF8E9E648C2504FC319D", // Sectigo Public Code Signing Root R46
+                "2B8F1B57330DBBA2D07A6C51F70EE90DDAB9AD8E", // USERTrust RSA Certification Authority
+            ],
+            StringComparer.OrdinalIgnoreCase));
 
     /// <summary>
     /// Dell's catalogs and its current Dell Update Packages. Seen on CatalogIndexPC.cab, the XPS 13 9340 catalog and two
