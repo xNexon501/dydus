@@ -10,6 +10,7 @@ using Dydus.Core.History;
 using Dydus.Core.Inf;
 using Dydus.Core.Settings;
 using Dydus.Engine;
+using Dydus.Sources.AppUpdate;
 using Dydus.Sources.Download;
 using Dydus.Sources.Oem;
 using Dydus.Windows;
@@ -69,6 +70,7 @@ internal static partial class Preview
         {
             Language = Value("--lang") switch { "pl" => UiLanguage.Polish, "en" => UiLanguage.English, _ => UiLanguage.Windows },
             Ignored = pc.Ignored,
+            UpdatingTo = rest.Contains("--updated") ? BackgroundCheck.RunningVersion.ToString() : rest.Contains("--not-updated") ? "99.0.0" : null,
         });
         EngineCalls.Replace(new EngineCalls
         {
@@ -105,6 +107,9 @@ internal static partial class Preview
             TakeRestart = () => rest.Contains("--restarted") || rest.Contains("--continue") ? Restarted(rest.Contains("--continue")) : null,
             RememberForRestart = (leftOut, _) => leftOut is not null,
             FindOldPackages = () => (12, 1_430_000_000),
+            LatestRelease = ct => LatestReleaseAsync(rest.Contains("--new-version"), ct),
+            DownloadUpdate = DownloadUpdateAsync,
+            StartInstaller = _ => { },
         });
         On = true;
         return true;
@@ -115,6 +120,25 @@ internal static partial class Preview
     private static Task Wait(double seconds, CancellationToken ct) => Task.Delay(TimeSpan.FromSeconds(seconds * _pace), ct);
 
     private static void Pause(double seconds) => Thread.Sleep(TimeSpan.FromSeconds(seconds * _pace));
+
+    private static async Task<AppRelease?> LatestReleaseAsync(bool newer, CancellationToken ct)
+    {
+        await Wait(1, ct);
+        var version = newer ? new AppVersion(99, 0, 0, []) : BackgroundCheck.RunningVersion;
+        return new AppRelease(version, $"v{version}", new Uri("https://github.com/xNexon501/dydus/releases"), DateTimeOffset.Now);
+    }
+
+    private static async Task<string> DownloadUpdateAsync(AppRelease release, IProgress<DownloadProgress> progress)
+    {
+        const long Total = 90_000_000;
+        for (int i = 0; i <= 20; i++)
+        {
+            progress.Report(new DownloadProgress(Total * i / 20, Total));
+            await Wait(0.5, CancellationToken.None);
+        }
+
+        return "";
+    }
 
     private static HistoryFile? OpenHistory(out string? error)
     {

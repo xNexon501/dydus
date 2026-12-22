@@ -1203,6 +1203,39 @@ Before anything is removed, a restore point is created, and right before each re
   <data name="About_ReleaseFailed" xml:space="preserve">
     <value>The check failed. Try again later.</value>
   </data>
+  <data name="AppUpdate_Title" xml:space="preserve">
+    <value>Update DYDUŚ to {0}?</value>
+  </data>
+  <data name="AppUpdate_Body" xml:space="preserve">
+    <value>You have {0}. DYDUŚ downloads the new version from GitHub, checks it, closes and opens again when it is installed. Your settings and history stay.</value>
+  </data>
+  <data name="AppUpdate_Update" xml:space="preserve">
+    <value>Update</value>
+  </data>
+  <data name="AppUpdate_WhatsNew" xml:space="preserve">
+    <value>What's new</value>
+  </data>
+  <data name="AppUpdate_OpenPage" xml:space="preserve">
+    <value>Open the page</value>
+  </data>
+  <data name="AppUpdate_Line" xml:space="preserve">
+    <value>DYDUŚ {0} is available.</value>
+  </data>
+  <data name="AppUpdate_Busy" xml:space="preserve">
+    <value>Not now: a driver update, rollback, device fix or work on a driver folder is still running. Update DYDUŚ when it ends.</value>
+  </data>
+  <data name="AppUpdate_Failed" xml:space="preserve">
+    <value>DYDUŚ was not updated: {0} You can download the new version yourself: {1}</value>
+  </data>
+  <data name="AppUpdate_Done" xml:space="preserve">
+    <value>DYDUŚ was updated to {0}.</value>
+  </data>
+  <data name="AppUpdate_NotDone" xml:space="preserve">
+    <value>DYDUŚ {0} was not installed, you still have {1}. Try again, or download it from the page.</value>
+  </data>
+  <data name="About_UpdateTo" xml:space="preserve">
+    <value>Update to {0}</value>
+  </data>
   <data name="Portable_InstallButton.Content" xml:space="preserve">
     <value>Install</value>
   </data>
@@ -2453,9 +2486,6 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   </data>
   <data name="About_OpenLink.Content" xml:space="preserve">
     <value>Open in browser</value>
-  </data>
-  <data name="About_OpenRelease.Content" xml:space="preserve">
-    <value>Open the page</value>
   </data>
   <data name="About_ReleaseOffline" xml:space="preserve">
     <value>No internet connection.</value>

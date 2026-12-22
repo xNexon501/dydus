@@ -112,6 +112,7 @@ public sealed partial class DriversPage : Page
 
         CloseOldMessages();
         var steps = ShowScanSteps();
+        FindNewRelease(steps.View);
         using var cancel = new CancellationTokenSource();
         _cancel = cancel;
         Task<bool>? cardCheck = null;
@@ -331,6 +332,7 @@ public sealed partial class DriversPage : Page
     {
         ErrorBar.IsOpen = false;
         ReportBar.IsOpen = false;
+        AppUpdatedBar.IsOpen = false;
         if (WarningBar.IsOpen)
         {
             WarningBar.Message = _startWarning;

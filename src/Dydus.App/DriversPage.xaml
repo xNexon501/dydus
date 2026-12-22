@@ -109,6 +109,11 @@
             <InfoBar x:Name="WarningBar" Visibility="{x:Bind WarningBar.IsOpen, Mode=OneWay}" Severity="Warning" IsOpen="False" IsClosable="True" Margin="0,0,0,12" />
             <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Severity="Error" IsOpen="False" IsClosable="True" Margin="0,0,0,12" />
             <InfoBar x:Name="ReportBar" Visibility="{x:Bind ReportBar.IsOpen, Mode=OneWay}" Severity="Success" IsOpen="False" IsClosable="True" Margin="0,0,0,12" />
+            <InfoBar x:Name="AppUpdatedBar" Visibility="{x:Bind AppUpdatedBar.IsOpen, Mode=OneWay}" IsOpen="False" IsClosable="True" Margin="0,0,0,12">
+                <InfoBar.ActionButton>
+                    <Button x:Name="AppUpdatedButton" Click="OnAppUpdatedClick" />
+                </InfoBar.ActionButton>
+            </InfoBar>
         </StackPanel>
 
         <!-- Start: nothing happens until the user clicks. -->
@@ -218,6 +223,15 @@
                     <StackPanel MaxWidth="{StaticResource PageMaxWidth}">
                         <!-- Results of a folder or of Acer's driver pack: only their packages were compared. -->
                         <InfoBar x:Name="SourceBar" Visibility="{x:Bind SourceBar.IsOpen, Mode=OneWay}" Margin="0,0,0,12" Severity="Informational" IsOpen="False" IsClosable="False" />
+
+                        <!-- A newer DYDUŚ. WHY above the list, unlike the offer below it: one line, and an old updater may miss drivers. -->
+                        <InfoBar x:Name="AppUpdateBar" Visibility="{x:Bind AppUpdateBar.IsOpen, Mode=OneWay}" Margin="0,0,0,12" Severity="Informational" IsOpen="False" IsClosable="True"
+                                 CloseButtonClick="OnAppUpdateCloseClick">
+                            <InfoBar.ActionButton>
+                                <Button x:Name="AppUpdateButton" Click="OnAppUpdateClick" />
+                            </InfoBar.ActionButton>
+                            <ProgressBar x:Name="AppUpdateProgress" Visibility="Collapsed" Maximum="1" Margin="0,0,16,16" />
+                        </InfoBar>
 
                         <StackPanel x:Name="OfflinePanel" Visibility="Collapsed" Spacing="12" MaxWidth="520" Margin="0,48,0,24">
                             <FontIcon Glyph="&#xEB5E;" FontSize="48" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

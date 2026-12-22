@@ -18,7 +18,7 @@ public class NotificationActionTests
         NotificationAction.InstallGraphicsCard(_card),
         NotificationAction.SkipGraphicsCard(_card),
         NotificationAction.IgnoreGraphicsCard(_card),
-        new NotificationAction(NotificationActionKind.OpenRelease),
+        new NotificationAction(NotificationActionKind.UpdateApp),
         new NotificationAction(NotificationActionKind.SkipRelease, Release: new AppVersion(1, 2, 3, [])),
         new NotificationAction(NotificationActionKind.NeverNotifyRelease));
 
@@ -26,6 +26,10 @@ public class NotificationActionTests
     [MemberData(nameof(Actions))]
     public void Arguments_ParseBack(NotificationAction action) =>
         Assert.Equal(action, NotificationAction.Parse(Dict(action)));
+
+    [Fact]
+    public void Parse_ReleaseNotificationOfAnOlderVersion_StillWorks() =>
+        Assert.Equal(new NotificationAction(NotificationActionKind.UpdateApp), NotificationAction.Parse(Dict(("action", "open-release"))));
 
     [Fact]
     public void Arguments_OnlySafeCharacters()

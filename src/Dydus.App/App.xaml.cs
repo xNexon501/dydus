@@ -29,25 +29,34 @@ public partial class App : Application
                 root.RequestedTheme = theme;
             }
 
+            ShowAppUpdated(window);
             ShowAfterRestart(window);
             return;
         }
 
 #endif
-        Program.OnStartedAgain(tab => window.DispatcherQueue.TryEnqueue(() => window.OnStartedAgain(tab)));
-        if (Program.StartTab is { } tab)
+        Program.OnStartedAgain(request => window.DispatcherQueue.TryEnqueue(() => window.OnStartedAgain(request)));
+        ShowAppUpdated(window);
+        if (Program.Request is { } request)
         {
             // Deferred: the window shows first, then the check starts in it.
-            window.DispatcherQueue.TryEnqueue(() => window.CheckFromNotification(tab));
+            window.DispatcherQueue.TryEnqueue(() => window.OpenFromNotification(request));
             _ = Task.Run(AfterRestart.DeleteTask);
         }
-
         else
         {
             ShowAfterRestart(window);
         }
 
         _ = Task.Run(CleanUp);
+    }
+
+    private static void ShowAppUpdated(MainWindow window)
+    {
+        if (AppUpdate.TakeOutcome() is { } outcome)
+        {
+            window.ShowAppUpdated(outcome);
+        }
     }
 
     /// <summary>
@@ -64,7 +73,7 @@ public partial class App : Application
 
     /// <summary>
     /// Best effort, in the background: DYDUŚ's folders get their mark, and what is no longer needed goes: the installer a
-    /// portable app's "Install" downloaded (it may still run, then it stays until the next start), and the old unpacked copies
+    /// portable app's "Install" or an update downloaded (it may still run, then it stays until the next start), and the old unpacked copies
     /// of the portable app, and what an interrupted run left.
     /// </summary>
     private static void CleanUp()

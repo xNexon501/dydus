@@ -19,6 +19,9 @@ public static class BackgroundCommands
 
     public const string GraphicsCard = "graphics-card";
 
+    /// <summary>A click on the notification about a new DYDUŚ: the app looks for it itself and asks whether to update.</summary>
+    public const string UpdateApp = "--update-app";
+
     /// <summary>
     /// The CLI's folder inside the installed app's folder. WHY a folder of its own: <c>dydus.exe</c> (CLI) and
     /// <c>Dydus.exe</c> (app) are the same file name on Windows, so they can't share one folder.
@@ -48,26 +51,34 @@ public static class BackgroundCommands
 
     /// <summary>
     /// Reads the app's command line arguments (without the program name): exactly <see cref="InstallFound"/> and
-    /// one of the two tab words, else null (a normal start). WHY this strict: anything that starts the app can pass
-    /// arguments, and these start a check without another click.
+    /// one of the two tab words, or <see cref="UpdateApp"/> alone, else null (a normal start). WHY this strict: anything that
+    /// starts the app can pass arguments, and these start a check without another click. WHY no version in it: the app offers
+    /// what GitHub says, not what a command line says.
     /// </summary>
-    public static InstallFoundTab? ParseAppArguments(IReadOnlyList<string> arguments)
+    public static StartRequest? ParseAppArguments(IReadOnlyList<string> arguments)
     {
         ArgumentNullException.ThrowIfNull(arguments);
         return arguments switch
         {
-            [InstallFound, Drivers] => InstallFoundTab.Drivers,
-            [InstallFound, GraphicsCard] => InstallFoundTab.GraphicsCard,
+            [InstallFound, Drivers] => StartRequest.Drivers,
+            [InstallFound, GraphicsCard] => StartRequest.GraphicsCard,
+            [UpdateApp] => StartRequest.AppUpdate,
             _ => null,
         };
     }
 }
 
-/// <summary>The tab "Show updates" opens.</summary>
-public enum InstallFoundTab
+/// <summary>What a click on a notification starts the app for.</summary>
+public enum StartRequest
 {
+    /// <summary>"Show updates": the check on the Drivers tab.</summary>
     Drivers,
+
+    /// <summary>The same on the Graphics card tab.</summary>
     GraphicsCard,
+
+    /// <summary>The question whether to update DYDUŚ itself.</summary>
+    AppUpdate,
 }
 
 /// <summary>Which rows "Show updates" ticks in the app's own check results.</summary>

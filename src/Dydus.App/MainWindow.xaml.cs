@@ -173,18 +173,29 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// A start with <c>--install-found</c>: opens that tab and starts its check (the click on "Show updates" in the
-    /// notification was the user's click). Not while anything runs or a question is open: the window is then only
-    /// shown.
+    /// A start from a notification: opens the tab it is about and starts its check (the click on the notification was the
+    /// user's click). Not while a question is open, and no driver check while anything runs: the window is then only shown.
     /// </summary>
-    internal void CheckFromNotification(InstallFoundTab tab)
+    internal void OpenFromNotification(StartRequest request)
     {
-        if (Activity.Busy || Dialogs.AnyOpen || DriversView.IsChecking || GpuView.IsChecking || GpuView.IsRunning)
+        if (Dialogs.AnyOpen)
         {
             return;
         }
 
-        if (tab == InstallFoundTab.Drivers)
+        if (request == StartRequest.AppUpdate)
+        {
+            Navigation.SelectedItem = AboutItem;
+            AboutView.OfferUpdate();
+            return;
+        }
+
+        if (Activity.Busy || DriversView.IsChecking || GpuView.IsChecking || GpuView.IsRunning)
+        {
+            return;
+        }
+
+        if (request == StartRequest.Drivers)
         {
             Navigation.SelectedItem = DriversItem;
             DriversView.CheckFromNotification();
@@ -196,6 +207,8 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    internal void ShowAppUpdated(AppUpdateOutcome outcome) => DriversView.ShowAppUpdated(outcome);
+
     /// <summary>Not when the user has already started something: their click comes first.</summary>
     internal void ShowAfterRestart(RestartSummary summary)
     {
@@ -205,8 +218,8 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    /// <summary>DYDUŚ was started again while this window is open: show it, and start a notification's check.</summary>
-    internal void OnStartedAgain(InstallFoundTab? tab)
+    /// <summary>DYDUŚ was started again while this window is open: show it, and do what a notification asks for.</summary>
+    internal void OnStartedAgain(StartRequest? request)
     {
         if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
         {
@@ -214,9 +227,9 @@ public sealed partial class MainWindow : Window
         }
 
         Activate();
-        if (tab is { } open)
+        if (request is { } open)
         {
-            CheckFromNotification(open);
+            OpenFromNotification(open);
         }
     }
 

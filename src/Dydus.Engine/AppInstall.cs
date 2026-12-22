@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using Dydus.Core.Drivers;
 using Dydus.Sources;
 using Dydus.Sources.AppUpdate;
 using Dydus.Sources.Download;
@@ -8,36 +9,54 @@ using Dydus.Windows;
 namespace Dydus.Engine;
 
 /// <summary>
-/// The portable app's "Install": downloads the latest release's installer and starts it. The installer waits for this
-/// app to close, installs into Program Files and starts the installed app. Needs an elevated process.
+/// The portable app's "Install" and the installed app's update: downloads a release's installer and starts it. The installer
+/// waits for this app to close, installs into Program Files and starts the installed app. Needs an elevated process.
 /// </summary>
 public static class AppInstall
 {
     /// <summary>Under the admin-only <see cref="SecureDirectory.Root"/>: one folder per download.</summary>
     private const string FolderName = "installer";
 
-    /// <summary>Whether <paramref name="ex"/> is one of the errors <see cref="DownloadAsync"/> and <see cref="Start"/> report.</summary>
+    /// <summary>Whether <paramref name="ex"/> is one of the errors the downloads and <see cref="Start"/> report.</summary>
     public static bool IsError(Exception ex) =>
         ex is SourceException or PackageDownloadException or IOException or UnauthorizedAccessException or Win32Exception;
 
-    /// <summary>Downloads the installer of the latest release and returns its path.</summary>
+    /// <summary>The latest release on GitHub; null when none has been published yet.</summary>
+    /// <exception cref="SourceException">GitHub could not be asked.</exception>
+    public static async Task<AppRelease?> LatestAsync(CancellationToken ct)
+    {
+        using var source = new AppReleaseSource();
+        return await source.GetLatestAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>For the portable app: downloads the installer of the latest release and returns its path.</summary>
     /// <exception cref="SourceException">
     /// No release yet, GitHub could not be asked, the release is older than this app, or it has no usable installer.
     /// </exception>
     /// <exception cref="PackageDownloadException">The download failed or the file is not the one GitHub described.</exception>
     /// <exception cref="IOException">The download folder could not be made.</exception>
     /// <exception cref="UnauthorizedAccessException">The same.</exception>
-    public static async Task<string> DownloadAsync(IProgress<DownloadProgress>? progress, CancellationToken ct)
-    {
-        AppRelease? release;
-        using (var source = new AppReleaseSource())
-        {
-            release = await source.GetLatestAsync(ct).ConfigureAwait(false);
-        }
+    public static async Task<string> DownloadLatestAsync(IProgress<DownloadProgress>? progress, CancellationToken ct) =>
+        await DownloadAsync(
+            AppInstallerDownload.For(
+                await LatestAsync(ct).ConfigureAwait(false) ?? throw new SourceException("No release has been published yet."),
+                BackgroundCheck.RunningVersion),
+            progress,
+            ct).ConfigureAwait(false);
 
-        var download = AppInstallerDownload.For(
-            release ?? throw new SourceException("No release has been published yet."),
-            BackgroundCheck.RunningVersion);
+    /// <summary>
+    /// For the installed app: downloads the installer of <paramref name="release"/> and returns its path. WHY not of whatever is
+    /// the latest by now: the user said yes to this version.
+    /// </summary>
+    /// <exception cref="SourceException">The release is not newer than this app, or it has no usable installer.</exception>
+    /// <exception cref="PackageDownloadException">The download failed or the file is not the one GitHub described.</exception>
+    /// <exception cref="IOException">The download folder could not be made.</exception>
+    /// <exception cref="UnauthorizedAccessException">The same.</exception>
+    public static async Task<string> DownloadUpdateAsync(AppRelease release, IProgress<DownloadProgress>? progress, CancellationToken ct) =>
+        await DownloadAsync(AppInstallerDownload.For(release, BackgroundCheck.RunningVersion, update: true), progress, ct).ConfigureAwait(false);
+
+    private static async Task<string> DownloadAsync(PackageDownload download, IProgress<DownloadProgress>? progress, CancellationToken ct)
+    {
         DeleteDownloaded();
 
         // WHY an admin-only folder: the file is run elevated; in a folder the user can write, anything running as

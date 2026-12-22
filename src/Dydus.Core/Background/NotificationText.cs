@@ -101,14 +101,14 @@ public sealed class NotificationText
             : new NotificationContent("Graphics card driver update available", $"{update.DeviceName}: version {update.Version}", [Show(1), "Skip this version", "Ignore"]);
     }
 
-    /// <summary>Buttons: Open release page, Skip this version, Never notify.</summary>
+    /// <summary>Buttons: Show update, Skip this version, Never notify.</summary>
     public NotificationContent Release(AppVersion latest, AppVersion running)
     {
         ArgumentNullException.ThrowIfNull(latest);
         ArgumentNullException.ThrowIfNull(running);
         return _polish
-            ? new NotificationContent($"Dostępna nowa wersja {ProductInfo.Name}: {latest}", $"Masz wersję {running}.", ["Otwórz stronę wydania", "Pomiń tę wersję", "Nigdy nie powiadamiaj"])
-            : new NotificationContent($"{ProductInfo.Name} {latest} is available", $"You have version {running}.", ["Open release page", "Skip this version", "Never notify"]);
+            ? new NotificationContent($"Dostępna nowa wersja {ProductInfo.Name}: {latest}", $"Masz wersję {running}.", [Show(1), "Pomiń tę wersję", "Nigdy nie powiadamiaj"])
+            : new NotificationContent($"{ProductInfo.Name} {latest} is available", $"You have version {running}.", [Show(1), "Skip this version", "Never notify"]);
     }
 
     /// <summary>What to call a device in the notification, the same words as in the app's results.</summary>

@@ -1,7 +1,5 @@
-using System.Globalization;
 using Dydus.Core;
 using Dydus.Engine;
-using Dydus.Sources.Download;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -13,8 +11,6 @@ namespace Dydus.App;
 /// </summary>
 internal static class PortableInstall
 {
-    private static bool _running;
-
     /// <summary>
     /// This is the portable app: one exe that carries its files (it ships no notifier, so no background check).
     /// WHY not "no notifier next to it": a development build run from its own folder has none either, and must not
@@ -33,72 +29,25 @@ internal static class PortableInstall
 
     private static string ReleasesPage => ProductInfo.RepositoryUrl + "/releases";
 
-    /// <summary>
-    /// Asks, downloads the latest release's installer (progress shown through <paramref name="status"/>), starts it and
-    /// closes the app; the installer waits for that, installs, and opens the installed DYDUŚ.
-    /// </summary>
+    /// <summary>The install, from the question to the start of the installer (<see cref="SetupRun"/>).</summary>
     /// <returns>An error to show, or null: cancelled, already running, or the app is closing.</returns>
-    public static async Task<string?> RunAsync(XamlRoot root, Action<string> status)
+    public static Task<string?> RunAsync(XamlRoot root, Action<string> status)
     {
         ArgumentNullException.ThrowIfNull(status);
-        if (_running || Dialogs.AnyOpen)
-        {
-            return null;
-        }
-
-        if (!Activity.CanExit)
-        {
-            return Strings.Get("Portable_Busy");
-        }
-
-        _running = true;
-        try
-        {
-            var dialog = Dialogs.Create(
-                root,
-                Strings.Get("Portable_ConfirmTitle"),
-                Dialogs.Text(Strings.Get("Portable_ConfirmBody")),
-                Strings.Get("Portable_Install"),
-                null,
-                Strings.Get("Dialog_Cancel"));
-            dialog.DefaultButton = ContentDialogButton.Primary;
-            if (await Dialogs.ShowAsync(dialog) != ContentDialogResult.Primary)
-            {
-                return null;
-            }
-
-            status(Strings.Get("Portable_Downloading"));
-            var progress = new Progress<DownloadProgress>(p => status(Describe(p)));
-            string installer = await Task.Run(() => AppInstall.DownloadAsync(progress, CancellationToken.None));
-
-            // WHY checked again: an update may have been started during the download, and the installer would wait
-            // for it and then give up.
-            if (!Activity.CanExit)
-            {
-                return Strings.Get("Portable_Busy");
-            }
-
-            status(Strings.Get("Portable_Starting"));
-            AppInstall.Start(installer);
-            Application.Current.Exit();
-            return null;
-        }
-        catch (Exception ex) when (AppInstall.IsError(ex))
-        {
-            return Strings.Format("Portable_Failed", ex.Message, ReleasesPage);
-        }
-        finally
-        {
-            _running = false;
-        }
-    }
-
-    private static string Describe(DownloadProgress progress)
-    {
-        var culture = CultureInfo.CurrentCulture;
-        string done = (progress.Bytes / 1048576.0).ToString("0", culture);
-        return progress.TotalBytes is { } total
-            ? Strings.Format("Portable_Progress", done, (total / 1048576.0).ToString("0", culture))
-            : Strings.Format("Portable_ProgressNoTotal", done);
+        var question = Dialogs.Create(
+            root,
+            Strings.Get("Portable_ConfirmTitle"),
+            Dialogs.Text(Strings.Get("Portable_ConfirmBody")),
+            Strings.Get("Portable_Install"),
+            null,
+            Strings.Get("Dialog_Cancel"));
+        question.DefaultButton = ContentDialogButton.Primary;
+        return SetupRun.RunAsync(
+            question,
+            Strings.Get("Portable_Busy"),
+            progress => AppInstall.DownloadLatestAsync(progress, CancellationToken.None),
+            () => { },
+            message => Strings.Format("Portable_Failed", message, ReleasesPage),
+            s => status(s.Text));
     }
 }

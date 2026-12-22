@@ -17,7 +17,8 @@ public enum NotificationActionKind
 
     IgnoreGraphicsCard,
 
-    OpenRelease,
+    /// <summary>"Show update" (or a click on the body) on the notification about a new DYDUŚ.</summary>
+    UpdateApp,
 
     SkipRelease,
 
@@ -53,7 +54,9 @@ public sealed record NotificationAction(NotificationActionKind Kind, string? Dev
         [NotificationActionKind.InstallGraphicsCard] = "install-graphics-card",
         [NotificationActionKind.SkipGraphicsCard] = "skip-graphics-card",
         [NotificationActionKind.IgnoreGraphicsCard] = "ignore-graphics-card",
-        [NotificationActionKind.OpenRelease] = "open-release",
+
+        // WHY this word: notifications that DYDUŚ 0.7.1 and older left in the notification center still carry it.
+        [NotificationActionKind.UpdateApp] = "open-release",
         [NotificationActionKind.SkipRelease] = "skip-release",
         [NotificationActionKind.NeverNotifyRelease] = "never-notify-release",
     };

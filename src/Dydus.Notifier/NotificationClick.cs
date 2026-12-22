@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text.Json;
-using Dydus.Core;
 using Dydus.Core.Background;
 using Dydus.Engine;
 
@@ -10,12 +9,6 @@ namespace Dydus.Notifier;
 /// <summary>A click on a notification or one of its buttons.</summary>
 internal static class NotificationClick
 {
-    /// <summary>
-    /// WHY "latest" and not the release the notification named: a fixed page of this project needs no check, and it
-    /// shows the newest release, the one to install anyway.
-    /// </summary>
-    private const string ReleasePage = ProductInfo.RepositoryUrl + "/releases/latest";
-
     public static NotifierExit Handle(IDictionary<string, string> arguments)
     {
         if (NotificationAction.Parse(new Dictionary<string, string>(arguments, StringComparer.Ordinal)) is not { } action)
@@ -26,11 +19,11 @@ internal static class NotificationClick
         switch (action.Kind)
         {
             case NotificationActionKind.InstallDrivers:
-                return StartApp(BackgroundCommands.Drivers);
+                return StartApp(BackgroundCommands.InstallFound, BackgroundCommands.Drivers);
             case NotificationActionKind.InstallGraphicsCard:
-                return StartApp(BackgroundCommands.GraphicsCard);
-            case NotificationActionKind.OpenRelease:
-                return Open(ReleasePage);
+                return StartApp(BackgroundCommands.InstallFound, BackgroundCommands.GraphicsCard);
+            case NotificationActionKind.UpdateApp:
+                return StartApp(BackgroundCommands.UpdateApp);
             default:
                 return Change(action);
         }
@@ -59,8 +52,8 @@ internal static class NotificationClick
         }
     }
 
-    /// <summary>Starts the app next to the notifier with <c>--install-found &lt;tab&gt;</c>.</summary>
-    private static NotifierExit StartApp(string tab)
+    /// <summary>Starts the app next to the notifier with one of the <see cref="BackgroundCommands"/>.</summary>
+    private static NotifierExit StartApp(params string[] arguments)
     {
         string app = Path.Combine(AppContext.BaseDirectory, BackgroundCommands.AppFileName);
         if (!File.Exists(app))
@@ -71,16 +64,11 @@ internal static class NotificationClick
         // WHY the shell: the app's manifest asks for admin rights, and only ShellExecute shows the UAC prompt for it
         // (CreateProcess fails with ERROR_ELEVATION_REQUIRED).
         var start = new ProcessStartInfo(app) { UseShellExecute = true };
-        start.ArgumentList.Add(BackgroundCommands.InstallFound);
-        start.ArgumentList.Add(tab);
-        return Start(start);
-    }
+        foreach (string argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
 
-    /// <summary>Opens a page in the user's browser. The notifier isn't elevated, so neither is the browser.</summary>
-    private static NotifierExit Open(string url) => Start(new ProcessStartInfo(url) { UseShellExecute = true });
-
-    private static NotifierExit Start(ProcessStartInfo start)
-    {
         try
         {
             Process.Start(start)?.Dispose();

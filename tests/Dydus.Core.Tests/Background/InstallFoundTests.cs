@@ -5,9 +5,10 @@ namespace Dydus.Core.Tests.Background;
 public class InstallFoundTests
 {
     [Theory]
-    [InlineData("--install-found drivers", InstallFoundTab.Drivers)]
-    [InlineData("--install-found graphics-card", InstallFoundTab.GraphicsCard)]
-    public void ParseAppArguments_Accepted(string arguments, InstallFoundTab expected) =>
+    [InlineData("--install-found drivers", StartRequest.Drivers)]
+    [InlineData("--install-found graphics-card", StartRequest.GraphicsCard)]
+    [InlineData("--update-app", StartRequest.AppUpdate)]
+    public void ParseAppArguments_Accepted(string arguments, StartRequest expected) =>
         Assert.Equal(expected, BackgroundCommands.ParseAppArguments(Split(arguments)));
 
     [Theory]
@@ -20,6 +21,9 @@ public class InstallFoundTests
     [InlineData("--install-found drivers --yes")]
     [InlineData("drivers --install-found")]
     [InlineData("--install-found=drivers")]
+    [InlineData("--update-app 0.9.0")]
+    [InlineData("--update-app drivers")]
+    [InlineData("--Update-App")]
     public void ParseAppArguments_AnythingElseIsANormalStart(string arguments) =>
         Assert.Null(BackgroundCommands.ParseAppArguments(Split(arguments)));
 

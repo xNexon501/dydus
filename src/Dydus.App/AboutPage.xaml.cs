@@ -24,7 +24,7 @@ public sealed class InfoRow(string label, string value, bool startsGroup)
 public sealed partial class AboutPage : Page
 {
     private SystemReport? _report;
-    private Uri? _releasePage;
+    private AppRelease? _release;
     private string? _releaseError;
     private bool _loading;
 
@@ -143,20 +143,39 @@ public sealed partial class AboutPage : Page
     /// Asks GitHub for the latest release, only on this click. WHY it ignores the notification's "Skip this version"
     /// and "Never notify": those stop notifications; here the user asks.
     /// </summary>
-    private async void OnCheckReleaseClick(object sender, RoutedEventArgs e)
+    private async void OnCheckReleaseClick(object sender, RoutedEventArgs e) => await CheckReleaseAsync();
+
+    /// <summary>
+    /// A click on the notification about a new DYDUŚ: the same check, and the question right after it. WHY checked again: the
+    /// notification may be days old.
+    /// </summary>
+    internal async void OfferUpdate()
+    {
+        if (!CheckReleaseButton.IsEnabled || SetupRun.Running)
+        {
+            return;
+        }
+
+        await CheckReleaseAsync();
+        if (_release is not null && AppUpdate.CanInstall)
+        {
+            await UpdateAsync();
+        }
+    }
+
+    private async Task CheckReleaseAsync()
     {
         CheckReleaseButton.IsEnabled = false;
-        OpenReleaseButton.Visibility = Visibility.Collapsed;
+        ReleaseButtons.Visibility = Visibility.Collapsed;
         ReleaseText.Text = "";
         ToolTipService.SetToolTip(ReleaseText, null);
         ReleaseRing.IsActive = true;
         ReleaseRing.Visibility = Visibility.Visible;
-        _releasePage = null;
+        _release = null;
         _releaseError = null;
         try
         {
-            using var source = new AppReleaseSource();
-            var latest = await source.GetLatestAsync(CancellationToken.None);
+            var latest = await EngineCalls.Current.LatestRelease(CancellationToken.None);
             if (latest is null)
             {
                 ReleaseText.Text = Strings.Get("About_ReleaseNone");
@@ -165,8 +184,11 @@ public sealed partial class AboutPage : Page
             {
                 string date = latest.Published is { } published ? published.LocalDateTime.ToString("d", CultureInfo.CurrentCulture) : "?";
                 ReleaseText.Text = Strings.Format("About_ReleaseAvailable", ProductInfo.Name, latest.Version, date);
-                _releasePage = latest.PageUrl;
-                OpenReleaseButton.Visibility = Visibility.Visible;
+                _release = latest;
+                UpdateAppButton.Content = Strings.Format("About_UpdateTo", latest.Version);
+                UpdateAppButton.Visibility = AppUpdate.CanInstall ? Visibility.Visible : Visibility.Collapsed;
+                OpenReleaseButton.Content = Strings.Get(AppUpdate.CanInstall ? "AppUpdate_WhatsNew" : "AppUpdate_OpenPage");
+                ReleaseButtons.Visibility = Visibility.Visible;
             }
             else
             {
@@ -190,9 +212,45 @@ public sealed partial class AboutPage : Page
 
     private void OnOpenReleaseClick(object sender, RoutedEventArgs e)
     {
-        if (_releasePage is { } page)
+        if (_release is { } release)
         {
-            OpenPage(page);
+            OpenPage(release.PageUrl);
+        }
+    }
+
+    private async void OnUpdateAppClick(object sender, RoutedEventArgs e) => await UpdateAsync();
+
+    private async Task UpdateAsync()
+    {
+        if (_release is not { } release || SetupRun.Running)
+        {
+            return;
+        }
+
+        string found = ReleaseText.Text;
+        ErrorBar.IsOpen = false;
+        CheckReleaseButton.IsEnabled = UpdateAppButton.IsEnabled = false;
+        string? error;
+        try
+        {
+            error = await AppUpdate.RunAsync(XamlRoot, release, status =>
+            {
+                ReleaseText.Text = status.Text;
+                UpdateProgress.Visibility = Visibility.Visible;
+                UpdateProgress.IsIndeterminate = status.Done is null;
+                UpdateProgress.Value = status.Done ?? 0;
+            });
+        }
+        finally
+        {
+            CheckReleaseButton.IsEnabled = UpdateAppButton.IsEnabled = true;
+            UpdateProgress.Visibility = Visibility.Collapsed;
+            ReleaseText.Text = found;
+        }
+
+        if (error is not null)
+        {
+            ShowError(error);
         }
     }
 

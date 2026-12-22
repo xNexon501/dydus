@@ -82,7 +82,7 @@ public class AppSettingsTests
     [Fact]
     public void RoundTrip_KeepsEverything()
     {
-        var settings = AppSettings.Default with { Language = UiLanguage.Polish, SelectStorageDrivers = true, NvidiaChannel = GpuChannel.Studio, AmdChannel = GpuChannel.Optional, BackgroundOfferAnswered = true, InstallOfferAnswered = true };
+        var settings = AppSettings.Default with { Language = UiLanguage.Polish, SelectStorageDrivers = true, NvidiaChannel = GpuChannel.Studio, AmdChannel = GpuChannel.Optional, BackgroundOfferAnswered = true, InstallOfferAnswered = true, UpdatingTo = "0.7.3", ClosedRelease = "0.7.2" };
         settings = settings.Ignore(new IgnoredUpdate("PCI\\X\\1", "Zażółć \"X\"", null)).Ignore(new IgnoredUpdate("PCI\\Y\\1", "Y", "1.0.0.0"));
 
         string json = settings.Serialize();
@@ -95,6 +95,8 @@ public class AppSettingsTests
         Assert.Equal(GpuChannel.Optional, back.AmdChannel);
         Assert.True(back.BackgroundOfferAnswered);
         Assert.True(back.InstallOfferAnswered);
+        Assert.Equal("0.7.3", back.UpdatingTo);
+        Assert.Equal("0.7.2", back.ClosedRelease);
         Assert.Contains("\"language\": \"Polish\"", json, StringComparison.Ordinal);
     }
 
@@ -120,6 +122,8 @@ public class AppSettingsTests
         Assert.Equal(GpuChannel.Recommended, settings.AmdChannel);
         Assert.False(settings.BackgroundOfferAnswered);
         Assert.False(settings.InstallOfferAnswered);
+        Assert.Null(settings.UpdatingTo);
+        Assert.Null(settings.ClosedRelease);
     }
 
     [Fact]

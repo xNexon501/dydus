@@ -30,13 +30,13 @@ internal static class Toasts
 
         if (release is not null)
         {
-            var open = new NotificationAction(NotificationActionKind.OpenRelease);
+            var update = new NotificationAction(NotificationActionKind.UpdateApp);
             Show(
                 manager,
                 text.Release(release, running),
                 NotificationAction.ReleaseTag,
-                open,
-                [open, new NotificationAction(NotificationActionKind.SkipRelease, Release: release), new NotificationAction(NotificationActionKind.NeverNotifyRelease)]);
+                update,
+                [update, new NotificationAction(NotificationActionKind.SkipRelease, Release: release), new NotificationAction(NotificationActionKind.NeverNotifyRelease)]);
         }
     }
 

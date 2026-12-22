@@ -7,6 +7,8 @@ using Dydus.Core.History;
 using Dydus.Core.Inf;
 using Dydus.Core.Settings;
 using Dydus.Engine;
+using Dydus.Sources.AppUpdate;
+using Dydus.Sources.Download;
 using Dydus.Sources.MicrosoftCatalog;
 using Dydus.Sources.Oem;
 using Dydus.Windows;
@@ -120,6 +122,15 @@ internal sealed record EngineCalls
         var old = StoreCleaner.Find().Candidates.Where(c => c.Reason == CleanupReason.OlderVersion).ToList();
         return (old.Count, StoreCleanup.TotalSize(old));
     };
+
+    /// <summary>The latest release of DYDUŚ on GitHub; null when none has been published yet.</summary>
+    public Func<CancellationToken, Task<AppRelease?>> LatestRelease { get; init; } = AppInstall.LatestAsync;
+
+    /// <summary>Downloads the installer of a newer DYDUŚ and returns its path.</summary>
+    public Func<AppRelease, IProgress<DownloadProgress>, Task<string>> DownloadUpdate { get; init; } =
+        (release, progress) => AppInstall.DownloadUpdateAsync(release, progress, CancellationToken.None);
+
+    public Action<string> StartInstaller { get; init; } = AppInstall.Start;
 
 #if DEBUG
     public static void Replace(EngineCalls calls) => Current = calls;

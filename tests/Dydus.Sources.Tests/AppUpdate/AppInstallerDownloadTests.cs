@@ -102,6 +102,19 @@ public class AppInstallerDownloadTests
         Assert.NotNull(AppInstallerDownload.For(Parse(Fixture), AppVersion.Parse(running)!));
 
     [Theory]
+    [InlineData("0.2.0-beta.1")]
+    [InlineData("0.1.9")]
+    public void For_Update_NewerThanTheRunningApp(string running) =>
+        Assert.NotNull(AppInstallerDownload.For(Parse(Fixture), AppVersion.Parse(running)!, update: true));
+
+    [Theory]
+    [InlineData("0.2.0")]
+    [InlineData("0.2.1")]
+    [InlineData("1.0.0")]
+    public void For_Update_SameOrOlder_Throws(string running) =>
+        Assert.Throws<SourceException>(() => AppInstallerDownload.For(Parse(Fixture), AppVersion.Parse(running)!, update: true));
+
+    [Theory]
     [InlineData("0.2.1")]
     [InlineData("0.3.0-beta.1")]
     [InlineData("1.0.0")]

@@ -33,12 +33,21 @@
                             <Button x:Uid="About_OpenLink" Click="OnOpenLinkClick" />
                         </StackPanel>
                         <!-- Only on a click: nothing is sent anywhere unless the user asks. -->
-                        <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,8,0,0">
+                        <Grid ColumnSpacing="12" Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
                             <Button x:Name="CheckReleaseButton" x:Uid="About_CheckRelease" Click="OnCheckReleaseClick" />
-                            <ProgressRing x:Name="ReleaseRing" IsActive="False" Visibility="Collapsed" Width="20" Height="20" />
-                            <TextBlock x:Name="ReleaseText" VerticalAlignment="Center" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-                            <Button x:Name="OpenReleaseButton" x:Uid="About_OpenRelease" Visibility="Collapsed" Click="OnOpenReleaseClick" />
+                            <!-- The ring is there only while there is no text. -->
+                            <ProgressRing x:Name="ReleaseRing" Grid.Column="1" IsActive="False" Visibility="Collapsed" Width="20" Height="20" HorizontalAlignment="Left" />
+                            <TextBlock x:Name="ReleaseText" Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                        </Grid>
+                        <StackPanel x:Name="ReleaseButtons" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0" Visibility="Collapsed">
+                            <Button x:Name="UpdateAppButton" Style="{StaticResource AccentButtonStyle}" Click="OnUpdateAppClick" />
+                            <Button x:Name="OpenReleaseButton" Click="OnOpenReleaseClick" />
                         </StackPanel>
+                        <ProgressBar x:Name="UpdateProgress" Visibility="Collapsed" Maximum="1" MaxWidth="400" HorizontalAlignment="Stretch" Margin="0,8,0,0" />
                     </StackPanel>
                 </Grid>
 

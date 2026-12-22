@@ -80,10 +80,10 @@ public class NotificationTextTests
     public void Release()
     {
         Assert.Equal(
-            ["DYDUŚ 0.3.0 is available", "You have version 0.2.1.", "Open release page", "Skip this version", "Never notify"],
+            ["DYDUŚ 0.3.0 is available", "You have version 0.2.1.", "Show update", "Skip this version", "Never notify"],
             Flatten(NotificationText.English.Release(_latest, _running)));
         Assert.Equal(
-            ["Dostępna nowa wersja DYDUŚ: 0.3.0", "Masz wersję 0.2.1.", "Otwórz stronę wydania", "Pomiń tę wersję", "Nigdy nie powiadamiaj"],
+            ["Dostępna nowa wersja DYDUŚ: 0.3.0", "Masz wersję 0.2.1.", "Pokaż aktualizację", "Pomiń tę wersję", "Nigdy nie powiadamiaj"],
             Flatten(NotificationText.Polish.Release(_latest, _running)));
     }
 

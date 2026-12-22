@@ -88,6 +88,8 @@ public sealed record IgnoredUpdate(string DeviceInstanceId, string DeviceName, s
 /// </param>
 /// <param name="NvidiaOptions">What is ticked under "Advanced options" of NVIDIA cards. Missing = nothing.</param>
 /// <param name="AmdOptions">The same for AMD cards.</param>
+/// <param name="UpdatingTo">The version an update of DYDUŚ was started to; the next start says what came of it and clears it.</param>
+/// <param name="ClosedRelease">The version whose "is available" line in the results was closed: only a newer one is shown again.</param>
 public sealed record AppSettings(
     int SchemaVersion,
     UiLanguage Language,
@@ -98,7 +100,9 @@ public sealed record AppSettings(
     bool BackgroundOfferAnswered = false,
     bool InstallOfferAnswered = false,
     IReadOnlyList<GpuOption>? NvidiaOptions = null,
-    IReadOnlyList<GpuOption>? AmdOptions = null)
+    IReadOnlyList<GpuOption>? AmdOptions = null,
+    string? UpdatingTo = null,
+    string? ClosedRelease = null)
 {
     public const int CurrentSchemaVersion = 1;
 

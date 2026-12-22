@@ -1202,6 +1202,39 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
   <data name="About_ReleaseFailed" xml:space="preserve">
     <value>Sprawdzanie nie powiodło się. Spróbuj ponownie później.</value>
   </data>
+  <data name="AppUpdate_Title" xml:space="preserve">
+    <value>Zaktualizować DYDUŚ do {0}?</value>
+  </data>
+  <data name="AppUpdate_Body" xml:space="preserve">
+    <value>Masz wersję {0}. DYDUŚ pobierze nową z GitHuba, sprawdzi ją, zamknie się i otworzy ponownie po instalacji. Ustawienia i historia zostają.</value>
+  </data>
+  <data name="AppUpdate_Update" xml:space="preserve">
+    <value>Aktualizuj</value>
+  </data>
+  <data name="AppUpdate_WhatsNew" xml:space="preserve">
+    <value>Co nowego</value>
+  </data>
+  <data name="AppUpdate_OpenPage" xml:space="preserve">
+    <value>Otwórz stronę</value>
+  </data>
+  <data name="AppUpdate_Line" xml:space="preserve">
+    <value>Dostępny jest DYDUŚ {0}.</value>
+  </data>
+  <data name="AppUpdate_Busy" xml:space="preserve">
+    <value>Nie teraz: nadal trwa aktualizacja sterownika, przywracanie, naprawa urządzenia albo praca na folderze ze sterownikami. Zaktualizuj DYDUŚ, gdy się skończy.</value>
+  </data>
+  <data name="AppUpdate_Failed" xml:space="preserve">
+    <value>Nie zaktualizowano DYDUŚ: {0} Nową wersję możesz pobrać samodzielnie: {1}</value>
+  </data>
+  <data name="AppUpdate_Done" xml:space="preserve">
+    <value>DYDUŚ zaktualizowany do {0}.</value>
+  </data>
+  <data name="AppUpdate_NotDone" xml:space="preserve">
+    <value>DYDUŚ {0} nie został zainstalowany, nadal masz {1}. Spróbuj ponownie albo pobierz go ze strony.</value>
+  </data>
+  <data name="About_UpdateTo" xml:space="preserve">
+    <value>Aktualizuj do {0}</value>
+  </data>
   <data name="Portable_InstallButton.Content" xml:space="preserve">
     <value>Zainstaluj</value>
   </data>
@@ -2455,9 +2488,6 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   </data>
   <data name="About_OpenLink.Content" xml:space="preserve">
     <value>Otwórz w przeglądarce</value>
-  </data>
-  <data name="About_OpenRelease.Content" xml:space="preserve">
-    <value>Otwórz stronę</value>
   </data>
   <data name="About_ReleaseOffline" xml:space="preserve">
     <value>Brak połączenia z internetem.</value>
