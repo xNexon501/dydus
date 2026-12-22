@@ -7,7 +7,7 @@ namespace Dydus.Windows.Tests.Trust;
 /// <summary>
 /// Reading one file out of an NSIS installer. The installers are built here in the layout of AMD's chipset package:
 /// a minimal PE file, then NSIS's first header, LZMA properties and one LZMA stream of length-prefixed blocks (the
-/// script header first), then a CRC.
+/// script header first), then a CRC. The installer of AMD Software packs each block on its own instead.
 /// </summary>
 public sealed class NsisArchiveTests : IDisposable
 {
@@ -148,6 +148,42 @@ public sealed class NsisArchiveTests : IDisposable
         Assert.Throws<IOException>(() => ExtractStarting(installer));
     }
 
+    [Fact]
+    public void EachBlockPackedOnItsOwn_PackedAndStoredOnesAreFound()
+    {
+        string installer = Installer(Each(([.. "MSI script header"u8], true), ([.. "MSI packed"u8], true), ([.. "other"u8], true), ([], false), ([.. "MSI stored"u8], false), (_launcher, true)));
+
+        var files = ExtractStarting(installer);
+
+        Assert.Equal(["MSI packed", "MSI stored"], files.Select(File.ReadAllText));
+        Assert.True(Extract(installer, IsLauncher));
+        Assert.Equal(_launcher, File.ReadAllBytes(Target));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EachBlockPackedOnItsOwn_ALengthPastTheEnd_IsRefused(bool packed)
+    {
+        byte[] data = Each(([.. "script header"u8], true), ([.. "MSI last"u8], packed));
+        int last = data.Length - 4 - (packed ? 5 + Pack([.. "MSI last"u8]).Data.Length : "MSI last"u8.Length) - 4;
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(last), BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(last)) + 1);
+
+        Assert.Throws<PackageVerificationException>(() => ExtractStarting(Installer(data)));
+    }
+
+    [Fact]
+    public void EachBlockPackedOnItsOwn_BrokenData_IsRefused()
+    {
+        byte[] data = Each(([.. "script header"u8], true), ([.. "MSI "u8, .. new byte[50_000]], true));
+        for (int i = data.Length - 30; i < data.Length - 4; i++)
+        {
+            data[i] ^= 0x5A;
+        }
+
+        Assert.Throws<PackageVerificationException>(() => ExtractStarting(Installer(data)));
+    }
+
     private IReadOnlyList<string> ExtractStarting(string installer)
     {
         using var stream = new FileStream(installer, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -184,6 +220,29 @@ public sealed class NsisArchiveTests : IDisposable
     /// <summary>First header (no flags), the LZMA properties, the stream with an end marker, a stand-in CRC.</summary>
     private static byte[] Nsis(byte[] raw)
     {
+        var (properties, data) = Pack(raw);
+        return WithFirstHeader([.. properties, .. data]);
+    }
+
+    /// <summary>The other layout: a length with its highest bit set, then properties and a stream of the block's own, or the bytes as they are.</summary>
+    private static byte[] Each(params (byte[] Block, bool Packed)[] blocks)
+    {
+        using var all = new MemoryStream();
+        Span<byte> length = stackalloc byte[4];
+        foreach (var (block, packed) in blocks)
+        {
+            var (properties, data) = packed ? Pack(block) : ([], block);
+            BinaryPrimitives.WriteUInt32LittleEndian(length, (uint)(properties.Length + data.Length) | (packed ? 0x8000_0000 : 0));
+            all.Write(length);
+            all.Write(properties);
+            all.Write(data);
+        }
+
+        return WithFirstHeader(all.ToArray());
+    }
+
+    private static (byte[] Properties, byte[] Data) Pack(byte[] raw)
+    {
         using var compressed = new MemoryStream();
         byte[] properties;
         using (var lzma = LzmaStream.Create(new LzmaEncoderProperties(eos: true), false, compressed))
@@ -192,15 +251,18 @@ public sealed class NsisArchiveTests : IDisposable
             properties = lzma.Properties;
         }
 
-        byte[] data = compressed.ToArray();
-        int total = 28 + properties.Length + data.Length + 4;
+        return (properties, compressed.ToArray());
+    }
+
+    private static byte[] WithFirstHeader(byte[] data)
+    {
+        int total = 28 + data.Length + 4;
         byte[] nsis = new byte[total];
         BinaryPrimitives.WriteUInt32LittleEndian(nsis.AsSpan(4), 0xDEADBEEF);
         "NullsoftInst"u8.CopyTo(nsis.AsSpan(8));
         BinaryPrimitives.WriteInt32LittleEndian(nsis.AsSpan(20), 13);
         BinaryPrimitives.WriteInt32LittleEndian(nsis.AsSpan(24), total);
-        properties.CopyTo(nsis, 28);
-        data.CopyTo(nsis, 28 + properties.Length);
+        data.CopyTo(nsis, 28);
         return nsis;
     }
 }

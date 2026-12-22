@@ -1,20 +1,22 @@
 using System.Buffers.Binary;
+using Microsoft.Win32.SafeHandles;
 using SharpCompress.Compressors.LZMA;
 
 namespace Dydus.Windows.Trust;
 
 /// <summary>
-/// Reads files out of a signed Nullsoft (NSIS) installer whose data is one solid LZMA stream (AMD's chipset
-/// package, the installer of AMD Software). Used instead of running the installer, which would show its own setup and install its own extras. Run it
+/// Reads files out of a signed Nullsoft (NSIS) installer packed with LZMA (AMD's chipset package, the installer of AMD
+/// Software). Used instead of running the installer, which would show its own setup and install its own extras. Run it
 /// only on a file that already passed WinVerifyTrust and the expected signer check and is held open so nobody can
 /// change it: the installer's data sits before the certificate table, so Authenticode covers it. The caller checks
 /// the file it gets out (signature, version) again before using it.
 /// <para>
-/// Format, from NSIS's own <c>fileform.h</c> and checked on AMD's package 8.11.26.148: right after the last PE
-/// section a 28-byte first header (flags, <c>0xDEADBEEF</c>, <c>NullsoftInst</c>, header length, length of all the
-/// data from the first header on, CRC included), then 5 LZMA property bytes and one LZMA stream. Unpacked, that
-/// stream is a row of blocks, each a 4-byte little-endian length and that many bytes: first the installer's script
-/// header, then every file. Files have no names here (only the script knows them), so the caller picks the block by
+/// Format, from NSIS's own <c>fileform.h</c> and checked on AMD's packages: right after the last PE section a 28-byte
+/// first header (flags, <c>0xDEADBEEF</c>, <c>NullsoftInst</c>, header length, length of all the data from the first
+/// header on, CRC included), then a row of blocks, each a 4-byte little-endian length and its bytes: first the
+/// installer's script header, then every file. "Solid" (chipset 8.11.26.148): 5 LZMA property bytes and one LZMA stream
+/// that the whole row comes out of. Not solid (AMD Software 26.12.1 and 26.12.2): each block is packed on its own, with
+/// property bytes of its own, when the highest bit of its length is set, and stored as it is when not. Files have no names here (only the script knows them), so the caller picks the block by
 /// its content.
 /// </para>
 /// </summary>
@@ -31,6 +33,13 @@ public static class NsisArchive
     private const int FirstHeaderSize = 28;
     private const int PropertiesSize = 5;
     private const int CrcSize = 4;
+    private const int LengthSize = 4;
+
+    /// <summary>In a block's length: the block is packed on its own.</summary>
+    private const uint PackedFlag = 0x8000_0000;
+
+    /// <summary>The first LZMA property byte with the settings NSIS always uses.</summary>
+    private const byte LzmaMark = 0x5D;
 
     /// <summary>Bits NSIS defines for the first header's flags (uninstaller, silent, no CRC, force CRC).</summary>
     private const uint KnownFlags = 0xF;
@@ -90,26 +99,20 @@ public static class NsisArchive
         byte[] buffer = new byte[1 << 20];
         try
         {
-            ReadBlocks(installer, (index, size, stream) =>
+            ReadBlocks(installer, (index, block) =>
             {
-                int start = Math.Min(size, first.Length);
-                stream.ReadExactly(first, 0, start);
+                int start = block.ReadAtLeast(first, first.Length, throwOnEndOfStream: false);
                 if (index == 0 || !first.AsSpan(0, start).SequenceEqual(beginning.Span))
                 {
-                    Skip(stream, size - start, ct);
                     return;
                 }
 
                 string path = Path.Combine(folder, $"{written.Count}{extension}");
                 using var output = Open(() => new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None));
                 Put(() => output.Write(first));
-                for (int left = size - start; left > 0;)
+                for (int read; (read = block.Read(buffer, 0, buffer.Length)) > 0;)
                 {
-                    ct.ThrowIfCancellationRequested();
-                    int read = Math.Min(left, buffer.Length);
-                    stream.ReadExactly(buffer, 0, read);
                     Put(() => output.Write(buffer, 0, read));
-                    left -= read;
                 }
 
                 Put(output.Flush);
@@ -153,23 +156,26 @@ public static class NsisArchive
 
     private static byte[]? Find(FileStream installer, Func<ReadOnlySpan<byte>, bool> matches, CancellationToken ct)
     {
-        byte[] buffer = [];
+        byte[] buffer = new byte[1 << 20];
         byte[]? found = null;
-        ReadBlocks(installer, (index, size, stream) =>
+        ReadBlocks(installer, (index, block) =>
         {
-            if (size > MaxFileBytes)
+            int size = 0;
+            for (int read; (read = block.Read(buffer, size, buffer.Length - size)) > 0;)
             {
-                // WHY skipped, not refused: a block we don't want may be big; ours is far below the limit.
-                Skip(stream, size, ct);
-                return;
+                size += read;
+                if (size > MaxFileBytes)
+                {
+                    // WHY skipped, not refused: a block we don't want may be big; ours is far below the limit.
+                    return;
+                }
+
+                if (size == buffer.Length)
+                {
+                    Array.Resize(ref buffer, Math.Min(buffer.Length * 2, MaxFileBytes + 1));
+                }
             }
 
-            if (buffer.Length < size)
-            {
-                buffer = new byte[Math.Max(size, Math.Min(buffer.Length * 2, MaxFileBytes))];
-            }
-
-            stream.ReadExactly(buffer, 0, size);
             if (index > 0 && matches(buffer.AsSpan(0, size)))
             {
                 found = found is null ? buffer[..size] : throw new PackageVerificationException("More than one file in the installer looks like the one wanted.");
@@ -178,12 +184,15 @@ public static class NsisArchive
         return found;
     }
 
-    /// <summary>Goes through all blocks; <paramref name="block"/> gets the number, the size and the stream, and reads exactly that many bytes. Number 0 is the script header.</summary>
-    private static void ReadBlocks(FileStream installer, Action<int, int, Stream> block, CancellationToken ct)
+    /// <summary>
+    /// Goes through all blocks. <paramref name="block"/> gets the number and a stream that ends where the block does; it need not
+    /// read all of it. Number 0 is the script header.
+    /// </summary>
+    private static void ReadBlocks(FileStream installer, Action<int, Stream> block, CancellationToken ct)
     {
         var file = installer.SafeFileHandle;
         var (start, certificates, fileLength) = SelfExtractingArchive.Overlay(file);
-        Span<byte> header = stackalloc byte[FirstHeaderSize + PropertiesSize];
+        Span<byte> header = stackalloc byte[FirstHeaderSize + LengthSize + PropertiesSize];
         if (start + header.Length > certificates)
         {
             throw new PackageVerificationException("The installer carries no NSIS data.");
@@ -196,24 +205,39 @@ public static class NsisArchive
             throw new PackageVerificationException("The installer is not an NSIS installer DYDUŚ can read.");
         }
 
+        // WHY the CRC is not checked: Authenticode covers the same bytes and was checked before.
         long total = BinaryPrimitives.ReadInt32LittleEndian(header[24..]);
         long crc = (flags & NoCrcFlag) != 0 ? 0 : CrcSize;
-        if (total < FirstHeaderSize + PropertiesSize + crc || start + total > certificates)
+        if (total < header.Length + crc || start + total > certificates)
         {
             throw new PackageVerificationException("The installer's NSIS data runs past its signature.");
         }
 
-        // WHY the CRC is not checked: Authenticode covers the same bytes and was checked before.
-        byte[] properties = header[FirstHeaderSize..].ToArray();
-        long compressed = total - FirstHeaderSize - PropertiesSize - crc;
-        using var window = new BufferedStream(new SelfExtractingArchive.WindowStream(file, start + FirstHeaderSize + PropertiesSize, compressed, ct), 1 << 20);
-        using var lzma = LzmaStream.Create(properties, window, compressed, -1, leaveOpen: true);
+        var budget = new Budget(ct);
+        long data = start + FirstHeaderSize, end = start + total - crc;
 
-        long unpacked = 0;
-        Span<byte> length = stackalloc byte[4];
+        // The script header is always packed. In a solid installer the property bytes come first, and their fifth byte, the top
+        // of the dictionary size, is 0 there.
+        bool each = (BinaryPrimitives.ReadUInt32LittleEndian(header[FirstHeaderSize..]) & PackedFlag) != 0
+            && header[FirstHeaderSize + LengthSize] == LzmaMark;
+        if (each)
+        {
+            ReadEach(file, data, end, block, budget);
+        }
+        else
+        {
+            ReadSolid(file, data, end, block, budget);
+        }
+    }
+
+    private static void ReadSolid(SafeFileHandle file, long data, long end, Action<int, Stream> block, Budget budget)
+    {
+        using var lzma = Unpack(file, data, end - data, budget.Cancel, out var window);
+        using var _ = window;
+        Span<byte> length = stackalloc byte[LengthSize];
         for (int files = 0; ; files++)
         {
-            ct.ThrowIfCancellationRequested();
+            budget.File(files);
             int got = lzma.ReadAtLeast(length, length.Length, throwOnEndOfStream: false);
             if (got == 0)
             {
@@ -221,34 +245,146 @@ public static class NsisArchive
             }
 
             int size = BinaryPrimitives.ReadInt32LittleEndian(length);
-            unpacked += got + (long)Math.Max(size, 0);
             if (got < length.Length || size < 0)
             {
-                throw new PackageVerificationException("The installer's NSIS data is broken.");
+                throw Broken();
             }
 
-            if (files >= MaxFiles || unpacked > MaxArchiveBytes)
-            {
-                throw new PackageVerificationException($"The installer's NSIS data holds more than {MaxFiles} files or {MaxArchiveBytes} bytes.");
-            }
+            using var stream = new BlockStream(lzma, size, budget);
+            block(files, stream);
 
-            block(files, size, lzma);
+            // The next block comes out of the same stream, behind the rest of this one.
+            stream.CopyTo(Stream.Null);
         }
     }
 
-    private static void Skip(Stream stream, int size, CancellationToken ct)
+    private static void ReadEach(SafeFileHandle file, long data, long end, Action<int, Stream> block, Budget budget)
     {
-        byte[] scratch = new byte[1 << 20];
-        while (size > 0)
+        Span<byte> length = stackalloc byte[LengthSize];
+        for (int files = 0; data < end; files++)
         {
-            ct.ThrowIfCancellationRequested();
-            int read = stream.Read(scratch, 0, Math.Min(size, scratch.Length));
-            if (read == 0)
+            budget.File(files);
+            if (end - data < length.Length)
+            {
+                throw Broken();
+            }
+
+            SelfExtractingArchive.ReadExactly(file, length, data, end);
+            uint field = BinaryPrimitives.ReadUInt32LittleEndian(length);
+            long size = field & ~PackedFlag;
+            data += length.Length;
+            if (size > end - data)
+            {
+                throw Broken();
+            }
+
+            if ((field & PackedFlag) == 0)
+            {
+                using var stored = new BlockStream(new SelfExtractingArchive.WindowStream(file, data, size, budget.Cancel), size, budget);
+                block(files, stored);
+            }
+            else
+            {
+                using var lzma = Unpack(file, data, size, budget.Cancel, out var window);
+                using var _ = window;
+                using var stream = new BlockStream(lzma, size: null, budget);
+                block(files, stream);
+            }
+
+            data += size;
+        }
+    }
+
+    /// <summary>The LZMA stream in a part of the file that begins with its property bytes.</summary>
+    private static LzmaStream Unpack(SafeFileHandle file, long start, long length, CancellationToken ct, out Stream window)
+    {
+        if (length < PropertiesSize)
+        {
+            throw Broken();
+        }
+
+        byte[] properties = new byte[PropertiesSize];
+        SelfExtractingArchive.ReadExactly(file, properties, start, start + length);
+        window = new BufferedStream(new SelfExtractingArchive.WindowStream(file, start + PropertiesSize, length - PropertiesSize, ct), 1 << 20);
+        return LzmaStream.Create(properties, window, length - PropertiesSize, -1, leaveOpen: true);
+    }
+
+    private static PackageVerificationException Broken() => new("The installer's NSIS data is broken.");
+
+    /// <summary>What is left of the limits, for all blocks together.</summary>
+    private sealed class Budget(CancellationToken cancel)
+    {
+        private long _unpacked;
+
+        public CancellationToken Cancel { get; } = cancel;
+
+        public void File(int number)
+        {
+            Cancel.ThrowIfCancellationRequested();
+            if (number >= MaxFiles)
+            {
+                throw Exceeded();
+            }
+        }
+
+        public void Unpacked(int bytes)
+        {
+            Cancel.ThrowIfCancellationRequested();
+            _unpacked += bytes;
+            if (_unpacked > MaxArchiveBytes)
+            {
+                throw Exceeded();
+            }
+        }
+
+        private static PackageVerificationException Exceeded() => new($"The installer's NSIS data holds more than {MaxFiles} files or {MaxArchiveBytes} bytes.");
+    }
+
+    /// <summary>One block: ends where it does and counts what comes out.</summary>
+    /// <param name="size">Null when only the packed data knows where it ends.</param>
+    private sealed class BlockStream(Stream inner, long? size, Budget budget) : Stream
+    {
+        private long? _left = size;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            int wanted = (int)Math.Min(count, _left ?? count);
+            if (wanted == 0)
+            {
+                return 0;
+            }
+
+            int read = inner.Read(buffer, offset, wanted);
+            if (read == 0 && _left > 0)
             {
                 throw new EndOfStreamException();
             }
 
-            size -= read;
+            _left -= read;
+            budget.Unpacked(read);
+            return read;
         }
+
+        public override void Flush() => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }
