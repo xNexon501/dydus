@@ -219,7 +219,7 @@ public static class OfflineDrivers
         using var downloader = new PackageDownloader(MicrosoftUpdateCatalogSource.DownloadHosts);
         var oemDownloaders = todo.Select(i => plan[i].Best!.Candidate).Where(c => c.Download is not null).Select(c => c.Source).Distinct()
             .ToDictionary(s => s, s => new PackageDownloader(OemCatalogs.Hosts(s)));
-        var files = new RunFiles();
+        using var files = new RunFiles(Math.Max(1, maxParallelDownloads));
         DownloadRun<Updater.Fetched>? downloads = null;
         bool cancelled = false;
         try
@@ -227,10 +227,12 @@ public static class OfflineDrivers
             var items = todo.Select(i => plan[i]).ToList();
             downloads = ParallelDownloads.Start(
                 items,
-                Math.Max(1, maxParallelDownloads),
-                (item, n, token) => Updater.LookupAsync(catalog, item, todo[n], platform, token),
-                (item, n, found, token) => Updater.DownloadAsync(
-                    catalog, found.Offer.Candidate.Download is null ? downloader : oemDownloaders[found.Offer.Candidate.Source], item, todo[n], plan.Count, found, files, run.FullName, progress, token),
+                async (item, n, token) =>
+                {
+                    var found = await Updater.LookupAsync(catalog, item, todo[n], platform, token).ConfigureAwait(false);
+                    return await Updater.DownloadAsync(
+                        catalog, found.Offer.Candidate.Download is null ? downloader : oemDownloaders[found.Offer.Candidate.Source], item, todo[n], plan.Count, found, files, run.FullName, progress, token).ConfigureAwait(false);
+                },
                 stop.Token);
             for (int n = 0; n < todo.Count; n++)
             {
@@ -263,7 +265,7 @@ public static class OfflineDrivers
                     {
                         // WHY every exception: one bad package must not lose the ones already saved; it is reported
                         // and the rest go on.
-                        entry = new OfflineSaveEntry(item, OfflineSaveResult.Failed, ex is OperationCanceledException ? "the download timed out" : ex.Message, null);
+                        entry = new OfflineSaveEntry(item, OfflineSaveResult.Failed, ex.Message, null);
                     }
                 }
 

@@ -414,6 +414,7 @@ public sealed partial class GpuPage : Page
 
         // WHY read once: what the question shows is what gets installed.
         var chosen = AppConfig.Settings.OptionsFor(check.Gpu.Vendor);
+        var card = new CardPlan(check, chosen);
         if (await ConfirmAsync(check, chosen) is not { } autoRestart)
         {
             return;
@@ -431,9 +432,8 @@ public sealed partial class GpuPage : Page
             [new UpdateItem { Name = GpuRow.CardName(check.Gpu), Versions = GpuRow.VersionsOf(check), Status = Strings.Get("Item_Queued") }]);
         var runLog = new RunLog(LogKind.GraphicsUpdate, DateTimeOffset.UtcNow);
         RunLogView.Attach(runLog);
-        runLog.Line($"Planned: {check.Gpu.Device.DisplayName}: {check.Gpu.Device.Driver?.Version ?? "no driver"} -> {check.Offer!.Name} ({check.Offer.Vendor}, {check.Channel})");
-        runLog.Line($"Advanced options: {(chosen.Count == 0 ? "none" : string.Join(", ", chosen.Select(GpuOptions.Name)))}");
-        if (await RunAsync(runLog, chosen, "Gpu_RunFailed", (options, progress, ct) => EngineCalls.Current.UpdateGraphics(check, history, options, progress, ct)) is not { } outcome)
+        runLog.Line($"Planned: {LogLines.Planned(card)}");
+        if (await RunAsync(runLog, "Gpu_RunFailed", (options, progress, ct) => EngineCalls.Current.UpdateGraphics(card, history, options, progress, ct)) is not { } outcome)
         {
             return;
         }
@@ -447,6 +447,60 @@ public sealed partial class GpuPage : Page
             runLock.Dispose();
             await RunDialogs.CountdownRestartAsync(this, ShowError);
         }
+    }
+
+    /// <summary>
+    /// The cards as the Drivers tab installs them together with the other drivers: with the options ticked here. WHY it waits:
+    /// the ticks may still change to what Windows has.
+    /// </summary>
+    internal async Task<IReadOnlyList<CardPlan>> PlanAsync(IReadOnlyList<GpuCheck> checks)
+    {
+        if (checks.Count > 0 && _statesRead is { } reading)
+        {
+            await reading;
+        }
+
+        return [.. checks.Select(c => new CardPlan(c, AppConfig.Settings.OptionsFor(c.Gpu.Vendor)))];
+    }
+
+    /// <summary>What the question before an install says about a card besides its version: what goes in, and its options.</summary>
+    internal string AboutInstall(CardPlan card)
+    {
+        var vendor = card.Check.Gpu.Vendor;
+        var lines = new List<string>();
+        if (vendor is GpuVendor.Nvidia or GpuVendor.Amd)
+        {
+            lines.Add(Strings.Format("Confirm_CardWhat", GpuRow.VendorName(vendor)));
+        }
+
+        if (card.Options.Count > 0)
+        {
+            lines.Add(Strings.Get("Gpu_ConfirmOptions") + " " + string.Join(", ", card.Options.Select(o => Strings.Get($"Option_{o}"))));
+        }
+
+        // WHY only for NVIDIA/AMD: their packages are the ones a laptop maker's own driver can rank above.
+        if (_laptop && vendor is GpuVendor.Nvidia or GpuVendor.Amd)
+        {
+            lines.Add(Strings.Get("Gpu_ConfirmLaptop"));
+        }
+
+        return string.Join('\n', lines);
+    }
+
+    /// <summary>The Drivers tab installed cards in its own run: shows them as they are now.</summary>
+    internal async Task TakeOverAsync(IReadOnlyList<CardPlan> cards, UpdateOutcome outcome, InstallHistory history)
+    {
+        _restartFirst = RestartFirst(history);
+        foreach (var card in cards)
+        {
+            string id = card.Check.Gpu.Device.InstanceId;
+            if (outcome.Entries.FirstOrDefault(e => e.Option is null && string.Equals(e.DeviceInstanceId, id, StringComparison.OrdinalIgnoreCase)) is { } entry)
+            {
+                await UpdateCheckAsync(card.Check, entry);
+            }
+        }
+
+        ReadStates();
     }
 
     /// <summary>Takes the run lock and opens the history for a run. Null when one of them is refused; the page says why.</summary>
@@ -489,7 +543,6 @@ public sealed partial class GpuPage : Page
     /// <param name="failedTitle">The view's title then.</param>
     private async Task<UpdateOutcome?> RunAsync(
         RunLog runLog,
-        IReadOnlyList<GpuOption> chosen,
         string failedTitle,
         Func<UpdateOptions, IProgress<UpdateEvent>, CancellationToken, Task<UpdateOutcome>> run)
     {
@@ -501,7 +554,7 @@ public sealed partial class GpuPage : Page
         Changed?.Invoke(this, EventArgs.Empty);
         try
         {
-            var options = new UpdateOptions(AskWhenRestoreOff: (byPolicy, ct) => RunDialogs.AskRestoreOffAsync(this, text => RestorePointText.Text = text, byPolicy, ct)) { GraphicsOptions = chosen };
+            var options = new UpdateOptions(AskWhenRestoreOff: (byPolicy, ct) => RunDialogs.AskRestoreOffAsync(this, text => RestorePointText.Text = text, byPolicy, ct));
             var progress = new Progress<UpdateEvent>(e =>
             {
                 if (LogLines.Event(e) is { } line)

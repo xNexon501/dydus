@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using Dydus.Core.DriverPackages;
 using Dydus.Core.Drivers;
@@ -14,9 +15,12 @@ namespace Dydus.App;
 /// <summary>The update run: confirm, restore point question, progress per package, summary, restart.</summary>
 public sealed partial class DriversPage
 {
-    private List<UpdateItem> _items = [];
+    private readonly ObservableCollection<UpdateItem> _items = [];
     private bool _restorePointSettled;
     private int _installing = -1;
+
+    /// <summary>The rows of the graphics cards in the run, by their device.</summary>
+    private readonly Dictionary<string, int> _cardRows = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The ticks to show after the last run, see <see cref="UpdateResultsAsync"/>.</summary>
     private IReadOnlyDictionary<string, bool>? _ticksAfterRun;
@@ -42,20 +46,22 @@ public sealed partial class DriversPage
         }
 
         var ids = Rows.Where(r => r.IsSelected && r.Check is not null).Select(r => r.Check!.Device.InstanceId).ToList();
-        if (ids.Count == 0)
+        List<GpuCheck> chosenCards = [.. CardRows.Where(r => r.IsSelected).Select(r => r.Card!)];
+        if (ids.Count + chosenCards.Count == 0 || Dialogs.AnyOpen)
         {
             return;
         }
 
-        // Named devices: storage controllers the user ticked one by one are included. Shared-ID offers are left out
-        // again here; their rows have no checkbox, so this only matters if the list changes in between.
+        // Named devices: storage controllers the user ticked one by one are included. Offers that would change another
+        // device too are left out again here; their rows have no checkbox, so this only matters if the list changes in between.
         var plan = UpdatePlanner.Plan(results.Run, results.Dump.Devices, ids);
-        if (plan.Items.Count == 0)
+        var cards = Graphics is null ? [] : await Graphics.PlanAsync(chosenCards);
+        if (plan.Items.Count + cards.Count == 0 || Dialogs.AnyOpen)
         {
             return;
         }
 
-        if (await ConfirmAsync(plan.Items) is not { } autoRestart)
+        if (await ConfirmAsync(plan.Items, cards) is not { } autoRestart)
         {
             return;
         }
@@ -96,12 +102,17 @@ public sealed partial class DriversPage
 
         // WHY again: a background round may have added to the results while the question was open.
         results = _results ?? results;
-        StartUpdateView(plan.Items);
+        StartUpdateView(plan.Items, cards);
         var runLog = new RunLog(LogKind.Update, DateTimeOffset.UtcNow);
         UpdateLog.Attach(runLog);
         foreach (var item in plan.Items)
         {
             runLog.Line($"Planned: {LogLines.Planned(item)}");
+        }
+
+        foreach (var card in cards)
+        {
+            runLog.Line($"Planned: {LogLines.Planned(card)}");
         }
 
         using var cancel = new CancellationTokenSource();
@@ -126,7 +137,7 @@ public sealed partial class DriversPage
             outcome = await Task.Run(
                 () => folder is not null
                     ? folder.Install(plan.Items, results.Platform, history, options, progress, runLog.Line, cancel.Token)
-                    : EngineCalls.Current.Update(plan.Items, pack, results.Platform, history, options, progress, runLog.Line, cancel.Token),
+                    : EngineCalls.Current.Update(plan.Items, cards, new FollowUp(results.Run, results.Dump, AppConfig.Settings), pack, results.Platform, history, options, progress, runLog.Line, cancel.Token),
                 CancellationToken.None);
         }
         catch (Exception ex)
@@ -149,6 +160,11 @@ public sealed partial class DriversPage
         // WHY saved before anything else is shown: the summary's "Show log" opens the file.
         AppLogs.Save(runLog, outcome);
         UpdateStatus.Text = Strings.Get("Update_Finishing");
+        if (cards.Count > 0)
+        {
+            await Graphics!.TakeOverAsync(cards, outcome, history.Current);
+        }
+
         await UpdateResultsAsync(results, outcome, history.Current);
         if (_results is { Source: ResultSource.AcerPack } left && !left.Run.Results.Any(r => r.Status == DeviceStatus.UpdateAvailable))
         {
@@ -166,37 +182,47 @@ public sealed partial class DriversPage
     }
 
     /// <summary>The confirm dialog. Null when the user cancelled, otherwise whether to restart automatically.</summary>
-    private async Task<bool?> ConfirmAsync(IReadOnlyList<DeviceUpdateCheck> items)
+    private async Task<bool?> ConfirmAsync(IReadOnlyList<DeviceUpdateCheck> items, IReadOnlyList<CardPlan> cards)
     {
         var content = new StackPanel { Spacing = 12, MaxWidth = 520 };
 
         // WHY versions and source per driver: the user sees exactly what goes in and where it comes from before
         // agreeing, not only device names.
         var list = new StackPanel { Spacing = 8 };
+        void Add(string name, string text) => list.Children.Add(new StackPanel
+        {
+            Children =
+            {
+                new TextBlock { Text = name, TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] },
+                new TextBlock
+                {
+                    Text = text,
+                    TextWrapping = TextWrapping.Wrap,
+                    Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+                    Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                },
+            },
+        });
+
+        // WHY the cards first: they are the biggest change, and further down the list hides them.
+        foreach (var card in cards)
+        {
+            string what = Strings.Format("Confirm_Item", GpuRow.VersionOf(card.Check), card.Check.Offer!.Name, card.Check.Offer.DownloadFrom);
+            Add(GpuRow.CardName(card.Check.Gpu), Graphics!.AboutInstall(card) is { Length: > 0 } about ? $"{what}\n{about}" : what);
+        }
+
         foreach (var item in items)
         {
             var offer = item.Best!.Candidate;
-            string installed = item.Device.Driver?.Version ?? Strings.Get("Row_None");
-            list.Children.Add(new StackPanel
-            {
-                Children =
-                {
-                    new TextBlock { Text = DeviceText.NameOf(item.Device, offer).Name, TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] },
-                    new TextBlock
-                    {
-                        Text = item.AddonNames is { } addons
-                            ? Strings.Format("Confirm_Addon", addons, offer.Source)
-                            : Strings.Format("Confirm_Item", installed, offer.Version, offer.Source),
-                        TextWrapping = TextWrapping.Wrap,
-                        Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                        Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-                    },
-                },
-            });
+            Add(
+                DeviceText.NameOf(item.Device, offer).Name,
+                item.AddonNames is { } addons
+                    ? Strings.Format("Confirm_Addon", addons, offer.Source)
+                    : Strings.Format("Confirm_Item", item.Device.Driver?.Version ?? Strings.Get("Row_None"), offer.Version, offer.Source));
         }
 
         // WHY this height: it ends in the middle of the sixth driver, so it shows that the list goes on.
-        content.Children.Add(Text(SelectedText(items)));
+        content.Children.Add(Text(SelectedText(items, [.. cards.Select(c => c.Check)])));
         content.Children.Add(new ScrollViewer { Content = list, MaxHeight = 246, Padding = new Thickness(0, 0, 16, 0) });
         content.Children.Add(Text(Strings.Get("Confirm_Body")));
         if (items.Any(i => i.ManualOnly))
@@ -215,7 +241,7 @@ public sealed partial class DriversPage
         content.Children.Add(restart);
 
         var dialog = Dialog(
-            Strings.Count("Confirm_Title", items.Count),
+            Strings.Count("Confirm_Title", items.Count + cards.Count),
             content,
             primary: Strings.Get("Confirm_Install"),
             secondary: null,
@@ -229,21 +255,33 @@ public sealed partial class DriversPage
     private Task<RestorePointChoice> AskRestoreOffAsync(bool byPolicy, CancellationToken ct) =>
         RunDialogs.AskRestoreOffAsync(this, text => RestorePointText.Text = text, byPolicy, ct);
 
-    private void StartUpdateView(IReadOnlyList<DeviceUpdateCheck> items)
+    private void StartUpdateView(IReadOnlyList<DeviceUpdateCheck> items, IReadOnlyList<CardPlan> cards)
     {
         _continueTimer.Stop();
         _summary = null;
-        _items = [.. items.Select(UpdateItem.From)];
+        _items.Clear();
+        _cardRows.Clear();
+        foreach (var item in items)
+        {
+            _items.Add(UpdateItem.From(item));
+        }
+
+        foreach (var card in cards)
+        {
+            _cardRows[card.Check.Gpu.Device.InstanceId] = _items.Count;
+            _items.Add(UpdateItem.From(card.Check));
+        }
+
         UpdateList.ItemsSource = _items;
         UpdateList.Visibility = Visibility.Visible;
         SummaryList.Visibility = Visibility.Collapsed;
-        UpdateTitle.Text = Strings.Count("Update_Title", items.Count);
+        UpdateTitle.Text = Strings.Count("Update_Title", _items.Count);
         UpdateStatus.Text = Strings.Get("Update_Starting");
         RestorePointText.Text = "";
         _restorePointSettled = false;
         _installing = -1;
         UpdateProgress.Opacity = 1;
-        UpdateProgress.Maximum = items.Count;
+        UpdateProgress.Maximum = _items.Count;
         UpdateProgress.Value = 0;
         StopButton.Visibility = Visibility.Visible;
         StopButton.IsEnabled = true;
@@ -265,38 +303,58 @@ public sealed partial class DriversPage
                 _items[p.Index].Downloading(p.Progress);
                 break;
             case DownloadFinished f:
-                _items[f.Index].IsBusy = false;
-                _items[f.Index].Status = Strings.Get("Item_Downloaded");
+                _items[f.Index].Wait(Strings.Get("Item_Downloaded"));
                 break;
             case CopyStarted c:
                 _items[c.Index].Busy(Strings.Get("Item_Copying"));
                 break;
             case CopyFinished c:
-                _items[c.Index].IsBusy = false;
-                _items[c.Index].Status = Strings.Get("Item_Copied");
+                _items[c.Index].Wait(Strings.Get("Item_Copied"));
                 break;
             case VerifyStarted v:
                 _items[v.Index].Busy(Strings.Get("Item_Verifying"));
                 break;
+            case PackageVerified v:
+                _items[v.Index].Wait(Strings.Get("Item_Ready"));
+                break;
+            case GpuPackageExtracting x when CardRow(x.Device) is { } card:
+                _items[card].Busy(Strings.Get("Gpu_Extracting"));
+                break;
             case WaitingForDownloads w:
-                _items[w.Index].Busy(Strings.Get("Item_WaitingForDownloads"));
+                _items[w.Index].Wait(Strings.Get("Item_WaitingForDownloads"));
                 break;
             case CatalogBusyWait q:
                 _items[q.Index].Busy(RunText.CatalogWait(q.Wait));
                 break;
             case InstallStarted s:
-                _items[s.Index].Busy(Strings.Get("Item_Installing"));
+                ShowInstalling(s.Index);
+                break;
 
-                // WHY the check of the button: after "Stop" the line says that the run is stopping.
-                if (StopButton.IsEnabled)
+            // The audio driver of an AMD package has no row before its entry: the card's own row stands for it.
+            case GpuInstallStarted s when (CardRow(s.Device) ?? CardRow(null)) is { } card:
+                ShowInstalling(card);
+                break;
+            case GpuOptionsStarted when StopButton.IsEnabled:
+                UpdateStatus.Text = Strings.Get("Options_Running");
+                break;
+            case LookingForMore when StopButton.IsEnabled:
+                UpdateStatus.Text = Strings.Get("Update_LookingForMore");
+                break;
+            case MoreFound m:
+                foreach (var item in m.Items)
                 {
-                    UpdateStatus.Text = Strings.Format("Update_Installing", s.Index + 1, s.Count, _items[s.Index].Name);
+                    _items.Add(UpdateItem.From(item));
                 }
 
-                _installing = s.Index;
-                (UpdateList.ContainerFromIndex(s.Index) as FrameworkElement)?.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.5 });
+                ShowRowCount();
                 break;
             case EntryRecorded r:
+                if (r.Index == _items.Count)
+                {
+                    _items.Add(UpdateItem.From(r.Entry));
+                    ShowRowCount();
+                }
+
                 _items[r.Index].Done(r.Entry);
                 UpdateProgress.Value = Math.Min(UpdateProgress.Maximum, UpdateProgress.Value + 1);
 
@@ -318,6 +376,33 @@ public sealed partial class DriversPage
                 ShowWarning(Strings.Format("Warning_WorkFolder", w.Path, w.Error));
                 break;
         }
+    }
+
+    /// <summary>The row of a graphics card, or, with null, of the last one installed.</summary>
+    private int? CardRow(Device? device) => device is null
+        ? (_cardRows.ContainsValue(_installing) ? _installing : null)
+        : _cardRows.TryGetValue(device.InstanceId, out int row) ? row : null;
+
+    private void ShowInstalling(int index)
+    {
+        _items[index].Busy(Strings.Get("Item_Installing"));
+
+        // WHY the check of the button: after "Stop" the line says that the run is stopping. WHY counted by what is done: the
+        // packages go in as they are ready, not from top to bottom.
+        if (StopButton.IsEnabled)
+        {
+            UpdateStatus.Text = Strings.Format("Update_Installing", (int)UpdateProgress.Value + 1, _items.Count, _items[index].Name);
+        }
+
+        _installing = index;
+        (UpdateList.ContainerFromIndex(index) as FrameworkElement)?.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.5 });
+    }
+
+    /// <summary>The run got more rows than it was planned with.</summary>
+    private void ShowRowCount()
+    {
+        UpdateTitle.Text = Strings.Count("Update_Title", _items.Count);
+        UpdateProgress.Maximum = _items.Count;
     }
 
     /// <summary>
@@ -350,9 +435,10 @@ public sealed partial class DriversPage
             return;
         }
 
-        var rows = summary.Outcome.Entries.Select((entry, i) => SummaryOf(_items[i].Name, entry, summary)).ToList();
+        var rows = summary.Outcome.Entries.Select((entry, i) => SummaryOf(i < _items.Count ? _items[i].Name : UpdateItem.From(entry).Name, entry, summary)).ToList();
+        var tried = summary.Outcome.Entries.Select(e => e.DeviceInstanceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var installed = rows.Where(r => r.Mark == RunMark.Installed).ToList();
-        var cards = (_results?.Run.Gpus ?? []).Select(g => Graphics?.CheckOf(g.Device)).Where(c => c is { HasUpdate: true }).Select(c =>
+        var cards = (_results?.Run.Gpus ?? []).Select(g => Graphics?.CheckOf(g.Device)).Where(c => c is { HasUpdate: true } && !tried.Contains(c.Gpu.Device.InstanceId)).Select(c =>
         {
             var card = WaitingCard(c!, null);
             return new SummaryRow(RunMark.Card, card.Name, Strings.Format("Summary_CardWaits", c!.Offer!.Version)) { Button = card.Button, IsMain = card.IsMain, Clicked = card.Clicked };
@@ -375,9 +461,14 @@ public sealed partial class DriversPage
         }
 
         var mark = RunMarks.Of(entry);
+        if (entry.Option is not null)
+        {
+            return new SummaryRow(mark, name, UpdateItem.StatusOf(entry));
+        }
+
         if (mark == RunMark.Installed)
         {
-            string version = entry.Addon ?? entry.New.Version ?? "?";
+            string version = entry.Addon ?? entry.New.Release ?? entry.New.Version ?? "?";
             string text = entry.Result == InstallResult.RebootRequired ? Strings.Format("Summary_AfterRestart", version) : version;
             return new SummaryRow(mark, name, DeviceText.Reason(entry) is { } remark ? $"{text}. {remark}" : text);
         }
@@ -479,12 +570,12 @@ public sealed partial class DriversPage
         _ticksAfterRun = CurrentTicks().Where(t => !failed.ContainsKey(t.Key)).ToDictionary(StringComparer.OrdinalIgnoreCase);
         _results = results with
         {
-            Run = RunAftermath.Apply(results.Run, entries, now),
+            Run = RunAftermath.Apply(results.Run, outcome, now),
             Dump = results.Dump with { Devices = now ?? results.Dump.Devices },
             History = history,
             AfterRun = true,
             Failed = failed,
-            NewDevices = now is null ? 0 : RunAftermath.NewDevices(results.Dump.Devices, now),
+            NewDevices = now is null ? 0 : RunAftermath.NewDevices([.. results.Dump.Devices, .. outcome.LookedUp.Select(r => r.Device)], now),
             FoundLater = 0,
         };
     }

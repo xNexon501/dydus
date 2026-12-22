@@ -1,4 +1,4 @@
-using Dydus.Core.DriverPackages;
+using Dydus.Core.Drivers;
 using Dydus.Core.Hardware;
 using Dydus.Core.Settings;
 
@@ -35,16 +35,18 @@ public enum ResultGroup
 public static class ResultGroups
 {
     /// <summary>The group of a device, or null when it isn't listed (see <see cref="ResultSections.Classify"/>).</summary>
-    public static ResultGroup? Of(DeviceResult result, IReadOnlyList<Device> present, AppSettings settings)
+    /// <param name="blocked">See <see cref="Blocked"/>.</param>
+    public static ResultGroup? Of(DeviceResult result, IReadOnlyDictionary<DeviceUpdateCheck, int> blocked, AppSettings settings)
     {
         ArgumentNullException.ThrowIfNull(result);
+        ArgumentNullException.ThrowIfNull(blocked);
         return ResultSections.Classify(result, settings) switch
         {
             ResultSection.Ignored => ResultGroup.Ignored,
             ResultSection.UpToDate => ResultGroup.UpToDate,
             ResultSection.NoDriverFound => result is { Status: DeviceStatus.UpToDate, Device.Driver: not null } ? ResultGroup.NotWorking : ResultGroup.NoDriverFound,
             null => null,
-            _ when SharedWith(result, present) > 0 => ResultGroup.NotInstallable,
+            _ when result.Check is { } check && blocked.ContainsKey(check) => ResultGroup.NotInstallable,
             ResultSection.MissingAddon => ResultGroup.MissingAddon,
             ResultSection.MissingDriver => ResultGroup.MissingDriver,
             _ => ResultGroup.Updates,
@@ -52,14 +54,12 @@ public static class ResultGroups
     }
 
     /// <summary>
-    /// How many other devices have the ID the offer matches. More than 0: it can't be installed, because Windows would
-    /// change their driver too, without a backup. Add-ons are not limited by this.
+    /// The updates that can't be installed, because Windows would also change the driver of devices that have no such
+    /// update (<see cref="SharedIds.Blocked"/>); an ignored one counts as such a device.
     /// </summary>
-    public static int SharedWith(DeviceResult result, IReadOnlyList<Device> present)
+    public static IReadOnlyDictionary<DeviceUpdateCheck, int> Blocked(IEnumerable<DeviceResult> results, IReadOnlyCollection<Device> present, AppSettings settings)
     {
-        ArgumentNullException.ThrowIfNull(result);
-        return result.Check is { Best: { } offer, MissingAddons.Count: 0 }
-            ? InstallPlan.SharingId(result.Device, offer.MatchedId, present).Count
-            : 0;
+        ArgumentNullException.ThrowIfNull(settings);
+        return SharedIds.Blocked(results.Select(r => r.Check).OfType<DeviceUpdateCheck>().Where(c => settings.IgnoreRuleFor(c) is null), present);
     }
 }

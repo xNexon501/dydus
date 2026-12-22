@@ -17,7 +17,7 @@ public class ResultGroupsTests
     }
 
     private static ResultGroup? Of(DeviceResult result, params Device[] others) =>
-        ResultGroups.Of(result, [result.Device, .. others], AppSettings.Default);
+        ResultGroups.Of(result, ResultGroups.Blocked([result], [result.Device, .. others], AppSettings.Default), AppSettings.Default);
 
     [Fact]
     public void Of_EveryGroup()
@@ -45,7 +45,7 @@ public class ResultGroupsTests
         var update = Result(UpdateStatus.UpdateAvailable);
 
         Assert.Equal(ResultGroup.NotInstallable, Of(update, other));
-        Assert.Equal(1, ResultGroups.SharedWith(update, [update.Device, other]));
+        Assert.Equal(1, Assert.Single(ResultGroups.Blocked([update], [update.Device, other], AppSettings.Default)).Value);
 
         // Nothing offered, nothing to block; and add-ons may go onto several devices.
         Assert.Equal(ResultGroup.UpToDate, Of(Result(UpdateStatus.UpToDate), other));
@@ -58,6 +58,6 @@ public class ResultGroupsTests
         var other = new Device { InstanceId = "PCI\\X\\2", HardwareIds = ["PCI\\X"] };
         var settings = AppSettings.Default.Ignore(new IgnoredUpdate(_device.InstanceId, "X", null));
         var update = Result(UpdateStatus.UpdateAvailable);
-        Assert.Equal(ResultGroup.Ignored, ResultGroups.Of(update, [update.Device, other], settings));
+        Assert.Equal(ResultGroup.Ignored, ResultGroups.Of(update, ResultGroups.Blocked([update], [update.Device, other], settings), settings));
     }
 }

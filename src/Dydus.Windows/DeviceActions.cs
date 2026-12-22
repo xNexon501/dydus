@@ -247,7 +247,7 @@ public static unsafe class DeviceActions
     /// The header maps CM_WaitNoPendingInstallEvents to CMP_WaitNoPendingInstallEvents, the name setupapi.dll exports.
     /// The result is not needed: after a timeout or a failure the caller reads the device's status as it is then.
     /// </summary>
-    private static void WaitForInstalls() => _ = PInvoke.CMP_WaitNoPendingInstallEvents((uint)_installWait.TotalMilliseconds);
+    public static void WaitForInstalls() => _ = PInvoke.CMP_WaitNoPendingInstallEvents((uint)_installWait.TotalMilliseconds);
 
     private static bool IsPresent(string instanceId)
     {

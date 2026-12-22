@@ -35,9 +35,9 @@ internal sealed record EngineCalls
 
     public Func<AcerPack, HardwareDump, TargetPlatform, InstallHistory?, IProgress<AcerPackEvent>, Action<string>, CancellationToken, Task<AcerPackCheck>> CheckAcerPack { get; init; } = AcerPacks.CheckAsync;
 
-    public Func<IReadOnlyList<DeviceUpdateCheck>, AcerPackCheck?, TargetPlatform, HistoryFile, UpdateOptions, IProgress<UpdateEvent>, Action<string>, CancellationToken, Task<UpdateOutcome>> Update { get; init; } =
-        (plan, pack, platform, history, options, progress, log, ct) => pack is null
-            ? Updater.RunAsync(plan, platform, history, options, progress, log, ct)
+    public Func<IReadOnlyList<DeviceUpdateCheck>, IReadOnlyList<CardPlan>, FollowUp, AcerPackCheck?, TargetPlatform, HistoryFile, UpdateOptions, IProgress<UpdateEvent>, Action<string>, CancellationToken, Task<UpdateOutcome>> Update { get; init; } =
+        (plan, cards, followUp, pack, platform, history, options, progress, log, ct) => pack is null
+            ? Updater.RunAsync(plan, cards, followUp, platform, history, options, progress, log, ct)
             : Updater.RunAsync(plan, pack, platform, history, options, progress, log, ct);
 
     /// <summary>Checks the graphics cards among the given devices, or of a new scan when null; also says whether this PC is a laptop.</summary>
@@ -48,7 +48,7 @@ internal sealed record EngineCalls
             return (found, found.Count > 0 && PowerInfo.IsLaptop());
         };
 
-    public Func<GpuCheck, HistoryFile, UpdateOptions, IProgress<UpdateEvent>, CancellationToken, Task<UpdateOutcome>> UpdateGraphics { get; init; } = GpuUpdater.RunAsync;
+    public Func<CardPlan, HistoryFile, UpdateOptions, IProgress<UpdateEvent>, CancellationToken, Task<UpdateOutcome>> UpdateGraphics { get; init; } = GpuUpdater.RunAsync;
 
     public Func<IReadOnlyList<Device>> Scan { get; init; } = DeviceScanner.Scan;
 

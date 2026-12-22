@@ -207,7 +207,7 @@ internal static class GpuCommand
             return 0;
         }
 
-        var outcome = await GpuUpdater.RunAsync(chosen, history, new UpdateOptions(skipRestorePoint) { GraphicsOptions = chosenOptions }, new SyncProgress<UpdateEvent>(PrintProgress), ct).ConfigureAwait(false);
+        var outcome = await GpuUpdater.RunAsync(new CardPlan(chosen, chosenOptions), history, new UpdateOptions(skipRestorePoint), new SyncProgress<UpdateEvent>(PrintProgress), ct).ConfigureAwait(false);
         switch (outcome.Stop)
         {
             case UpdateStop.NoRestorePoint:

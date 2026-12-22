@@ -1,0 +1,125 @@
+using Dydus.Core.DriverPackages;
+using Dydus.Core.Drivers;
+using Dydus.Core.Hardware;
+using Dydus.Core.History;
+using Dydus.Core.Inf;
+using Dydus.Core.Settings;
+using Dydus.Windows;
+
+namespace Dydus.Engine;
+
+/// <summary>
+/// The look for more at the end of a run. WHY: a chipset or audio driver makes Windows find or change the devices behind
+/// it, and those needed another scan and another install before. What the user left out on purpose stays out.
+/// </summary>
+/// <param name="check">The check the run was made from.</param>
+/// <param name="dump">The devices it looked at.</param>
+/// <param name="settings">Decide what is installed without a question, as they decide what is ticked after a check.</param>
+public sealed class FollowUp(CheckRun check, HardwareDump dump, AppSettings settings)
+{
+    /// <summary>How long the connection may take to come back after a network driver was installed.</summary>
+    private static readonly TimeSpan _internetWait = TimeSpan.FromSeconds(20);
+
+    private readonly Dictionary<string, DeviceResult> _lookedUp = new(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyList<Device> _before = dump.Devices;
+
+    /// <summary>The check did not get an answer for every device.</summary>
+    public bool HasUnchecked => check.Results.Any(r => r.CatalogPending || r.Error is not null);
+
+    /// <param name="planned">What the run had to do so far.</param>
+    /// <param name="entries">What came of it.</param>
+    /// <returns>The drivers to go on with, and everything looked up at the end of this run so far.</returns>
+    internal async Task<(IReadOnlyList<DeviceUpdateCheck> Items, IReadOnlyList<DeviceResult> LookedUp)> FindAsync(
+        IReadOnlyList<DeviceUpdateCheck> planned,
+        IReadOnlyList<HistoryEntry> entries,
+        TargetPlatform platform,
+        InstallHistory history,
+        Action<string>? log,
+        CancellationToken ct)
+    {
+        // WHY first: a device whose install Windows is still busy with looks like one without a driver.
+        await Task.Run(DeviceActions.WaitForInstalls, ct).WaitAsync(ct).ConfigureAwait(false);
+        var now = DeviceScanner.Scan();
+        var todo = ToLookUp([.. check.Results.Select(r => _lookedUp.GetValueOrDefault(r.Device.InstanceId, r))], _before, now, planned, entries);
+        _before = now;
+        if (todo.Count == 0)
+        {
+            log?.Invoke("Nothing new after the installs");
+            return ([], [.. _lookedUp.Values]);
+        }
+
+        log?.Invoke($"New, changed or not checked yet, looked up now: {string.Join(", ", todo.Select(d => d.DisplayName))}");
+        if (planned.Any(p => InstallPlan.WaitsForAllDownloads(p.Device.ClassName)))
+        {
+            await WaitForInternetAsync(ct).ConfigureAwait(false);
+        }
+
+        var run = await UpdateChecker.CheckAgainAsync(dump with { Devices = now }, todo, platform, history, log, ct).ConfigureAwait(false);
+        foreach (var result in run.Results)
+        {
+            _lookedUp[result.Device.InstanceId] = result;
+        }
+
+        foreach (string note in run.Notes)
+        {
+            log?.Invoke(note);
+        }
+
+        return (UpdatePlanner.Plan(run, now, deviceIds: null, settings).Items, [.. _lookedUp.Values]);
+    }
+
+    /// <summary>The devices that need a look: new ones, changed ones, and the ones the check got no answer for.</summary>
+    /// <param name="results">The check's results, with later ones in their place.</param>
+    /// <param name="before">The devices those results are about.</param>
+    internal static IReadOnlyList<Device> ToLookUp(
+        IReadOnlyList<DeviceResult> results,
+        IReadOnlyList<Device> before,
+        IReadOnlyList<Device> now,
+        IReadOnlyList<DeviceUpdateCheck> planned,
+        IReadOnlyList<HistoryEntry> entries)
+    {
+        var known = before.DistinctBy(d => d.InstanceId, StringComparer.OrdinalIgnoreCase).ToDictionary(d => d.InstanceId, StringComparer.OrdinalIgnoreCase);
+        var plannedIds = planned.Select(p => p.Device.InstanceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var tried = entries.GroupBy(e => e.DeviceInstanceId, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Last().Result, StringComparer.OrdinalIgnoreCase);
+        var unanswered = results.Where(r => r.CatalogPending || r.Error is not null).Select(r => r.Device.InstanceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // WHY by hardware ID: Windows may make a device anew under another instance ID, and what the user did not tick must
+        // not come back as a new device.
+        var leftOut = results
+            .Where(r => r.Status == DeviceStatus.UpdateAvailable && r.Device.HardwareIds.Count > 0 && !plannedIds.Contains(r.Device.InstanceId))
+            .Select(r => r.Device.HardwareIds[0])
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return [.. UpdateChecker.Checkable(now).Devices.Where(IsDue)];
+
+        bool IsDue(Device device)
+        {
+            if (leftOut.Contains(device.HardwareIds[0]))
+            {
+                return false;
+            }
+
+            var was = known.GetValueOrDefault(device.InstanceId);
+            bool sameIds = was is not null && was.HardwareIds.SequenceEqual(device.HardwareIds, StringComparer.OrdinalIgnoreCase);
+            if (tried.TryGetValue(device.InstanceId, out var result))
+            {
+                // WHY not again after a failure: the same offer would fail the same way. Installed: only when the driver
+                // made another device of it.
+                return result is InstallResult.Installed && !sameIds;
+            }
+
+            return !sameIds
+                || unanswered.Contains(device.InstanceId)
+                || was!.Driver != device.Driver
+                || (was.ProblemCode != device.ProblemCode && ProblemCodes.IsDriverProblem(device.ProblemCode));
+        }
+    }
+
+    private static async Task WaitForInternetAsync(CancellationToken ct)
+    {
+        long until = Environment.TickCount64 + (long)_internetWait.TotalMilliseconds;
+        while (!Connectivity.MayHaveInternet() && Environment.TickCount64 < until)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(500), ct).ConfigureAwait(false);
+        }
+    }
+}

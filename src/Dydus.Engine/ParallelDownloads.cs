@@ -5,116 +5,40 @@ namespace Dydus.Engine;
 public sealed record DownloadRun<TResult>(IReadOnlyList<Task<TResult>> Items, Task Completion);
 
 /// <summary>
-/// Runs a lookup for each item one at a time, in item order, and the downloads that follow in parallel, at most
-/// <c>maxParallel</c> at once. WHY lookups one at a time: a lookup ahead of a free download slot gains nothing; the
-/// file downloads go to a CDN and can run side by side.
+/// Gets every item's file side by side. WHY no limit here: what has to be limited limits itself, the catalog requests in
+/// the catalog source and the file downloads in <see cref="RunFiles"/>. A limit on whole items let one that only waited
+/// (for the catalog, or for another item's download of the same file) keep a ready one from starting.
 /// </summary>
 public static class ParallelDownloads
 {
     /// <summary>
-    /// Starts the run in the background and returns at once. A failed lookup or download faults only that item's
-    /// task; the run goes on with the next. Once <paramref name="cancellationToken"/> is cancelled, every item that
-    /// has not finished ends as cancelled.
+    /// Starts all items in the background and returns at once. A failure faults only that item's task. Once
+    /// <paramref name="cancellationToken"/> is cancelled, every item that has not finished ends as cancelled.
     /// </summary>
-    public static DownloadRun<TResult> Start<TItem, TLookup, TResult>(
+    public static DownloadRun<TResult> Start<TItem, TResult>(
         IReadOnlyList<TItem> items,
-        int maxParallel,
-        Func<TItem, int, CancellationToken, Task<TLookup>> lookup,
-        Func<TItem, int, TLookup, CancellationToken, Task<TResult>> download,
+        Func<TItem, int, CancellationToken, Task<TResult>> get,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(items);
-        ArgumentOutOfRangeException.ThrowIfLessThan(maxParallel, 1);
-        ArgumentNullException.ThrowIfNull(lookup);
-        ArgumentNullException.ThrowIfNull(download);
+        ArgumentNullException.ThrowIfNull(get);
+        Task<TResult>[] tasks = [.. items.Select((item, index) => Task.Run(() => OneAsync(item, index), CancellationToken.None))];
+        return new DownloadRun<TResult>(tasks, AllDoneAsync());
 
-        // WHY RunContinuationsAsynchronously: the consumer's code after an await must not run inside the producer
-        // loop (it installs drivers, which takes minutes and would hold up the next lookup).
-        var results = items.Select(_ => new TaskCompletionSource<TResult>(TaskCreationOptions.RunContinuationsAsynchronously)).ToArray();
-        var completion = Task.Run(() => ProduceAsync(items, maxParallel, lookup, download, results, cancellationToken), CancellationToken.None);
-        return new DownloadRun<TResult>([.. results.Select(r => r.Task)], completion);
-    }
+        async Task AllDoneAsync() => await ((Task)Task.WhenAll(tasks)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
-    private static async Task ProduceAsync<TItem, TLookup, TResult>(
-        IReadOnlyList<TItem> items,
-        int maxParallel,
-        Func<TItem, int, CancellationToken, Task<TLookup>> lookup,
-        Func<TItem, int, TLookup, CancellationToken, Task<TResult>> download,
-        TaskCompletionSource<TResult>[] results,
-        CancellationToken ct)
-    {
-        using var gate = new SemaphoreSlim(maxParallel);
-        var running = new List<Task>();
-        try
+        async Task<TResult> OneAsync(TItem item, int index)
         {
-            for (int i = 0; i < items.Count; i++)
+            cancellationToken.ThrowIfCancellationRequested();
+            try
             {
-                if (ct.IsCancellationRequested)
-                {
-                    results[i].TrySetCanceled(ct);
-                    continue;
-                }
-
-                try
-                {
-                    // WHY the slot before the lookup: a run stopped while it waits for a slot must not have asked for nothing.
-                    await gate.WaitAsync(ct).ConfigureAwait(false);
-                }
-                catch (Exception ex)
-                {
-                    SetFailed(results[i], ex, ct);
-                    continue;
-                }
-
-                TLookup found;
-                try
-                {
-                    found = await lookup(items[i], i, ct).ConfigureAwait(false);
-                }
-                catch (Exception ex)
-                {
-                    gate.Release();
-                    SetFailed(results[i], ex, ct);
-                    continue;
-                }
-
-                int index = i;
-                running.Add(Task.Run(
-                    async () =>
-                    {
-                        try
-                        {
-                            results[index].TrySetResult(await download(items[index], index, found, ct).ConfigureAwait(false));
-                        }
-                        catch (Exception ex)
-                        {
-                            SetFailed(results[index], ex, ct);
-                        }
-                        finally
-                        {
-                            gate.Release();
-                        }
-                    },
-                    CancellationToken.None));
+                return await get(item, index, cancellationToken).ConfigureAwait(false);
             }
-        }
-        finally
-        {
-            // WHY wait here: the gate must outlive the downloads that release it, and Completion promises that
-            // nothing is still writing files when it is done.
-            await Task.WhenAll(running).ConfigureAwait(false);
-        }
-    }
-
-    private static void SetFailed<TResult>(TaskCompletionSource<TResult> result, Exception ex, CancellationToken ct)
-    {
-        if (ex is OperationCanceledException && ct.IsCancellationRequested)
-        {
-            result.TrySetCanceled(ct);
-        }
-        else
-        {
-            result.TrySetException(ex);
+            catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                // WHY another exception: a timeout inside a request looks like a cancel, and nobody cancelled.
+                throw new TimeoutException("the download timed out", ex);
+            }
         }
     }
 }

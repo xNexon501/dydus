@@ -143,13 +143,14 @@ public sealed record InstallHistory(int SchemaVersion, IReadOnlyList<HistoryEntr
     public InstallHistory Add(HistoryEntry entry) => this with { Entries = [.. Entries, entry] };
 
     /// <summary>A new entry ID: time plus a counter, unique within this history.</summary>
-    public string NewId(DateTimeOffset now)
+    /// <param name="taken">IDs given out for entries that are not in the history yet.</param>
+    public string NewId(DateTimeOffset now, IReadOnlyCollection<string>? taken = null)
     {
         string stem = now.UtcDateTime.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
         for (int i = 1; ; i++)
         {
             string id = $"{stem}-{i}";
-            if (!Entries.Any(e => e.Id == id))
+            if (!Entries.Any(e => e.Id == id) && taken?.Contains(id) != true)
             {
                 return id;
             }

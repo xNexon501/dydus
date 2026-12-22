@@ -79,6 +79,28 @@ public sealed partial class UpdateItem : INotifyPropertyChanged
         Status = Strings.Get("Item_Queued"),
     };
 
+    /// <summary>The row of a graphics card.</summary>
+    internal static UpdateItem From(GpuCheck check) => new()
+    {
+        Name = GpuRow.CardName(check.Gpu),
+        Versions = GpuRow.VersionsOf(check),
+        Status = Strings.Get("Item_Queued"),
+    };
+
+    /// <summary>A row for something the plan did not have: a part of a graphics card's package, or an option of it.</summary>
+    internal static UpdateItem From(HistoryEntry entry) => new()
+    {
+        Name = entry.Option is null ? entry.DeviceName : OptionText.Name(entry),
+        Versions = entry.Option is null ? $"{entry.Old.Version ?? Strings.Get("Row_None")} -> {entry.New.Version ?? "?"}" : "",
+    };
+
+    /// <summary>Nothing happens to the item now; <paramref name="status"/> says what it waits for.</summary>
+    internal void Wait(string status)
+    {
+        IsBusy = false;
+        Status = status;
+    }
+
     internal void Busy(string status)
     {
         if (_finished)

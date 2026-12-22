@@ -101,7 +101,7 @@
     <value>Cancel</value>
   </data>
   <data name="Confirm_Body" xml:space="preserve">
-    <value>DYDUŚ creates a System Restore point first and backs up every driver it replaces. While a driver is replaced, its device may stop for a moment: the screen may flicker and the network may drop briefly.</value>
+    <value>DYDUŚ creates a System Restore point first and backs up every driver it replaces. While a driver is replaced, its device may stop for a moment: the screen may flicker and the network may drop briefly. New devices that show up during the install get their drivers in the same run.</value>
   </data>
   <data name="Confirm_StorageWarning" xml:space="preserve">
     <value>A storage controller driver is selected. If it does not work with your PC, Windows may not start. The restore point can undo it.</value>
@@ -168,6 +168,18 @@
   </data>
   <data name="Item_WaitingForCatalog" xml:space="preserve">
     <value>The Microsoft Update Catalog is busy, continues at {0}</value>
+  </data>
+  <data name="Card_Options" xml:space="preserve">
+    <value>Options</value>
+  </data>
+  <data name="Item_Ready" xml:space="preserve">
+    <value>Checked, waiting for its turn</value>
+  </data>
+  <data name="Update_LookingForMore" xml:space="preserve">
+    <value>Looking for devices that appeared or changed...</value>
+  </data>
+  <data name="Confirm_CardWhat" xml:space="preserve">
+    <value>Only the display driver and its HDMI sound driver, no {0} apps.</value>
   </data>
   <data name="Item_Installing" xml:space="preserve">
     <value>Installing...</value>

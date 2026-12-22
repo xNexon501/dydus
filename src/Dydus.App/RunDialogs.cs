@@ -217,8 +217,11 @@ internal static class RunText
     public static string Headline(UpdateOutcome outcome)
     {
         ArgumentNullException.ThrowIfNull(outcome);
-        int total = outcome.Entries.Count;
-        int installed = outcome.Entries.Count(e => e.Result is InstallResult.Installed or InstallResult.RebootRequired);
+
+        // WHY not the options of a graphics card: they are no drivers, and the headline counts drivers.
+        var drivers = outcome.Entries.Where(e => e.Option is null).ToList();
+        int total = drivers.Count;
+        int installed = drivers.Count(e => e.Result is InstallResult.Installed or InstallResult.RebootRequired);
         string title = installed == 0 ? Strings.Get("Summary_Nothing")
             : installed == total ? Strings.Count("Summary_All", total)
             : Strings.Count("Summary_Some", total, installed);

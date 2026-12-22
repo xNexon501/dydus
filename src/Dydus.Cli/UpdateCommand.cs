@@ -346,8 +346,11 @@ internal static class UpdateCommand
 
         var updateOptions = new UpdateOptions(options.SkipRestorePoint);
         var events = new SyncProgress<UpdateEvent>(PrintProgress);
+
+        // WHY no look for more after named devices: the user asked for exactly those.
+        var followUp = options.DeviceIds is null ? new FollowUp(check, dump, settings) : null;
         var outcome = install is null
-            ? await Updater.RunAsync(plan.Items, platform, history, updateOptions, events, options.Log, ct).ConfigureAwait(false)
+            ? await Updater.RunAsync(plan.Items, [], followUp, platform, history, updateOptions, events, options.Log, ct).ConfigureAwait(false)
             : await install(plan.Items, updateOptions, events).ConfigureAwait(false);
         switch (outcome.Stop)
         {
@@ -372,7 +375,7 @@ internal static class UpdateCommand
             case CatalogBusyWait q:
                 Console.Error.WriteLine($"[{q.Index + 1}] {CatalogWaitText(q.Wait)}");
                 break;
-            case DownloadStarted or DownloadFinished or CopyStarted or CopyFinished or PackageVerified or RestorePointStarted or RestorePointReused or RestorePointNotClosed or WaitingForDownloads or AddonStaged or InstallStarted or WorkFolderNotDeleted:
+            case DownloadStarted or DownloadFinished or CopyStarted or CopyFinished or PackageVerified or RestorePointStarted or RestorePointReused or RestorePointNotClosed or WaitingForDownloads or AddonStaged or InstallStarted or LookingForMore or LookingFailed or MoreFound or WorkFolderNotDeleted:
                 Console.Error.WriteLine(LogLines.Event(e));
                 break;
         }

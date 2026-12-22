@@ -43,9 +43,7 @@ public class InstallReasonsTests
     [Fact]
     public void Of_ASharedId_AsThePlannerWritesIt()
     {
-        var device = new Device { InstanceId = "A", HardwareIds = ["PCI\\X"] };
-        var other = new Device { InstanceId = "B", HardwareIds = ["PCI\\X"] };
-        Assert.Equal(InstallReason.SharedId, InstallReasons.Of(Entry(UpdatePlanner.SharedIdError(device, "PCI\\X", [device, other]))));
+        Assert.Equal(InstallReason.SharedId, InstallReasons.Of(Entry(SharedIds.Error(1, "PCI\\X"))));
     }
 
     [Fact]

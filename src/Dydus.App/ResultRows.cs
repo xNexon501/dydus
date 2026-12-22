@@ -34,9 +34,35 @@ public sealed partial class ResultRowTemplates : DataTemplateSelector
     protected override DataTemplate? SelectTemplateCore(object item, DependencyObject container) => SelectTemplateCore(item);
 }
 
-/// <summary>A row that is not ticked but has its own button: a graphics card, Acer's driver pack, Realtek's page.</summary>
-public sealed partial class ActionRow : ResultRow
+/// <summary>A row with a button of its own: a graphics card, Acer's driver pack, Realtek's page. Only a card can be ticked.</summary>
+public sealed partial class ActionRow : ResultRow, INotifyPropertyChanged
 {
+    private bool _isSelected;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>Raised when the user ticks or unticks the row.</summary>
+    internal event EventHandler? SelectionChanged;
+
+    /// <summary>The graphics card this row installs together with the ticked drivers; null for a row without a checkbox.</summary>
+    internal GpuCheck? Card { get; init; }
+
+    public Visibility CheckBoxVisibility => Show(Card is not null);
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (_isSelected != value && Card is not null)
+            {
+                _isSelected = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
+                SelectionChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+    }
+
     public string Text { get; init; } = "";
 
     public Visibility TextVisibility => Show(Text.Length > 0);
@@ -59,13 +85,19 @@ public sealed partial class ActionRow : ResultRow
 
     internal Action? Clicked { get; init; }
 
-    internal override string Signature => string.Join('|', Name, Text, Versions, Source, Button, IsMain);
+    internal override string Signature => string.Join('|', Name, Text, Versions, Source, Button, IsMain, Card is not null);
 }
 
 /// <summary>One device in the result list.</summary>
 public sealed partial class DeviceRow : ResultRow, INotifyPropertyChanged
 {
     private bool _isSelected;
+
+    /// <summary>
+    /// Rows that are ticked and unticked together with this one: Windows can only install their driver on all of them at
+    /// once, because they share a hardware ID.
+    /// </summary>
+    private IReadOnlyList<DeviceRow> _partners = [];
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -126,6 +158,11 @@ public sealed partial class DeviceRow : ResultRow, INotifyPropertyChanged
             {
                 _isSelected = value;
                 OnPropertyChanged();
+                foreach (var partner in _partners)
+                {
+                    partner.IsSelected = value;
+                }
+
                 SelectionChanged?.Invoke(this, EventArgs.Empty);
             }
         }
@@ -133,15 +170,25 @@ public sealed partial class DeviceRow : ResultRow, INotifyPropertyChanged
 
     internal override string Signature => string.Join('|', Name, Text, Note, Versions, Source, Details, IsSelectable);
 
+    internal static void LinkPartners(IReadOnlyList<DeviceRow> rows)
+    {
+        List<DeviceUpdateCheck> checks = [.. rows.Select(r => r.Check!)];
+        foreach (var row in rows)
+        {
+            var together = SharedIds.Together(row.Check!, row.Check!.Best!.MatchedId, checks);
+            row._partners = together.Count == 0 ? [] : [.. rows.Where(r => together.Contains(r.Check!))];
+        }
+    }
+
     private void OnPropertyChanged([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 
-    /// <param name="present">Every device of the scan.</param>
+    /// <param name="blocked">See <see cref="ResultGroups.Blocked"/>.</param>
     /// <param name="failed">The device's entry of the last run when its driver could not be installed then.</param>
     /// <param name="keepSelection">Instance ID to ticked, for rows that were listed before.</param>
     internal static DeviceRow Create(
         DeviceResult result,
         ResultGroup group,
-        IReadOnlyList<Device> present,
+        IReadOnlyDictionary<DeviceUpdateCheck, int> blocked,
         AppSettings settings,
         HistoryEntry? failed,
         IReadOnlyDictionary<string, bool>? keepSelection)
@@ -164,7 +211,7 @@ public sealed partial class DeviceRow : ResultRow, INotifyPropertyChanged
         }
         else if (group == ResultGroup.NotInstallable)
         {
-            text = Strings.Format("Row_SharedId", ResultGroups.SharedWith(result, present));
+            text = Strings.Format("Row_SharedId", blocked[result.Check!]);
         }
         else if (addons is not null)
         {

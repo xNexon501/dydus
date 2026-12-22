@@ -238,9 +238,9 @@ internal static class AmdDriverInstall
 
         // WHY: the PnP update installs on every device with the matched ID; another device sharing it would get the
         // new driver without a backup or history entry (same rule as for other driver updates).
-        if (UpdatePlanner.SharedIdError(device, choice.Offer.MatchedId, scan) is { } shared)
+        if (InstallPlan.SharingId(device, choice.Offer.MatchedId, scan) is { Count: > 0 } others)
         {
-            throw new PackageVerificationException($"{what}: {shared}");
+            throw new PackageVerificationException($"{what}: {SharedIds.Error(others.Count, choice.Offer.MatchedId)}");
         }
 
         return choice;

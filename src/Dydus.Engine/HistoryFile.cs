@@ -24,7 +24,7 @@ public sealed class HistoryFile
     private bool _hasOldNote;
 
     /// <summary>The note of the install that runs now, see <see cref="BeginInstall"/>.</summary>
-    private (string EntryId, FileStream File)? _note;
+    private (HashSet<string> EntryIds, FileStream File)? _note;
 
     private HistoryFile(string path, InstallHistory history, Func<string?> session)
     {
@@ -78,7 +78,7 @@ public sealed class HistoryFile
         ArgumentNullException.ThrowIfNull(entry);
         Save(Current.Add(entry with { Run = _run ?? entry.Id, Session = PendingRestart.Asked(entry) ? _session() : null }));
         _run ??= entry.Id;
-        if (_note is { } note && note.EntryId == entry.Id)
+        if (_note is { } note && note.EntryIds.Remove(entry.Id) && note.EntryIds.Count == 0)
         {
             _note = null;
             note.File.Dispose();
@@ -87,15 +87,15 @@ public sealed class HistoryFile
     }
 
     /// <summary>
-    /// Notes on the disk that <paramref name="entry"/>'s install starts now; <see cref="Add"/> of the entry with the same
-    /// ID ends it. WHY: the driver's backup is made before the install and the entry written after it, so a crash in
+    /// Notes on the disk that the install of <paramref name="entries"/> (one package, on one or more devices) starts now;
+    /// <see cref="Add"/> of the entries with the same IDs ends it. WHY: the driver's backup is made before the install and the entry written after it, so a crash in
     /// between left a changed driver that the history knew nothing about, with no way back.
     /// </summary>
     /// <exception cref="IOException">The note can't be written.</exception>
     /// <exception cref="UnauthorizedAccessException">The note can't be written.</exception>
-    public void BeginInstall(HistoryEntry entry)
+    public void BeginInstall(params IReadOnlyList<HistoryEntry> entries)
     {
-        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(entries);
         if (_hasOldNote)
         {
             Save(Current);
@@ -107,7 +107,7 @@ public sealed class HistoryFile
         var note = new FileStream(NotePath, FileMode.Create, FileAccess.Write, FileShare.Read);
         try
         {
-            note.Write(Encoding.UTF8.GetBytes(InstallHistory.Empty.Add(entry with { Run = _run ?? entry.Id }).Serialize()));
+            note.Write(Encoding.UTF8.GetBytes((InstallHistory.Empty with { Entries = [.. entries.Select(e => e with { Run = _run ?? entries[0].Id })] }).Serialize()));
             note.Flush(flushToDisk: true);
         }
         catch
@@ -116,7 +116,7 @@ public sealed class HistoryFile
             throw;
         }
 
-        _note = (entry.Id, note);
+        _note = ([.. entries.Select(e => e.Id)], note);
     }
 
     private void Save(InstallHistory next)
@@ -136,14 +136,14 @@ public sealed class HistoryFile
     /// </summary>
     private void ReadInterrupted(Func<IReadOnlyList<Device>> scan)
     {
-        HistoryEntry? entry = null;
+        IReadOnlyList<HistoryEntry> cutOff = [];
         try
         {
             using var note = new FileStream(NotePath, FileMode.Open, FileAccess.Read, FileShare.None);
             if (note.Length <= InstallHistory.MaxFileBytes)
             {
                 using var reader = new StreamReader(note, Encoding.UTF8);
-                entry = InstallHistory.Deserialize(reader.ReadToEnd()).Entries is [.., var noted] ? noted : null;
+                cutOff = InstallHistory.Deserialize(reader.ReadToEnd()).Entries;
             }
         }
         catch (Exception ex) when (ex is InvalidDataException or JsonException)
@@ -157,7 +157,8 @@ public sealed class HistoryFile
         }
 
         _hasOldNote = true;
-        if (entry is null || Current.Entries.Any(e => e.Id == entry.Id))
+        cutOff = [.. cutOff.Where(c => !Current.Entries.Any(e => e.Id == c.Id))];
+        if (cutOff.Count == 0)
         {
             return;
         }
@@ -172,7 +173,7 @@ public sealed class HistoryFile
             now = [];
         }
 
-        Current = Current.Add(AfterInterruption(entry, now));
+        Current = Current with { Entries = [.. Current.Entries, .. cutOff.Select(e => AfterInterruption(e, now))] };
     }
 
     /// <summary>

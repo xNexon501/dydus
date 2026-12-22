@@ -211,7 +211,7 @@ public sealed partial class GpuPage
             runLog.Line($"Planned: {(change.Apply ? "" : "undo ")}{GpuOptions.Name(change.Option)}");
         }
 
-        if (await RunAsync(runLog, chosen, "Options_RunFailed", (options, progress, ct) => EngineCalls.Current.ApplyOptions(card, changes, parts?.Offer, history, options, progress, ct)) is not { } outcome)
+        if (await RunAsync(runLog, "Options_RunFailed", (options, progress, ct) => EngineCalls.Current.ApplyOptions(card, changes, parts?.Offer, history, options, progress, ct)) is not { } outcome)
         {
             return;
         }

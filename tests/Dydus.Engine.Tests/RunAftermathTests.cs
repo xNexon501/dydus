@@ -6,6 +6,25 @@ namespace Dydus.Engine.Tests;
 
 public class RunAftermathTests
 {
+    /// <summary>Found and installed at the end of the run, made anew by Windows, or only looked up: the list shows the PC as it is now.</summary>
+    [Fact]
+    public void Apply_WhatTheRunLookedUpAtItsEnd()
+    {
+        static Device Dev(string id, string hardwareId) => new() { InstanceId = id, HardwareIds = [hardwareId], Driver = new InstalledDriver { Version = "1.0" } };
+        static DeviceResult Of(Device device, UpdateStatus status, bool notChecked = false) => new(device, new DeviceUpdateCheck(device, status, null, false, []), null, notChecked);
+        var (kept, pending, old, again, added) = (Dev("KEPT", "K"), Dev("PENDING", "P"), Dev("OLD", "O"), Dev("AGAIN", "O"), Dev("ADDED", "A"));
+        var run = new CheckRun([Of(kept, UpdateStatus.UpToDate), Of(pending, UpdateStatus.NotFound, notChecked: true), Of(old, UpdateStatus.UpdateAvailable)], [], false, [], []);
+        var outcome = new UpdateOutcome([], UpdateStop.Completed)
+        {
+            LookedUp = [Of(pending, UpdateStatus.UpToDate), Of(again, UpdateStatus.UpToDate), Of(added, UpdateStatus.NotFound)],
+        };
+
+        var after = RunAftermath.Apply(run, outcome, [kept, pending, again, added]);
+
+        Assert.Equal(["KEPT", "PENDING", "AGAIN", "ADDED"], after.Results.Select(r => r.Device.InstanceId));
+        Assert.DoesNotContain(after.Results, r => r.CatalogPending);
+    }
+
     private static Device Dev(string id, string? version, uint? problem = null) => new()
     {
         InstanceId = id,

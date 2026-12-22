@@ -10,12 +10,32 @@ namespace Dydus.Engine;
 /// </summary>
 public static class RunAftermath
 {
-    /// <param name="entries">The run's history entries.</param>
+    /// <param name="outcome">What came of the run, with what it looked up at its end.</param>
     /// <param name="now">The devices after the run, or null when they could not be read.</param>
     /// <returns>
     /// <paramref name="run"/> with the devices as they are now: a driver that was installed, or that Windows kept, is no
-    /// longer offered; everything else stays.
+    /// longer offered; everything else stays. Devices that appeared in the run and were looked up are added.
     /// </returns>
+    public static CheckRun Apply(CheckRun run, UpdateOutcome outcome, IReadOnlyList<Device>? now)
+    {
+        ArgumentNullException.ThrowIfNull(outcome);
+        ArgumentNullException.ThrowIfNull(run);
+        var newer = outcome.LookedUp.ToDictionary(r => r.Device.InstanceId, StringComparer.OrdinalIgnoreCase);
+        var known = run.Results.Select(r => r.Device.InstanceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var all = run.Results.Select(r => newer.GetValueOrDefault(r.Device.InstanceId, r)).Concat(outcome.LookedUp.Where(r => !known.Contains(r.Device.InstanceId)));
+        if (now is not null)
+        {
+            // WHY out: Windows made the device anew under another instance ID, and its old one would stay on the list.
+            var gone = now.Where(d => !known.Contains(d.InstanceId) && d.HardwareIds.Count > 0).Select(d => d.HardwareIds[0]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var here = now.Select(d => d.InstanceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            all = all.Where(r => here.Contains(r.Device.InstanceId) || r.Device.HardwareIds.Count == 0 || !gone.Contains(r.Device.HardwareIds[0]));
+        }
+
+        return Apply(run with { Results = [.. all] }, outcome.Entries, now);
+    }
+
+    /// <inheritdoc cref="Apply(CheckRun, UpdateOutcome, IReadOnlyList{Device}?)"/>
+    /// <param name="entries">The history entries of what was installed or put back.</param>
     public static CheckRun Apply(CheckRun run, IReadOnlyList<HistoryEntry> entries, IReadOnlyList<Device>? now)
     {
         ArgumentNullException.ThrowIfNull(run);

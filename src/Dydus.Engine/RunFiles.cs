@@ -4,11 +4,12 @@ using Dydus.Core.Drivers;
 namespace Dydus.Engine;
 
 /// <summary>
-/// The files one run downloads, each only once. WHY: a maker puts the drivers of many devices into one file, and every
-/// device downloaded it again (in a real run 305 of 569 MB were such copies).
+/// The files one run downloads, each only once and only so many at the same time. WHY once: a maker puts the drivers of
+/// many devices into one file, and every device downloaded it again (in a real run 305 of 569 MB were such copies).
 /// </summary>
-internal sealed class RunFiles
+internal sealed class RunFiles(int maxParallel) : IDisposable
 {
+    private readonly SemaphoreSlim _slots = new(maxParallel);
     private readonly ConcurrentDictionary<string, Lazy<Task<string>>> _byHash = new(StringComparer.Ordinal);
 
     /// <summary>
@@ -16,17 +17,17 @@ internal sealed class RunFiles
     /// (<c>Shared</c>). WHY by SHA-256: the downloader has checked it, so an equal hash is the same file. Without one
     /// nothing is shared. When the other item's download fails, this one downloads the file itself.
     /// </summary>
-    public async Task<(string Path, bool Shared)> GetAsync(PackageDownload download, Func<Task<string>> fetch)
+    public async Task<(string Path, bool Shared)> GetAsync(PackageDownload download, Func<Task<string>> fetch, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(download);
         ArgumentNullException.ThrowIfNull(fetch);
         if (download.Sha256 is not { } hash)
         {
-            return (await fetch().ConfigureAwait(false), false);
+            return (await InSlotAsync(fetch, ct).ConfigureAwait(false), false);
         }
 
         string key = Convert.ToHexString(hash);
-        var own = new Lazy<Task<string>>(fetch);
+        var own = new Lazy<Task<string>>(() => InSlotAsync(fetch, ct));
         while (true)
         {
             var used = _byHash.GetOrAdd(key, own);
@@ -42,6 +43,22 @@ internal sealed class RunFiles
                     throw;
                 }
             }
+        }
+    }
+
+    public void Dispose() => _slots.Dispose();
+
+    /// <summary>WHY only around the download itself: an item that waits for another one's file must not hold a slot.</summary>
+    private async Task<string> InSlotAsync(Func<Task<string>> fetch, CancellationToken ct)
+    {
+        await _slots.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            return await fetch().ConfigureAwait(false);
+        }
+        finally
+        {
+            _slots.Release();
         }
     }
 }

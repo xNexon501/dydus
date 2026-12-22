@@ -45,7 +45,7 @@ public sealed class UpdaterRunTests : IDisposable
 
     private static Updater.Fetched Fetched(DeviceUpdateCheck item) => new(item.Best!, $"C:\\work\\{item.Device.FriendlyName}.cab", Catalog);
 
-    private static DownloadRun<Updater.Fetched> Downloads(params Task<Updater.Fetched>[] items) =>
+    internal static DownloadRun<Updater.Fetched> Downloads(params Task<Updater.Fetched>[] items) =>
         new(items, Task.WhenAll(items).ContinueWith(_ => { }, TaskScheduler.Default));
 
     private static Task<RestorePointStep> Ready => Task.FromResult(new RestorePointStep(_point));
@@ -58,6 +58,8 @@ public sealed class UpdaterRunTests : IDisposable
         public List<Device> Devices { get; }
 
         public List<string> Log { get; } = [];
+
+        public IReadOnlyList<string> Installs => [.. Log.Where(l => l.StartsWith("install", StringComparison.Ordinal))];
 
         public Func<Device, (VerifiedPackage?, string?)>? PrepareAnswer { get; init; }
 
@@ -80,50 +82,63 @@ public sealed class UpdaterRunTests : IDisposable
         /// <summary>What Windows records on the first device after an extension install.</summary>
         public string? ExtensionRecord { get; init; }
 
+        /// <summary>What Windows finishes on its own when it is waited for.</summary>
+        public Action? OnWait { get; init; }
+
         private bool _installed;
 
-        public Updater.InstallCalls InstallCalls => new(
-            () =>
+        private void Note(string call)
+        {
+            // WHY a lock: packages are checked next to the installs.
+            lock (Log)
             {
-                if (_installed && ScanAfterInstallError is { } scanError)
-                {
-                    throw scanError;
-                }
+                Log.Add(call);
+            }
+        }
 
-                return [.. Devices];
-            },
+        private IReadOnlyList<Device> Scan() => _installed && ScanAfterInstallError is { } error ? throw error : [.. Devices];
+
+        public Updater.InstallCalls InstallCalls => new(
+            Scan,
+            id => Scan().FirstOrDefault(d => d.InstanceId == id),
+            () => OnWait?.Invoke(),
             (fetched, device, _) =>
             {
-                Log.Add($"prepare {device.FriendlyName}");
+                Note($"prepare {device.FriendlyName}");
                 return PrepareAnswer?.Invoke(device) ?? (new VerifiedPackage($"C:\\work\\{device.FriendlyName}\\a.inf", fetched.Offer, "C:\\work"), null);
             },
             (device, entryId) =>
             {
-                Log.Add($"backup {device.FriendlyName}");
+                Note($"backup {device.FriendlyName}");
                 return BackupError is { } error ? throw error : $"C:\\backup\\{entryId}";
             },
             addon =>
             {
-                Log.Add($"stage {Path.GetFileName(addon)}");
+                Note($"stage {Path.GetFileName(addon)}");
                 return StageError;
             },
-            (hardwareId, inf) =>
+            (hardwareId, inf, now) =>
             {
-                var device = Devices.Single(d => d.HardwareIds[0] == hardwareId);
-                Log.Add($"install {device.FriendlyName}");
+                // Like Windows: onto every device with the ID.
+                var devices = Devices.Where(d => d.HardwareIds.Contains(hardwareId)).ToList();
+                Note($"install {string.Join(" + ", devices.Select(d => d.FriendlyName))}");
                 if (UpdateAnswer is { } answer)
                 {
                     return answer;
                 }
 
-                Devices[Devices.IndexOf(device)] = device with { Driver = device.Driver! with { Version = "2.0.0.0" } };
+                foreach (var device in devices)
+                {
+                    Devices[Devices.IndexOf(device)] = device with { Driver = (device.Driver ?? new InstalledDriver()) with { Version = "2.0.0.0" } };
+                }
+
                 _installed = true;
                 OnInstall?.Invoke();
                 return new InstallAttempt(InstallOutcome.Installed, RebootRequired: false, Error: null);
             },
             (_, inf) =>
             {
-                Log.Add($"extension {Path.GetFileName(inf)}");
+                Note($"extension {Path.GetFileName(inf)}");
                 var attempt = ExtensionAnswer ?? new InstallAttempt(InstallOutcome.Installed, RebootRequired: false, Error: null);
                 if (attempt.Outcome == InstallOutcome.Installed && ExtensionRecord is { } record)
                 {
@@ -132,7 +147,12 @@ public sealed class UpdaterRunTests : IDisposable
 
                 return attempt;
             },
-            devices => RecordsAddons || devices.Any(d => d.ExtensionConfigurations.Count > 0));
+            devices => RecordsAddons || devices.Any(d => d.ExtensionConfigurations.Count > 0))
+        {
+            // WHY one: then the packages are ready in plan order, and a test can say what goes in first.
+            ParallelChecks = 1,
+            MissingWait = TimeSpan.Zero,
+        };
     }
 
     private sealed class Events : IProgress<UpdateEvent>
@@ -155,24 +175,28 @@ public sealed class UpdaterRunTests : IDisposable
         }
     }
 
-    private Task<UpdateOutcome> Run(
+    private async Task<UpdateOutcome> Run(
         IReadOnlyList<DeviceUpdateCheck> plan,
         DownloadRun<Updater.Fetched> downloads,
         FakeWindows windows,
         Task<RestorePointStep>? restore = null,
         bool intelGraphics = false,
         IProgress<UpdateEvent>? events = null,
-        CancellationTokenSource? stop = null) =>
-        Updater.InstallAsync(
-            plan,
-            downloads,
-            restore ?? Ready,
-            new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
-            _history,
-            events,
-            intelGraphics,
-            windows.InstallCalls,
-            stop?.Token ?? TestContext.Current.CancellationToken);
+        CancellationTokenSource? stop = null,
+        MoreWork? more = null,
+        params ICardInstall[] cards)
+    {
+        var ct = stop?.Token ?? TestContext.Current.CancellationToken;
+        await using var loop = new InstallLoop(
+            windows.InstallCalls, restore ?? Ready, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously), _history, events, more, ct, ct);
+        loop.Add(plan, downloads, intelGraphics);
+        foreach (var card in cards)
+        {
+            loop.Add(card);
+        }
+
+        return await loop.RunAsync();
+    }
 
     [Fact]
     public async Task Install_BackupBeforeTheInstall_EntryKeepsTheBackupAndThePoint()
@@ -616,7 +640,7 @@ public sealed class UpdaterRunTests : IDisposable
         var outcome = await Run([item], Downloads(Task.FromResult(Fetched(item))), windows);
 
         Assert.Equal("the device is no longer present", Assert.Single(outcome.Entries).Message);
-        Assert.Empty(windows.Log);
+        Assert.Equal(["prepare Device 1"], windows.Log);
     }
 
     [Fact]
@@ -693,8 +717,9 @@ public sealed class UpdaterRunTests : IDisposable
         Assert.NotNull(entry.BackupFolder);
     }
 
+    /// <summary>A network driver drops the connection, so it goes in last and only when nothing is downloaded any more.</summary>
     [Fact]
-    public async Task NetworkDevice_WaitsForTheOtherDownloads_BeforeItsInstall()
+    public async Task NetworkDevice_GoesInAfterEverythingElse()
     {
         var network = Item(Device(1, className: "Net"));
         var other = Item(Device(2));
@@ -705,11 +730,243 @@ public sealed class UpdaterRunTests : IDisposable
         var run = Run([network, other], Downloads(Task.FromResult(Fetched(network)), late.Task), windows, events: events);
         await events.Waiting.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        Assert.DoesNotContain(windows.Log, c => c.StartsWith("install", StringComparison.Ordinal));
+        Assert.DoesNotContain(windows.Installs, _ => true);
         late.SetResult(Fetched(other));
         var outcome = await run;
 
-        Assert.Equal(["install Device 1", "install Device 2"], windows.Log.Where(c => c.StartsWith("install", StringComparison.Ordinal)));
+        Assert.Equal(["install Device 2", "install Device 1"], windows.Installs);
         Assert.All(outcome.Entries, e => Assert.Equal(InstallResult.Installed, e.Result));
+
+        // WHY in plan order whatever went in first: the summary shows them like the list the user picked from.
+        Assert.Equal(["Device 1", "Device 2"], outcome.Entries.Select(e => e.DeviceName));
+    }
+
+    [Fact]
+    public async Task AReadyPackage_DoesNotWaitForAnEarlierOneThatIsStillDownloading()
+    {
+        var slow = Item(Device(1));
+        var ready = Item(Device(2));
+        var download = new TaskCompletionSource<Updater.Fetched>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var windows = new FakeWindows(slow.Device, ready.Device) { OnInstall = () => download.TrySetResult(Fetched(slow)) };
+
+        await Run([slow, ready], Downloads(download.Task, Task.FromResult(Fetched(ready))), windows);
+
+        Assert.Equal(["install Device 2", "install Device 1"], windows.Installs);
+    }
+
+    /// <summary>Equal devices: Windows puts the package on both at once, so both are backed up first and both are recorded.</summary>
+    [Fact]
+    public async Task TwinsInThePlan_OneInstall_ABackupAndAnEntryEach()
+    {
+        var first = Item(Device(1));
+        var second = Item(Device(2) with { HardwareIds = first.Device.HardwareIds });
+        var windows = new FakeWindows(first.Device, second.Device);
+
+        var outcome = await Run([first, second], Downloads(Task.FromResult(Fetched(first)), Task.FromResult(Fetched(second))), windows);
+
+        Assert.Equal(["install Device 1 + Device 2"], windows.Installs);
+        Assert.Contains("backup Device 1", windows.Log);
+        Assert.Contains("backup Device 2", windows.Log);
+        Assert.Equal([InstallResult.Installed, InstallResult.Installed], outcome.Entries.Select(e => e.Result));
+        Assert.Equal(2, outcome.Entries.Select(e => e.BackupFolder).Distinct().Count());
+        Assert.Equal(2, outcome.Entries.Select(e => e.Id).Distinct().Count());
+        Assert.Equal("1.0.0.0", outcome.Entries[1].Old.Version);
+    }
+
+    /// <summary>A bus driver makes Windows create the devices behind it anew, sometimes only seconds later and under another ID.</summary>
+    [Fact]
+    public async Task DeviceMadeAnewUnderAnotherId_IsFoundAtTheEnd()
+    {
+        var bus = Item(Device(1));
+        var child = Item(Device(2));
+        FakeWindows windows = null!;
+        windows = new FakeWindows(bus.Device, child.Device)
+        {
+            OnInstall = () => windows.Devices.RemoveAll(d => d.InstanceId == child.Device.InstanceId),
+            OnWait = () =>
+            {
+                if (windows.Devices.Count == 1)
+                {
+                    windows.Devices.Add(child.Device with { InstanceId = child.Device.InstanceId + "&new" });
+                }
+            },
+        };
+
+        var outcome = await Run([bus, child], Downloads(Task.FromResult(Fetched(bus)), Task.FromResult(Fetched(child))), windows);
+
+        Assert.Equal([InstallResult.Installed, InstallResult.Installed], outcome.Entries.Select(e => e.Result));
+        Assert.Equal(child.Device.InstanceId + "&new", outcome.Entries[1].DeviceInstanceId);
+    }
+
+    /// <summary>Windows says "installed" while the device is still being started again.</summary>
+    [Fact]
+    public async Task DeviceAwayRightAfterItsInstall_IsWaitedFor()
+    {
+        var item = Item(Device(1));
+        FakeWindows windows = null!;
+        Device? away = null;
+        windows = new FakeWindows(item.Device)
+        {
+            OnInstall = () =>
+            {
+                away = windows.Devices[0];
+                windows.Devices.Clear();
+            },
+            OnWait = () => windows.Devices.Add(away!),
+        };
+
+        Assert.Equal(InstallResult.Installed, Assert.Single((await Run([item], Downloads(Task.FromResult(Fetched(item))), windows)).Entries).Result);
+    }
+
+    [Fact]
+    public async Task DeviceChangedSinceItsPackageWasChecked_IsCheckedAgain()
+    {
+        var first = Item(Device(1));
+        var second = Item(Device(2));
+        FakeWindows windows = null!;
+        windows = new FakeWindows(first.Device, second.Device)
+        {
+            OnInstall = () =>
+            {
+                if (windows.Devices[1].Driver!.Version == "1.0.0.0")
+                {
+                    windows.Devices[1] = windows.Devices[1] with { Driver = windows.Devices[1].Driver! with { Version = "1.5.0.0" } };
+                }
+            },
+        };
+
+        var outcome = await Run([first, second], Downloads(Task.FromResult(Fetched(first)), Task.FromResult(Fetched(second))), windows);
+
+        Assert.Equal(2, windows.Log.Count(l => l == "prepare Device 2"));
+        Assert.Equal("1.5.0.0", outcome.Entries[1].Old.Version);
+    }
+
+    private static MoreWork More(bool hasUnchecked, params IReadOnlyList<DeviceUpdateCheck>[] rounds)
+    {
+        int round = 0;
+        return new MoreWork(
+            hasUnchecked,
+            (_, _, _) => Task.FromResult(round < rounds.Length ? rounds[round++] : []),
+            (items, _) => Downloads([.. items.Select(i => Task.FromResult(Fetched(i)))]));
+    }
+
+    [Fact]
+    public async Task WhatAppearsThroughTheInstalls_GoesInInTheSameRun()
+    {
+        var chipset = Item(Device(1));
+        var found = Item(Device(2));
+        var windows = new FakeWindows(chipset.Device, found.Device);
+        var events = new Events();
+
+        var outcome = await Run([chipset], Downloads(Task.FromResult(Fetched(chipset))), windows, events: events, more: More(false, [found]));
+
+        Assert.Equal(["install Device 1", "install Device 2"], windows.Installs);
+        Assert.Equal(2, outcome.Entries.Count);
+        Assert.Equal(1, Assert.Single(events.All.OfType<MoreFound>()).FirstIndex);
+        Assert.Equal(1, events.All.OfType<EntryRecorded>().Last().Index);
+    }
+
+    [Fact]
+    public async Task TheLookForMore_EndsAfterAFewRounds()
+    {
+        var devices = Enumerable.Range(1, 6).Select(n => Device(n)).ToArray();
+        var windows = new FakeWindows(devices);
+
+        await Run([Item(devices[0])], Downloads(Task.FromResult(Fetched(Item(devices[0])))), windows, more: More(false, [.. devices.Skip(1).Select(d => (IReadOnlyList<DeviceUpdateCheck>)[Item(d)])]));
+
+        Assert.Equal(1 + InstallLoop.MaxLooks, windows.Installs.Count);
+    }
+
+    /// <summary>Nothing installed, nothing left unchecked: there is nothing to look for, and nobody waits for it.</summary>
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 1)]
+    public async Task NothingInstalled_LooksOnlyForWhatTheCheckLeftOut(bool hasUnchecked, int looks)
+    {
+        var item = Item(Device(1));
+        var events = new Events();
+
+        await Run([item], Downloads(Task.FromException<Updater.Fetched>(new IOException("no"))), new FakeWindows(item.Device), events: events, more: More(hasUnchecked));
+
+        Assert.Equal(looks, events.All.OfType<LookingForMore>().Count());
+    }
+
+    [Fact]
+    public async Task TheLookForMoreFails_WhatIsInStaysIn()
+    {
+        var item = Item(Device(1));
+        var more = new MoreWork(false, (_, _, _) => throw new IOException("no internet"), (_, _) => throw new InvalidOperationException());
+
+        var outcome = await Run([item], Downloads(Task.FromResult(Fetched(item))), new FakeWindows(item.Device), more: more);
+
+        Assert.Equal(UpdateStop.Completed, outcome.Stop);
+        Assert.True(outcome.AllSucceeded);
+    }
+
+    private sealed class Card(FakeWindows windows, Task ready, bool willInstall = true) : ICardInstall
+    {
+        public Task Ready => ready;
+
+        public bool WillInstall => willInstall;
+
+        public Task InstallAsync(RestorePointHandle? point, Action<HistoryEntry> record)
+        {
+            if (willInstall)
+            {
+                windows.Log.Add($"install card, restore point {point?.SequenceNumber}");
+            }
+
+            record(Entry("card", willInstall ? InstallResult.Installed : InstallResult.Failed, null));
+            record(Entry("sound of the card", InstallResult.Installed, null));
+            return Task.CompletedTask;
+        }
+
+        public HistoryEntry NotInstalled(string reason, RestorePointHandle? point) => Entry("card", InstallResult.Failed, reason);
+
+        private static HistoryEntry Entry(string name, InstallResult result, string? message) => new(
+            name, DateTimeOffset.UnixEpoch, name, name, name, new HistoryDriver(null, null, null, null), new HistoryDriver(null, null, null, null), null, "maker", result, message, null);
+    }
+
+    /// <summary>One click for everything: the card in the same run, before the network driver, with the same restore point.</summary>
+    [Fact]
+    public async Task GraphicsCard_GoesInWithTheOthers_BeforeTheNetworkDriver()
+    {
+        var chipset = Item(Device(1));
+        var network = Item(Device(2, className: "Net"));
+        var windows = new FakeWindows(chipset.Device, network.Device);
+        var events = new Events();
+
+        var outcome = await Run(
+            [chipset, network], Downloads(Task.FromResult(Fetched(chipset)), Task.FromResult(Fetched(network))), windows, events: events, cards: new Card(windows, Task.Delay(50, TestContext.Current.CancellationToken)));
+
+        Assert.Equal(["install Device 1", "install card, restore point 7", "install Device 2"], windows.Installs);
+
+        // The card's own row comes after the drivers', the row of its part after all the others.
+        Assert.Equal(["Device 1", "Device 2", "card", "sound of the card"], outcome.Entries.Select(e => e.DeviceName));
+        Assert.Equal([2, 3], events.All.OfType<EntryRecorded>().Where(e => e.Entry.Source == "maker").Select(e => e.Index));
+    }
+
+    [Fact]
+    public async Task StoppedBeforeTheCard_ItIsRecordedAsCancelled()
+    {
+        using var stop = new CancellationTokenSource();
+        var item = Item(Device(1));
+        var windows = new FakeWindows(item.Device) { OnInstall = stop.Cancel };
+
+        var outcome = await Run([item], Downloads(Task.FromResult(Fetched(item))), windows, stop: stop, cards: new Card(windows, new TaskCompletionSource().Task));
+
+        Assert.Equal(UpdateStop.Cancelled, outcome.Stop);
+        Assert.Equal(Updater.CancelledReason, outcome.Entries[1].Message);
+    }
+
+    [Fact]
+    public async Task ACardWhosePackageIsRefused_NeedsNoRestorePoint()
+    {
+        var windows = new FakeWindows();
+
+        var outcome = await Run([], Downloads(), windows, restore: new TaskCompletionSource<RestorePointStep>().Task, cards: new Card(windows, Task.CompletedTask, willInstall: false));
+
+        Assert.Equal(InstallResult.Failed, outcome.Entries[0].Result);
+        Assert.Empty(windows.Log);
     }
 }

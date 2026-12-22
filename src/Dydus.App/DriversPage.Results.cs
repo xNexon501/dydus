@@ -76,12 +76,17 @@ public sealed partial class DriversPage
 
     private IEnumerable<DeviceRow> Rows => _groups.SelectMany(g => g.Rows).OfType<DeviceRow>();
 
+    /// <summary>The graphics cards that can be ticked.</summary>
+    private IEnumerable<ActionRow> CardRows => _groups.SelectMany(g => g.Rows).OfType<ActionRow>().Where(r => r.Card is not null);
+
     /// <summary>
     /// Which offered rows to tick from the background check's found list (a file in the user's profile, read as the
     /// user). Null keeps the normal default ticks: nothing notified for drivers, or the file can't be read. WHY it can
     /// only tick: the file is writable by anything running as the user, and this app runs elevated.
     /// </summary>
-    private static (IReadOnlyDictionary<string, bool>? Ticks, string LogLine) FoundTicks(CheckRun run)
+    /// <param name="run">The check.</param>
+    /// <param name="cards">The graphics cards with a driver to install.</param>
+    private static (IReadOnlyDictionary<string, bool>? Ticks, string LogLine) FoundTicks(CheckRun run, IReadOnlyList<GpuCheck> cards)
     {
         NotificationState state;
         try
@@ -96,7 +101,8 @@ public sealed partial class DriversPage
         var settings = AppConfig.Settings;
         var ticks = FoundSelection.Ticks(
             state.Found,
-            run.Results.Select(r => (r.Device.InstanceId, ResultSections.Classify(r, settings) is { } section && ResultSections.SelectedByDefault(section, settings))));
+            run.Results.Select(r => (r.Device.InstanceId, ResultSections.Classify(r, settings) is { } section && ResultSections.SelectedByDefault(section, settings)))
+                .Concat(cards.Select(c => (c.Gpu.Device.InstanceId, true))));
         return (ticks, ticks is null
             ? "No driver updates were notified, the usual ones are selected"
             : $"Selected the updates from the notification: {ticks.Count(t => t.Value)}");
@@ -166,12 +172,13 @@ public sealed partial class DriversPage
 
         var settings = AppConfig.Settings;
         var present = results.Dump.Devices;
+        var blocked = ResultGroups.Blocked(results.Run.Results, present, settings);
         var rows = Enum.GetValues<ResultGroup>().ToDictionary(g => g, _ => new List<ResultRow>());
         foreach (var result in results.Run.Results)
         {
-            if (ResultGroups.Of(result, present, settings) is { } group)
+            if (ResultGroups.Of(result, blocked, settings) is { } group)
             {
-                rows[group].Add(DeviceRow.Create(result, group, present, settings, results.Failed.GetValueOrDefault(result.Device.InstanceId), keepSelection));
+                rows[group].Add(DeviceRow.Create(result, group, blocked, settings, results.Failed.GetValueOrDefault(result.Device.InstanceId), keepSelection));
             }
         }
 
@@ -186,7 +193,7 @@ public sealed partial class DriversPage
         }
 
         var elsewhere = new List<ResultRow>();
-        int badCards = AddCards(results, rows, elsewhere);
+        int badCards = AddCards(results, rows, elsewhere, keepSelection);
         AddOtherSources(results, elsewhere);
 
         bool offline = results.Run.Offline;
@@ -216,9 +223,15 @@ public sealed partial class DriversPage
         {
             _shownList = shown;
             _groups = groups;
+            DeviceRow.LinkPartners([.. Rows.Where(r => r.IsSelectable)]);
             foreach (var row in Rows)
             {
                 row.SelectionChanged += (_, _) => UpdateSelection();
+            }
+
+            foreach (var card in CardRows)
+            {
+                card.SelectionChanged += (_, _) => UpdateSelection();
             }
 
             SectionsList.ItemsSource = _groups;
@@ -237,7 +250,7 @@ public sealed partial class DriversPage
         CurrentTime.Text = Strings.Format("Results_CheckedAt", results.Time.ToLocalTime().ToString("g", CultureInfo.CurrentCulture));
 
         // WHY hidden: with nothing to tick it is only a dead button.
-        ActionBar.Visibility = Rows.Any(r => r.IsSelectable) ? Visibility.Visible : Visibility.Collapsed;
+        ActionBar.Visibility = Rows.Any(r => r.IsSelectable) || CardRows.Any() ? Visibility.Visible : Visibility.Collapsed;
         UpdateStatusLine();
         UpdateSelection();
     }
@@ -339,9 +352,9 @@ public sealed partial class DriversPage
         ToolTipService.SetToolTip(ResultsDetail, pending > 0 ? Strings.Get("Results_LaterWhy") : null);
     }
 
-    /// <summary>The graphics cards of the check: first in their group, with a button that installs on their own tab.</summary>
+    /// <summary>The graphics cards of the check: first in their group, ticked like the other updates.</summary>
     /// <returns>How many cards don't work or could not be checked: with one of them the PC is not "up to date".</returns>
-    private int AddCards(CheckResults results, Dictionary<ResultGroup, List<ResultRow>> rows, List<ResultRow> elsewhere)
+    private int AddCards(CheckResults results, Dictionary<ResultGroup, List<ResultRow>> rows, List<ResultRow> elsewhere, IReadOnlyDictionary<string, bool>? keepSelection)
     {
         // WHY not for an offline folder: the graphics tab checks the maker's site, which a PC without internet can't
         // reach. Shown for a driver backup: graphics drivers are not in it, and the row says where they are.
@@ -360,7 +373,10 @@ public sealed partial class DriversPage
             var check = Graphics?.CheckOf(gpu.Device);
             if (check is { HasUpdate: true })
             {
-                (check.State == GpuUpdateState.NotInstalled ? missing : updates).Add(WaitingCard(check, parts));
+                // WHY not with an Acer pack's or a folder's results: that install takes its drivers only from there.
+                (check.State == GpuUpdateState.NotInstalled ? missing : updates).Add(results.Source == ResultSource.Scan && Graphics is not { IsRunning: true }
+                    ? CardToTick(check, parts, keepSelection?.GetValueOrDefault(gpu.Device.InstanceId, true) ?? true)
+                    : WaitingCard(check, parts));
                 continue;
             }
 
@@ -393,7 +409,25 @@ public sealed partial class DriversPage
         return bad;
     }
 
-    /// <summary>The row of a graphics card with a driver to install; also in the summary of an update run.</summary>
+    /// <summary>The row of a graphics card that is installed together with the ticked drivers.</summary>
+    private ActionRow CardToTick(GpuCheck check, string? tip, bool ticked)
+    {
+        var row = new ActionRow
+        {
+            Name = GpuRow.CardName(check.Gpu),
+            Text = check.State == GpuUpdateState.NotInstalled ? Strings.Get("Card_Missing") : "",
+            Versions = GpuRow.VersionsOf(check),
+            Source = GpuRow.SourceOf(check),
+            Button = Strings.Get("Card_Options"),
+            Tip = tip,
+            Card = check,
+            Clicked = OpenGraphics,
+        };
+        row.IsSelected = ticked;
+        return row;
+    }
+
+    /// <summary>A graphics card with a driver to install and a button that does it, where it can't be ticked; also in the summary of a run.</summary>
     private ActionRow WaitingCard(GpuCheck check, string? tip)
     {
         var offer = check.Offer!;
@@ -471,7 +505,9 @@ public sealed partial class DriversPage
     }
 
     private Dictionary<string, bool> CurrentTicks() =>
-        Rows.Where(r => r.IsSelectable && r.Check is not null).ToDictionary(r => r.Check!.Device.InstanceId, r => r.IsSelected, StringComparer.OrdinalIgnoreCase);
+        Rows.Where(r => r.IsSelectable && r.Check is not null).Select(r => (Id: r.Check!.Device.InstanceId, r.IsSelected))
+            .Concat(CardRows.Select(r => (Id: r.Card!.Gpu.Device.InstanceId, r.IsSelected)))
+            .ToDictionary(t => t.Id, t => t.IsSelected, StringComparer.OrdinalIgnoreCase);
 
     private void OnRowActionClick(object sender, RoutedEventArgs e) => ((sender as FrameworkElement)?.DataContext as ActionRow)?.Clicked?.Invoke();
 
@@ -539,19 +575,21 @@ public sealed partial class DriversPage
 
         var selected = Rows.Where(r => r.IsSelected).ToList();
         var defaults = Rows.Where(r => r.IsSelectable && ResultSections.SelectedByDefault(r.Section, AppConfig.Settings)).ToList();
-        SelectionText.Text = SelectedText([.. selected.Select(r => r.Check!)]);
-        UpdateButton.IsEnabled = selected.Count > 0;
-        SelectAllBox.IsEnabled = defaults.Count > 0;
-        SelectAllBox.IsChecked = defaults.Count > 0 && defaults.All(r => r.IsSelected);
+        var cards = CardRows.ToList();
+        var chosen = cards.Where(c => c.IsSelected).Select(c => c.Card!).ToList();
+        SelectionText.Text = SelectedText([.. selected.Select(r => r.Check!)], chosen);
+        UpdateButton.IsEnabled = selected.Count + chosen.Count > 0;
+        SelectAllBox.IsEnabled = defaults.Count + cards.Count > 0;
+        SelectAllBox.IsChecked = defaults.Count + cards.Count > 0 && defaults.All(r => r.IsSelected) && chosen.Count == cards.Count;
     }
 
     /// <summary>How many are ticked and how big the download is, as far as the sources say.</summary>
-    private static string SelectedText(IReadOnlyList<DeviceUpdateCheck> items)
+    private static string SelectedText(IReadOnlyList<DeviceUpdateCheck> items, IReadOnlyList<GpuCheck> cards)
     {
-        var sizes = items.Select(i => i.Best!.Candidate.SizeBytes).ToList();
+        var sizes = items.Select(i => i.Best!.Candidate.SizeBytes).Concat(cards.Select(c => c.Offer!.SizeBytes)).ToList();
         long known = sizes.Sum(s => s ?? 0);
-        return known == 0 ? Strings.Format("Results_Selected", items.Count)
-            : Strings.Format(sizes.Contains(null) ? "Results_SelectedAtLeast" : "Results_SelectedSize", items.Count, DeviceText.Size(known));
+        return known == 0 ? Strings.Format("Results_Selected", sizes.Count)
+            : Strings.Format(sizes.Contains(null) ? "Results_SelectedAtLeast" : "Results_SelectedSize", sizes.Count, DeviceText.Size(known));
     }
 
     /// <summary>
@@ -574,6 +612,11 @@ public sealed partial class DriversPage
                 {
                     row.IsSelected = true;
                 }
+            }
+
+            foreach (var card in CardRows)
+            {
+                card.IsSelected = select;
             }
         }
         finally

@@ -40,13 +40,14 @@ public static unsafe class DriverInstaller
     /// disabled: it enables and starts that device (seen on Windows 11, the docs don't say it), and whoever disabled
     /// it did so on purpose. See <see cref="UpdateDisabled"/>.
     /// </summary>
-    public static InstallAttempt Update(string hardwareId, string infPath)
+    /// <param name="devices">The present devices when the caller has just read them; null reads them here.</param>
+    public static InstallAttempt Update(string hardwareId, string infPath, IReadOnlyList<Device>? devices = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(hardwareId);
         ArgumentException.ThrowIfNullOrEmpty(infPath);
         RequireX64();
 
-        if (Scan(out var devices) is { } failure)
+        if (devices is null && Scan(out devices) is { } failure)
         {
             return failure;
         }

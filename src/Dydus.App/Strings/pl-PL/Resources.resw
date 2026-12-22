@@ -100,7 +100,7 @@
     <value>Anuluj</value>
   </data>
   <data name="Confirm_Body" xml:space="preserve">
-    <value>DYDUŚ najpierw tworzy punkt przywracania systemu i robi kopię zapasową każdego zastępowanego sterownika. Podczas wymiany sterownika urządzenie może na chwilę przestać działać: ekran może mignąć, a sieć na moment się rozłączyć.</value>
+    <value>DYDUŚ najpierw tworzy punkt przywracania systemu i robi kopię zapasową każdego zastępowanego sterownika. Podczas wymiany sterownika urządzenie może na chwilę przestać działać: ekran może mignąć, a sieć na moment się rozłączyć. Jeśli w trakcie dojdą nowe urządzenia, dostaną sterowniki od razu, w tym samym przebiegu.</value>
   </data>
   <data name="Confirm_StorageWarning" xml:space="preserve">
     <value>Zaznaczono sterownik kontrolera dysków. Jeśli nie będzie działał z Twoim komputerem, Windows może się nie uruchomić. Punkt przywracania pozwala to cofnąć.</value>
@@ -167,6 +167,18 @@
   </data>
   <data name="Item_WaitingForCatalog" xml:space="preserve">
     <value>Microsoft Update Catalog jest zajęty, dalej o {0}</value>
+  </data>
+  <data name="Card_Options" xml:space="preserve">
+    <value>Opcje</value>
+  </data>
+  <data name="Item_Ready" xml:space="preserve">
+    <value>Sprawdzony, czeka na swoją kolej</value>
+  </data>
+  <data name="Update_LookingForMore" xml:space="preserve">
+    <value>Szukam urządzeń, które doszły albo się zmieniły...</value>
+  </data>
+  <data name="Confirm_CardWhat" xml:space="preserve">
+    <value>Tylko sterownik karty i dźwięku HDMI, bez aplikacji {0}.</value>
   </data>
   <data name="Item_Installing" xml:space="preserve">
     <value>Instalowanie...</value>

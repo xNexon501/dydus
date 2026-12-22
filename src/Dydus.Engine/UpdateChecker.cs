@@ -133,8 +133,27 @@ public static class UpdateChecker
     /// on a device as it is now (see <see cref="MakerRefusal"/>); null when it can't be read (not elevated) or the dump
     /// is from another PC.</param>
     /// <param name="log">Per-request diagnostics (catalog requests), or null.</param>
-    public static async Task<CheckRun> CheckAsync(
+    public static Task<CheckRun> CheckAsync(
         HardwareDump dump,
+        TargetPlatform platform,
+        bool fromDump,
+        InstallHistory? history,
+        IProgress<CheckEvent>? progress,
+        Action<string>? log,
+        CancellationToken ct) => CheckAsync(dump, only: null, platform, fromDump, history, progress, log, ct);
+
+    /// <summary>
+    /// Checks only <paramref name="devices"/> of this PC again, at the end of an install run. WHY without Windows Update: its
+    /// search takes as long as all the others together, and its drivers are installed from the catalog anyway, which is asked.
+    /// </summary>
+    internal static Task<CheckRun> CheckAgainAsync(
+        HardwareDump dump, IReadOnlyList<Device> devices, TargetPlatform platform, InstallHistory? history, Action<string>? log, CancellationToken ct) =>
+        CheckAsync(dump, devices, platform, fromDump: false, history, progress: null, log, ct);
+
+    /// <param name="only">The devices to check; null for all of them, with everything a whole check asks.</param>
+    private static async Task<CheckRun> CheckAsync(
+        HardwareDump dump,
+        IReadOnlyList<Device>? only,
         TargetPlatform platform,
         bool fromDump,
         InstallHistory? history,
@@ -144,13 +163,21 @@ public static class UpdateChecker
     {
         ArgumentNullException.ThrowIfNull(dump);
         var (devices, gpus, components) = Checkable(dump.Devices);
+        if (only is not null)
+        {
+            var ids = only.Select(d => d.InstanceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            devices.RemoveAll(d => !ids.Contains(d.InstanceId));
+        }
+
         var known = fromDump ? null : history;
         using var catalog = NewCatalog(log);
 
         // WHY Task.Run around each: they all start with work that blocks (COM, files, parsing), and none waits for another.
         // WHY all at once: one after another, a check took as long as all of them together, most of it waiting for answers.
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var windowsUpdate = Task.Run(() => AskWindowsUpdateAsync(devices, platform, known, fromDump, progress, stop.Token), CancellationToken.None);
+        var windowsUpdate = only is not null
+            ? Task.FromResult((Findings: new Findings(), Failed: false))
+            : Task.Run(() => AskWindowsUpdateAsync(devices, platform, known, fromDump, progress, stop.Token), CancellationToken.None);
         var maker = Task.Run(() => AskOemCatalogAsync(dump.System, dump.Devices, devices, platform, known, progress, log, stop.Token), CancellationToken.None);
 
         // WHY not from a dump: the package is unpacked and ranked on this PC.
@@ -158,7 +185,7 @@ public static class UpdateChecker
             ? Task.FromResult(new Findings())
             : Task.Run(() => AskAmdChipsetAsync(dump.Devices, devices, platform, known, progress, log, stop.Token), CancellationToken.None);
         var microsoft = Task.Run(() => AskCatalogAsync(catalog, CatalogQueue(devices, networkFirst: fromDump), platform, known, progress, log, stop.Token), CancellationToken.None);
-        var realtek = Task.Run(() => AskRealtekLanAsync(devices, log, stop.Token), CancellationToken.None);
+        var realtek = Task.Run(() => AskRealtekLanAsync(only is null ? devices : [], log, stop.Token), CancellationToken.None);
         Task[] all = [windowsUpdate, maker, chipset, microsoft, realtek];
         await AllOrStopAsync(all, stop).ConfigureAwait(false);
 

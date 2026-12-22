@@ -159,7 +159,8 @@ public sealed partial class DriversPage : Page
             IReadOnlyDictionary<string, bool>? ticks = null;
             if (tickFound)
             {
-                (ticks, string line) = await Task.Run(() => FoundTicks(run));
+                List<GpuCheck> waiting = [.. Graphics?.Checks?.Where(c => c.HasUpdate) ?? []];
+                (ticks, string line) = await Task.Run(() => FoundTicks(run, waiting));
                 steps.View.Log(line);
                 steps.View.SaveAgain();
             }

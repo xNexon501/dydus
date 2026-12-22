@@ -7,10 +7,12 @@ public class RunFilesTests
     private static PackageDownload File(byte hash, bool known = true) =>
         new(new Uri("https://catalog.s.download.windowsupdate.com/a.cab"), "a.cab", known ? [.. Enumerable.Repeat(hash, 32)] : null, null);
 
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
     [Fact]
     public async Task SameFile_IsFetchedOnce()
     {
-        var files = new RunFiles();
+        using var files = new RunFiles(3);
         var started = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         int fetches = 0;
 
@@ -19,9 +21,9 @@ public class RunFilesTests
         {
             fetches++;
             return started.Task;
-        });
-        var second = files.GetAsync(File(1), () => throw new InvalidOperationException("fetched again"));
-        var other = await files.GetAsync(File(2), () => Task.FromResult("2.cab"));
+        }, Ct);
+        var second = files.GetAsync(File(1), () => throw new InvalidOperationException("fetched again"), Ct);
+        var other = await files.GetAsync(File(2), () => Task.FromResult("2.cab"), Ct);
         started.SetResult("1.cab");
 
         Assert.Equal(("1.cab", false), await first);
@@ -33,10 +35,10 @@ public class RunFilesTests
     [Fact]
     public async Task FailedDownload_IsTriedByTheNextItemItself()
     {
-        var files = new RunFiles();
+        using var files = new RunFiles(3);
         var started = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var first = files.GetAsync(File(1), () => started.Task);
-        var second = files.GetAsync(File(1), () => Task.FromResult("own.cab"));
+        var first = files.GetAsync(File(1), () => started.Task, Ct);
+        var second = files.GetAsync(File(1), () => Task.FromResult("own.cab"), Ct);
 
         started.SetException(new IOException("lost"));
 
@@ -47,9 +49,33 @@ public class RunFilesTests
     [Fact]
     public async Task WithoutAHash_NothingIsShared()
     {
-        var files = new RunFiles();
-        await files.GetAsync(File(1, known: false), () => Task.FromResult("1.cab"));
+        using var files = new RunFiles(3);
+        await files.GetAsync(File(1, known: false), () => Task.FromResult("1.cab"), Ct);
 
-        Assert.Equal(("2.cab", false), await files.GetAsync(File(1, known: false), () => Task.FromResult("2.cab")));
+        Assert.Equal(("2.cab", false), await files.GetAsync(File(1, known: false), () => Task.FromResult("2.cab"), Ct));
+    }
+
+    /// <summary>An item that waits for another one's download of the same file must not keep a third one from starting.</summary>
+    [Fact]
+    public async Task OnlySoManyDownloadsAtOnce_AndOneThatOnlyWaitsTakesNoSlot()
+    {
+        using var files = new RunFiles(2);
+        var release = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int running = 0;
+        Task<string> Fetch()
+        {
+            running++;
+            return release.Task;
+        }
+
+        var first = files.GetAsync(File(1), Fetch, Ct);
+        var same = files.GetAsync(File(1), Fetch, Ct);
+        var second = files.GetAsync(File(2), Fetch, Ct);
+        var third = files.GetAsync(File(3), Fetch, Ct);
+
+        Assert.Equal(2, running);
+        release.SetResult("x.cab");
+        await Task.WhenAll(first, same, second, third);
+        Assert.Equal(3, running);
     }
 }

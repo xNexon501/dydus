@@ -46,7 +46,7 @@
             </Expander>
         </DataTemplate>
 
-        <!-- A graphics card, Acer's driver pack, Realtek's page: nothing to tick, a button of its own. -->
+        <!-- A graphics card, Acer's driver pack, Realtek's page: a button of its own; only a card has something to tick. -->
         <DataTemplate x:Key="ActionTemplate" x:DataType="local:ActionRow">
             <Grid ColumnSpacing="12" Padding="16,10" MinHeight="60" Margin="0,0,0,4" CornerRadius="{StaticResource ControlCornerRadius}"
                   Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
@@ -56,11 +56,19 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <StackPanel VerticalAlignment="Center" Spacing="2">
-                    <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Text="{x:Bind Text}" Visibility="{x:Bind TextVisibility}" Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
-                </StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <CheckBox IsChecked="{x:Bind IsSelected, Mode=TwoWay}" Visibility="{x:Bind CheckBoxVisibility}"
+                              MinWidth="0" VerticalAlignment="Center" Margin="0,0,12,0" AutomationProperties.Name="{x:Bind Name}" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{x:Bind Text}" Visibility="{x:Bind TextVisibility}" Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right" Spacing="2">
                     <TextBlock Text="{x:Bind Versions}" HorizontalAlignment="Right" />
                     <TextBlock Text="{x:Bind Source}" Visibility="{x:Bind SourceVisibility}" Style="{StaticResource CaptionTextBlockStyle}" HorizontalAlignment="Right"

@@ -74,8 +74,8 @@ public enum InstallFoundTab
 public static class FoundSelection
 {
     /// <summary>
-    /// The tick of every offered device (instance ID to ticked): ticked when the last background check notified a
-    /// driver update for it AND the app ticks that row by default under the current settings (an ignored update or a
+    /// The tick of every offered device (instance ID to ticked): ticked when the last background check notified an
+    /// update for it AND the app ticks that row by default under the current settings (an ignored update or a
     /// storage controller with the storage switch off stays unticked, whatever the file says). Matched by device only,
     /// not by version: the notification shows device names only, and the confirm dialog shows the version that will
     /// be installed. Null when nothing was notified for drivers (unreadable or empty file): the rows then keep their
@@ -88,11 +88,13 @@ public static class FoundSelection
     {
         ArgumentNullException.ThrowIfNull(found);
         ArgumentNullException.ThrowIfNull(offered);
-        var notified = found.Where(u => u.Kind == FoundKind.Driver).Select(u => u.DeviceInstanceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (notified.Count == 0)
+        var updates = found.ToList();
+        if (!updates.Any(u => u.Kind == FoundKind.Driver))
         {
             return null;
         }
+
+        var notified = updates.Select(u => u.DeviceInstanceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var ticks = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         foreach (var (id, byDefault) in offered)

@@ -100,6 +100,74 @@ public class UpdatePlannerTests
         Assert.StartsWith("1 other device(s) share the ID USB\\VID_1234&PID_5678", skipped.Reason, StringComparison.Ordinal);
     }
 
+    private static DeviceResult Twin(int n, string? running = null, params string[] ids)
+    {
+        var device = Dev($"USB\\A\\{n}", "USB", ids.Length > 0 ? ids : ["USB\\VID_1234&PID_5678"]) with { Driver = running is null ? null : new InstalledDriver { Version = running } };
+        var candidate = new DriverCandidate { Source = "Test", Id = "same", Title = "Driver", Version = new DriverVersion(2, 0, 0, 0), Date = new DateOnly(2026, 1, 1) };
+        return new DeviceResult(device, new DeviceUpdateCheck(device, UpdateStatus.UpdateAvailable, new DriverOffer(candidate, device.HardwareIds[0], 0), false, []), null, false);
+    }
+
+    /// <summary>The laptop's sensor and audio pairs: each blocked the other for good, although both had the same update.</summary>
+    [Fact]
+    public void Plan_TwinsWithTheSamePackage_BothGoIn()
+    {
+        var (first, second) = (Twin(1), Twin(2));
+
+        var plan = UpdatePlanner.Plan(Run(first, second), [first.Device, second.Device], null);
+
+        Assert.Equal(2, plan.Items.Count);
+        Assert.Empty(plan.Skipped);
+        Assert.Same(second.Check, Assert.Single(SharedIds.Together(first.Check!, first.Check!.Best!.MatchedId, plan.Items)));
+    }
+
+    /// <summary>Whoever leaves one of them out (not ticked, ignored) must not get its driver changed through the other.</summary>
+    [Fact]
+    public void Plan_OnlyOneOfTheTwins_IsSkipped()
+    {
+        var (first, second) = (Twin(1), Twin(2));
+        var check = Run(first, second);
+        Device[] present = [first.Device, second.Device];
+
+        Assert.Empty(UpdatePlanner.Plan(check, present, [first.Device.InstanceId]).Items);
+        var ignored = UpdatePlanner.Plan(check, present, null, AppSettings.Default.Ignore(new IgnoredUpdate(second.Device.InstanceId, "x", null)));
+        Assert.Empty(ignored.Items);
+        Assert.Single(ignored.Skipped);
+    }
+
+    [Fact]
+    public void Plan_ATwinThatRunsThisVersionAlready_IsNotInTheWay()
+    {
+        var first = Twin(1);
+        var current = Twin(2, "2.0.0.0").Device;
+
+        Assert.Single(UpdatePlanner.Plan(Run(first), [first.Device, current], null).Items);
+        Assert.Empty(UpdatePlanner.Plan(Run(first), [first.Device, current with { Driver = new InstalledDriver { Version = "1.0.0.0" } }], null).Items);
+    }
+
+    /// <summary>The second is out because of a third device, so the first one's twin is not in the run either.</summary>
+    [Fact]
+    public void Plan_ATwinThatIsBlockedItself_BlocksTheOther()
+    {
+        var first = Twin(1);
+        var second = Twin(2, null, "USB\\OTHER", "USB\\VID_1234&PID_5678");
+        var third = Dev("USB\\B\\1", "USB", "USB\\OTHER");
+
+        var plan = UpdatePlanner.Plan(Run(first, second), [first.Device, second.Device, third], null);
+
+        Assert.Empty(plan.Items);
+        Assert.Equal(2, plan.Skipped.Count);
+    }
+
+    [Fact]
+    public void Plan_TwinsWithDifferentPackages_AreSkipped()
+    {
+        var first = Twin(1);
+        var second = Twin(2);
+        second = second with { Check = second.Check! with { Best = second.Check.Best! with { Candidate = second.Check.Best.Candidate with { Id = "other" } } } };
+
+        Assert.Empty(UpdatePlanner.Plan(Run(first, second), [first.Device, second.Device], null).Items);
+    }
+
     [Fact]
     public void DeviceResult_Status_ErrorAndNotCheckedTakePrecedenceAsInTheCheck()
     {

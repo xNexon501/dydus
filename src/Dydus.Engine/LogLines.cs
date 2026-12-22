@@ -33,6 +33,9 @@ public static class LogLines
         RestorePointNotClosed => "Warning: could not close the restore point.",
         InstallStarted { Addons: { } addons } s => $"[{s.Index + 1}/{s.Count}] Installing the add-on {addons} on {s.Device.DisplayName}...",
         InstallStarted s => $"[{s.Index + 1}/{s.Count}] Installing {s.Device.DisplayName} {s.Version}...",
+        LookingForMore => "Looking for devices that appeared or changed...",
+        LookingFailed f => $"The look for new devices failed: {f.Error}",
+        MoreFound m => $"Found {m.Items.Count} more: {string.Join("; ", m.Items.Select(Planned))}",
         EntryRecorded r => $"[{r.Index + 1}] {Entry(r.Entry)}",
         WorkFolderNotDeleted w => $"Warning: could not delete {w.Path}: {w.Error}",
         GpuPackageExtracting => "Unpacking and checking the drivers...",
@@ -87,6 +90,15 @@ public static class LogLines
         OfflineSaveResult.Cancelled => "cancelled, not saved",
         _ => $"failed, {entry.Message}",
     };
+
+    /// <summary>One planned graphics card: installed driver, the maker's release and the options that go in with it.</summary>
+    public static string Planned(CardPlan card)
+    {
+        ArgumentNullException.ThrowIfNull(card);
+        var (device, offer) = (card.Check.Gpu.Device, card.Check.Offer!);
+        string options = card.Options.Count == 0 ? "none" : string.Join(", ", card.Options.Select(GpuOptions.Name));
+        return $"{device.DisplayName}: {device.Driver?.Version ?? "no driver"} -> {offer.Name} ({offer.Vendor}, {card.Check.Channel}), advanced options: {options}";
+    }
 
     /// <summary>One planned update: device, installed and new version, source.</summary>
     public static string Planned(DeviceUpdateCheck item)

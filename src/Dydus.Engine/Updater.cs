@@ -73,7 +73,18 @@ public sealed record InstallStarted(int Index, int Count, Device Device, DriverV
 /// <summary>An add-on of the driver was added to the driver store before the install, or was not: <paramref name="Error"/> says why.</summary>
 public sealed record AddonStaged(int Index, string Inf, string? Error) : UpdateEvent;
 
-/// <summary>A history entry was saved: one per planned item, whatever happened to it.</summary>
+/// <summary>The planned drivers are in; the run looks for devices that appeared or changed through them.</summary>
+public sealed record LookingForMore : UpdateEvent;
+
+public sealed record LookingFailed(string Error) : UpdateEvent;
+
+/// <summary>Drivers the run found at its end and goes on with; the first one is row <paramref name="FirstIndex"/>.</summary>
+public sealed record MoreFound(int FirstIndex, IReadOnlyList<DeviceUpdateCheck> Items) : UpdateEvent;
+
+/// <summary>
+/// A history entry was saved: one per planned item, whatever happened to it. A graphics card can have more (its audio
+/// driver, its options); those have row numbers after all the others.
+/// </summary>
 public sealed record EntryRecorded(int Index, HistoryEntry Entry) : UpdateEvent;
 
 public sealed record WorkFolderNotDeleted(string Path, string Error) : UpdateEvent;
@@ -106,11 +117,11 @@ public enum RestorePointChoice
 public sealed record UpdateOptions(
     bool SkipRestorePoint = false,
     Func<bool, CancellationToken, Task<RestorePointChoice>>? AskWhenRestoreOff = null,
-    int MaxParallelDownloads = 3)
-{
-    /// <summary>The advanced options chosen for the graphics card, see <see cref="GpuOptions"/>. Only a graphics driver's install reads them.</summary>
-    public IReadOnlyList<GpuOption> GraphicsOptions { get; init; } = [];
-}
+    int MaxParallelDownloads = 6);
+
+/// <summary>A graphics card to install, with the advanced options chosen for it (<see cref="GpuOptions"/>).</summary>
+/// <param name="Check">A check with an update (<see cref="GpuCheck.HasUpdate"/>).</param>
+public sealed record CardPlan(GpuCheck Check, IReadOnlyList<GpuOption> Options);
 
 /// <param name="Entries">This run's history entries, in plan order.</param>
 /// <param name="RestorePointResult">Set when <see cref="UpdateStop.NoRestorePoint"/>.</param>
@@ -120,6 +131,9 @@ public sealed record UpdateOutcome(
     RestorePointResult? RestorePointResult = null,
     string? RestorePointError = null)
 {
+    /// <summary>The devices the run looked up at its end, as they were found then; newer than the check's results.</summary>
+    public IReadOnlyList<DeviceResult> LookedUp { get; init; } = [];
+
     public bool AllSucceeded => Entries.All(e => e.Result is InstallResult.Installed or InstallResult.RebootRequired or InstallResult.KeptCurrent or InstallResult.RolledBack);
 
     public bool RebootRequired => Entries.Any(e => e is { Result: InstallResult.RebootRequired } or { RestartNeeded: true }
@@ -127,9 +141,8 @@ public sealed record UpdateOutcome(
 }
 
 /// <summary>
-/// Runs an update: begins one restore point and downloads the packages in parallel, then, in plan order, verifies
-/// and installs one package at a time (backup first, history entry after each), each as soon as its download is
-/// done. Needs an elevated process, <see cref="RestorePoint.InitializeComSecurity"/> called before any COM use, and
+/// Runs an update: begins one restore point, downloads and checks the packages side by side, and installs them one at a
+/// time (backup first, history entry after each), graphics cards too (<see cref="InstallLoop"/>). Needs an elevated process, <see cref="RestorePoint.InitializeComSecurity"/> called before any COM use, and
 /// the <see cref="RunLock"/> held by the caller.
 /// </summary>
 public static class Updater
@@ -149,9 +162,20 @@ public static class Updater
         /// <summary>The item's own folder in the work folder. WHY not always the file's: items can share one file (<see cref="RunFiles"/>).</summary>
         public string? Folder { get; init; }
 
-        /// <summary>Creates the folder this item's package is unpacked into.</summary>
-        public string CreatePackageFolder() =>
-            Directory.CreateDirectory(Path.Combine(Folder ?? Path.GetDirectoryName(Cab)!, "package")).FullName;
+        /// <summary>
+        /// Creates the folder this item's package is unpacked into. WHY a new one each time: a device that changed since
+        /// the package was checked has it checked again, and that needs an empty folder.
+        /// </summary>
+        public string CreatePackageFolder()
+        {
+            string folder = Path.Combine(Folder ?? Path.GetDirectoryName(Cab)!, "package");
+            for (int i = 2; Directory.Exists(folder); i++)
+            {
+                folder = Path.Combine(Path.GetDirectoryName(folder)!, string.Create(CultureInfo.InvariantCulture, $"package{i}"));
+            }
+
+            return Directory.CreateDirectory(folder).FullName;
+        }
 
         /// <summary>Add-ons of a driver backup that could not be copied: their position in the backup's list, and why.</summary>
         public IReadOnlyDictionary<int, string> AddonErrors { get; init; } = new Dictionary<int, string>();
@@ -168,18 +192,30 @@ public static class Updater
     /// </param>
     /// <param name="Stage">Adds an add-on's INF to the driver store; returns why that failed, or null.</param>
     /// <param name="InstallExtension">Installs an extension INF on top of the driver of the devices with the offer's matched ID.</param>
+    /// <param name="Find">Reads one device; null when it is not there.</param>
+    /// <param name="WaitForInstalls">Waits until Windows has no device installs of its own pending.</param>
     /// <param name="RecordsAddons">See <see cref="MissingAddons.AreRecorded"/>.</param>
     internal sealed record InstallCalls(
         Func<IReadOnlyList<Device>> Scan,
+        Func<string, Device?> Find,
+        Action WaitForInstalls,
         Func<Fetched, Device, CancellationToken, (VerifiedPackage? Package, string? NotAnUpdate)> Prepare,
         Func<Device, string, string?> Backup,
         Func<string, string?> Stage,
-        Func<string, string, InstallAttempt> Update,
+        Func<string, string, IReadOnlyList<Device>, InstallAttempt> Update,
         Func<DriverOffer, string, InstallAttempt> InstallExtension,
         Func<IReadOnlyList<Device>, bool> RecordsAddons)
     {
+        /// <summary>How many packages are unpacked and checked at the same time. WHY not more: an install runs next to them.</summary>
+        public int ParallelChecks { get; init; } = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
+
+        /// <summary>How long a device that is gone at the end of the run may take to come back.</summary>
+        public TimeSpan MissingWait { get; init; } = TimeSpan.FromSeconds(10);
+
         public static InstallCalls Windows(TargetPlatform platform, AcerPackCheck? pack, FolderPackages? folder = null) => new(
             DeviceScanner.Scan,
+            DeviceScanner.Find,
+            DeviceActions.WaitForInstalls,
             (fetched, device, ct) => folder?.Prepare(fetched, device, ct) ?? PreparePackage(fetched, device, platform, pack, ct),
             DriverBackup.Backup,
             DriverInstaller.Stage,
@@ -221,7 +257,25 @@ public static class Updater
         IProgress<UpdateEvent>? progress,
         Action<string>? log,
         CancellationToken ct) =>
-        RunAsync(plan, platform, history, options, progress, log, intelGraphics: false, pack: null, ct);
+        RunAsync(plan, [], followUp: null, platform, history, options, progress, log, ct);
+
+    /// <summary>
+    /// The whole run of the Drivers tab: the drivers, the graphics cards and, at its end, what <paramref name="followUp"/>
+    /// finds, all with one restore point.
+    /// </summary>
+    /// <param name="cards">Their rows come right after the plan's.</param>
+    /// <param name="followUp">What the end of the run needs to look for more; null for a run that ends with its plan.</param>
+    public static Task<UpdateOutcome> RunAsync(
+        IReadOnlyList<DeviceUpdateCheck> plan,
+        IReadOnlyList<CardPlan> cards,
+        FollowUp? followUp,
+        TargetPlatform platform,
+        HistoryFile history,
+        UpdateOptions options,
+        IProgress<UpdateEvent>? progress,
+        Action<string>? log,
+        CancellationToken ct) =>
+        RunAsync(plan, platform, history, options, progress, log, pack: null, ct, cards: cards, followUp: followUp);
 
     /// <summary>
     /// Installs from an Acer driver pack checked with <see cref="AcerPacks.CheckAsync"/>: the plan's offers come from
@@ -244,7 +298,7 @@ public static class Updater
             throw new ArgumentException("Every planned offer must come from this Acer driver pack.", nameof(plan));
         }
 
-        return RunAsync(plan!, platform, history, options, progress, log, intelGraphics: false, pack, ct);
+        return RunAsync(plan!, platform, history, options, progress, log, pack, ct);
     }
 
     /// <summary>
@@ -272,7 +326,7 @@ public static class Updater
         var folder = new FolderPackages(
             (f, token) => OfflineDrivers.CopyToWorkAsync(offline, f.Item, f.Index, f.Count, f.Offer, f.Source, f.RunDir, f.Progress, token),
             (fetched, device, token) => (OfflineDrivers.Prepare(offline, fetched, device, platform, token, out string? notAnUpdate), notAnUpdate));
-        return RunAsync(plan!, platform, history, options, progress, log, intelGraphics: false, pack: null, ct, folder);
+        return RunAsync(plan!, platform, history, options, progress, log, pack: null, ct, folder);
     }
 
     /// <summary>
@@ -300,30 +354,33 @@ public static class Updater
         var folder = new FolderPackages(
             (f, token) => ReinstallBackup.CopyToWorkAsync(backup, f, token),
             (fetched, device, token) => (ReinstallBackup.Prepare(backup, fetched, device, platform, token, out string? notAnUpdate), notAnUpdate));
-        return RunAsync(plan!, platform, history, options, progress, log, intelGraphics: false, pack: null, ct, folder);
+        return RunAsync(plan!, platform, history, options, progress, log, pack: null, ct, folder);
     }
 
-    /// <param name="intelGraphics">
-    /// The plan is an Intel GPU's catalog package from the GPU tab: the GPU guard lets that one GPU through, and the
-    /// download gets a vendor GPU package's limits.
-    /// </param>
     /// <param name="pack">An unpacked Acer driver pack every offer of the plan comes from; null for downloads.</param>
     /// <param name="folder">The folder every offer of the plan comes from; null for downloads.</param>
-    internal static async Task<UpdateOutcome> RunAsync(
+    private static async Task<UpdateOutcome> RunAsync(
         IReadOnlyList<DeviceUpdateCheck> plan,
         TargetPlatform platform,
         HistoryFile history,
         UpdateOptions options,
         IProgress<UpdateEvent>? progress,
         Action<string>? log,
-        bool intelGraphics,
         AcerPackCheck? pack,
         CancellationToken ct,
-        FolderPackages? folder = null)
+        FolderPackages? folder = null,
+        IReadOnlyList<CardPlan>? cards = null,
+        FollowUp? followUp = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(history);
         ArgumentNullException.ThrowIfNull(options);
+        cards ??= [];
+        if (cards.Any(c => !c.Check.HasUpdate || c.Check.Channel is null))
+        {
+            throw new ArgumentException("A graphics card's check offers no update.", nameof(cards));
+        }
+
         var run = SecureDirectory.CreateUnique("work");
 
         // WHY a linked source: when the installs end early (or throw), the downloads and a pending restore point
@@ -337,53 +394,97 @@ public static class Updater
             return Task.Delay(wait, token);
         });
 
-        // WHY bigger limits for Intel graphics: their catalog CABs are 500-760 MB (2026-12-02) and unpack to more than
-        // that, close to the 1 GiB a normal driver package may have.
-        using var downloader = intelGraphics
-            ? new PackageDownloader(MicrosoftUpdateCatalogSource.DownloadHosts, maxBytes: PackageDownloader.VendorMaxBytes, totalTimeout: GpuInstallerDownload.TotalTimeout, reserveBytes: GpuInstallerDownload.ReserveBytes)
-            : new PackageDownloader(MicrosoftUpdateCatalogSource.DownloadHosts);
-        // WHY one downloader per PC maker: each may only fetch from its own maker's hosts. None for a
-        // folder: nothing is downloaded, and its manifest's source names are not trusted to be known ones.
-        var oemDownloaders = folder is not null
-            ? []
-            : plan.Select(p => p.Best!.Candidate).Where(c => c.Download is not null).Select(c => c.Source).Distinct()
-                .ToDictionary(s => s, s => new PackageDownloader(OemCatalogs.Hosts(s)));
-        var files = new RunFiles();
-        DownloadRun<Fetched>? downloads = null;
+        using var downloaders = new Downloaders();
+        using var files = new RunFiles(options.MaxParallelDownloads);
+        var downloads = new List<Task>();
+        var cardInstalls = new List<GpuCardInstall>();
+        int count = plan.Count + cards.Count;
+        var firstVerified = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        DownloadRun<Fetched> Download(IReadOnlyList<DeviceUpdateCheck> items, int firstIndex, bool graphics, string? refused = null)
+        {
+            var started = ParallelDownloads.Start(
+                items,
+                async (item, i, token) =>
+                {
+                    int index = firstIndex + i;
+                    if (refused is not null)
+                    {
+                        throw new SourceException(refused);
+                    }
+
+                    // WHY no lookup or download with a pack or a folder: the package is already here; each item only
+                    // points at it. The history source is the same as for a download, so a maker package that kept the
+                    // current driver is not offered again either way.
+                    var found = pack is null && folder is null
+                        ? await LookupAsync(catalog, item, index, platform, token).ConfigureAwait(false)
+                        : new Lookup(item.Best!, Guid.Empty, MakerRefusal.HistorySource(item.Best!.Candidate));
+
+                    // WHY no download for AMD's chipset package: the check already unpacked it into its admin-only cache.
+                    return folder is not null ? await folder.Copy(new FolderItem(item, index, count, found.Offer, found.Source, run.FullName, progress), token).ConfigureAwait(false)
+                        : pack is null && !AmdChipset.IsFrom(found.Offer.Candidate)
+                        ? await DownloadAsync(catalog, downloaders.For(found.Offer.Candidate, graphics), item, index, count, found, files, run.FullName, progress, token).ConfigureAwait(false)
+                        : new Fetched(found.Offer, pack?.Folder ?? "", found.Source);
+                },
+                stop.Token);
+            downloads.Add(started.Completion);
+            return started;
+        }
+
         Task<RestorePointStep>? restore = null;
+        InstallLoop? loop = null;
+        IReadOnlyList<DeviceResult> lookedUp = [];
         try
         {
             // WHY begun first: it can take a while, and it must exist before the first install; the downloads run
             // meanwhile.
-            var firstVerified = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            restore = plan.Count == 0 ? Task.FromResult(new RestorePointStep(null)) : RunRestorePoint.BeginAsync(options, intelGraphics ? "graphics driver update" : "driver updates", firstVerified.Task, progress, stop.Token);
-            downloads = ParallelDownloads.Start(
-                plan,
-                options.MaxParallelDownloads,
-                // WHY no lookup or download with a pack or a folder: the package is already here; each item
-                // only points at it. The history source is the same as for a download, so a maker package that kept
-                // the current driver is not offered again either way.
-                (item, index, token) => pack is null && folder is null
-                    ? LookupAsync(catalog, item, index, platform, token)
-                    : Task.FromResult(new Lookup(item.Best!, Guid.Empty, MakerRefusal.HistorySource(item.Best!.Candidate))),
-                // WHY no download for AMD's chipset package: the check already unpacked it into its admin-only cache.
-                (item, index, found, token) => folder is not null
-                    ? folder.Copy(new FolderItem(item, index, plan.Count, found.Offer, found.Source, run.FullName, progress), token)
-                    : pack is null && !AmdChipset.IsFrom(found.Offer.Candidate)
-                    ? DownloadAsync(catalog, found.Offer.Candidate.Download is null ? downloader : oemDownloaders[found.Offer.Candidate.Source], item, index, plan.Count, found, files, run.FullName, progress, token)
-                    : Task.FromResult(new Fetched(found.Offer, pack?.Folder ?? "", found.Source)),
-                stop.Token);
-            return await InstallAsync(plan, downloads, restore, firstVerified, history, progress, intelGraphics, InstallCalls.Windows(platform, pack, folder), ct).ConfigureAwait(false);
+            restore = count == 0 && followUp is null
+                ? Task.FromResult(new RestorePointStep(null))
+                : RunRestorePoint.BeginAsync(options, plan.Count == 0 && cards.Count > 0 ? "graphics driver update" : "driver updates", firstVerified.Task, progress, stop.Token);
+            var more = followUp is null ? null : new MoreWork(
+                followUp.HasUnchecked,
+                async (planned, entries, token) =>
+                {
+                    var found = await followUp.FindAsync(planned, entries, platform, history.Current, log, token).ConfigureAwait(false);
+                    lookedUp = found.LookedUp;
+                    return found.Items;
+                },
+                (items, first) => Download(items, first, graphics: false));
+            loop = new InstallLoop(InstallCalls.Windows(platform, pack, folder), restore, firstVerified, history, progress, more, stop.Token, ct);
+            loop.Add(plan, Download(plan, 0, graphics: false));
+            foreach (var card in cards)
+            {
+                if (card.Check.Offer!.Vendor == GpuVendor.Intel)
+                {
+                    var (item, refused) = GpuUpdater.IntelItem(card.Check, history.Current);
+                    loop.Add([item], Download([item], loop.Next, graphics: true, refused), graphics: true);
+                }
+                else
+                {
+                    var install = new GpuCardInstall(card, history, loop.Next, count, firstVerified, progress, stop.Token);
+                    cardInstalls.Add(install);
+                    loop.Add(install);
+                }
+            }
+
+            var outcome = await loop.RunAsync().ConfigureAwait(false);
+            return outcome with { LookedUp = lookedUp };
         }
         finally
         {
             await stop.CancelAsync().ConfigureAwait(false);
 
-            // WHY wait: downloads may still be writing into the work folder, and a restore point this run began has
-            // to be closed once nothing more gets installed.
-            if (downloads is not null)
+            // WHY wait: downloads and checks may still use the work folder, and a restore point this run began has to be
+            // closed once nothing more gets installed.
+            await Task.WhenAll(downloads).ConfigureAwait(false);
+            if (loop is not null)
             {
-                await downloads.Completion.ConfigureAwait(false);
+                await loop.DisposeAsync().ConfigureAwait(false);
+            }
+
+            foreach (var card in cardInstalls)
+            {
+                await card.DisposeAsync().ConfigureAwait(false);
             }
 
             if (restore is not null && !await RunRestorePoint.EndAsync(restore).ConfigureAwait(false))
@@ -391,19 +492,53 @@ public static class Updater
                 progress?.Report(new RestorePointNotClosed());
             }
 
-            foreach (var oem in oemDownloaders.Values)
-            {
-                oem.Dispose();
-            }
-
             // The installed packages are in the DriverStore now; the downloads are no longer needed.
-            try
+            DeleteWorkFolder(run, progress);
+        }
+    }
+
+    internal static void DeleteWorkFolder(DirectoryInfo folder, IProgress<UpdateEvent>? progress)
+    {
+        try
+        {
+            Directory.Delete(folder.FullName, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            progress?.Report(new WorkFolderNotDeleted(folder.FullName, ex.Message));
+        }
+    }
+
+    /// <summary>The downloaders of a run. WHY one per PC maker: each may only fetch from its own maker's hosts.</summary>
+    private sealed class Downloaders : IDisposable
+    {
+        private readonly Dictionary<string, PackageDownloader> _bySource = new(StringComparer.Ordinal);
+
+        /// <param name="graphics">
+        /// An Intel graphics package. WHY bigger limits: their catalog CABs are 500-760 MB (2026-12-02) and unpack to more than
+        /// that, close to the 1 GiB a normal driver package may have.
+        /// </param>
+        public PackageDownloader For(DriverCandidate candidate, bool graphics)
+        {
+            string key = candidate.Download is not null ? candidate.Source : graphics ? "graphics" : "";
+            lock (_bySource)
             {
-                Directory.Delete(run.FullName, recursive: true);
+                if (!_bySource.TryGetValue(key, out var downloader))
+                {
+                    _bySource[key] = downloader = candidate.Download is not null ? new PackageDownloader(OemCatalogs.Hosts(candidate.Source))
+                        : graphics ? new PackageDownloader(MicrosoftUpdateCatalogSource.DownloadHosts, maxBytes: PackageDownloader.VendorMaxBytes, totalTimeout: GpuInstallerDownload.TotalTimeout, reserveBytes: GpuInstallerDownload.ReserveBytes)
+                        : new PackageDownloader(MicrosoftUpdateCatalogSource.DownloadHosts);
+                }
+
+                return downloader;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        }
+
+        public void Dispose()
+        {
+            foreach (var downloader in _bySource.Values)
             {
-                progress?.Report(new WorkFolderNotDeleted(run.FullName, ex.Message));
+                downloader.Dispose();
             }
         }
     }
@@ -436,401 +571,21 @@ public static class Updater
         CancellationToken ct)
     {
         _catalogItem.Value = index;
-        progress?.Report(new DownloadStarted(index, count, item.Device));
         string dir = Directory.CreateDirectory(Path.Combine(runDir, (index + 1).ToString(CultureInfo.InvariantCulture))).FullName;
 
         // WHY asked here and not in the lookup: the address is taken from Microsoft's live answer, right before the file.
         var download = found.Offer.Candidate.Download ?? await catalog.GetDownloadAsync(found.UpdateId, ct).ConfigureAwait(false);
         var bytes = progress is null ? null : new InlineProgress<DownloadProgress>(p => progress.Report(new DownloadProgressed(index, p)));
-        var (cab, shared) = await files.GetAsync(download, () => downloader.DownloadAsync(download, dir, ct, bytes)).ConfigureAwait(false);
+        var (cab, shared) = await files.GetAsync(
+            download,
+            () =>
+            {
+                progress?.Report(new DownloadStarted(index, count, item.Device));
+                return downloader.DownloadAsync(download, dir, ct, bytes);
+            },
+            ct).ConfigureAwait(false);
         progress?.Report(new DownloadFinished(index, download, new FileInfo(cab).Length, shared));
         return new Fetched(found.Offer, cab, found.Source) { Folder = dir };
-    }
-
-    /// <summary>
-    /// The install half of a run: in plan order, waits for each download, verifies the package against the device as
-    /// it is now, waits for the restore point, backs up and installs. Every planned item ends in one history entry.
-    /// </summary>
-    internal static async Task<UpdateOutcome> InstallAsync(
-        IReadOnlyList<DeviceUpdateCheck> plan,
-        DownloadRun<Fetched> downloads,
-        Task<RestorePointStep> restore,
-        TaskCompletionSource firstVerified,
-        HistoryFile history,
-        IProgress<UpdateEvent>? progress,
-        bool intelGraphics,
-        InstallCalls calls,
-        CancellationToken ct)
-    {
-        var thisRun = new List<HistoryEntry>();
-
-        // An add-on of the driver being installed asked for a restart; its entry takes it over.
-        bool addonRestart = false;
-
-        void Record(int index, HistoryEntry entry)
-        {
-            if (addonRestart && entry.Result != InstallResult.RebootRequired)
-            {
-                entry = entry with { RestartNeeded = true };
-            }
-
-            addonRestart = false;
-            history.Add(entry);
-            thisRun.Add(entry);
-            progress?.Report(new EntryRecorded(index, entry));
-        }
-
-        UpdateOutcome StopHere(int from, UpdateStop stop, string reason, RestorePointHandle? point, RestorePointStep? step = null)
-        {
-            for (int i = from; i < plan.Count; i++)
-            {
-                var item = plan[i];
-
-                // WHY the download's own error first: a package that already failed (bad hash, not in the catalog)
-                // must say so, not "cancelled".
-                string message = downloads.Items[i] is { IsFaulted: true } failed ? FailureMessage(failed.Exception!.InnerException!) : reason;
-                Record(i, Entry(history, item.Device, item.Best!, item.Best!.Candidate.Source, null, InstallResult.Failed, message, point, addon: item.AddonNames));
-            }
-
-            return new UpdateOutcome(thisRun, stop, step?.Result, step?.Error);
-        }
-
-        UpdateOutcome RestoreStop(int from, RestorePointStep step) => step.Stop == UpdateStop.Cancelled
-            ? StopHere(from, UpdateStop.Cancelled, CancelledReason, null)
-            : StopHere(from, UpdateStop.NoRestorePoint, NoRestorePointReason, null, step);
-
-        RestorePointHandle? point = null;
-        bool restoreReady = false;
-        for (int i = 0; i < plan.Count; i++)
-        {
-            var item = plan[i];
-            Fetched fetched;
-            try
-            {
-                // WHY watch the restore point while waiting: if it fails, the run stops now, not after a download.
-                var itemTask = downloads.Items[i];
-                if (!restoreReady && !restore.IsCompleted)
-                {
-                    await Task.WhenAny(itemTask, restore).WaitAsync(ct).ConfigureAwait(false);
-                }
-
-                if (!restoreReady && restore.IsCompleted)
-                {
-                    var step = await restore.ConfigureAwait(false);
-                    if (step.Stop is not null)
-                    {
-                        return RestoreStop(i, step);
-                    }
-
-                    (point, restoreReady) = (step.Handle, true);
-                }
-
-                fetched = await itemTask.WaitAsync(ct).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                return StopHere(i, UpdateStop.Cancelled, CancelledReason, point);
-            }
-            catch (Exception ex)
-            {
-                // WHY every exception: drivers may already be installed by now, so one item's failure must not end
-                // the run halfway; it gets its own history entry and the rest go on.
-                Record(i, Entry(history, item.Device, item.Best!, item.Best!.Candidate.Source, null, InstallResult.Failed, FailureMessage(ex), point, addon: item.AddonNames));
-                continue;
-            }
-
-            // WHY here and not inside an install: a PnP install can't be stopped halfway, so cancelling takes effect
-            // between packages.
-            if (ct.IsCancellationRequested)
-            {
-                return StopHere(i, UpdateStop.Cancelled, CancelledReason, point);
-            }
-
-            progress?.Report(new VerifyStarted(i));
-            if (Verify(i, item, fetched) is not { } ready)
-            {
-                // WHY check here: Stop while a maker's package was unpacking ends Verify with this item recorded as
-                // cancelled; the rest must stop too, also when this was the last item.
-                if (ct.IsCancellationRequested)
-                {
-                    return StopHere(i + 1, UpdateStop.Cancelled, CancelledReason, point);
-                }
-
-                continue;
-            }
-
-            // WHY Microsoft's WHQL signer for every package: whatever the source (catalog, PC maker, Acer pack, AMD's
-            // chipset package), the INF that goes in must be covered by a catalog Microsoft signed; a maker's own
-            // installer signature is checked on top of that before unpacking.
-            progress?.Report(new PackageVerified(i, Path.GetFileName(ready.Package.InfPath), ExpectedSigner.MicrosoftWhql.CommonName));
-            firstVerified.TrySetResult();
-
-            try
-            {
-                if (!restoreReady)
-                {
-                    var step = await restore.WaitAsync(ct).ConfigureAwait(false);
-                    if (step.Stop is not null)
-                    {
-                        return RestoreStop(i, step);
-                    }
-
-                    (point, restoreReady) = (step.Handle, true);
-                }
-
-                if (InstallPlan.WaitsForAllDownloads(item.Device.ClassName) && !downloads.Completion.IsCompleted)
-                {
-                    progress?.Report(new WaitingForDownloads(i));
-                    await downloads.Completion.WaitAsync(ct).ConfigureAwait(false);
-                }
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                return StopHere(i, UpdateStop.Cancelled, CancelledReason, point);
-            }
-
-            // WHY again: verifying a big package takes seconds, and Stop promises that only an install already
-            // running finishes.
-            if (ct.IsCancellationRequested)
-            {
-                return StopHere(i, UpdateStop.Cancelled, CancelledReason, point);
-            }
-
-            InstallOne(i, ready.Check, ready.Package, ready.Source);
-        }
-
-        return new UpdateOutcome(thisRun, UpdateStop.Completed);
-
-        // An OperationCanceledException here is a timeout inside the lookup or download, not the user.
-        static string FailureMessage(Exception ex) => ex is OperationCanceledException ? "the download timed out" : ex.Message;
-
-        // A verified package for the device as it is now, or null after recording why not.
-        (DeviceUpdateCheck Check, VerifiedPackage Package, string Source)? Verify(int index, DeviceUpdateCheck item, Fetched fetched)
-        {
-            void Fail(string message) => Record(index, Entry(history, item.Device, fetched.Offer, fetched.Source, null, InstallResult.Failed, message, point, addon: item.AddonNames));
-
-            try
-            {
-                // WHY a fresh scan: the package must still fit the device as it is now, not as it was at check time
-                // (an earlier install in this run may have changed it, too).
-                var now = calls.Scan().ToDictionary(d => d.InstanceId, StringComparer.OrdinalIgnoreCase);
-                if (!now.TryGetValue(item.Device.InstanceId, out var device))
-                {
-                    Fail("the device is no longer present");
-                    return null;
-                }
-
-                // WHY a second guard: the check already leaves GPUs out, but a GPU must never get an INF-only driver
-                // whatever list reaches the updater. The one exception is an Intel GPU from the GPU tab: Intel's
-                // graphics driver comes from the catalog, and only as the GPU tab's own run.
-                bool allowedGpu = intelGraphics && GpuDevices.From(device) is { Vendor: GpuVendor.Intel };
-                if (GpuDevices.IsGpu(device) && !allowedGpu)
-                {
-                    Fail("graphics cards are updated only with their vendor's package, not with a Windows driver package");
-                    return null;
-                }
-
-                if (GpuPackageComponents.Find(now.Values).Any(d => string.Equals(d.InstanceId, device.InstanceId, StringComparison.OrdinalIgnoreCase)))
-                {
-                    Fail("this device belongs to a graphics card's driver package and is not updated on its own");
-                    return null;
-                }
-
-                var (package, notAnUpdate) = calls.Prepare(fetched, device, ct);
-                if (package is null)
-                {
-                    // WHY not a failure: nothing is wrong with the package; either the device's driver is already as new, or
-                    // the package has no driver of its own for it (the reason says which).
-                    Record(index, Entry(history, device, fetched.Offer, fetched.Source, null, InstallResult.KeptCurrent, notAnUpdate, point));
-                    return null;
-                }
-
-                // WHY not for add-ons: see UpdatePlanner.Plan.
-                if (package.Extensions.Count == 0 && UpdatePlanner.SharedIdError(device, package.Offer.MatchedId, now.Values) is { } shared)
-                {
-                    Fail(shared);
-                    return null;
-                }
-
-                return (item with { Device = device }, package, fetched.Source);
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                // Unpacking a maker's package stopped halfway; the loop stops the rest of the run.
-                Fail(CancelledReason);
-                return null;
-            }
-            catch (Exception ex)
-            {
-                // WHY every exception: same as for the downloads, one bad package must not end the run halfway.
-                Fail(ex.Message);
-                return null;
-            }
-        }
-
-        void InstallOne(int index, DeviceUpdateCheck check, VerifiedPackage package, string source)
-        {
-            var device = check.Device;
-            progress?.Report(new InstallStarted(index, plan.Count, device, package.Offer.Candidate.Version, check.AddonNames));
-            if (package.Extensions.Count > 0)
-            {
-                InstallExtensions(index, check, package, source);
-                return;
-            }
-
-            string entryId = history.Current.NewId(DateTimeOffset.Now);
-            string? backup;
-            try
-            {
-                backup = calls.Backup(device, entryId);
-                history.BeginInstall(Entry(history, device, package.Offer, source, backup, InstallResult.Failed, null, point, entryId));
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
-            {
-                // WHY skip: without a backup there would be no way back for this device.
-                Record(index, Entry(history, device, package.Offer, source, null, InstallResult.Failed, $"backup failed, not installed: {ex.Message}", point));
-                return;
-            }
-
-            // WHY before the driver: Windows applies the extension INFs and components it finds in the driver store while
-            // it installs the device. WHY a failure here doesn't stop the install: the driver works without its add-ons.
-            var notStaged = StageAddons(index, package);
-            var attempt = calls.Update(package.Offer.MatchedId, package.InfPath);
-            Device? after;
-            try
-            {
-                after = calls.Scan().FirstOrDefault(d => string.Equals(d.InstanceId, device.InstanceId, StringComparison.OrdinalIgnoreCase));
-            }
-            catch (System.ComponentModel.Win32Exception ex)
-            {
-                // WHY keep the backup in the entry: Windows may have installed the driver, and the way back must stay.
-                Record(index, Entry(history, device, package.Offer, source, backup, InstallResult.Failed, $"the device could not be checked after the install: {ex.Message}", point, entryId));
-                return;
-            }
-
-            var (result, message) = InfResult(attempt, package.Offer.Candidate.Version, after);
-            if (result == InstallResult.Installed)
-            {
-                message = GpuUpdater.ProblemAfterInstall(device, after);
-            }
-
-            if (attempt.Outcome == InstallOutcome.NotBetter)
-            {
-                // WHY: the device keeps its driver, so nothing else would apply the add-ons that are in the store now, and
-                // the next restore would offer the same driver again, not them.
-                foreach (var (inf, offer) in package.DriverExtensions)
-                {
-                    var (addon, why) = InstallExtension(device, inf, offer);
-                    if (addon is InstallResult.Installed or InstallResult.RebootRequired)
-                    {
-                        notStaged.Add($"its add-on {Path.GetFileName(inf)} was installed" + (addon == InstallResult.RebootRequired ? ", restart Windows to finish" : ""));
-                    }
-
-                    if (why is not null && why != HasAddon)
-                    {
-                        notStaged.Add($"{Path.GetFileName(inf)}: {why}");
-                    }
-                }
-            }
-
-            string offered = check.Best!.Candidate.Version.ToString();
-            Record(index, Entry(history, device, package.Offer, source, backup, result, WithNotes(message, notStaged), point, entryId) with
-            {
-                OfferedVersion = offered == package.Offer.Candidate.Version.ToString() ? null : offered,
-            });
-        }
-
-        static string? WithNotes(string? message, List<string> notes) =>
-            notes.Count == 0 ? message : string.Join("; ", notes.Prepend(message).OfType<string>());
-
-        // Puts the add-ons into the driver store; returns what went wrong.
-        List<string> StageAddons(int index, VerifiedPackage package)
-        {
-            var problems = new List<string>();
-            foreach (var (inf, reason) in package.UnusableAddons)
-            {
-                progress?.Report(new AddonStaged(index, inf, reason));
-                problems.Add($"the add-on {inf} was not restored: {reason}");
-            }
-
-            foreach (string addon in package.AddonInfs)
-            {
-                string? error = calls.Stage(addon);
-                progress?.Report(new AddonStaged(index, Path.GetFileName(addon), error));
-                if (error is not null)
-                {
-                    problems.Add($"Windows did not accept the add-on {Path.GetFileName(addon)}: {error}");
-                }
-            }
-
-            return problems;
-        }
-
-        // Extension INFs on top of a driver that stays. WHY no driver backup: the driver does not change, and the restore
-        // point undoes the rest.
-        void InstallExtensions(int index, DeviceUpdateCheck check, VerifiedPackage package, string source)
-        {
-            // WHY the components first: an extension INF can create them, and Windows then looks for their drivers.
-            var problems = StageAddons(index, package);
-            var results = new List<InstallResult>();
-            foreach (var (inf, offer) in package.Extensions)
-            {
-                var (result, message) = InstallExtension(check.Device, inf, offer);
-                results.Add(result);
-                if (message is not null)
-                {
-                    problems.Add($"{Path.GetFileName(inf)}: {message}");
-                }
-            }
-
-            // WHY the worst one: an entry that says "installed" must not hide an add-on that is still missing.
-            var worst = package.Extensions.Count < check.MissingAddons.Count || results.Contains(InstallResult.Failed) ? InstallResult.Failed
-                : results.Contains(InstallResult.RebootRequired) ? InstallResult.RebootRequired
-                : results.Contains(InstallResult.Installed) ? InstallResult.Installed
-                : InstallResult.KeptCurrent;
-            if (worst == InstallResult.Failed && results.Contains(InstallResult.RebootRequired))
-            {
-                problems.Add("restart Windows to finish the add-on that was installed");
-            }
-
-            Record(index, Entry(history, check.Device, package.Offer, source, null, worst, WithNotes(null, problems), point, addon: check.AddonNames));
-        }
-
-        // One extension INF, also onto other devices it fits: Windows offers no call for a single device.
-        (InstallResult Result, string? Message) InstallExtension(Device device, string inf, DriverOffer offer)
-        {
-            if (ScanAgain() is not { } before)
-            {
-                return (InstallResult.Failed, "not installed: the devices could not be read");
-            }
-
-            bool Planned(Device d) => plan.Any(p => string.Equals(p.Device.InstanceId, d.InstanceId, StringComparison.OrdinalIgnoreCase));
-
-            // WHY refused: storage controllers are only changed when the user picks them by hand.
-            if (MissingAddons.StorageControllersChangedBy(offer, device, before).FirstOrDefault(d => !Planned(d)) is { } storage)
-            {
-                return (InstallResult.Failed, $"not installed: it would also change the storage controller {storage.DisplayName}, which was not selected");
-            }
-
-            var attempt = calls.InstallExtension(offer, inf);
-            addonRestart |= attempt.Outcome == InstallOutcome.Installed && attempt.RebootRequired;
-            var after = attempt.Outcome == InstallOutcome.Installed ? ScanAgain() : null;
-            var (result, message) = ExtensionResult(attempt, offer, device.InstanceId, before, after, calls.RecordsAddons);
-            var others = (after ?? []).Where(d => !Planned(d) && GotNow(before, d, offer)).Select(d => d.DisplayName).ToList();
-            return others.Count == 0 ? (result, message) : (result, WithNotes(message, [$"Windows also added it to {string.Join(", ", others)}"]));
-        }
-
-        IReadOnlyList<Device>? ScanAgain()
-        {
-            try
-            {
-                return calls.Scan();
-            }
-            catch (System.ComponentModel.Win32Exception)
-            {
-                return null;
-            }
-        }
     }
 
     /// <summary>The result of installing one extension INF, from Windows' answer and the devices afterwards.</summary>
@@ -864,7 +619,7 @@ public static class Updater
             _ => (InstallResult.Failed, attempt.Error),
         };
 
-    private const string HasAddon = "Windows already has this add-on or a newer one";
+    internal const string HasAddon = "Windows already has this add-on or a newer one";
 
     private static bool IsDevice(Device device, string instanceId) => string.Equals(device.InstanceId, instanceId, StringComparison.OrdinalIgnoreCase);
 
@@ -872,7 +627,7 @@ public static class Updater
     /// Whether the device has a record of the extension that it did not have before. WHY only a new one counts: a maker
     /// may ship several extension INFs with the same ID and version, and the record does not say which one it is.
     /// </summary>
-    private static bool GotNow(IReadOnlyList<Device> before, Device device, DriverOffer offer)
+    internal static bool GotNow(IReadOnlyList<Device> before, Device device, DriverOffer offer)
     {
         var old = before.FirstOrDefault(d => string.Equals(d.InstanceId, device.InstanceId, StringComparison.OrdinalIgnoreCase));
         return device.ExtensionConfigurations

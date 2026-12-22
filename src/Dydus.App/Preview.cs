@@ -326,87 +326,134 @@ internal static partial class Preview
     }
 
     private static async Task<UpdateOutcome> UpdateAsync(
-        IReadOnlyList<DeviceUpdateCheck> plan, AcerPackCheck? pack, TargetPlatform platform, HistoryFile history, UpdateOptions options,
+        IReadOnlyList<DeviceUpdateCheck> plan, IReadOnlyList<CardPlan> cards, FollowUp followUp, AcerPackCheck? pack, TargetPlatform platform, HistoryFile history, UpdateOptions options,
         IProgress<UpdateEvent> progress, Action<string> log, CancellationToken ct)
     {
-        var entries = new List<HistoryEntry>();
+        var entries = new SortedDictionary<int, HistoryEntry>();
+        int count = plan.Count + cards.Count;
+        int next = count;
 
-        void Record(int index, InstallResult result, string? message)
+        void Add(int index, HistoryEntry entry)
         {
-            var item = plan[index];
-            var entry = EntryFor(history, item.Device, item.Best!.Candidate, item.Best.MatchedId, result, message);
             history.Add(entry);
-            entries.Add(entry);
+            entries[index] = entry;
             progress.Report(new EntryRecorded(index, entry));
         }
 
-        UpdateOutcome Cancelled(int from)
+        void Record(int index, InstallResult result, string? message)
         {
-            for (int i = from; i < plan.Count; i++)
+            if (index < plan.Count)
+            {
+                Add(index, EntryFor(history, plan[index].Device, plan[index].Best!.Candidate, plan[index].Best!.MatchedId, result, message));
+                return;
+            }
+
+            var card = cards[index - plan.Count];
+            var entry = CardEntry(history, card.Check, result, message);
+            Add(index, entry);
+            foreach (var option in card.Options.Where(o => o != GpuOption.PhysX && result is InstallResult.Installed or InstallResult.RebootRequired))
+            {
+                Add(next++, OptionEntry(entry, option) with { Id = history.Current.NewId(DateTimeOffset.Now) });
+            }
+        }
+
+        UpdateOutcome Outcome(UpdateStop stop) => new([.. entries.Values], stop);
+
+        UpdateOutcome Cancelled()
+        {
+            foreach (int i in Enumerable.Range(0, count).Where(i => !entries.ContainsKey(i)))
             {
                 Record(i, InstallResult.Failed, Updater.CancelledReason);
             }
 
-            return new UpdateOutcome(entries, UpdateStop.Cancelled);
+            return Outcome(UpdateStop.Cancelled);
         }
 
-        // WHY like the engine: three downloads at a time next to the restore point, installs one by one in plan order.
+        // WHY like the engine: several downloads and checks at a time next to the restore point, installs one by one, the
+        // first one that is ready, network drivers last.
         using var slots = new SemaphoreSlim(options.MaxParallelDownloads);
         var restore = MakeRestorePointAsync(options, progress, ct);
-        var downloads = plan.Select(async (item, i) =>
+        async Task ReadyAsync(int i)
         {
+            var device = i < plan.Count ? plan[i].Device : cards[i - plan.Count].Check.Gpu.Device;
             await slots.WaitAsync(ct).ConfigureAwait(false);
             try
             {
-                progress.Report(new DownloadStarted(i, plan.Count, item.Device));
-                long size = Math.Max(1, (item.Best!.Candidate.SizeBytes ?? 0) >> 20);
-                await DownloadAsync(size, 2 + (size / 20.0), p => progress.Report(new DownloadProgressed(i, p)), ct).ConfigureAwait(false);
+                progress.Report(new DownloadStarted(i, count, device));
+                long size = Math.Max(1, ((i < plan.Count ? plan[i].Best!.Candidate.SizeBytes : cards[i - plan.Count].Check.Offer!.SizeBytes) ?? 0) >> 20);
+                await DownloadAsync(size, Math.Min(15, 2 + (size / 20.0)), p => progress.Report(new DownloadProgressed(i, p)), ct).ConfigureAwait(false);
                 progress.Report(new DownloadFinished(i, new PackageDownload(new Uri("https://catalog.s.download.windowsupdate.com/preview.cab"), "preview.cab", new byte[32], null), size << 20));
             }
             finally
             {
                 slots.Release();
             }
-        }).ToList();
-        int at = 0;
+
+            progress.Report(new VerifyStarted(i));
+            await Wait(1.5, ct).ConfigureAwait(false);
+            progress.Report(new PackageVerified(i, "preview.inf", "Microsoft Windows Hardware Compatibility Publisher"));
+        }
+
+        var ready = Enumerable.Range(0, count).ToDictionary(i => i, ReadyAsync);
+        bool IsNetwork(int i) => i < plan.Count && InstallPlan.WaitsForAllDownloads(plan[i].Device.ClassName);
         try
         {
-            for (; at < plan.Count; at++)
+            while (ready.Count > 0)
             {
-                await downloads[at].ConfigureAwait(false);
-                progress.Report(new VerifyStarted(at));
-                await Wait(1.5, ct).ConfigureAwait(false);
-                var row = _pc.Rows.First(r => r.Device.InstanceId == plan[at].Device.InstanceId);
-                if (row.Ending is { Result: InstallResult.Failed } refused)
+                var open = ready.Where(r => !IsNetwork(r.Key)).ToList();
+                if (open.Count == 0)
                 {
-                    Record(at, refused.Result, refused.Message);
-                    continue;
+                    open = [.. ready];
                 }
 
-                progress.Report(new PackageVerified(at, "preview.inf", "Microsoft Windows Hardware Compatibility Publisher"));
+                await Task.WhenAny(open.Select(o => o.Value)).WaitAsync(ct).ConfigureAwait(false);
+                int at = open.First(o => o.Value.IsCompleted).Key;
+                await ready[at].ConfigureAwait(false);
+                ready.Remove(at);
                 if (!await restore.ConfigureAwait(false))
                 {
-                    return Cancelled(at);
-                }
-
-                if (InstallPlan.WaitsForAllDownloads(plan[at].Device.ClassName))
-                {
-                    progress.Report(new WaitingForDownloads(at));
-                    await Task.WhenAll(downloads).ConfigureAwait(false);
+                    return Cancelled();
                 }
 
                 ct.ThrowIfCancellationRequested();
-                progress.Report(new InstallStarted(at, plan.Count, plan[at].Device, plan[at].Best!.Candidate.Version));
-                await Wait(4, CancellationToken.None).ConfigureAwait(false);
-                Record(at, row.Ending?.Result ?? InstallResult.Installed, row.Ending?.Message);
+                var ending = at < plan.Count
+                    ? _pc.Rows.First(r => r.Device.InstanceId == plan[at].Device.InstanceId).Ending
+                    : _pc.Cards.First(c => c.Device.InstanceId == cards[at - plan.Count].Check.Gpu.Device.InstanceId).Ending;
+                if (ending is not { Result: InstallResult.Failed })
+                {
+                    progress.Report(at < plan.Count
+                        ? new InstallStarted(at, count, plan[at].Device, plan[at].Best!.Candidate.Version)
+                        : new GpuInstallStarted(cards[at - plan.Count].Check.Gpu.Device, cards[at - plan.Count].Check.Offer!.Version));
+                    await Wait(at < plan.Count ? 4 : 12, CancellationToken.None).ConfigureAwait(false);
+                }
+
+                Record(at, ending?.Result ?? InstallResult.Installed, ending?.Message);
             }
+
+            progress.Report(new LookingForMore());
+            await Wait(2, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
-            return Cancelled(at);
+            return Cancelled();
         }
 
-        return new UpdateOutcome(entries, UpdateStop.Completed);
+        return Outcome(UpdateStop.Completed);
+    }
+
+    private static HistoryEntry CardEntry(HistoryFile history, GpuCheck check, InstallResult result, string? message)
+    {
+        var card = _pc.Cards.First(c => c.Device.InstanceId == check.Gpu.Device.InstanceId);
+        var candidate = new DriverCandidate
+        {
+            Source = check.Offer!.Name,
+            Id = "",
+            Title = check.Offer.Name,
+            Version = DriverVersion.ParseOrNull(card.NewVersion)!.Value,
+            Date = check.Offer.Date,
+            Provider = GpuRow.VendorName(check.Offer.Vendor),
+        };
+        return EntryFor(history, check.Gpu.Device, candidate, check.Gpu.Device.HardwareIds[0], result, message);
     }
 
     private static HistoryEntry EntryFor(HistoryFile history, Device device, DriverCandidate offer, string matchedId, InstallResult result, string? message)
@@ -446,59 +493,8 @@ internal static partial class Preview
         return (checks, _pc.Laptop);
     }
 
-    private static async Task<UpdateOutcome> UpdateGraphicsAsync(GpuCheck check, HistoryFile history, UpdateOptions options, IProgress<UpdateEvent> progress, CancellationToken ct)
-    {
-        var card = _pc.Cards.First(c => c.Device.InstanceId == check.Gpu.Device.InstanceId);
-        var offer = check.Offer!;
-
-        UpdateOutcome Finish(InstallResult result, string? message, UpdateStop stop)
-        {
-            var candidate = new DriverCandidate
-            {
-                Source = offer.Name,
-                Id = "",
-                Title = offer.Name,
-                Version = DriverVersion.ParseOrNull(card.NewVersion)!.Value,
-                Date = offer.Date,
-                Provider = GpuRow.VendorName(offer.Vendor),
-            };
-            var entry = EntryFor(history, check.Gpu.Device, candidate, check.Gpu.Device.HardwareIds[0], result, message);
-            history.Add(entry);
-            progress.Report(new EntryRecorded(0, entry));
-            List<HistoryEntry> entries = [entry];
-            bool installed = result is InstallResult.Installed or InstallResult.RebootRequired;
-            foreach (var option in options.GraphicsOptions.Where(o => installed && o != GpuOption.PhysX))
-            {
-                var applied = OptionEntry(entry, option) with { Id = history.Current.NewId(DateTimeOffset.Now) };
-                history.Add(applied);
-                entries.Add(applied);
-                progress.Report(new EntryRecorded(entries.Count - 1, applied));
-            }
-
-            return new UpdateOutcome(entries, stop);
-        }
-
-        try
-        {
-            var restore = MakeRestorePointAsync(options, progress, ct);
-            progress.Report(new DownloadStarted(0, 1, check.Gpu.Device));
-            await DownloadAsync((offer.SizeBytes ?? 0) >> 20, 15, p => progress.Report(new DownloadProgressed(0, p)), ct).ConfigureAwait(false);
-            progress.Report(new VerifyStarted(0));
-            await Wait(4, ct).ConfigureAwait(false);
-            if (!await restore.ConfigureAwait(false))
-            {
-                return Finish(InstallResult.Failed, Updater.CancelledReason, UpdateStop.Cancelled);
-            }
-
-            progress.Report(new GpuInstallStarted(check.Gpu.Device, offer.Version));
-            await Wait(20, CancellationToken.None).ConfigureAwait(false);
-            return Finish(card.Ending?.Result ?? InstallResult.Installed, card.Ending?.Message, UpdateStop.Completed);
-        }
-        catch (OperationCanceledException)
-        {
-            return Finish(InstallResult.Failed, Updater.CancelledReason, UpdateStop.Cancelled);
-        }
-    }
+    private static Task<UpdateOutcome> UpdateGraphicsAsync(CardPlan card, HistoryFile history, UpdateOptions options, IProgress<UpdateEvent> progress, CancellationToken ct) =>
+        UpdateAsync([], [card], null!, null, null!, history, options, progress, _ => { }, ct);
 
     private static (RollbackPlan? Plan, RollbackProblem? Problem) PrepareRollback(InstallHistory history, string id)
     {
