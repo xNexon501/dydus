@@ -40,6 +40,8 @@ You need Windows 10 (1809 or newer) or Windows 11, 64-bit.
 4. Windows asks for administrator rights. DYDUŚ needs them to install drivers.
 5. Open DYDUŚ from the Start menu and click "Scan my PC".
 
+When there's a newer DYDUŚ, a scan says so in one line, and "About" has "Check for updates". Click "Update": DYDUŚ downloads the new version from GitHub, checks its SHA-256, installs it and opens again. It never updates itself without that click. (0.7.1 and older can't do this yet: run the new setup over them once, your settings and history stay.)
+
 To remove it, go to Windows Settings, Apps, Installed apps, DYDUŚ, Uninstall. Restore points, driver backups and logs stay on the PC (the last two in `C:\ProgramData\Dydus`).
 
 There's also a portable version, `Dydus-<version>-portable.exe`. It's a single file that runs without installing. Keep it in a folder of its own, not in Downloads: Windows also loads libraries that lie next to a program, and DYDUŚ runs as administrator. It can do everything except the background check, and Settings offers to install the full version.
