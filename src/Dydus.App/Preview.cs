@@ -70,7 +70,7 @@ internal static partial class Preview
         {
             Language = Value("--lang") switch { "pl" => UiLanguage.Polish, "en" => UiLanguage.English, _ => UiLanguage.Windows },
             Ignored = pc.Ignored,
-            UpdatingTo = rest.Contains("--updated") ? BackgroundCheck.RunningVersion.ToString() : rest.Contains("--not-updated") ? "99.0.0" : null,
+            UpdatingTo = rest.Contains("--updated") ? BackgroundCheck.RunningVersion.ToString() : rest.Contains("--not-updated") ? NextVersion.ToString() : null,
         });
         EngineCalls.Replace(new EngineCalls
         {
@@ -121,10 +121,12 @@ internal static partial class Preview
 
     private static void Pause(double seconds) => Thread.Sleep(TimeSpan.FromSeconds(seconds * _pace));
 
+    private static AppVersion NextVersion => BackgroundCheck.RunningVersion with { Patch = BackgroundCheck.RunningVersion.Patch + 1 };
+
     private static async Task<AppRelease?> LatestReleaseAsync(bool newer, CancellationToken ct)
     {
         await Wait(1, ct);
-        var version = newer ? new AppVersion(99, 0, 0, []) : BackgroundCheck.RunningVersion;
+        var version = newer ? NextVersion : BackgroundCheck.RunningVersion;
         return new AppRelease(version, $"v{version}", new Uri("https://github.com/xNexon501/dydus/releases"), DateTimeOffset.Now);
     }
 
