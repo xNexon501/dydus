@@ -53,10 +53,14 @@ public static class DriverRanker
             }
         }
 
+        // WHY the match before the version: Windows does the same (Microsoft Learn, "Overview of the Driver Package Selection
+        // Process": rank, then date, then version), so a driver made for this very device wins over a newer general one.
+        // Offered the other way round, the general one was installed and then hid the right one for good.
+        // WHY the version before the date, unlike Windows: a maker's older branch can get a later date than its newest one.
         var best = offers
-            .OrderByDescending(o => o.Candidate.Version)
+            .OrderBy(o => o.MatchIndex)
+            .ThenByDescending(o => o.Candidate.Version)
             .ThenByDescending(o => o.Candidate.Date)
-            .ThenBy(o => o.MatchIndex)
             .ThenBy(o => TiePriority(o.Candidate))
             .FirstOrDefault();
 
@@ -151,8 +155,9 @@ public static class DriverRanker
     /// <c>_VID&amp;</c> (Bluetooth services), or a vendor's letters and four hex digits after <c>MONITOR\</c>,
     /// <c>ACPI\</c> or <c>*</c> (<c>MONITOR\GBT2724</c>, <c>ACPI\INT33A1</c>).
     /// </summary>
-    private static bool NamesMaker(string id)
+    public static bool NamesMaker(string id)
     {
+        ArgumentNullException.ThrowIfNull(id);
         if (id.Contains("VID_", StringComparison.OrdinalIgnoreCase) || id.Contains("_VID&", StringComparison.OrdinalIgnoreCase))
         {
             return true;
@@ -175,8 +180,7 @@ public static class DriverRanker
     /// <summary>
     /// Among offers equal in version, date and match: the PC maker's package first (made for this model), then the
     /// Microsoft Update Catalog, then Windows Update. WHY the catalog before Windows Update: Windows Update gives no
-    /// download link for drivers, so its offer is fetched from the catalog anyway, at the cost of one more lookup from
-    /// the catalog's small per-run budget. A maker's offer is the one with a download of its own.
+    /// download link for drivers, so its offer is fetched from the catalog anyway, with one more lookup. A maker's offer is the one with a download of its own.
     /// </summary>
     private static int TiePriority(DriverCandidate candidate) =>
         candidate.Download is not null ? 0

@@ -208,20 +208,20 @@ public class DriverRankerTests
         Assert.Equal(UpdateStatus.NotFound, DriverRanker.Check(Ax210(), _win11, []).Status);
 
     [Fact]
-    public void Best_IsHighestVersionThenNewestDateThenMostSpecific()
+    public void Best_IsMostSpecificThenHighestVersionThenNewestDate()
     {
         var device = Ax210() with { Driver = null };
         DriverCandidate[] candidates =
         [
-            Candidate("24.50.0.1", "2026-05-01", id: "older"),
+            Candidate("24.50.0.1", "2026-10-01", id: "older-version-later-date"),
             Candidate("24.70.0.3", "2026-08-01", id: "new-early"),
-            Candidate("24.70.0.3", "2026-09-01", ids: ["PCI\\VEN_8086&DEV_2725&CC_0280"], id: "new-late-generic"),
-            Candidate("24.70.0.3", "2026-09-01", id: "new-late-specific"),
+            Candidate("24.90.0.1", "2026-09-01", ids: ["PCI\\VEN_8086&DEV_2725&CC_0280"], id: "newest-generic"),
+            Candidate("24.70.0.3", "2026-09-01", id: "new-late"),
         ];
 
-        var result = DriverRanker.Check(device, _win11, candidates);
-
-        Assert.Equal("new-late-specific", result.Best!.Candidate.Id);
+        // Windows would not take the generic one either: a more specific match has the better rank.
+        Assert.Equal("new-late", DriverRanker.Check(device, _win11, candidates).Best!.Candidate.Id);
+        Assert.Equal("newest-generic", DriverRanker.Check(device, _win11, [candidates[2]]).Best!.Candidate.Id);
     }
 
     [Fact]
