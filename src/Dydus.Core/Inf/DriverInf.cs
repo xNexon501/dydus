@@ -14,7 +14,14 @@ public sealed record InfModel(
     string Description,
     string InstallSection,
     string ModelsSection,
-    IReadOnlyList<string> DeviceIds);
+    IReadOnlyList<string> DeviceIds)
+{
+    /// <summary>
+    /// IDs of devices the install section leaves out although <see cref="DeviceIds"/> covers them (<c>ExcludeID</c>), e.g. one
+    /// laptop model with a chip the driver supports everywhere else.
+    /// </summary>
+    public IReadOnlyList<string> ExcludedIds { get; init; } = [];
+}
 
 /// <summary>The driver-relevant view of an INF: [Version] data and the device IDs it supports.</summary>
 public sealed class DriverInf
@@ -85,6 +92,7 @@ public sealed class DriverInf
     {
         ArgumentNullException.ThrowIfNull(platform);
         var models = new List<InfModel>();
+        var excluded = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
         foreach (var mfg in Manufacturers)
         {
             string? section = SelectModelsSection(mfg, platform);
@@ -109,12 +117,46 @@ public sealed class DriverInf
                     continue;
                 }
 
-                models.Add(new InfModel(mfg.Name, File.Expand(line.Key), install, section, ids));
+                if (!excluded.TryGetValue(install, out var without))
+                {
+                    without = ExcludedIds(InstallSection(File, install, platform));
+                    excluded[install] = without;
+                }
+
+                models.Add(new InfModel(mfg.Name, File.Expand(line.Key), install, section, ids) { ExcludedIds = without });
             }
         }
 
         return models;
     }
+
+    /// <summary>
+    /// The install section Windows uses for a model line: the one decorated with the architecture
+    /// (<c>Section005.NTamd64</c>), else <c>.NT</c>, else the name as written (INF DDInstall section, Microsoft Learn).
+    /// </summary>
+    internal static string InstallSection(InfFile file, string name, TargetPlatform platform)
+    {
+        foreach (string candidate in (string[])[$"{name}.NT{platform.Architecture}", $"{name}.NT"])
+        {
+            if (file.HasSection(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return name;
+    }
+
+    /// <summary>
+    /// The <c>ExcludeID</c> entries of an install section. WHY only of the section itself and not of those it includes:
+    /// Windows reads the directive nowhere else (INF DDInstall section, Microsoft Learn).
+    /// </summary>
+    private IReadOnlyList<string> ExcludedIds(string installSection) =>
+        [.. File.GetSection(installSection)
+            .Where(l => string.Equals(l.Key?.Trim(), "ExcludeID", StringComparison.OrdinalIgnoreCase))
+            .SelectMany(l => l.Values)
+            .Select(v => File.Expand(v).Trim())
+            .Where(id => id.Length > 0)];
 
     /// <summary>
     /// Every hardware and compatible ID in any models section, for any platform. For telling "this INF doesn't know

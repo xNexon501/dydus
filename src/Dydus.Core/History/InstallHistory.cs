@@ -113,12 +113,14 @@ public sealed record HistoryEntry(
         || (Result == InstallResult.Failed && Message?.StartsWith(StillOldDriver, StringComparison.Ordinal) == true);
 
     /// <summary>
-    /// The attempt showed that the catalog update <paramref name="updateId"/> holds no driver for the device, only an add-on.
-    /// WHY by update and not by version: a maker can give its driver and the add-on for it the same version.
+    /// The attempt showed that the catalog update <paramref name="updateId"/> holds no driver for the device: only an add-on, or
+    /// one that leaves this device out. WHY by update and not by version: a maker can give its driver and the add-on for it the
+    /// same version.
     /// </summary>
-    public bool WasOnlyAnAddon(string updateId) =>
+    public bool WasNotForDevice(string updateId) =>
         Result == InstallResult.Failed
-        && Message?.Contains(PackageCheck.AddonNotDriver, StringComparison.Ordinal) == true
+        && Message is { } why
+        && (why.Contains(PackageCheck.AddonNotDriver, StringComparison.Ordinal) || why.Contains(PackageCheck.LeavesDeviceOut, StringComparison.Ordinal))
         && Source.EndsWith(" " + updateId, StringComparison.OrdinalIgnoreCase);
 }
 

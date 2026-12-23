@@ -308,6 +308,33 @@ public class PackageCheckTests
         Assert.Equal("no INF in the package lists this device for this system", reason);
     }
 
+    /// <summary>The INF lists the whole chip and leaves out one exact model, as AMD's display INF does for a Lenovo laptop.</summary>
+    private static string InfWithout(string id, string ids = Ax210Subsys) => Inf(ids: ids).Replace("[SourceDisksNames]", $"[Install]\r\nExcludeID = {id}\r\n\r\n[SourceDisksNames]", StringComparison.Ordinal);
+
+    [Fact]
+    public void ChooseUpdate_TheInfLeavesTheDeviceOut_IsRememberedAsNoUpdate()
+    {
+        string exact = Ax210().HardwareIds[0];
+
+        Assert.Null(ChooseUpdate([Read(InfWithout(exact))], out string? reason, out bool notAnUpdate));
+        Assert.True(notAnUpdate);
+        Assert.Equal("netwtw.inf leaves this device out (ExcludeID)", reason);
+    }
+
+    [Fact]
+    public void ChooseUpdate_TheInfLeavesAnotherDeviceOut_IsAnUpdate()
+    {
+        Assert.NotNull(ChooseUpdate([Read(InfWithout("PCI\\VEN_8086&DEV_2725&SUBSYS_382717AA"))], out string? reason));
+        Assert.Null(reason);
+    }
+
+    [Fact]
+    public void Choose_TheInfLeavesTheDeviceOut_IsRefused()
+    {
+        Assert.Null(Choose(Read(InfWithout(Ax210().HardwareIds[0].ToLowerInvariant())), out string? reason));
+        Assert.Equal("netwtw.inf leaves this device out (ExcludeID)", reason);
+    }
+
     [Fact]
     public void ChooseUpdate_NeedsANewerWindows_IsNoRankingRefusal()
     {

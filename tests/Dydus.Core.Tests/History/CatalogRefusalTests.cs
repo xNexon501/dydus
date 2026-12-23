@@ -71,12 +71,14 @@ public class CatalogRefusalTests
     public void AFailureThatEndsTheSameWayEveryTime_Counts(string? message, bool expected) =>
         Assert.Equal(expected, CatalogRefusal.Find([Entry(InstallResult.Failed) with { Message = message }], Dev("10.0.26100.1150"), Offer("1.16.65.3")) is not null);
 
-    [Fact]
-    public void APackageWithOnlyAnAddon_CountsForThatUpdateOnly()
+    [Theory]
+    [InlineData(@"the package only has an add-on, not a driver, (extension INF) for USB\X")]
+    [InlineData("netwtw.inf leaves this device out (ExcludeID)")]
+    public void APackageWithNoDriverForTheDevice_CountsForThatUpdateOnly(string message)
     {
         // The maker's real driver can have the same version under another update ID.
         const string Update = "d3843c72-2bc0-451b-8bc7-05a114b78447";
-        var entry = Entry(InstallResult.Failed) with { Message = @"the package only has an add-on, not a driver, (extension INF) for USB\X" };
+        var entry = Entry(InstallResult.Failed) with { Message = message };
 
         Assert.NotNull(CatalogRefusal.Find([entry], Dev("10.0.26100.1150"), Offer("1.16.65.3") with { Id = Update }));
         Assert.Null(CatalogRefusal.Find([entry], Dev("10.0.26100.1150"), Offer("1.16.65.3")));

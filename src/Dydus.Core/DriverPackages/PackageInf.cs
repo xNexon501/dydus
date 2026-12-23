@@ -16,6 +16,12 @@ public sealed record PackageInf(
     IReadOnlyList<string> SourceFiles,
     IReadOnlyList<string> HardwareIds)
 {
+    /// <summary>
+    /// The models behind <see cref="HardwareIds"/>, only when at least one leaves devices out (<c>ExcludeID</c>); otherwise
+    /// empty. WHY not always: a graphics package has thousands of them, and nothing else needs them.
+    /// </summary>
+    private IReadOnlyList<InfModel> Models { get; init; } = [];
+
     /// <summary>Reads catalog name, source files and IDs of <paramref name="inf"/> for <paramref name="platform"/>.</summary>
     /// <exception cref="InfFormatException">A file reference leaves the package folder.</exception>
     public static PackageInf Read(string relativePath, DriverInf inf, TargetPlatform platform)
@@ -25,13 +31,34 @@ public sealed record PackageInf(
         ArgumentNullException.ThrowIfNull(platform);
 
         string infDir = WindowsPath.DirectoryName(Normalize(relativePath));
-        var ids = inf.GetModels(platform)
-            .SelectMany(m => m.DeviceIds)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var models = inf.GetModels(platform);
         string? catalog = CatalogFileFor(inf.File, platform) is { } cat ? PackagePath(infDir, cat) : null;
-        return new PackageInf(Normalize(relativePath), inf, catalog, SourceFilesFor(inf.File, platform, infDir), ids);
+        return new PackageInf(Normalize(relativePath), inf, catalog, SourceFilesFor(inf.File, platform, infDir), Ids(models))
+        {
+            Models = models.Any(m => m.ExcludedIds.Count > 0) ? models : [],
+        };
     }
+
+    /// <summary>
+    /// This INF as it counts for <paramref name="device"/>: without the entries that leave it out by name (<c>ExcludeID</c>).
+    /// WHY by all of its IDs: the entry lists the chip, the exclusion names the exact PC model that has it, and Windows
+    /// compares the exclusion with every hardware and compatible ID of the device.
+    /// </summary>
+    public PackageInf For(Device device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        if (Models.Count == 0)
+        {
+            return this;
+        }
+
+        var own = new HashSet<string>(device.HardwareIds.Concat(device.CompatibleIds), StringComparer.OrdinalIgnoreCase);
+        var left = Models.Where(m => !m.ExcludedIds.Any(own.Contains)).ToList();
+        return left.Count == Models.Count ? this : this with { HardwareIds = Ids(left) };
+    }
+
+    private static List<string> Ids(IEnumerable<InfModel> models) =>
+        [.. models.SelectMany(m => m.DeviceIds).Distinct(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>
     /// This INF as a ranker candidate. WHY build it from the INF and not reuse the source's candidate: the source's

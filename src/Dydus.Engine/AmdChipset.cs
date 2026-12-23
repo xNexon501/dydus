@@ -242,7 +242,7 @@ public static class AmdChipset
     internal static int Updates(AmdChipsetPackage package, Device device, TargetPlatform platform) =>
         package.Infs
             .Where(i => PackageCheck.CanBeTheDriver(i.Inf))
-            .Select(i => i.AsCandidate(package.Template, platform))
+            .Select(i => i.For(device).AsCandidate(package.Template, platform))
             .Count(c => c is not null && DriverRanker.Check(device, platform, [c]).Best is not null);
 
     private static void Unpack(string installerPath, AmdChipsetRelease release, string work, string variant, string parent, Action<string>? log, CancellationToken ct)

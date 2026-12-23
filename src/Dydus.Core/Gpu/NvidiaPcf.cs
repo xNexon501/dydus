@@ -57,7 +57,7 @@ public static class NvidiaPcf
             }
 
             var sections = matched
-                .Select(m => (m.Name, Section: InstallSection(m.Inf.File, m.Model.InstallSection, platform), m.Inf))
+                .Select(m => (m.Name, Section: DriverInf.InstallSection(m.Inf.File, m.Model.InstallSection, platform), m.Inf))
                 .ToList();
             var without = sections.Where(s => !SetsFlag(s.Inf.File, s.Section)).ToList();
             string where = string.Join(", ", sections.Select(s => $"{s.Name} [{s.Section}]").Distinct(StringComparer.OrdinalIgnoreCase));
@@ -67,23 +67,6 @@ public static class NvidiaPcf
         }
 
         return new(false, "the card is not in the package's display INFs");
-    }
-
-    /// <summary>
-    /// The install section Windows uses for a model line: the one decorated with the architecture
-    /// (<c>Section005.NTamd64</c>), else <c>.NT</c>, else the name as written (INF DDInstall section, Microsoft Learn).
-    /// </summary>
-    internal static string InstallSection(InfFile file, string name, TargetPlatform platform)
-    {
-        foreach (string candidate in (string[])[$"{name}.NT{platform.Architecture}", $"{name}.NT"])
-        {
-            if (file.HasSection(candidate))
-            {
-                return candidate;
-            }
-        }
-
-        return name;
     }
 
     private static bool SetsFlag(InfFile file, string section) =>

@@ -35,10 +35,13 @@ public static class PackageCheck
         ArgumentNullException.ThrowIfNull(platform);
 
         var files = new HashSet<string>(packageFiles.Select(f => f.Replace('/', '\\')), StringComparer.OrdinalIgnoreCase);
-        var listing = infs.Where(i => i.HardwareIds.Contains(offer.MatchedId, StringComparer.OrdinalIgnoreCase)).ToList();
+        bool Lists(PackageInf inf) => inf.HardwareIds.Contains(offer.MatchedId, StringComparer.OrdinalIgnoreCase);
+        var listing = infs.Select(i => i.For(device)).Where(Lists).ToList();
         if (listing.Count == 0)
         {
-            reason = $"no INF in the package lists {offer.MatchedId} for this system";
+            reason = infs.FirstOrDefault(Lists) is { } excluding
+                ? $"{excluding.RelativePath} {LeavesDeviceOut} (ExcludeID)"
+                : $"no INF in the package lists {offer.MatchedId} for this system";
             return null;
         }
 
@@ -69,6 +72,9 @@ public static class PackageCheck
 
     /// <summary>In the reason when a package brings no driver for the device, only an extension INF.</summary>
     public const string AddonNotDriver = "an add-on, not a driver,";
+
+    /// <summary>In the reason when the driver's maker excluded this very device from a driver that fits its chip.</summary>
+    public const string LeavesDeviceOut = "leaves this device out";
 
     /// <summary>True for an extension INF, which adds settings or files to a device that already has its driver.</summary>
     public static bool IsExtension(DriverInf inf)
@@ -110,8 +116,8 @@ public static class PackageCheck
     /// <param name="template">Source, ID and title for the offer; version, date, provider and IDs come from the INF.</param>
     /// <param name="notAnUpdate">
     /// True when an INF in the package lists the device but ranks below its installed driver (not newer, older date,
-    /// less specific match); false when null comes from the package itself or from this system (no usable INF,
-    /// Windows build, architecture).
+    /// less specific match) or leaves it out by name; false when null comes from the package itself or from this system
+    /// (no usable INF, Windows build, architecture).
     /// </param>
     /// <param name="replaceGeneric">See <see cref="DriverRanker.Check"/>.</param>
     public static PackageChoice? ChooseUpdate(
@@ -134,9 +140,19 @@ public static class PackageCheck
         var updates = new List<(PackageInf Inf, DriverOffer Offer)>();
         RejectedCandidate? rejected = null;
         RejectedCandidate? ranked = null;
+        PackageInf? excluding = null;
         bool systemMismatch = false;
-        foreach (var inf in infs.Where(i => CanBeTheDriver(i.Inf)))
+        var usableIds = DriverRanker.UsableIds(device);
+        bool Lists(PackageInf inf) => usableIds.Any(id => inf.HardwareIds.Contains(id, StringComparer.OrdinalIgnoreCase));
+        foreach (var listed in infs.Where(i => CanBeTheDriver(i.Inf)))
         {
+            var inf = listed.For(device);
+            if (!ReferenceEquals(inf, listed) && Lists(listed) && !Lists(inf))
+            {
+                excluding ??= inf;
+                continue;
+            }
+
             if (inf.AsCandidate(template, platform) is not { } candidate)
             {
                 continue;
@@ -168,13 +184,14 @@ public static class PackageCheck
         {
             var shown = ranked ?? rejected;
             reason = shown is null
-                ? "no INF in the package lists this device for this system"
+                ? excluding is not null ? $"{excluding.RelativePath} {LeavesDeviceOut} (ExcludeID)" : "no INF in the package lists this device for this system"
                 : $"the package's driver {shown.Candidate.Version} is not an update for this device ({shown.Reason})";
 
             // WHY only a ranking against the installed driver: that stays true while the card keeps its driver.
             // No usable INF at all (renamed folder, unreadable DriverVer) is a problem with the package, and a
             // Windows build or architecture mismatch can change with a Windows update; neither may hide the release.
-            notAnUpdate = ranked is not null && !systemMismatch;
+            // An INF that leaves the device out does that on every Windows.
+            notAnUpdate = (ranked is not null || excluding is not null) && !systemMismatch;
             return null;
         }
 

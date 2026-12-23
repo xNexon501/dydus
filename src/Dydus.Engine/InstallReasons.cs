@@ -73,6 +73,7 @@ public static partial class InstallReasons
         ($"({nameof(RejectReason.NoIdMatch)})", InstallReason.NotForDevice),
         ($"({nameof(RejectReason.WrongArchitecture)})", InstallReason.NotForDevice),
         ($"({nameof(RejectReason.UnsupportedOs)})", InstallReason.NotForDevice),
+        (PackageCheck.LeavesDeviceOut, InstallReason.NotForDevice),
         ("has no driver of its own (INF) for this device", InstallReason.OnlySetup),
         ("is not in the Microsoft Update Catalog", InstallReason.NotInCatalog),
         (HistoryFile.InterruptedReason, InstallReason.Interrupted),

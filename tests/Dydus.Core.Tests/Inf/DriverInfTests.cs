@@ -142,6 +142,48 @@ public class DriverInfTests
         Assert.Single(inf.GetModels(new TargetPlatform("x86", 10, 0, 19045)));
     }
 
+    [Theory]
+    [InlineData("Install")]
+    [InlineData("Install.NT")]
+    [InlineData("Install.NTamd64")]
+    public void GetModels_ExcludeId_OfTheSectionWindowsUses(string section)
+    {
+        // In the shape of AMD's display INF: one laptop model with a chip the section installs everywhere else.
+        var inf = DriverInf.FromFile(InfFile.Parse($"""
+            [Manufacturer]
+            %Mfg% = Models, NTamd64.10.0
+            [Models.NTamd64.10.0]
+            Device = Install, PCI\VEN_1002&DEV_1681&REV_08
+            Other = Other, PCI\VEN_1002&DEV_1682
+            [{section}]
+            ExcludeID = PCI\VEN_1002&DEV_1681&SUBSYS_382717AA&REV_08, %C3%
+            [Strings]
+            C3 = PCI\VEN_1002&DEV_1681&SUBSYS_382717AA&REV_C3
+            """));
+
+        var models = inf.GetModels(new TargetPlatform("amd64", 10, 0, 26100));
+
+        Assert.Equal(["PCI\\VEN_1002&DEV_1681&SUBSYS_382717AA&REV_08", "PCI\\VEN_1002&DEV_1681&SUBSYS_382717AA&REV_C3"], models[0].ExcludedIds);
+        Assert.Empty(models[1].ExcludedIds);
+    }
+
+    [Fact]
+    public void GetModels_ExcludeId_OnlyOfTheMostExactSection()
+    {
+        var inf = DriverInf.FromFile(InfFile.Parse("""
+            [Manufacturer]
+            %Mfg% = Models, NTamd64.10.0
+            [Models.NTamd64.10.0]
+            Device = Install, PCI\VEN_1002&DEV_1681
+            [Install]
+            ExcludeID = PCI\VEN_1002&DEV_1681&SUBSYS_382717AA
+            [Install.NTamd64]
+            CopyFiles = Files
+            """));
+
+        Assert.Empty(Assert.Single(inf.GetModels(new TargetPlatform("amd64", 10, 0, 26100))).ExcludedIds);
+    }
+
     [Fact]
     public void GetModels_ManufacturerNameForm()
     {
