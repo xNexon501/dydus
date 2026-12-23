@@ -1,5 +1,6 @@
 using Dydus.Core;
 using Dydus.Core.Background;
+using Dydus.Core.Logging;
 using Dydus.Engine;
 using Dydus.Sources.AppUpdate;
 using Microsoft.UI.Xaml;
@@ -51,8 +52,10 @@ internal static class AppUpdate
         };
         return SetupRun.RunAsync(
             question,
+            LogKind.AppUpdate,
+            $"Update of the installed {ProductInfo.Name} {BackgroundCheck.RunningVersion} to {version}",
             Strings.Get("AppUpdate_Busy"),
-            progress => EngineCalls.Current.DownloadUpdate(release, progress),
+            (progress, log) => EngineCalls.Current.DownloadUpdate(release, progress, log),
             () => AppConfig.TrySave(AppConfig.Settings with { UpdatingTo = version }, out _),
             message => Strings.Format("AppUpdate_Failed", message, release.PageUrl),
             status);

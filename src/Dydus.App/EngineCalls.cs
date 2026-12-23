@@ -130,8 +130,8 @@ internal sealed record EngineCalls
     public Func<CancellationToken, Task<AppRelease?>> LatestRelease { get; init; } = AppInstall.LatestAsync;
 
     /// <summary>Downloads the installer of a newer DYDUŚ and returns its path.</summary>
-    public Func<AppRelease, IProgress<DownloadProgress>, Task<string>> DownloadUpdate { get; init; } =
-        (release, progress) => AppInstall.DownloadUpdateAsync(release, progress, CancellationToken.None);
+    public Func<AppRelease, IProgress<DownloadProgress>, Action<string>, Task<string>> DownloadUpdate { get; init; } =
+        (release, progress, log) => AppInstall.DownloadUpdateAsync(release, progress, log, CancellationToken.None);
 
     public Action<string> StartInstaller { get; init; } = AppInstall.Start;
 

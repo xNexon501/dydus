@@ -1,5 +1,6 @@
 using System.Globalization;
 using Dydus.Core;
+using Dydus.Core.Background;
 using Dydus.Core.Logging;
 using Dydus.Windows;
 
@@ -67,6 +68,28 @@ public static class AppLogs
         ArgumentNullException.ThrowIfNull(log);
         log.Line($"Failed: {error}");
         return Save(log, LogResult.Failed, error, run is null ? null : LogLines.Times(run.Times()));
+    }
+
+    /// <summary>
+    /// Completes the log of the update or install of DYDUŚ that this start follows, if there is one. WHY by the next start: the
+    /// installer works after the app has closed. Never throws.
+    /// </summary>
+    /// <param name="outcome">What came of an update; null when none was started.</param>
+    /// <param name="installedApp">See <see cref="AppUpdateRule.Ending"/>.</param>
+    public static void CompleteSetup(AppUpdateOutcome? outcome, bool installedApp)
+    {
+        try
+        {
+            // WHY only the newest one: an older one that was left open is not what this start follows.
+            if (LogFiles.List(Folder, fromNotifier: false).FirstOrDefault(l => l.Kind is LogKind.AppUpdate or LogKind.AppInstall) is { Result: LogResult.Unfinished } log)
+            {
+                LogFiles.Complete(log.Path, before => AppUpdateRule.Ending(log.Kind, outcome, before, BackgroundCheck.RunningVersion, installedApp), DateTimeOffset.Now);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Stays unfinished: it still says what was done up to the start of the installer.
+        }
     }
 
     /// <summary>

@@ -1,4 +1,5 @@
 using Dydus.Core;
+using Dydus.Core.Logging;
 using Dydus.Engine;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -44,8 +45,10 @@ internal static class PortableInstall
         question.DefaultButton = ContentDialogButton.Primary;
         return SetupRun.RunAsync(
             question,
+            LogKind.AppInstall,
+            $"Install of the newest {ProductInfo.Name} by the portable {BackgroundCheck.RunningVersion}",
             Strings.Get("Portable_Busy"),
-            progress => AppInstall.DownloadLatestAsync(progress, CancellationToken.None),
+            (progress, log) => AppInstall.DownloadLatestAsync(progress, log, CancellationToken.None),
             () => { },
             message => Strings.Format("Portable_Failed", message, ReleasesPage),
             s => status(s.Text));

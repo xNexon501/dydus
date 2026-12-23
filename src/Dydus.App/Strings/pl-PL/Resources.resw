@@ -2837,6 +2837,12 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   <data name="Log_GraphicsOptions" xml:space="preserve">
     <value>Opcje karty graficznej</value>
   </data>
+  <data name="Log_AppUpdate" xml:space="preserve">
+    <value>Aktualizacja DYDUŚ</value>
+  </data>
+  <data name="Log_AppInstall" xml:space="preserve">
+    <value>Instalacja DYDUŚ</value>
+  </data>
   <data name="StoreApp_NvidiaControlPanel" xml:space="preserve">
     <value>Panel sterowania NVIDIA</value>
   </data>

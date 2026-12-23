@@ -1,5 +1,7 @@
 using System.Globalization;
+using Dydus.Core.Logging;
 using Dydus.Engine;
+using Dydus.Sources.AppUpdate;
 using Dydus.Sources.Download;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -19,6 +21,8 @@ internal static class SetupRun
     public static bool Running { get; private set; }
 
     /// <param name="question">The question to ask first; its primary button means yes.</param>
+    /// <param name="kind">The kind of the log it writes from the yes on; the next start of DYDUŚ completes it (<see cref="AppLogs.CompleteSetup"/>).</param>
+    /// <param name="about">The log's first line.</param>
     /// <param name="busy">What to say while drivers are being changed.</param>
     /// <param name="download">Downloads the installer and returns its path.</param>
     /// <param name="started">Called once the installer runs; it waits for this app to end.</param>
@@ -26,8 +30,10 @@ internal static class SetupRun
     /// <returns>An error to show, or null: cancelled, already running, or the app is closing.</returns>
     public static async Task<string?> RunAsync(
         ContentDialog question,
+        LogKind kind,
+        string about,
         string busy,
-        Func<IProgress<DownloadProgress>, Task<string>> download,
+        Func<IProgress<DownloadProgress>, Action<string>, Task<string>> download,
         Action started,
         Func<string, string> failed,
         Action<SetupStatus> status)
@@ -45,11 +51,28 @@ internal static class SetupRun
         Running = true;
         try
         {
-            if (await Dialogs.ShowAsync(question) != ContentDialogResult.Primary)
-            {
-                return null;
-            }
+            return await Dialogs.ShowAsync(question) == ContentDialogResult.Primary
+                ? await InstallAsync(new RunLog(kind, DateTimeOffset.UtcNow), about, busy, download, started, failed, status)
+                : null;
+        }
+        finally
+        {
+            Running = false;
+        }
+    }
 
+    private static async Task<string?> InstallAsync(
+        RunLog log,
+        string about,
+        string busy,
+        Func<IProgress<DownloadProgress>, Action<string>, Task<string>> download,
+        Action started,
+        Func<string, string> failed,
+        Action<SetupStatus> status)
+    {
+        log.Line(about);
+        try
+        {
             status(new SetupStatus(Strings.Get("Portable_Downloading"), null));
             bool loading = true;
             var progress = new Progress<DownloadProgress>(p =>
@@ -60,7 +83,7 @@ internal static class SetupRun
                     status(Describe(p));
                 }
             });
-            string installer = await Task.Run(() => download(progress));
+            string installer = await Task.Run(() => download(progress, log.Line));
             loading = false;
 
             // WHY: the app must not vanish under a question the user is reading.
@@ -71,22 +94,24 @@ internal static class SetupRun
             using var runLock = Activity.CanExit ? EngineCalls.Current.TakeRunLock() : null;
             if (runLock is null)
             {
+                const string Why = "drivers are being changed, the installer was not started";
+                log.Line(Why);
+                AppLogs.Save(log, LogResult.Cancelled, Why);
                 return busy;
             }
 
             status(new SetupStatus(Strings.Get("Portable_Starting"), 1));
             EngineCalls.Current.StartInstaller(installer);
             started();
+            log.Line($"Installer started: {Path.GetFileName(installer)} {string.Join(' ', AppInstallerDownload.SilentArguments)}");
+            AppLogs.Save(log, LogResult.Unfinished, "the installer was started and this app closed; its next start says what came of it");
             Application.Current.Exit();
             return null;
         }
         catch (Exception ex) when (AppInstall.IsError(ex))
         {
+            AppLogs.SaveFailure(log, ex.Message);
             return failed(ex.Message);
-        }
-        finally
-        {
-            Running = false;
         }
     }
 

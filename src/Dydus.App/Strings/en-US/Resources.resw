@@ -2835,6 +2835,12 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   <data name="Log_GraphicsOptions" xml:space="preserve">
     <value>Graphics card options</value>
   </data>
+  <data name="Log_AppUpdate" xml:space="preserve">
+    <value>Update of DYDUŚ</value>
+  </data>
+  <data name="Log_AppInstall" xml:space="preserve">
+    <value>Installation of DYDUŚ</value>
+  </data>
   <data name="StoreApp_NvidiaControlPanel" xml:space="preserve">
     <value>NVIDIA Control Panel</value>
   </data>

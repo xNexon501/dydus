@@ -1,3 +1,5 @@
+using Dydus.Core.Logging;
+
 namespace Dydus.Core.Background;
 
 /// <summary>What came of an update of DYDUŚ itself, said once at the next start.</summary>
@@ -27,5 +29,29 @@ public static class AppUpdateRule
         return AppVersion.Parse(updatingTo) is not { } target ? null
             : running >= target ? new AppUpdateOutcome(running, Installed: true)
             : new AppUpdateOutcome(target, Installed: false);
+    }
+
+    /// <summary>
+    /// How the log of an update or an install of DYDUŚ ends, said by the first start after it; null when this start can't tell.
+    /// </summary>
+    /// <param name="kind"><see cref="LogKind.AppUpdate"/> or <see cref="LogKind.AppInstall"/>.</param>
+    /// <param name="outcome">What came of an update (<see cref="Outcome"/>).</param>
+    /// <param name="before">The version that started the installer.</param>
+    /// <param name="installedApp">This start is the installed app, not a portable one.</param>
+    public static (LogResult Result, string Text)? Ending(LogKind kind, AppUpdateOutcome? outcome, AppVersion? before, AppVersion running, bool installedApp)
+    {
+        ArgumentNullException.ThrowIfNull(running);
+        if (kind == LogKind.AppUpdate)
+        {
+            return outcome is null ? null
+                : outcome.Installed ? (LogResult.Succeeded, $"{ProductInfo.Name} {running} was opened, the update went in")
+                : (LogResult.Failed, $"{ProductInfo.Name} {running} was opened, the update to {outcome.Version} did not go in");
+        }
+
+        // WHY the version too: an older installed app was there before and says nothing about this install. The installer opens
+        // the installed app at its end, so a portable one that opens first means it never got there.
+        return installedApp && (before is null || running >= before)
+            ? (LogResult.Succeeded, $"the installed {ProductInfo.Name} {running} was opened")
+            : (LogResult.Failed, $"the {(installedApp ? "installed" : "portable")} {ProductInfo.Name} {running} was opened, not the one that was to be installed");
     }
 }

@@ -55,10 +55,14 @@ public partial class App : Application
 
     private static void ShowAppUpdated(MainWindow window)
     {
-        if (AppUpdate.TakeOutcome() is { } outcome)
+        var outcome = AppUpdate.TakeOutcome();
+        if (outcome is not null)
         {
             window.ShowAppUpdated(outcome);
         }
+
+        // WHY in the background: the window must not wait for files.
+        _ = Task.Run(() => AppLogs.CompleteSetup(outcome, AppUpdate.CanInstall));
     }
 
     /// <summary>

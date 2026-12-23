@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using Dydus.Core.Drivers;
+using Dydus.Core.Logging;
 using Dydus.Sources;
 using Dydus.Sources.AppUpdate;
 using Dydus.Sources.Download;
@@ -36,12 +38,13 @@ public static class AppInstall
     /// <exception cref="PackageDownloadException">The download failed or the file is not the one GitHub described.</exception>
     /// <exception cref="IOException">The download folder could not be made.</exception>
     /// <exception cref="UnauthorizedAccessException">The same.</exception>
-    public static async Task<string> DownloadLatestAsync(IProgress<DownloadProgress>? progress, CancellationToken ct) =>
+    public static async Task<string> DownloadLatestAsync(IProgress<DownloadProgress>? progress, Action<string>? log, CancellationToken ct) =>
         await DownloadAsync(
             AppInstallerDownload.For(
                 await LatestAsync(ct).ConfigureAwait(false) ?? throw new SourceException("No release has been published yet."),
                 BackgroundCheck.RunningVersion),
             progress,
+            log,
             ct).ConfigureAwait(false);
 
     /// <summary>
@@ -52,18 +55,24 @@ public static class AppInstall
     /// <exception cref="PackageDownloadException">The download failed or the file is not the one GitHub described.</exception>
     /// <exception cref="IOException">The download folder could not be made.</exception>
     /// <exception cref="UnauthorizedAccessException">The same.</exception>
-    public static async Task<string> DownloadUpdateAsync(AppRelease release, IProgress<DownloadProgress>? progress, CancellationToken ct) =>
-        await DownloadAsync(AppInstallerDownload.For(release, BackgroundCheck.RunningVersion, update: true), progress, ct).ConfigureAwait(false);
+    public static async Task<string> DownloadUpdateAsync(AppRelease release, IProgress<DownloadProgress>? progress, Action<string>? log, CancellationToken ct) =>
+        await DownloadAsync(AppInstallerDownload.For(release, BackgroundCheck.RunningVersion, update: true), progress, log, ct).ConfigureAwait(false);
 
-    private static async Task<string> DownloadAsync(PackageDownload download, IProgress<DownloadProgress>? progress, CancellationToken ct)
+    private static async Task<string> DownloadAsync(PackageDownload download, IProgress<DownloadProgress>? progress, Action<string>? log, CancellationToken ct)
     {
+        log?.Invoke($"Downloading {download.Url.AbsoluteUri}");
+        long started = Stopwatch.GetTimestamp();
         DeleteDownloaded();
 
         // WHY an admin-only folder: the file is run elevated; in a folder the user can write, anything running as
         // the user could swap it between the hash check and the start.
         var folder = SecureDirectory.CreateUnique(FolderName);
         using var downloader = new PackageDownloader(AppInstallerDownload.Hosts, maxBytes: AppInstallerDownload.MaxBytes);
-        return await downloader.DownloadAsync(download, folder.FullName, ct, progress).ConfigureAwait(false);
+        string file = await downloader.DownloadAsync(download, folder.FullName, ct, progress).ConfigureAwait(false);
+        log?.Invoke(string.Create(
+            CultureInfo.InvariantCulture,
+            $"Downloaded {new FileInfo(file).Length} bytes in {RunLog.Seconds(Stopwatch.GetElapsedTime(started))}, SHA-256 {Convert.ToHexStringLower(download.Sha256!)} as GitHub names it"));
+        return file;
     }
 
     /// <summary>

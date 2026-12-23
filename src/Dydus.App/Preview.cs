@@ -109,7 +109,7 @@ internal static partial class Preview
             RememberForRestart = (leftOut, _) => leftOut is not null,
             FindOldPackages = () => (12, 1_430_000_000),
             LatestRelease = ct => LatestReleaseAsync(rest.Contains("--new-version"), ct),
-            DownloadUpdate = (release, progress) => DownloadUpdateAsync(progress, rest.Contains("--download-fails")),
+            DownloadUpdate = (release, progress, _) => DownloadUpdateAsync(progress, rest.Contains("--download-fails")),
             StartInstaller = _ => { },
         });
         On = true;

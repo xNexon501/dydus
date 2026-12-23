@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Dydus.Core.Background;
 
 namespace Dydus.Core.Logging;
 
@@ -22,6 +23,10 @@ public static class LogFiles
     internal const string ResultLabel = "Result: ";
 
     internal const string FinishedLabel = "Finished (UTC): ";
+
+    internal const string VersionLabel = "Version: ";
+
+    internal const string SummaryLabel = "Summary: ";
 
     internal const string HeaderTimeFormat = "yyyy-MM-dd HH:mm:ss";
 
@@ -52,6 +57,8 @@ public static class LogFiles
         LogKind.OfflineDownload => "offline-download",
         LogKind.Backup => "backup",
         LogKind.GraphicsOptions => "gpu-options",
+        LogKind.AppUpdate => "app-update",
+        LogKind.AppInstall => "app-install",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -61,6 +68,7 @@ public static class LogFiles
         LogResult.Failed => "failed",
         LogResult.Partly => "partly",
         LogResult.Cancelled => "cancelled",
+        LogResult.Unfinished => "unfinished",
         _ => throw new ArgumentOutOfRangeException(nameof(result)),
     };
 
@@ -151,6 +159,37 @@ public static class LogFiles
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Completes a log that an earlier start of the app saved as <see cref="LogResult.Unfinished"/>: one more line, and the
+    /// header with how it ended. A log that has ended already stays as it is.
+    /// </summary>
+    /// <param name="ending">How it ended, from the version of DYDUŚ that wrote the log; null when that is not known.</param>
+    /// <returns>Whether the file was changed.</returns>
+    /// <exception cref="IOException">The file can't be read or written.</exception>
+    /// <exception cref="UnauthorizedAccessException">The same.</exception>
+    public static bool Complete(string path, Func<AppVersion?, (LogResult Result, string Text)?> ending, DateTimeOffset localNow)
+    {
+        ArgumentNullException.ThrowIfNull(ending);
+        string text = Read(path);
+        if (ParseResult(text) != LogResult.Unfinished || ending(AppVersion.Parse(HeaderValue(text, VersionLabel))) is not var (result, said))
+        {
+            return false;
+        }
+
+        said = said.ReplaceLineEndings(" ");
+        string[] lines = text.TrimEnd('\n').Split('\n');
+        for (int i = 0; i < lines.Length && lines[i].Length > 0; i++)
+        {
+            lines[i] = lines[i].StartsWith(FinishedLabel, StringComparison.Ordinal) ? FinishedLabel + localNow.UtcDateTime.ToString(HeaderTimeFormat, CultureInfo.InvariantCulture)
+                : lines[i].StartsWith(ResultLabel, StringComparison.Ordinal) ? ResultLabel + Token(result)
+                : lines[i].StartsWith(SummaryLabel, StringComparison.Ordinal) ? SummaryLabel + said
+                : lines[i];
+        }
+
+        Rewrite(path, string.Join('\n', lines) + "\n" + RunLog.Stamped(said, localNow) + "\n");
+        return true;
     }
 
     private static void WriteText(FileStream stream, string text)

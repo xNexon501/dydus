@@ -23,6 +23,12 @@ public enum LogKind
 
     /// <summary>Advanced options of a graphics card, changed without a driver install.</summary>
     GraphicsOptions,
+
+    /// <summary>The installed DYDUŚ updating itself.</summary>
+    AppUpdate,
+
+    /// <summary>The portable DYDUŚ installing itself.</summary>
+    AppInstall,
 }
 
 /// <summary>How an operation ended.</summary>
@@ -37,6 +43,9 @@ public enum LogResult
     Partly,
 
     Cancelled,
+
+    /// <summary>It goes on after the app has closed; the app's next start completes the log (<see cref="LogFiles.Complete"/>).</summary>
+    Unfinished,
 }
 
 /// <summary>
@@ -104,7 +113,7 @@ public sealed class RunLog
     public void Line(string text, DateTimeOffset localNow)
     {
         ArgumentNullException.ThrowIfNull(text);
-        string line = string.Create(CultureInfo.InvariantCulture, $"{localNow:HH:mm:ss}  {text.ReplaceLineEndings("\n")}");
+        string line = Stamped(text, localNow);
         lock (_lock)
         {
             _lines.Enqueue(line);
@@ -117,6 +126,9 @@ public sealed class RunLog
 
         Changed?.Invoke(this, EventArgs.Empty);
     }
+
+    internal static string Stamped(string text, DateTimeOffset localNow) =>
+        string.Create(CultureInfo.InvariantCulture, $"{localNow:HH:mm:ss}  {text.ReplaceLineEndings("\n")}");
 
     /// <summary>
     /// The line that says how long the operation took. Only the first call adds one: a check's log is saved again when
@@ -153,7 +165,7 @@ public sealed class RunLog
         text.Append(CultureInfo.InvariantCulture, $"{ProductInfo.Name} log: {LogFiles.Token(Kind)}\n");
         text.Append(CultureInfo.InvariantCulture, $"Started (UTC): {Started.UtcDateTime:yyyy-MM-dd HH:mm:ss}\n");
         text.Append(CultureInfo.InvariantCulture, $"{LogFiles.FinishedLabel}{finishedUtc.UtcDateTime.ToString(LogFiles.HeaderTimeFormat, CultureInfo.InvariantCulture)}\n");
-        text.Append(CultureInfo.InvariantCulture, $"Version: {version}\n");
+        text.Append(CultureInfo.InvariantCulture, $"{LogFiles.VersionLabel}{version}\n");
         text.Append(CultureInfo.InvariantCulture, $"Windows: {windowsVersion}\n");
         if (appStart is not null)
         {
@@ -161,7 +173,7 @@ public sealed class RunLog
         }
 
         text.Append(CultureInfo.InvariantCulture, $"{LogFiles.ResultLabel}{LogFiles.Token(result)}\n");
-        text.Append(CultureInfo.InvariantCulture, $"Summary: {summary.ReplaceLineEndings(" ")}\n\n");
+        text.Append(CultureInfo.InvariantCulture, $"{LogFiles.SummaryLabel}{summary.ReplaceLineEndings(" ")}\n\n");
         text.Append(Text);
         text.Append('\n');
         return text.ToString();

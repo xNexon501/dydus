@@ -1,3 +1,4 @@
+using Dydus.Core.Background;
 using Dydus.Core.Logging;
 
 namespace Dydus.Core.Tests.Logging;
@@ -22,6 +23,8 @@ public sealed class LogFilesTests : IDisposable
     [InlineData(LogKind.OfflineDownload, "offline-download-20261209-143005-123.txt")]
     [InlineData(LogKind.Backup, "backup-20261209-143005-123.txt")]
     [InlineData(LogKind.GraphicsOptions, "gpu-options-20261209-143005-123.txt")]
+    [InlineData(LogKind.AppUpdate, "app-update-20261209-143005-123.txt")]
+    [InlineData(LogKind.AppInstall, "app-install-20261209-143005-123.txt")]
     public void FileName_RoundTrips(LogKind kind, string name)
     {
         Assert.Equal(name, LogFiles.FileName(kind, _started.ToOffset(TimeSpan.FromHours(1))));
@@ -147,6 +150,7 @@ public sealed class LogFilesTests : IDisposable
     [InlineData(LogResult.Failed)]
     [InlineData(LogResult.Partly)]
     [InlineData(LogResult.Cancelled)]
+    [InlineData(LogResult.Unfinished)]
     public void ParseResult_ReadsWhatFormatWrote(LogResult result)
     {
         string text = new RunLog(LogKind.Cleanup, _started).Format(result, "s", _started, "0.1.0", "10.0", "2026-12-09 14:29:00, window after 1.9 s");
@@ -251,6 +255,44 @@ public sealed class LogFilesTests : IDisposable
     public void Write_NeverThrows()
     {
         Assert.Null(LogFiles.Write(() => throw new UnauthorizedAccessException("no"), new RunLog(LogKind.Fix, _started), LogResult.Succeeded, "", _started, "0.1.0", "10.0"));
+    }
+
+    [Fact]
+    public void Complete_EndsAnUnfinishedLog()
+    {
+        var log = new RunLog(LogKind.AppUpdate, _started);
+        log.Line("Result: not the header's", _started);
+        string path = Write(log, LogResult.Unfinished)!;
+        AppVersion? before = null;
+
+        bool changed = LogFiles.Complete(
+            path,
+            version =>
+            {
+                before = version;
+                return (LogResult.Failed, "it did\nnot go in");
+            },
+            _started.AddMinutes(3));
+
+        Assert.True(changed);
+        Assert.Equal(AppVersion.Parse("0.1.0"), before);
+        string text = File.ReadAllText(path);
+        Assert.Equal((LogResult.Failed, new DateTimeOffset(2026, 12, 9, 14, 33, 5, TimeSpan.Zero)), (LogFiles.ParseResult(text), LogFiles.ParseFinished(text)));
+        Assert.Contains("\nStarted (UTC): 2026-12-09 14:30:05\n", text, StringComparison.Ordinal);
+        Assert.Contains("\nSummary: it did not go in\n\n14:30:05  Result: not the header's\n", text, StringComparison.Ordinal);
+        Assert.EndsWith("\n14:33:05  it did not go in\n", text, StringComparison.Ordinal);
+        Assert.False(LogFiles.Complete(path, _ => (LogResult.Succeeded, "again"), _started.AddMinutes(9)));
+        Assert.Equal(text, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void Complete_NotKnownHowItEnded_LeavesTheFile()
+    {
+        string path = Write(new RunLog(LogKind.AppInstall, _started), LogResult.Unfinished)!;
+        string text = File.ReadAllText(path);
+
+        Assert.False(LogFiles.Complete(path, _ => null, _started.AddMinutes(3)));
+        Assert.Equal(text, File.ReadAllText(path));
     }
 
     [Fact]
