@@ -20,6 +20,7 @@ public class OemMachineTests
     public void Dell_UsesTheSystemSku()
     {
         Assert.Equal(new OemMachine(OemVendor.Dell, "0C87"), OemMachine.From(System("Dell Inc.", "XPS 13 9340", sku: "0c87")));
+        Assert.Equal(new OemMachine(OemVendor.Dell, "0C99"), OemMachine.From(System("Alienware", "Alienware m16 R2", sku: "0C99")));
     }
 
     [Fact]

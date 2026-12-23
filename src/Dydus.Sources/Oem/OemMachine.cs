@@ -26,7 +26,9 @@ public sealed record OemMachine(OemVendor Vendor, string Id)
     {
         ArgumentNullException.ThrowIfNull(system);
         string maker = system.SystemManufacturer?.Trim() ?? "";
-        if (maker.StartsWith("Dell", StringComparison.OrdinalIgnoreCase))
+
+        // Alienware is Dell's brand: its PCs name it as the maker, their SKUs are in Dell's catalog index.
+        if (maker.StartsWith("Dell", StringComparison.OrdinalIgnoreCase) || maker.Equals("Alienware", StringComparison.OrdinalIgnoreCase))
         {
             return Hex4(system.SystemSku) is { } sku ? new OemMachine(OemVendor.Dell, sku.ToUpperInvariant()) : null;
         }
