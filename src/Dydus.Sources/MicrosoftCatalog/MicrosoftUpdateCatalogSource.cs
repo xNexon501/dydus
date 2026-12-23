@@ -47,6 +47,7 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
     private readonly CatalogClient _client;
     private readonly SyncServiceClient _service;
     private readonly ResponseCache? _cache;
+    private readonly DateOnly _today;
 
     // Within one run, each unique query and update is fetched once even when many devices share it.
     private readonly ConcurrentDictionary<string, Task<SearchAnswer>> _searches = new(StringComparer.OrdinalIgnoreCase);
@@ -68,11 +69,13 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
     {
     }
 
-    internal MicrosoftUpdateCatalogSource(CatalogClient client, SyncServiceClient service, ResponseCache? cache = null)
+    /// <param name="today">For tests; the current date when null.</param>
+    internal MicrosoftUpdateCatalogSource(CatalogClient client, SyncServiceClient service, ResponseCache? cache = null, DateOnly? today = null)
     {
         _client = client;
         _service = service;
         _cache = cache;
+        _today = today ?? DateOnly.FromDateTime(DateTime.UtcNow);
     }
 
     public string Name => SourceName;
@@ -142,7 +145,8 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
     }
 
     /// <param name="Error">Set when only a part of the rows could be had.</param>
-    private sealed record SearchAnswer(IReadOnlyList<CatalogSearchRow> Rows, SourceException? Error);
+    /// <param name="Cut">There may be matches the catalog left out (<see cref="CatalogSearchPage.IsCut"/>).</param>
+    private sealed record SearchAnswer(IReadOnlyList<CatalogSearchRow> Rows, SourceException? Error, bool Cut = false);
 
     /// <summary>A search row that fits this Windows and names a version.</summary>
     /// <param name="Query">Position of the ID that found it among the device's searched IDs. Lower is more specific.</param>
@@ -179,13 +183,7 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
         {
             try
             {
-                return await SearchAsync(id, ct).ConfigureAwait(false);
-            }
-            catch (CatalogRequestSkippedException ex)
-            {
-                // WHY no error yet: the device's other IDs may bring an update.
-                lookup.Skipped = ex;
-                return new SearchAnswer([], null);
+                return await SearchIdAsync(id, platform, ct).ConfigureAwait(false);
             }
             catch (SourceException ex)
             {
@@ -194,7 +192,10 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
         })).ConfigureAwait(false);
 
         // WHY busy first: it means "ask again later", while another failure would be shown as the device's result.
-        lookup.Error = pages.Select(p => p.Error).OfType<SourceException>().OrderBy(e => e is not SourceBusyException).FirstOrDefault();
+        // WHY a search that is left out for now is no error yet: the device's other searches may bring an update.
+        var errors = pages.Select(p => p.Error).OfType<SourceException>().ToList();
+        lookup.Error = errors.Where(e => e is not CatalogRequestSkippedException).OrderBy(e => e is not SourceBusyException).FirstOrDefault();
+        lookup.Skipped = errors.OfType<CatalogRequestSkippedException>().FirstOrDefault();
         var rows = Fitting(pages.SelectMany((p, i) => p.Rows.Select(r => (Row: r, Query: i))), platform);
         var installed = DriverVersion.ParseOrNull(device.Driver?.Version);
 
@@ -257,32 +258,106 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
         };
     }
 
-    /// <summary>The rows of a search: the newest by date, and by version too when the page can't show all of the newest date.</summary>
-    private Task<SearchAnswer> SearchAsync(string query, CancellationToken ct) =>
-        _searches.GetOrAdd(query, q => SearchOnceAsync(q, ct));
-
-    private async Task<SearchAnswer> SearchOnceAsync(string query, CancellationToken ct)
+    /// <summary>
+    /// The newest rows for a device ID. WHY more than one search for a common device: the catalog looks at 1000 matches at
+    /// most and sorts only those (<see cref="CatalogSearchPage.IsCut"/>), so its first page need not hold the newest driver.
+    /// What was published for one Windows release does: tried on 20 common devices (2026-12-24), the newest release with a
+    /// full page always had the newest version that any of seven searches found. WHY one after the other and no more than
+    /// needed: the catalog answers about 200 searches in a few minutes, and one PC needs more than 100 without any of these.
+    /// </summary>
+    private async Task<SearchAnswer> SearchIdAsync(string id, TargetPlatform platform, CancellationToken ct)
     {
-        // Sorted by date, newest first: the first page has to hold the newest packages, of up to 1000.
-        var rows = await _client.GetAsync(SearchUrl(query), CatalogParser.ParseSearch, ct).ConfigureAwait(false);
+        var all = await PageAsync(id, byVersion: false, ct).ConfigureAwait(false);
+        if (!all.Cut)
+        {
+            return await SearchAsync(id, ct).ConfigureAwait(false);
+        }
+
+        async Task<SearchAnswer> NarrowAsync(string words)
+        {
+            string query = $"{id} {words}";
+            try
+            {
+                // WHY by version at once when all dates are the same (Intel's chipset drivers): sorted by date, the page would
+                // be a random one.
+                return await (HasOneDate(all.Rows) ? PageAsync(query, byVersion: true, ct) : SearchAsync(query, ct)).ConfigureAwait(false);
+            }
+            catch (SourceException ex)
+            {
+                // WHY not thrown: the rows of the first search still count, but nothing newer among them means nothing.
+                return new SearchAnswer([], ex);
+            }
+        }
+
+        var answers = new List<SearchAnswer> { all };
+        foreach (string release in CatalogProducts.ReleaseWords(platform.Build))
+        {
+            var published = await NarrowAsync(release).ConfigureAwait(false);
+            answers.Add(published);
+
+            // WHY on to an older release after a page that is not full: makers stop at the Windows of their time, so an older
+            // device has few drivers for the newest one, or none, and its newest driver is published for an older one.
+            if (published.Error is null && published.Rows.Count < RowsPerPage)
+            {
+                continue;
+            }
+
+            if (published.Cut)
+            {
+                // Still more than 1000: this year's. WHY the year before after a page that is not full: in January the newest
+                // driver is most likely from December.
+                var year = await NarrowAsync($"{release} {_today.Year}").ConfigureAwait(false);
+                answers.Add(year);
+                if (year.Error is null && year.Rows.Count < RowsPerPage)
+                {
+                    answers.Add(await NarrowAsync($"{release} {_today.Year - 1}").ConfigureAwait(false));
+                }
+            }
+
+            break;
+        }
+
+        return new SearchAnswer(
+            [.. answers.SelectMany(a => a.Rows).DistinctBy(r => r.UpdateId)],
+            answers.Select(a => a.Error).OfType<SourceException>().OrderBy(e => e is CatalogRequestSkippedException).FirstOrDefault());
+    }
+
+    /// <summary>The rows of a search: the newest by date, and by version too when the page can't show all of the newest date.</summary>
+    private async Task<SearchAnswer> SearchAsync(string query, CancellationToken ct)
+    {
+        var page = await PageAsync(query, byVersion: false, ct).ConfigureAwait(false);
 
         // WHY a second search: rows of the same date come in no fixed order. When the whole page has one date (all of
         // Intel's chipset packages say 1968-07-18), the newest version may be on a later page, and two checks in a
         // row could find different ones.
-        if (rows.Count < RowsPerPage || rows.Any(r => r.LastUpdated != rows[0].LastUpdated))
+        if (page.Rows.Count < RowsPerPage || !HasOneDate(page.Rows))
         {
-            return new SearchAnswer(rows, null);
+            return page;
         }
 
         try
         {
-            var byVersion = await _client.GetAsync(SearchUrl(query, byVersion: true), CatalogParser.ParseSearch, ct).ConfigureAwait(false);
-            return new SearchAnswer([.. rows.Concat(byVersion).DistinctBy(r => r.UpdateId)], null);
+            var byVersion = await PageAsync(query, byVersion: true, ct).ConfigureAwait(false);
+            return page with { Rows = [.. page.Rows.Concat(byVersion.Rows).DistinctBy(r => r.UpdateId)] };
         }
         catch (SourceException ex)
         {
             // WHY told: these rows are a random part of the newest date, so nothing newer among them means nothing.
-            return new SearchAnswer(rows, ex);
+            return page with { Error = ex };
+        }
+    }
+
+    private static bool HasOneDate(IReadOnlyList<CatalogSearchRow> rows) => rows.All(r => r.LastUpdated == rows[0].LastUpdated);
+
+    /// <summary>The first page of a search, newest date or highest version first. Asked for once per run.</summary>
+    private Task<SearchAnswer> PageAsync(string query, bool byVersion, CancellationToken ct)
+    {
+        return _searches.GetOrAdd(SearchUrl(query, byVersion), ReadAsync);
+
+        async Task<SearchAnswer> ReadAsync(string url)
+        {
+            var page = await _client.GetAsync(url, CatalogParser.ParseSearchPage, ct).ConfigureAwait(false);
+            return new SearchAnswer(page.Rows, null, page.IsCut);
         }
     }
 

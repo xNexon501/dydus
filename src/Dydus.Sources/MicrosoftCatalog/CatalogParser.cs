@@ -15,6 +15,21 @@ internal sealed record CatalogSearchRow(
     string Version,
     long? SizeBytes);
 
+/// <summary>The first page of a catalog search.</summary>
+/// <param name="Total">How many matches the page says there are, at most <see cref="MaxTotal"/>. Null when it doesn't say.</param>
+internal sealed record CatalogSearchPage(IReadOnlyList<CatalogSearchRow> Rows, int? Total)
+{
+    /// <summary>The catalog looks at no more matches than this, whatever the search finds.</summary>
+    public const int MaxTotal = 1000;
+
+    /// <summary>
+    /// Whether there may be matches the catalog left out. WHY it matters: it picks the 1000 first and sorts only those, so
+    /// the newest driver can be missing from a page sorted by date (seen 2026-12-23: 47 of 57 result pages of one PC were
+    /// cut, and an AX210 driver half a year newer than the first row was not on its page).
+    /// </summary>
+    public bool IsCut => Total is { } total ? total >= MaxTotal : Rows.Count >= MicrosoftUpdateCatalogSource.RowsPerPage;
+}
+
 /// <summary>The driver part of a catalog update's details page.</summary>
 internal sealed record CatalogUpdateDetails(
     Guid UpdateId,
@@ -46,6 +61,15 @@ internal static partial class CatalogParser
     public static bool IsBusyPage(string html) =>
         !html.Contains("id=\"ctl00_catalogBody_noResults\"", StringComparison.Ordinal)
         && EmptyResultsContainer().IsMatch(html);
+
+    /// <summary>The rows and the number of matches the page names ("1 - 25 of 1000 (page 1 of 40)").</summary>
+    public static CatalogSearchPage ParseSearchPage(string html)
+    {
+        var rows = ParseSearch(html);
+        return new CatalogSearchPage(
+            rows,
+            MatchCount().Match(html) is { Success: true } m && int.TryParse(m.Groups["n"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out int total) ? total : null);
+    }
 
     /// <summary>Empty when the page says there are no results.</summary>
     public static IReadOnlyList<CatalogSearchRow> ParseSearch(string html)
@@ -278,6 +302,12 @@ internal static partial class CatalogParser
     /// <summary>Strips tags, decodes entities and collapses whitespace.</summary>
     private static string Text(string html) =>
         Whitespace().Replace(WebUtility.HtmlDecode(Tag().Replace(html, " ")), " ").Trim();
+
+    [GeneratedRegex(
+        @"id=""ctl00_catalogBody_searchDuration""[^>]*>\s*\d+\s*-\s*\d+ of (?<n>\d+)\b",
+        RegexOptions.CultureInvariant,
+        matchTimeoutMilliseconds: RegexTimeoutMs)]
+    private static partial Regex MatchCount();
 
     [GeneratedRegex(
         """id="(?<id>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})_C(?<col>[1-6])_R\d+">(?<v>.*?)</td>""",

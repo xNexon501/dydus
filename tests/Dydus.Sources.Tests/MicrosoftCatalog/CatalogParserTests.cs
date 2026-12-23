@@ -23,6 +23,20 @@ public class CatalogParserTests
     }
 
     [Fact]
+    public void ParseSearchPage_SaysWhenTheCatalogLeftMatchesOut()
+    {
+        var page = CatalogParser.ParseSearchPage(Fixtures.SearchAx210);
+
+        Assert.Equal(1000, page.Total);
+        Assert.True(page.IsCut);
+        Assert.False((page with { Total = 999 }).IsCut);
+
+        // A page that no longer names the number: asked again rather than trusted.
+        Assert.True((page with { Total = null }).IsCut);
+        Assert.False(CatalogParser.ParseSearchPage(Fixtures.SearchNoResults).IsCut);
+    }
+
+    [Fact]
     public void ParseSearch_RowsAreSortedNewestFirst()
     {
         var dates = CatalogParser.ParseSearch(Fixtures.SearchAx210).Select(r => r.LastUpdated!.Value).ToList();

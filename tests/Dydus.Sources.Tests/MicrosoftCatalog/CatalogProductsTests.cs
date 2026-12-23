@@ -4,10 +4,11 @@ namespace Dydus.Sources.Tests.MicrosoftCatalog;
 
 public class CatalogProductsTests
 {
-    // Product strings as they appear on recorded catalog pages (2026-11-29).
+    // Product strings as they appear on recorded catalog pages (2026-11-29); 26H2 is not used there yet, its name follows the others.
     [Theory]
     [InlineData("Windows 11 Client, version 24H2 and later, Servicing Drivers, Windows 11 Client S, version 24H2 and later, Servicing Drivers", 26100)]
     [InlineData("Windows 11 Client, version 25H2 and later, Servicing Drivers, Windows 11 Client, version 25H2 and later, Upgrade & Servicing Drivers", 26200)]
+    [InlineData("Windows 11 Client, version 26H2 and later, Servicing Drivers", 26300)]
     [InlineData("Windows 11 Client, version 22H2 and later, Servicing Drivers", 22621)]
     [InlineData("Windows - Client, version 21H2 and later, Servicing Drivers, Windows - Client S, version 21H2 and later, Servicing Drivers", 22000)]
     [InlineData("Windows 10, Vibranium and later, Servicing Drivers, Windows 10 S, Vibranium and later, Servicing Drivers", 19041)]
@@ -24,6 +25,19 @@ public class CatalogProductsTests
     [InlineData("Windows 10, version 9999 and later, Servicing Drivers")]
     public void MinBuild_UnknownProducts_IsNull(string products) =>
         Assert.Null(CatalogProducts.MinBuild(products));
+
+    [Theory]
+    [InlineData(28000, "25H2 22H2 Vibranium")]
+    [InlineData(26300, "25H2 22H2 Vibranium")]
+    [InlineData(26200, "25H2 22H2 Vibranium")]
+    [InlineData(26100, "24H2 22H2 Vibranium")]
+    [InlineData(22631, "22H2 Vibranium")]
+    [InlineData(22000, "21H2 Vibranium")]
+    [InlineData(19045, "Vibranium")]
+    [InlineData(17763, "1809")]
+    [InlineData(14393, "")]
+    public void ReleaseWords_NewestReleaseTheBuildHasReached_ThenTheCommonOlderOnes(int build, string expected) =>
+        Assert.Equal(expected, string.Join(' ', CatalogProducts.ReleaseWords(build)));
 
     [Fact]
     public void MinBuild_Windows10VersionNamesDontMapToWindows11Builds() =>

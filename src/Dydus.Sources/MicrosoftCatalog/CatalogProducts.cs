@@ -36,10 +36,27 @@ internal static partial class CatalogProducts
         ["23H2"] = 22631,
         ["24H2"] = 26100,
         ["25H2"] = 26200,
+        ["26H2"] = 26300,
     };
 
     /// <summary>"Vibranium" is the 2004 (19041) servicing branch; 20H2-22H2 are updates of it.</summary>
     private const int VibraniumBuild = 19041;
+
+    // Newest first. "Common": what drivers for older hardware are published for. WHY no 26H2 here: no maker publishes for it
+    // yet (asked for 12 devices, 2026-12-23), and the word would find nothing while "25H2 and later" has what fits.
+    private static readonly (int Build, string Word, bool Common)[] _releaseWords =
+    [
+        (26200, "25H2", false), (26100, "24H2", false), (22621, "22H2", true), (22000, "21H2", false),
+        (VibraniumBuild, "Vibranium", true), (18362, "1903", false), (17763, "1809", false),
+    ];
+
+    /// <summary>
+    /// Words that narrow a search to drivers published for one Windows release, as the catalog's product names spell it: the
+    /// newest release that <paramref name="build"/> has reached, then the common older ones. Empty for a Windows older than
+    /// all of them.
+    /// </summary>
+    public static IReadOnlyList<string> ReleaseWords(int build) =>
+        [.. _releaseWords.Where(r => r.Build <= build).Where((r, i) => i == 0 || r.Common).Select(r => r.Word)];
 
     /// <summary>Lowest build covered by any recognized product in the (comma-joined) product list, or null.</summary>
     public static int? MinBuild(string products)

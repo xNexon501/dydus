@@ -20,6 +20,7 @@ public sealed partial class MicrosoftUpdateCatalogSourceTests : IDisposable
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "Dydus.Tests", Guid.NewGuid().ToString("N"));
     private readonly FakeSyncService _service = new();
     private readonly Dictionary<string, List<(Guid Id, string Title, string Products, string Date, string Version)>> _pages = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, int> _totals = new(StringComparer.OrdinalIgnoreCase);
     private readonly FakeHandler _catalog;
 
     public MicrosoftUpdateCatalogSourceTests()
@@ -40,7 +41,7 @@ public sealed partial class MicrosoftUpdateCatalogSourceTests : IDisposable
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private MicrosoftUpdateCatalogSource Source(HttpMessageHandler? catalog = null, ResponseCache? cache = null, CatalogPace? pace = null) =>
-        new(new CatalogClient(catalog ?? _catalog, cache, TimeSpan.Zero, pace), new SyncServiceClient(_service), cache);
+        new(new CatalogClient(catalog ?? _catalog, cache, TimeSpan.Zero, pace), new SyncServiceClient(_service), cache, today: new DateOnly(2026, 12, 24));
 
     /// <summary>"PCI\X" for a search by date, "PCI\X|version" for one by version.</summary>
     private static string Query(Uri uri)
@@ -58,7 +59,8 @@ public sealed partial class MicrosoftUpdateCatalogSourceTests : IDisposable
             return Fixtures.SearchNoResults;
         }
 
-        var html = new StringBuilder("<table id=\"ctl00_catalogBody_updateMatches\">");
+        var html = new StringBuilder().Append(CultureInfo.InvariantCulture, $"<span id=\"ctl00_catalogBody_searchDuration\">1 - {rows.Count} of {_totals.GetValueOrDefault(query, rows.Count)} (page 1 of 1)</span>")
+            .Append("<table id=\"ctl00_catalogBody_updateMatches\">");
         foreach (var (row, i) in rows.Select((r, i) => (r, i)))
         {
             string[] cells = [row.Title, row.Products, "Drivers (Other Hardware)", row.Date, row.Version, "1.0 MB <span id=\"" + row.Id + "_originalSize\">1048576</span>"];
@@ -343,7 +345,9 @@ public sealed partial class MicrosoftUpdateCatalogSourceTests : IDisposable
         Assert.Equal(new DriverVersion(24, 40, 0, 4), best?.Candidate.Version);
         Assert.Equal(Fixtures.Ax210Subsys, best?.MatchedId, StringComparer.OrdinalIgnoreCase);
         Assert.Equal(new DateOnly(2026, 4, 13), best?.Candidate.Date);
-        Assert.Single(catalog.Requests);
+
+        // The recorded page says "of 1000", so it is asked for again, by Windows release.
+        Assert.Equal(["", " 25H2", " 22H2", " Vibranium"], catalog.Requests.Select(u => Query(u)[Fixtures.Ax210Subsys.Length..]));
     }
 
     [Fact]
@@ -391,6 +395,130 @@ public sealed partial class MicrosoftUpdateCatalogSourceTests : IDisposable
         var found = await source.FindCandidatesAsync(device, _win11, Ct);
 
         Assert.Equal(newest.ToString(), Best(device, found)?.Candidate.Id);
+    }
+
+    /// <summary>A full first page of <paramref name="version"/>; by default the catalog has more matches than it looks at.</summary>
+    private void FullPage(string query, string version = "1.0", int total = 1000, bool oneDate = false)
+    {
+        for (int i = 0; i < MicrosoftUpdateCatalogSource.RowsPerPage; i++)
+        {
+            Driver(query, version, [Subsys], date: oneDate ? "1968-07-18" : i == 0 ? "2026-04-12" : "2026-04-11");
+        }
+
+        _totals[query.Split('|')[0]] = total;
+    }
+
+    [Theory]
+    [InlineData(Subsys + " 25H2")]
+    [InlineData(Subsys + " 25H2 2026")]
+    public async Task CutSearch_IsAskedAgainForThisWindowsAndThisYear(string whereTheNewestIs)
+    {
+        FullPage(Subsys);
+        FullPage(Subsys + " 25H2");
+        FullPage(Subsys + " 25H2 2026");
+        var newest = Driver(whereTheNewestIs, "2.0", [Subsys], date: "2026-10-24");
+        using var source = Source();
+        var device = Dev(match: Subsys);
+
+        var found = await source.FindCandidatesAsync(device, _win11, Ct);
+
+        Assert.Equal(newest.ToString(), Best(device, found)?.Candidate.Id);
+        Assert.Equal([Subsys, Subsys + " 25H2", Subsys + " 25H2 2026"], Searches);
+    }
+
+    [Fact]
+    public async Task FullPageThatShowsAllMatchesByDate_IsNotAskedAgain()
+    {
+        FullPage(Subsys, total: 999);
+        using var source = Source();
+
+        await source.FindCandidatesAsync(Dev(match: Subsys), _win11, Ct);
+
+        Assert.Equal([Subsys], Searches);
+    }
+
+    [Fact]
+    public async Task CutSearch_AllDriversForThisWindowsShown_AsksForNothingMore()
+    {
+        FullPage(Subsys);
+        FullPage(Subsys + " 25H2", total: 173);
+        var newest = Driver(Subsys + " 25H2", "2.0", [Subsys], date: "2026-10-24");
+        using var source = Source();
+        var device = Dev(match: Subsys);
+
+        Assert.Equal(newest.ToString(), Best(device, await source.FindCandidatesAsync(device, _win11, Ct))?.Candidate.Id);
+        Assert.Equal([Subsys, Subsys + " 25H2"], Searches);
+    }
+
+    [Fact]
+    public async Task CutSearch_OlderDevice_IsAskedForTheWindowsItsDriversAreFor()
+    {
+        // As an Intel HD 620 on 2026-12-24: nothing for 25H2, the newest driver is published for Windows 10 and Windows 11 22H2.
+        FullPage(Subsys);
+        Driver(Subsys + " 22H2", "1.0", [Subsys]);
+        FullPage(Subsys + " Vibranium", total: 250);
+        var newest = Driver(Subsys + " Vibranium", "2.0", [Subsys], date: "2026-09-01", products: "Windows 10, Vibranium and later, Servicing Drivers");
+        using var source = Source();
+        var device = Dev(match: Subsys);
+
+        Assert.Equal(newest.ToString(), Best(device, await source.FindCandidatesAsync(device, _win11, Ct))?.Candidate.Id);
+        Assert.Equal([Subsys, Subsys + " 25H2", Subsys + " 22H2", Subsys + " Vibranium"], Searches);
+    }
+
+    [Fact]
+    public async Task CutSearch_FewDriversThisYear_AsksForTheYearBeforeToo()
+    {
+        FullPage(Subsys);
+        FullPage(Subsys + " 25H2");
+        Driver(Subsys + " 25H2 2026", "1.0", [Subsys]);
+        var newest = Driver(Subsys + " 25H2 2025", "2.0", [Subsys], date: "2025-12-20");
+        using var source = Source();
+        var device = Dev(match: Subsys);
+
+        Assert.Equal(newest.ToString(), Best(device, await source.FindCandidatesAsync(device, _win11, Ct))?.Candidate.Id);
+    }
+
+    [Fact]
+    public async Task CutSearch_OfOneDate_IsAskedAgainByVersion()
+    {
+        FullPage(Subsys, "10.1.1.0", oneDate: true);
+        FullPage(Subsys + " 25H2|version", "10.1.1.0", total: 173, oneDate: true);
+        var newest = Driver(Subsys + " 25H2|version", "10.1.34.13", [Subsys], date: "1968-07-18");
+        using var source = Source();
+        var device = Dev(match: Subsys) with { Driver = new InstalledDriver { Version = "10.1.1.1", Date = new DateOnly(1968, 7, 18), InfPath = "oem1.inf", MatchingDeviceId = Subsys } };
+
+        Assert.Equal(newest.ToString(), Best(device, await source.FindCandidatesAsync(device, _win11, Ct))?.Candidate.Id);
+        Assert.Equal([Subsys, Subsys + " 25H2|version"], Searches);
+    }
+
+    [Fact]
+    public async Task CutSearch_SecondSearchBusy_IsNotUpToDate()
+    {
+        FullPage(Subsys);
+        using var catalog = new FakeHandler(uri => FakeHandler.Html(Query(uri).EndsWith(" 25H2", StringComparison.Ordinal) ? Fixtures.SearchBusy : Page(Query(uri))));
+        using var source = Source(catalog);
+        var device = Dev(match: Subsys);
+
+        Assert.IsType<SourceBusyException>((await source.FindAsync([device], _win11, leaveOut: null, searched: null, Ct))[device].Error);
+    }
+
+    [Fact]
+    public async Task CutSearch_SecondSearchLeftOutForNow_KeepsWhatTheFirstFound()
+    {
+        var pace = new CatalogPace();
+        pace.Skip(new Uri(CatalogClient.BaseUri, MicrosoftUpdateCatalogSource.SearchUrl(Subsys + " 25H2")).AbsoluteUri);
+        FullPage(Subsys, "2.0");
+        using var source = Source(pace: pace);
+        var device = Dev(match: Subsys);
+
+        var found = (await source.FindAsync([device], _win11, leaveOut: null, searched: null, Ct))[device];
+        Assert.Null(found.Error);
+        Assert.NotNull(Best(device, found.Candidates));
+
+        // Nothing newer: the search that was left out could have had it.
+        var newer = device with { Driver = device.Driver! with { Version = "5.0" } };
+        using var again = Source(pace: pace);
+        Assert.NotNull((await again.FindAsync([newer], _win11, leaveOut: null, searched: null, Ct))[newer].Error);
     }
 
     [Fact]
