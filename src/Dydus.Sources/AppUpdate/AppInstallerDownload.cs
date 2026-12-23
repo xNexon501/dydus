@@ -35,6 +35,16 @@ public static class AppInstallerDownload
         return $"{ProductInfo.AsciiName}-{version}-setup.exe";
     }
 
+    /// <summary>The version in a name <see cref="FileName"/> made; null for any other name.</summary>
+    public static AppVersion? VersionOf(string fileName)
+    {
+        ArgumentNullException.ThrowIfNull(fileName);
+        const string Start = ProductInfo.AsciiName + "-", End = "-setup.exe";
+        return fileName.Length > Start.Length + End.Length && fileName.StartsWith(Start, StringComparison.Ordinal) && fileName.EndsWith(End, StringComparison.Ordinal)
+            ? AppVersion.Parse(fileName[Start.Length..^End.Length])
+            : null;
+    }
+
     /// <summary>The installer of <paramref name="release"/>, with the SHA-256 GitHub reports for it.</summary>
     /// <param name="running">This app's version: an older release is not installed (it would read settings and
     /// history a newer version wrote).</param>

@@ -248,7 +248,7 @@ public static unsafe class DriverInstaller
     /// Puts a backed-up driver back on one device: the driver list is built from <paramref name="infPath"/> only
     /// (DI_ENUMSINGLEINF) for that device, the entry with <paramref name="version"/> is installed with
     /// <c>DiInstallDevice</c>. WHY this API: it is the documented one for "a specific driver on a specific device",
-    /// and the only place where DYDUŚ installs an older driver on purpose. Windows still checks that the INF
+    /// and the only place where DYDUŚ puts an older driver of the same maker on, on purpose. Windows still checks that the INF
     /// matches the device (the list holds compatible drivers only), so nothing is forced onto a device it doesn't fit.
     /// WHY a disabled device is disabled again afterwards: the call enables it, and the one that doesn't
     /// (<c>DiInstallDriverW</c>) can't put an older driver on a single device. The driver that starts for a moment is

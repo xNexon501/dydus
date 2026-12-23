@@ -61,10 +61,15 @@ internal static class AppUpdate
             status);
     }
 
-    /// <summary>What came of an update that was started before this start; null when none was. Says it once.</summary>
+    /// <summary>What came of an update that was started before this start; null when none was, or its installer still works. Says it once.</summary>
     public static AppUpdateOutcome? TakeOutcome()
     {
         var outcome = AppUpdateRule.Outcome(AppConfig.Settings.UpdatingTo, BackgroundCheck.RunningVersion);
+        if (outcome is { Installed: false } && AppInstall.StillRuns())
+        {
+            return null;
+        }
+
         if (AppConfig.Settings.UpdatingTo is not null)
         {
             // A failed save only means that it is said once more.

@@ -260,22 +260,22 @@ public sealed class LogFilesTests : IDisposable
     [Fact]
     public void Complete_EndsAnUnfinishedLog()
     {
-        var log = new RunLog(LogKind.AppUpdate, _started);
+        var log = new RunLog(LogKind.AppUpdate, _started) { Installs = "0.2.0" };
         log.Line("Result: not the header's", _started);
         string path = Write(log, LogResult.Unfinished)!;
-        AppVersion? before = null;
+        AppVersion? asked = null;
 
         bool changed = LogFiles.Complete(
             path,
             version =>
             {
-                before = version;
+                asked = version;
                 return (LogResult.Failed, "it did\nnot go in", "Setup says:\r\nno");
             },
             _started.AddMinutes(3));
 
         Assert.True(changed);
-        Assert.Equal(AppVersion.Parse("0.1.0"), before);
+        Assert.Equal(AppVersion.Parse("0.2.0"), asked);
         string text = File.ReadAllText(path);
         Assert.Equal((LogResult.Failed, new DateTimeOffset(2026, 12, 9, 14, 33, 5, TimeSpan.Zero)), (LogFiles.ParseResult(text), LogFiles.ParseFinished(text)));
         Assert.Contains("\nStarted (UTC): 2026-12-09 14:30:05\n", text, StringComparison.Ordinal);

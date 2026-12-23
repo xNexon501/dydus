@@ -24,7 +24,7 @@ public static class LogFiles
 
     internal const string FinishedLabel = "Finished (UTC): ";
 
-    internal const string VersionLabel = "Version: ";
+    internal const string InstallsLabel = "Installs: ";
 
     internal const string SummaryLabel = "Summary: ";
 
@@ -166,7 +166,7 @@ public static class LogFiles
     /// header with how it ended. A log that has ended already stays as it is.
     /// </summary>
     /// <param name="ending">
-    /// How it ended, from the version of DYDUŚ that wrote the log, with what to add below that line; null when it is not known.
+    /// How it ended, from the version that was to be installed, with what to add below that line; null when it is not known (yet).
     /// </param>
     /// <returns>Whether the file was changed.</returns>
     /// <exception cref="IOException">The file can't be read or written.</exception>
@@ -175,7 +175,7 @@ public static class LogFiles
     {
         ArgumentNullException.ThrowIfNull(ending);
         string text = Read(path);
-        if (ParseResult(text) != LogResult.Unfinished || ending(AppVersion.Parse(HeaderValue(text, VersionLabel))) is not var (result, said, details))
+        if (ParseResult(text) != LogResult.Unfinished || ending(AppVersion.Parse(HeaderValue(text, InstallsLabel))) is not var (result, said, details))
         {
             return false;
         }

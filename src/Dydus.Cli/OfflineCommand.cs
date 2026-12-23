@@ -134,7 +134,7 @@ internal static class OfflineCommand
         foreach (var item in plan.Items)
         {
             string label = NetworkAdapters.IsNetworkAdapter(item.Device) ? " [network]" : "";
-            Console.WriteLine($" {item.Device.DisplayName}{label}: {item.Device.Driver?.Version ?? "no driver"} -> {item.Best!.Candidate.Version} ({item.Best.Candidate.Source})");
+            Console.WriteLine($" {item.Device.DisplayName}{label}: {item.Device.Driver?.Version ?? "no driver"} -> {item.Best!.Candidate.Version} ({item.Best.Candidate.Source}){(item.ReplacesGeneric ? $", {LogLines.MakersDriver}" : "")}");
         }
 
         Console.WriteLine();

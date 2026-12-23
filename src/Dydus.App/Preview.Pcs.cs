@@ -118,6 +118,14 @@ internal static partial class Preview
         Driver = version is null ? null : new InstalledDriver { Version = version, Date = Day(date!), Provider = provider, InfPath = provider == "Microsoft" ? "display.inf" : "oem12.inf", MatchingDeviceId = id },
     };
 
+    /// <summary>A device on the driver Windows has for any device of the kind (<paramref name="generalId"/>).</summary>
+    private static Device OnGeneralDriver(string name, string className, string id, string generalId, string inf) =>
+        Dev(name, className, id) with
+        {
+            CompatibleIds = [generalId],
+            Driver = new InstalledDriver { Version = "10.0.26100.9818", Date = Day("2026-10-25"), Provider = "Microsoft", InfPath = inf, MatchingDeviceId = generalId },
+        };
+
     /// <param name="setupClass">The class in the title, as Microsoft writes it ("Intel - Net - 24.40.0.4").</param>
     private static DriverCandidate New(string version, string date, string provider, string source, double megabytes, string setupClass = "System") => new()
     {
@@ -174,7 +182,7 @@ internal static partial class Preview
             new(Dev("PCI Simple Communications Controller", "", @"PCI\VEN_8086&DEV_7A68&SUBSYS_50011458", problem: 28)) { Newer = New("2433.6.3.0", "2026-08-14", "Intel", WindowsUpdate, 1.2) },
             new(Dev("SM Bus Controller", "", @"PCI\VEN_8086&DEV_7A23&SUBSYS_50011458", problem: 28)) { Newer = New("10.1.45.9", "1968-07-18", "INTEL", Catalog, 0.1) },
             new(Dev("PCI Data Acquisition and Signal Processing Controller", "", @"PCI\VEN_8086&DEV_A74F", problem: 28)) { Newer = New("3.5.0.2148", "2026-02-11", "Intel Corporation", Catalog, 3.4) },
-            new(Dev("Realtek(R) Audio", "MEDIA", @"HDAUDIO\FUNC_01&VEN_10EC&DEV_1220&SUBSYS_1458A0D0", "6.0.9381.1", "2022-07-19", "Realtek Semiconductor Corp.")) { Newer = New("6.0.9844.1", "2026-08-12", "Realtek Semiconductor Corp.", WindowsUpdate, 62.7) },
+            new(OnGeneralDriver("High Definition Audio Device", "MEDIA", @"HDAUDIO\FUNC_01&VEN_10EC&DEV_1220&SUBSYS_1458A0D0", @"HDAUDIO\FUNC_01", "hdaudio.inf")) { Newer = New("6.0.9844.1", "2026-08-12", "Realtek Semiconductor Corp.", WindowsUpdate, 62.7) },
             new(Dev("Intel(R) Ethernet Controller (3) I225-V", "Net", @"PCI\VEN_8086&DEV_15F3&SUBSYS_E0001458", "1.1.3.28", "2022-07-12", "Intel"))
             {
                 Newer = New("2.1.5.7", "2026-05-06", "Intel", WindowsUpdate, 0.7),
@@ -185,12 +193,12 @@ internal static partial class Preview
                 Newer = New("10.1.45.9", "1968-07-18", "INTEL", Catalog, 0.1),
                 Ending = new Ending(InstallResult.RebootRequired, Updater.RestartReason),
             },
-            new(Dev("ASMedia USB 3.20 eXtensible Host Controller - 1.20 (Microsoft)", "USB", @"PCI\VEN_1B21&DEV_3242", "10.0.26100.1150", "2006-06-21", "Microsoft"))
+            new(Dev("ASMedia USB 3.20 eXtensible Host Controller", "USB", @"PCI\VEN_1B21&DEV_3242", "1.16.61.1", "2020-05-13", "ASMedia Technology Inc"))
             {
                 Newer = New("1.16.65.3", "2025-11-20", "ASMedia Technology Inc", Catalog, 0.4),
                 Ending = new Ending(InstallResult.KeptCurrent, "Windows ranked the new driver as not better and kept the current one"),
             },
-            new(Dev("Logitech BRIO", "Camera", @"USB\VID_046D&PID_085E&MI_00", "10.0.26100.1150", "2006-06-21", "Microsoft"))
+            new(Dev("Logitech BRIO", "Camera", @"USB\VID_046D&PID_085E&MI_00", "1.2.31.0", "2019-04-02", "Logitech"))
             {
                 Newer = New("1.3.89.0", "2024-03-05", "Logitech", Catalog, 12.6),
                 Ending = new Ending(InstallResult.Failed, "no INF in the package lists USB\\VID_046D&PID_085E&MI_00 for this system"),

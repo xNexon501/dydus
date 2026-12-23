@@ -35,23 +35,27 @@ public static class AppUpdateRule
     /// How the log of an update or an install of DYDUŚ ends, said by the first start after it; null when this start can't tell.
     /// </summary>
     /// <param name="kind"><see cref="LogKind.AppUpdate"/> or <see cref="LogKind.AppInstall"/>.</param>
-    /// <param name="outcome">What came of an update (<see cref="Outcome"/>).</param>
-    /// <param name="before">The version that started the installer.</param>
+    /// <param name="installs">The version the installer was to bring.</param>
     /// <param name="installedApp">This start is the installed app, not a portable one.</param>
-    public static (LogResult Result, string Text)? Ending(LogKind kind, AppUpdateOutcome? outcome, AppVersion? before, AppVersion running, bool installedApp)
+    public static (LogResult Result, string Text)? Ending(LogKind kind, AppVersion? installs, AppVersion running, bool installedApp)
     {
         ArgumentNullException.ThrowIfNull(running);
-        if (kind == LogKind.AppUpdate)
+        if (installs is null)
         {
-            return outcome is null ? null
-                : outcome.Installed ? (LogResult.Succeeded, $"{ProductInfo.Name} {running} was opened, the update went in")
-                : (LogResult.Failed, $"{ProductInfo.Name} {running} was opened, the update to {outcome.Version} did not go in");
+            return null;
         }
 
-        // WHY the version too: an older installed app was there before and says nothing about this install. The installer opens
-        // the installed app at its end, so a portable one that opens first means it never got there.
-        return installedApp && (before is null || running >= before)
-            ? (LogResult.Succeeded, $"the installed {ProductInfo.Name} {running} was opened")
-            : (LogResult.Failed, $"the {(installedApp ? "installed" : "portable")} {ProductInfo.Name} {running} was opened, not the one that was to be installed");
+        if (!installedApp)
+        {
+            // WHY: the installer opens the installed app at its end, so a portable one that opens first means it never got there.
+            // An update of the installed app is nothing a portable one knows about.
+            return kind == LogKind.AppInstall
+                ? (LogResult.Failed, $"the portable {ProductInfo.Name} {running} was opened, {installs} was not installed")
+                : null;
+        }
+
+        return running >= installs
+            ? (LogResult.Succeeded, $"{ProductInfo.Name} {running} was opened, it is installed")
+            : (LogResult.Failed, $"{ProductInfo.Name} {running} was opened, {installs} was not installed");
     }
 }

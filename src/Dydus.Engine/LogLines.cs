@@ -116,8 +116,11 @@ public static class LogLines
         return item.AddonNames is { } addons
             ? $"{item.Device.DisplayName}: add-on {addons} ({offer.Candidate.Source}), the driver {item.Device.Driver?.Version} stays"
             : $"{item.Device.DisplayName}: {item.Device.Driver?.Version ?? "no driver"} -> {offer.Candidate.Version} ({offer.Candidate.Source})"
-                + (item.ReplacesGeneric ? ", the maker's driver instead of Windows' general one" : "");
+                + (item.ReplacesGeneric ? $", {MakersDriver}" : "");
     }
+
+    /// <summary>Said next to an offer with a lower version number (<see cref="DeviceUpdateCheck.ReplacesGeneric"/>).</summary>
+    public const string MakersDriver = "the maker's driver instead of Windows' general one";
 
     /// <summary>How an update run ended, for a log's header: its result and a one-line summary.</summary>
     public static (LogResult Result, string Summary) Outcome(UpdateOutcome outcome)

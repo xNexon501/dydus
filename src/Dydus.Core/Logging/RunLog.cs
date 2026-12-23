@@ -81,6 +81,9 @@ public sealed class RunLog
 
     public DateTimeOffset Started { get; }
 
+    /// <summary>For an update or install of DYDUŚ: the version the installer brings. In the header, for the start that completes the log.</summary>
+    public string? Installs { get; set; }
+
     /// <summary>The file this log was saved to; a later save writes the same file again. Null before the first save.</summary>
     public string? Path { get; internal set; }
 
@@ -165,7 +168,12 @@ public sealed class RunLog
         text.Append(CultureInfo.InvariantCulture, $"{ProductInfo.Name} log: {LogFiles.Token(Kind)}\n");
         text.Append(CultureInfo.InvariantCulture, $"Started (UTC): {Started.UtcDateTime:yyyy-MM-dd HH:mm:ss}\n");
         text.Append(CultureInfo.InvariantCulture, $"{LogFiles.FinishedLabel}{finishedUtc.UtcDateTime.ToString(LogFiles.HeaderTimeFormat, CultureInfo.InvariantCulture)}\n");
-        text.Append(CultureInfo.InvariantCulture, $"{LogFiles.VersionLabel}{version}\n");
+        text.Append(CultureInfo.InvariantCulture, $"Version: {version}\n");
+        if (Installs is not null)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"{LogFiles.InstallsLabel}{Installs}\n");
+        }
+
         text.Append(CultureInfo.InvariantCulture, $"Windows: {windowsVersion}\n");
         if (appStart is not null)
         {

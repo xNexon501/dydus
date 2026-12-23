@@ -74,9 +74,8 @@ public static class AppLogs
     /// Completes the log of the update or install of DYDUŚ that this start follows, if there is one. WHY by the next start: the
     /// installer works after the app has closed. Never throws.
     /// </summary>
-    /// <param name="outcome">What came of an update; null when none was started.</param>
     /// <param name="installedApp">See <see cref="AppUpdateRule.Ending"/>.</param>
-    public static void CompleteSetup(AppUpdateOutcome? outcome, bool installedApp)
+    public static void CompleteSetup(bool installedApp)
     {
         try
         {
@@ -85,7 +84,10 @@ public static class AppLogs
             {
                 LogFiles.Complete(
                     log.Path,
-                    before => AppUpdateRule.Ending(log.Kind, outcome, before, BackgroundCheck.RunningVersion, installedApp) is var (result, text)
+                    installs => AppUpdateRule.Ending(log.Kind, installs, BackgroundCheck.RunningVersion, installedApp) is var (result, text)
+
+                        // WHY not while it works: it may still bring the new version. A later start says it then.
+                        && (result != LogResult.Failed || !AppInstall.StillRuns())
                         ? (result, text, result == LogResult.Failed ? WhatSetupSaid() : null)
                         : null,
                     DateTimeOffset.Now);

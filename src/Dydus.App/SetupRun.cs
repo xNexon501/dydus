@@ -85,6 +85,7 @@ internal static class SetupRun
             });
             string installer = await Task.Run(() => download(progress, log.Line));
             loading = false;
+            log.Installs = AppInstallerDownload.VersionOf(Path.GetFileName(installer))?.ToString();
 
             // WHY: the app must not vanish under a question the user is reading.
             await Dialogs.WaitUntilNoneOpenAsync();

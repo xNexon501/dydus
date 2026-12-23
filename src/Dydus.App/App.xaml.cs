@@ -1,4 +1,3 @@
-using Dydus.Core.Background;
 using Dydus.Engine;
 using Dydus.Windows;
 using Microsoft.UI.Dispatching;
@@ -31,15 +30,14 @@ public partial class App : Application
                 root.RequestedTheme = theme;
             }
 
-            ShowAppUpdated(window, AppUpdate.TakeOutcome());
+            ShowAppUpdated(window);
             ShowAfterRestart(window);
             return;
         }
 
 #endif
         Program.OnStartedAgain(request => window.DispatcherQueue.TryEnqueue(() => window.OnStartedAgain(request)));
-        var outcome = AppUpdate.TakeOutcome();
-        ShowAppUpdated(window, outcome);
+        ShowAppUpdated(window);
         if (Program.Request is { } request)
         {
             // Deferred: the window shows first, then the check starts in it. WHY low: before the menu is drawn, a change of its
@@ -52,12 +50,12 @@ public partial class App : Application
             ShowAfterRestart(window);
         }
 
-        _ = Task.Run(() => CleanUp(outcome));
+        _ = Task.Run(CleanUp);
     }
 
-    private static void ShowAppUpdated(MainWindow window, AppUpdateOutcome? outcome)
+    private static void ShowAppUpdated(MainWindow window)
     {
-        if (outcome is not null)
+        if (AppUpdate.TakeOutcome() is { } outcome)
         {
             window.ShowAppUpdated(outcome);
         }
@@ -80,12 +78,12 @@ public partial class App : Application
     /// portable app's "Install" or an update downloaded (it may still run, then it stays until the next start), and the old unpacked copies
     /// of the portable app, and what an interrupted run left.
     /// </summary>
-    private static void CleanUp(AppUpdateOutcome? outcome)
+    private static void CleanUp()
     {
         SecureDirectory.MarkAll();
 
         // WHY before the downloaded installer goes: its log is next to it.
-        AppLogs.CompleteSetup(outcome, AppUpdate.CanInstall);
+        AppLogs.CompleteSetup(AppUpdate.CanInstall);
         try
         {
             WorkCleanup.Run();

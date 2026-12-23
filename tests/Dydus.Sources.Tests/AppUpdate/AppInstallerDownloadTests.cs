@@ -19,6 +19,15 @@ public class AppInstallerDownloadTests
 
     private static AppRelease Parse(string json) => GitHubRelease.Parse(HttpStatusCode.OK, json)!;
 
+    [Theory]
+    [InlineData("Dydus-0.8.2-setup.exe", "0.8.2")]
+    [InlineData("Dydus-0.8.2-portable.exe", null)]
+    [InlineData("Dydus--setup.exe", null)]
+    [InlineData("Dydus-setup.exe", null)]
+    [InlineData("", null)]
+    public void VersionOf_ReadsTheInstallersName(string name, string? expected) =>
+        Assert.Equal(expected, AppInstallerDownload.VersionOf(name)?.ToString());
+
     [Fact]
     public void Parse_ReadsTheAssets()
     {

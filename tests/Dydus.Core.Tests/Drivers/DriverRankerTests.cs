@@ -325,6 +325,10 @@ public class DriverRankerTests
         Assert.False(DriverRanker.Check(RealtekOnGeneric(), _win11, [newer]).ReplacesGeneric);
         Assert.False(DriverRanker.Check(RealtekOnGeneric() with { Driver = null }, _win11, [Realtek()]).ReplacesGeneric);
         Assert.False(DriverRanker.Check(RealtekOnGeneric(), _win11, []).ReplacesGeneric);
+
+        // The driver went in although its install was reported as failed: the row has the device as it is now.
+        var check = DriverRanker.Check(RealtekOnGeneric(), _win11, [Realtek()]);
+        Assert.False((check with { Device = RealtekOnGeneric("oem7.inf", "Realtek", RealtekId) with { Driver = new InstalledDriver { Version = "6.0.9805.1", Provider = "Realtek", InfPath = "oem7.inf", MatchingDeviceId = RealtekId } } }).ReplacesGeneric);
     }
 
     [Theory]

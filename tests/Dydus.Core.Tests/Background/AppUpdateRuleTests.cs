@@ -41,23 +41,15 @@ public class AppUpdateRuleTests
     public void Outcome_DidNotGoIn_NamesTheMissingVersion() =>
         Assert.Equal(new AppUpdateOutcome(V("0.7.3"), Installed: false), AppUpdateRule.Outcome("0.7.3", V("0.7.2")));
 
-    [Fact]
-    public void Ending_OfAnUpdate_IsItsOutcome()
-    {
-        static (LogResult, string)? Ending(AppUpdateOutcome? outcome, string running) =>
-            AppUpdateRule.Ending(LogKind.AppUpdate, outcome, V("0.8.1"), V(running), installedApp: true);
-
-        Assert.Equal((LogResult.Succeeded, "DYDUŚ 0.8.2 was opened, the update went in"), Ending(new AppUpdateOutcome(V("0.8.2"), Installed: true), "0.8.2"));
-        Assert.Equal((LogResult.Failed, "DYDUŚ 0.8.1 was opened, the update to 0.8.2 did not go in"), Ending(new AppUpdateOutcome(V("0.8.2"), Installed: false), "0.8.1"));
-        Assert.Null(Ending(null, "0.8.2"));
-    }
-
     [Theory]
-    [InlineData("0.8.1", "0.8.2", true, LogResult.Succeeded)]
-    [InlineData("0.8.1", "0.8.1", true, LogResult.Succeeded)]
-    [InlineData(null, "0.8.1", true, LogResult.Succeeded)]
-    [InlineData("0.8.1", "0.7.0", true, LogResult.Failed)] // An older one that was installed before.
-    [InlineData("0.8.1", "0.8.1", false, LogResult.Failed)] // The portable one again.
-    public void Ending_OfAnInstall_IsWhichAppOpensNext(string? before, string running, bool installedApp, LogResult expected) =>
-        Assert.Equal(expected, AppUpdateRule.Ending(LogKind.AppInstall, null, AppVersion.Parse(before), V(running), installedApp)!.Value.Result);
+    [InlineData(LogKind.AppUpdate, "0.8.2", "0.8.2", true, LogResult.Succeeded)]
+    [InlineData(LogKind.AppUpdate, "0.8.2", "0.8.3", true, LogResult.Succeeded)]
+    [InlineData(LogKind.AppUpdate, "0.8.2", "0.8.1", true, LogResult.Failed)]
+    [InlineData(LogKind.AppUpdate, "0.8.2", "0.8.1", false, null)] // A portable one says nothing about the installed app.
+    [InlineData(LogKind.AppUpdate, null, "0.8.2", true, null)]
+    [InlineData(LogKind.AppInstall, "0.8.2", "0.8.2", true, LogResult.Succeeded)]
+    [InlineData(LogKind.AppInstall, "0.8.2", "0.8.1", true, LogResult.Failed)] // The one that was installed before.
+    [InlineData(LogKind.AppInstall, "0.8.2", "0.8.2", false, LogResult.Failed)] // The portable one again.
+    public void Ending_IsWhichAppOpensNext(LogKind kind, string? installs, string running, bool installedApp, LogResult? expected) =>
+        Assert.Equal(expected, AppUpdateRule.Ending(kind, AppVersion.Parse(installs), V(running), installedApp)?.Result);
 }

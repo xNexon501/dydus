@@ -50,6 +50,21 @@ public class MakerRefusalTests
         Assert.Same(entry, MakerRefusal.Find([entry], Device(Installed), Candidate()));
     }
 
+    /// <summary>Only an offer in the place of Windows' general driver can be older than what is installed: see <see cref="CatalogRefusal"/>.</summary>
+    [Theory]
+    [InlineData("HP", "1.14.46.0", true)]
+    [InlineData("HP", "1.14.20.0", true)]
+    [InlineData("HP", "1.15.0.0", false)]
+    [InlineData("HP", "0.0.0.0", false)] // A package whose version is only known once it is unpacked.
+    [InlineData("Dell", "1.14.20.0", false)]
+    public void AnOlderPackageThanTheRefusedOne_OnAHigherInstalledNumber_IsFoundToo(string source, string version, bool found)
+    {
+        var older = Candidate("sp100000", source) with { Version = DriverVersion.ParseOrNull(version)!.Value };
+
+        Assert.Equal(found, MakerRefusal.Find([Entry(old: "10.0.26100.1")], Device("10.0.26100.1"), older) is not null);
+        Assert.Null(MakerRefusal.Find([Entry()], Device(Installed), older));
+    }
+
     [Fact]
     public void InstanceIdCase_DoesNotMatter()
     {

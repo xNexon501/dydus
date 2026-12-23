@@ -37,12 +37,13 @@ public static class MakerRefusal
 
         // WHY the package ID and not the offered version: the "not better" entry records the version of the INF that
         // was installed, which may differ from the catalog's. The ID names one release of one package (Dell release
-        // ID, HP SoftPaq number, Lenovo package ID), so a newer release of the package is offered again.
+        // ID, HP SoftPaq number, Lenovo package ID), so a newer release of the package is offered again. An older one is not.
         string source = HistorySource(candidate);
         return entries.LastOrDefault(e =>
             (e.KeptOldDriver || e.WasOnlyAnAddon(candidate.Id))
             && string.Equals(e.DeviceInstanceId, device.InstanceId, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(e.Source, source, StringComparison.Ordinal)
+            && (string.Equals(e.Source, source, StringComparison.Ordinal)
+                || (e.Source.StartsWith(candidate.Source + " ", StringComparison.Ordinal) && CatalogRefusal.CoversOlder(e, candidate, installed)))
             && string.Equals(e.Old.Version, installed, StringComparison.Ordinal));
     }
 }

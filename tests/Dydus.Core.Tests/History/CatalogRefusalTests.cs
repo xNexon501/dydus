@@ -45,6 +45,18 @@ public class CatalogRefusalTests
         Assert.Null(CatalogRefusal.Find([Entry()], Dev(null), Offer("1.16.65.3")));
     }
 
+    /// <summary>Without it every scan would offer the next older one of the maker's drivers in the place of Windows' general one.</summary>
+    [Fact]
+    public void AnOlderVersionThanTheRefusedOne_IsFoundToo()
+    {
+        Assert.NotNull(CatalogRefusal.Find([Entry()], Dev("10.0.26100.1150"), Offer("1.16.60.1")));
+        Assert.Null(CatalogRefusal.Find([Entry(InstallResult.Failed)], Dev("10.0.26100.1150"), Offer("1.16.60.1")));
+
+        // Newer than the installed one: an offer of its own, whatever happened to a still newer one.
+        var refused = Entry() with { New = new HistoryDriver("12.0.0.2", null, "ASMedia", null) };
+        Assert.Null(CatalogRefusal.Find([refused], Dev("10.0.26100.1150"), Offer("12.0.0.1")));
+    }
+
     [Theory]
     [InlineData(InstallResult.Failed)]
     [InlineData(InstallResult.Installed)]
@@ -80,8 +92,8 @@ public class CatalogRefusalTests
     [Fact]
     public void TheVersionTheSourceListed_CountsWhenThePackageHasAnotherOne()
     {
-        var entry = Entry() with { OfferedVersion = "1.16.70.0" };
-        Assert.NotNull(CatalogRefusal.Find([entry], Dev("10.0.26100.1150"), Offer("1.16.70.0")));
-        Assert.Null(CatalogRefusal.Find([entry], Dev("10.0.26100.1150"), Offer("1.16.65.3")));
+        var entry = Entry() with { OfferedVersion = "1.16.70.0", Old = new HistoryDriver("1.16.1.0", null, "ASMedia", "oem1.inf") };
+        Assert.NotNull(CatalogRefusal.Find([entry], Dev("1.16.1.0"), Offer("1.16.70.0")));
+        Assert.Null(CatalogRefusal.Find([entry], Dev("1.16.1.0"), Offer("1.16.65.3")));
     }
 }

@@ -109,18 +109,48 @@ public static class AppInstall
     /// <exception cref="UnauthorizedAccessException">The file or its folder can't be opened.</exception>
     internal static string? ReadSetupLog()
     {
-        if (!Directory.Exists(Path.Combine(SecureDirectory.Root, FolderName)))
-        {
-            return null;
-        }
+        return SetupLogs().MaxBy(f => f.LastWriteTimeUtc) is { } log && SetupLog.Shorten(LogFiles.Read(log.FullName)) is { Length: > 0 } text ? text : null;
+    }
 
-        var log = SecureDirectory.Ensure(FolderName).EnumerateDirectories()
+    /// <summary>
+    /// Whether an installer that was started is still at work: it keeps its log open until it ends. False when that can't be told.
+    /// </summary>
+    public static bool StillRuns()
+    {
+        try
+        {
+            return SetupLogs().Any(IsOpen);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Whether another process has the file open.</summary>
+    internal static bool IsOpen(FileInfo file)
+    {
+        try
+        {
+            using var stream = file.Open(FileMode.Open, FileAccess.Read, FileShare.None);
+            return false;
+        }
+        catch (FileNotFoundException)
+        {
+            return false;
+        }
+        catch (IOException)
+        {
+            return true;
+        }
+    }
+
+    private static IReadOnlyList<FileInfo> SetupLogs() => !Directory.Exists(Path.Combine(SecureDirectory.Root, FolderName))
+        ? []
+        : [.. SecureDirectory.Ensure(FolderName).EnumerateDirectories()
             .Where(SecureDirectory.IsAdminOnly)
             .Select(d => new FileInfo(Path.Combine(d.FullName, LogName)))
-            .Where(f => f.Exists)
-            .MaxBy(f => f.LastWriteTimeUtc);
-        return log is not null && SetupLog.Shorten(LogFiles.Read(log.FullName)) is { Length: > 0 } text ? text : null;
-    }
+            .Where(f => f.Exists)];
 
     /// <summary>
     /// Deletes downloaded installers, best effort: one still running (the installed app is started before the

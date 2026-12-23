@@ -17,6 +17,10 @@ public class SetupLogTests
     }
 
     [Fact]
+    public void ThePublicDesktop_IsNobodysName() =>
+        Assert.Equal(@"Dest filename: C:\Users\Public\Desktop\x.lnk", SetupLog.Shorten(@"Dest filename: C:\Users\Public\Desktop\x.lnk"));
+
+    [Fact]
     public void AnEmptyLog_IsEmpty() => Assert.Equal("", SetupLog.Shorten("\r\n"));
 
     /// <summary>The error is far from the end: Setup takes every copied file back after it.</summary>

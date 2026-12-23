@@ -95,7 +95,7 @@ public sealed partial class OfflineRow : FolderRow
         // WHY the owner: a PC has several components that all are just called "Software components".
         Name = owner is null ? check.Device.DisplayName : Strings.Format("Row_ComponentOf", check.Device.DisplayName, owner.DisplayName);
         Versions = Strings.Format("Confirm_Item", check.Device.Driver?.Version ?? Strings.Get("Row_NoDriver"), candidate.Version, candidate.Source);
-        Details = Join(candidate.Title, candidate.Date.ToString("d", CultureInfo.CurrentCulture));
+        Details = Join(candidate.Title, candidate.Date.ToString("d", CultureInfo.CurrentCulture)) + (check.ReplacesGeneric ? "\n" + Strings.Get("Row_MakersDriver") : "");
         Size = SizeText(candidate.SizeBytes);
         ClearStatus();
     }

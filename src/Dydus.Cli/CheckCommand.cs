@@ -312,6 +312,11 @@ internal static class CheckCommand
                     : "no driver";
                 Console.WriteLine($" {Truncate(check.Device.DisplayName).PadRight(NameWidth)}  {installed} -> {offer.Candidate.Version} ({Date(offer.Candidate.Date)})");
                 Console.WriteLine($"     {offer.Candidate.Title}, {offer.Candidate.Source}, update {offer.Candidate.Id}");
+                if (check.ReplacesGeneric)
+                {
+                    Console.WriteLine($"     This is {LogLines.MakersDriver}.");
+                }
+
                 if (check.ManualOnly)
                 {
                     Console.WriteLine("     Storage controller: manual install only.");
