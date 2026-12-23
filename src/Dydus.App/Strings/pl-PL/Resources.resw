@@ -429,6 +429,9 @@
   <data name="Details_Backup" xml:space="preserve">
     <value>Kopia zapasowa</value>
   </data>
+  <data name="Details_BackupDeleted" xml:space="preserve">
+    <value>usunięta, nie jest już potrzebna</value>
+  </data>
   <data name="Details_NoBackup" xml:space="preserve">
     <value>brak (sterownik wbudowany zostaje w Windows)</value>
   </data>

@@ -92,6 +92,7 @@ internal static partial class Preview
             FindPartOffer = FindPartOfferAsync,
             ApplyOptions = ApplyOptionsAsync,
             OpenHistory = OpenHistory,
+            HasBackup = _ => true,
             TakeRunLock = TakeRunLock,
             ReadBackground = () => _background,
             TurnOnBackground = TurnOnBackground,

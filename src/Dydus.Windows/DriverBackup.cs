@@ -50,6 +50,9 @@ public static unsafe class DriverBackup
         CopyTree(source, target.FullName);
     }
 
+    /// <summary>Whether the backup folder of a history entry is there. Only a look: <see cref="OpenEntry"/> checks who could change it.</summary>
+    public static bool Exists(string entryFolder) => Directory.Exists(Path.Combine(Root, entryFolder));
+
     /// <summary>Deletes the backup folder of a history entry that was not needed. One that is not there is fine.</summary>
     /// <exception cref="IOException">A file could not be deleted.</exception>
     /// <exception cref="UnauthorizedAccessException">The folder can't be trusted.</exception>

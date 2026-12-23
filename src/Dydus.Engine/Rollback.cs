@@ -265,6 +265,7 @@ public static class Rollback
             others.Add(other);
         }
 
+        OldBackups.Delete(history.Current);
         return new RollbackOutcome(rollback, attempt.RebootRequired) { Warning = result == InstallResult.RolledBack ? attempt.Error : null, Others = others };
     }
 

@@ -549,6 +549,10 @@ public static class Updater
 
             // The installed packages are in the DriverStore now; the downloads are no longer needed.
             DeleteWorkFolder(run, progress);
+            if (OldBackups.Delete(history.Current) is var old and > 0)
+            {
+                log?.Invoke($"{old} old driver backup(s) deleted: a later change of the same device made them useless for a rollback.");
+            }
         }
     }
 

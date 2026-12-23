@@ -80,6 +80,9 @@ internal sealed record EngineCalls
 
     public HistoryOpener OpenHistory { get; init; } = HistoryFile.TryOpen;
 
+    /// <summary>Whether the copy an entry names is still there (<see cref="OldBackups"/> deletes the ones no rollback can use).</summary>
+    public Func<string, bool> HasBackup { get; init; } = DriverBackup.Exists;
+
     public Func<IDisposable?> TakeRunLock { get; init; } = RunLock.TryTake;
 
     public Func<BackgroundStatus?> ReadBackground { get; init; } = BackgroundSchedule.Read;

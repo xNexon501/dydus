@@ -430,6 +430,9 @@
   <data name="Details_Backup" xml:space="preserve">
     <value>Backup</value>
   </data>
+  <data name="Details_BackupDeleted" xml:space="preserve">
+    <value>deleted, no longer needed</value>
+  </data>
   <data name="Details_NoBackup" xml:space="preserve">
     <value>none (an inbox driver stays in Windows)</value>
   </data>
