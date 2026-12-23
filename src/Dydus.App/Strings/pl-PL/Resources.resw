@@ -1245,7 +1245,7 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
     <value>DYDUŚ zaktualizowany do {0}.</value>
   </data>
   <data name="AppUpdate_NotDone" xml:space="preserve">
-    <value>DYDUŚ {0} nie został zainstalowany, nadal masz {1}. Spróbuj ponownie albo pobierz go ze strony.</value>
+    <value>DYDUŚ {0} nie został zainstalowany, nadal masz {1}. Powód jest w Logach. Spróbuj ponownie albo pobierz go ze strony.</value>
   </data>
   <data name="About_UpdateTo" xml:space="preserve">
     <value>Aktualizuj do {0}</value>
@@ -1808,9 +1808,6 @@ Wgraj na pendrive też DYDUŚ (wersję portable).</value>
   </data>
   <data name="Problems_How" xml:space="preserve">
     <value>Lista pokazuje urządzenia, które Menedżer urządzeń oznacza błędem. Przy każdym są przyciski z tym, co może pomóc: włączenie, ponowne uruchomienie albo ponowna instalacja sterownika. Przy ponownej instalacji Windows usuwa urządzenie, znajduje je od nowa i sam wybiera sterownik.
-  <data name="Row_MakersDriver" xml:space="preserve">
-    <value>Sterownik producenta zamiast ogólnego z Windows</value>
-  </data>
 
 DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Sterowniki.</value>
   </data>
@@ -2839,6 +2836,9 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   </data>
   <data name="Log_GraphicsOptions" xml:space="preserve">
     <value>Opcje karty graficznej</value>
+  </data>
+  <data name="Row_MakersDriver" xml:space="preserve">
+    <value>Sterownik producenta zamiast ogólnego z Windows</value>
   </data>
   <data name="Log_AppUpdate" xml:space="preserve">
     <value>Aktualizacja DYDUŚ</value>

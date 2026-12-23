@@ -165,15 +165,17 @@ public static class LogFiles
     /// Completes a log that an earlier start of the app saved as <see cref="LogResult.Unfinished"/>: one more line, and the
     /// header with how it ended. A log that has ended already stays as it is.
     /// </summary>
-    /// <param name="ending">How it ended, from the version of DYDUŚ that wrote the log; null when that is not known.</param>
+    /// <param name="ending">
+    /// How it ended, from the version of DYDUŚ that wrote the log, with what to add below that line; null when it is not known.
+    /// </param>
     /// <returns>Whether the file was changed.</returns>
     /// <exception cref="IOException">The file can't be read or written.</exception>
     /// <exception cref="UnauthorizedAccessException">The same.</exception>
-    public static bool Complete(string path, Func<AppVersion?, (LogResult Result, string Text)?> ending, DateTimeOffset localNow)
+    public static bool Complete(string path, Func<AppVersion?, (LogResult Result, string Text, string? Details)?> ending, DateTimeOffset localNow)
     {
         ArgumentNullException.ThrowIfNull(ending);
         string text = Read(path);
-        if (ParseResult(text) != LogResult.Unfinished || ending(AppVersion.Parse(HeaderValue(text, VersionLabel))) is not var (result, said))
+        if (ParseResult(text) != LogResult.Unfinished || ending(AppVersion.Parse(HeaderValue(text, VersionLabel))) is not var (result, said, details))
         {
             return false;
         }
@@ -188,7 +190,7 @@ public static class LogFiles
                 : lines[i];
         }
 
-        Rewrite(path, string.Join('\n', lines) + "\n" + RunLog.Stamped(said, localNow) + "\n");
+        Rewrite(path, string.Join('\n', lines) + "\n" + RunLog.Stamped(said, localNow) + "\n" + (details is null ? "" : "\n" + details.ReplaceLineEndings("\n") + "\n"));
         return true;
     }
 

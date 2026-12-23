@@ -19,6 +19,9 @@ public static class AppInstall
     /// <summary>Under the admin-only <see cref="SecureDirectory.Root"/>: one folder per download.</summary>
     private const string FolderName = "installer";
 
+    /// <summary>The installer's own log, next to it.</summary>
+    private const string LogName = "setup.log";
+
     /// <summary>Whether <paramref name="ex"/> is one of the errors the downloads and <see cref="Start"/> report.</summary>
     public static bool IsError(Exception ex) =>
         ex is SourceException or PackageDownloadException or IOException or UnauthorizedAccessException or Win32Exception;
@@ -96,7 +99,27 @@ public static class AppInstall
             start.ArgumentList.Add(argument);
         }
 
+        // WHY: this app has ended when something goes wrong there, and only the installer knows what.
+        start.ArgumentList.Add("/LOG=" + Path.Combine(start.WorkingDirectory, LogName));
         using var process = Process.Start(start);
+    }
+
+    /// <summary>What the installer that was started last wrote, shortened; null when there is nothing.</summary>
+    /// <exception cref="IOException">The file can't be read, e.g. the installer still runs.</exception>
+    /// <exception cref="UnauthorizedAccessException">The file or its folder can't be opened.</exception>
+    internal static string? ReadSetupLog()
+    {
+        if (!Directory.Exists(Path.Combine(SecureDirectory.Root, FolderName)))
+        {
+            return null;
+        }
+
+        var log = SecureDirectory.Ensure(FolderName).EnumerateDirectories()
+            .Where(SecureDirectory.IsAdminOnly)
+            .Select(d => new FileInfo(Path.Combine(d.FullName, LogName)))
+            .Where(f => f.Exists)
+            .MaxBy(f => f.LastWriteTimeUtc);
+        return log is not null && SetupLog.Shorten(LogFiles.Read(log.FullName)) is { Length: > 0 } text ? text : null;
     }
 
     /// <summary>

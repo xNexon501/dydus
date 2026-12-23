@@ -1246,7 +1246,7 @@ Before anything is removed, a restore point is created, and right before each re
     <value>DYDUŚ was updated to {0}.</value>
   </data>
   <data name="AppUpdate_NotDone" xml:space="preserve">
-    <value>DYDUŚ {0} was not installed, you still have {1}. Try again, or download it from the page.</value>
+    <value>DYDUŚ {0} was not installed, you still have {1}. The reason is in Logs. Try again, or download it from the page.</value>
   </data>
   <data name="About_UpdateTo" xml:space="preserve">
     <value>Update to {0}</value>
@@ -1806,9 +1806,6 @@ Put DYDUŚ (the portable version) on the stick too.</value>
   </data>
   <data name="Problems_How" xml:space="preserve">
     <value>The list shows the devices that Device Manager marks with an error. Each one has buttons for what can help: turn it on, restart it, or reinstall its driver. To reinstall, Windows removes the device, finds it again and picks the driver itself.
-  <data name="Row_MakersDriver" xml:space="preserve">
-    <value>The maker's driver instead of Windows' general one</value>
-  </data>
 
 DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</value>
   </data>
@@ -2837,6 +2834,9 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   </data>
   <data name="Log_GraphicsOptions" xml:space="preserve">
     <value>Graphics card options</value>
+  </data>
+  <data name="Row_MakersDriver" xml:space="preserve">
+    <value>The maker's driver instead of Windows' general one</value>
   </data>
   <data name="Log_AppUpdate" xml:space="preserve">
     <value>Update of DYDUŚ</value>

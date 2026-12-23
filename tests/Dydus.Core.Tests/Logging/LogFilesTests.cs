@@ -270,7 +270,7 @@ public sealed class LogFilesTests : IDisposable
             version =>
             {
                 before = version;
-                return (LogResult.Failed, "it did\nnot go in");
+                return (LogResult.Failed, "it did\nnot go in", "Setup says:\r\nno");
             },
             _started.AddMinutes(3));
 
@@ -280,8 +280,8 @@ public sealed class LogFilesTests : IDisposable
         Assert.Equal((LogResult.Failed, new DateTimeOffset(2026, 12, 9, 14, 33, 5, TimeSpan.Zero)), (LogFiles.ParseResult(text), LogFiles.ParseFinished(text)));
         Assert.Contains("\nStarted (UTC): 2026-12-09 14:30:05\n", text, StringComparison.Ordinal);
         Assert.Contains("\nSummary: it did not go in\n\n14:30:05  Result: not the header's\n", text, StringComparison.Ordinal);
-        Assert.EndsWith("\n14:33:05  it did not go in\n", text, StringComparison.Ordinal);
-        Assert.False(LogFiles.Complete(path, _ => (LogResult.Succeeded, "again"), _started.AddMinutes(9)));
+        Assert.EndsWith("\n14:33:05  it did not go in\n\nSetup says:\nno\n", text, StringComparison.Ordinal);
+        Assert.False(LogFiles.Complete(path, _ => (LogResult.Succeeded, "again", null), _started.AddMinutes(9)));
         Assert.Equal(text, File.ReadAllText(path));
     }
 

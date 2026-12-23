@@ -83,12 +83,29 @@ public static class AppLogs
             // WHY only the newest one: an older one that was left open is not what this start follows.
             if (LogFiles.List(Folder, fromNotifier: false).FirstOrDefault(l => l.Kind is LogKind.AppUpdate or LogKind.AppInstall) is { Result: LogResult.Unfinished } log)
             {
-                LogFiles.Complete(log.Path, before => AppUpdateRule.Ending(log.Kind, outcome, before, BackgroundCheck.RunningVersion, installedApp), DateTimeOffset.Now);
+                LogFiles.Complete(
+                    log.Path,
+                    before => AppUpdateRule.Ending(log.Kind, outcome, before, BackgroundCheck.RunningVersion, installedApp) is var (result, text)
+                        ? (result, text, result == LogResult.Failed ? WhatSetupSaid() : null)
+                        : null,
+                    DateTimeOffset.Now);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Stays unfinished: it still says what was done up to the start of the installer.
+        }
+    }
+
+    private static string WhatSetupSaid()
+    {
+        try
+        {
+            return AppInstall.ReadSetupLog() is { } text ? "The installer's own log, shortened:\n" + text : "The installer left no log.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $"The installer's own log can't be read: {ex.Message}";
         }
     }
 

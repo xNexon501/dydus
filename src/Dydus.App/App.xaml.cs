@@ -1,3 +1,4 @@
+using Dydus.Core.Background;
 using Dydus.Engine;
 using Dydus.Windows;
 using Microsoft.UI.Dispatching;
@@ -30,14 +31,15 @@ public partial class App : Application
                 root.RequestedTheme = theme;
             }
 
-            ShowAppUpdated(window);
+            ShowAppUpdated(window, AppUpdate.TakeOutcome());
             ShowAfterRestart(window);
             return;
         }
 
 #endif
         Program.OnStartedAgain(request => window.DispatcherQueue.TryEnqueue(() => window.OnStartedAgain(request)));
-        ShowAppUpdated(window);
+        var outcome = AppUpdate.TakeOutcome();
+        ShowAppUpdated(window, outcome);
         if (Program.Request is { } request)
         {
             // Deferred: the window shows first, then the check starts in it. WHY low: before the menu is drawn, a change of its
@@ -50,19 +52,15 @@ public partial class App : Application
             ShowAfterRestart(window);
         }
 
-        _ = Task.Run(CleanUp);
+        _ = Task.Run(() => CleanUp(outcome));
     }
 
-    private static void ShowAppUpdated(MainWindow window)
+    private static void ShowAppUpdated(MainWindow window, AppUpdateOutcome? outcome)
     {
-        var outcome = AppUpdate.TakeOutcome();
         if (outcome is not null)
         {
             window.ShowAppUpdated(outcome);
         }
-
-        // WHY in the background: the window must not wait for files.
-        _ = Task.Run(() => AppLogs.CompleteSetup(outcome, AppUpdate.CanInstall));
     }
 
     /// <summary>
@@ -78,13 +76,16 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Best effort, in the background: DYDUŚ's folders get their mark, and what is no longer needed goes: the installer a
+    /// Best effort, in the background: DYDUŚ's folders get their mark, the log of an update is completed, and what is no longer needed goes: the installer a
     /// portable app's "Install" or an update downloaded (it may still run, then it stays until the next start), and the old unpacked copies
     /// of the portable app, and what an interrupted run left.
     /// </summary>
-    private static void CleanUp()
+    private static void CleanUp(AppUpdateOutcome? outcome)
     {
         SecureDirectory.MarkAll();
+
+        // WHY before the downloaded installer goes: its log is next to it.
+        AppLogs.CompleteSetup(outcome, AppUpdate.CanInstall);
         try
         {
             WorkCleanup.Run();
