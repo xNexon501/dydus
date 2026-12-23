@@ -369,6 +369,8 @@ public static class UpdateChecker
     /// never offered an INF driver (it would get out of step with the vendor's control panel software), so asking
     /// the catalog about them would be for nothing. The same goes for the devices installed with a GPU's
     /// package (AMD Crash Defender, the card's HDMI audio ...).
+    /// WHY no firmware (<see cref="IsFirmware"/>): the Microsoft Update Catalog has BIOS updates as if they were drivers. One that
+    /// fails can leave a PC that does not start, and no restore point or rollback takes it back.
     /// </summary>
     internal static (List<Device> Devices, IReadOnlyList<GpuDevice> Gpus, IReadOnlyList<Device> Components) Checkable(IReadOnlyList<Device> all)
     {
@@ -376,10 +378,16 @@ public static class UpdateChecker
         var components = GpuPackageComponents.Find(all);
         var componentIds = components.Select(d => d.InstanceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var devices = all
-            .Where(d => d.HardwareIds.Count > 0 && !GpuDevices.IsGpu(d) && !componentIds.Contains(d.InstanceId))
+            .Where(d => d.HardwareIds.Count > 0 && !GpuDevices.IsGpu(d) && !componentIds.Contains(d.InstanceId) && !IsFirmware(d))
             .ToList();
         return (devices, gpus, components);
     }
+
+    /// <summary>
+    /// The firmware of the PC or of a part of it. WHY by the bus too: a device without a driver can be without a class.
+    /// </summary>
+    private static bool IsFirmware(Device device) =>
+        DeviceKinds.Of(device.ClassGuid) == DeviceKind.Firmware || device.InstanceId.StartsWith(@"UEFI\", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>One Windows Update search covers every device; no per-device requests. <c>Failed</c> when it didn't answer.</summary>
     private static async Task<(Findings Findings, bool Failed)> AskWindowsUpdateAsync(

@@ -93,6 +93,18 @@ public class UpdateCheckerTests
         Assert.Equal(["a note"], merged.Notes);
     }
 
+    [Theory]
+    [InlineData(@"UEFI\RES_{F5536E63-E4C0-4E0D-84D4-E8E152B1BA65}\0", "f2e7dd72-6468-4e36-b6f1-6488f42c1b52", false)]
+    [InlineData(@"UEFI\RES_{F5536E63-E4C0-4E0D-84D4-E8E152B1BA65}\0", null, false)]
+    [InlineData(@"SWD\FW\0", "f2e7dd72-6468-4e36-b6f1-6488f42c1b52", false)]
+    [InlineData(@"PCI\VEN_8086&DEV_43EF\0", "4d36e97d-e325-11ce-bfc1-08002be10318", true)]
+    public void Checkable_LeavesOutFirmware(string instanceId, string? setupClass, bool looked)
+    {
+        var device = new Device { InstanceId = instanceId, HardwareIds = [instanceId[..^2]], ClassGuid = setupClass is null ? null : new Guid(setupClass) };
+
+        Assert.Equal(looked, UpdateChecker.Checkable([device]).Devices.Count == 1);
+    }
+
     [Fact]
     public void Checkable_LeavesOutGpusTheirPackageComponentsAndDevicesWithoutIds()
     {
