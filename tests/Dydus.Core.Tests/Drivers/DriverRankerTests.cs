@@ -259,6 +259,8 @@ public class DriverRankerTests
         Assert.False(DriverRanker.Check(Ax210(), _win11, []).ManualOnly);
     }
 
+    private static readonly Guid _media = new("4d36e96c-e325-11ce-bfc1-08002be10318");
+
     private const string RealtekId = "HDAUDIO\\FUNC_01&VEN_10EC&DEV_0897&SUBSYS_1458A194";
 
     /// <summary>Realtek audio right after a Windows install: Microsoft's generic driver, matched on "any HD Audio codec".</summary>
@@ -266,6 +268,7 @@ public class DriverRankerTests
     {
         InstanceId = RealtekId + "\\4&1",
         ClassName = "MEDIA",
+        ClassGuid = _media,
         HardwareIds = [RealtekId + "&REV_1004", RealtekId],
         CompatibleIds = ["HDAUDIO\\FUNC_01&VEN_10EC&DEV_0897", "HDAUDIO\\FUNC_01&VEN_10EC", "HDAUDIO\\FUNC_01"],
         Driver = new InstalledDriver { Version = "10.0.26100.9818", Date = new DateOnly(2026, 8, 1), Provider = provider, InfPath = inf, MatchingDeviceId = matched },
@@ -275,14 +278,53 @@ public class DriverRankerTests
         Candidate("6.0.9805.1", "2025-03-04", ids ?? [RealtekId]) with { Provider = provider };
 
     [Fact]
-    public void GenericWindowsDriver_IsReplacedByTheMakers_OnlyWhenAsked()
+    public void GenericWindowsDriver_IsReplacedByTheMakers_WithALowerVersionAndAnOlderDate()
     {
-        var normal = DriverRanker.Check(RealtekOnGeneric(), _win11, [Realtek()]);
-        var restore = DriverRanker.Check(RealtekOnGeneric(), _win11, [Realtek()], replaceGeneric: true);
+        var check = DriverRanker.Check(RealtekOnGeneric(), _win11, [Realtek()]);
 
-        Assert.Equal(RejectReason.NotNewerVersion, Assert.Single(normal.Rejected).Reason);
-        Assert.Equal(new DriverVersion(6, 0, 9805, 1), restore.Best!.Candidate.Version);
-        Assert.Equal(RealtekId, restore.Best.MatchedId);
+        Assert.Equal((new DriverVersion(6, 0, 9805, 1), RealtekId), (check.Best!.Candidate.Version, check.Best.MatchedId));
+        Assert.True(check.ReplacesGeneric);
+    }
+
+    [Theory]
+    [InlineData("e0cbf06c-cd8b-4647-bb8a-263b43f0f974", true)] // Bluetooth
+    [InlineData("4d36e972-e325-11ce-bfc1-08002be10318", true)] // Net
+    [InlineData("5c4c3332-344d-483c-8739-259e934c9cc8", true)] // SoftwareComponent
+    [InlineData("4d36e97b-e325-11ce-bfc1-08002be10318", false)] // SCSIAdapter
+    [InlineData("36fc9e60-c465-11cf-8056-444553540000", false)] // USB
+    [InlineData("ca3e7ab9-b4c3-4ae6-8251-579ef933890f", false)] // Camera
+    [InlineData("745a17a0-74d3-11d0-b6fe-00a0c90f57da", false)] // HIDClass
+    [InlineData(null, false)]
+    public void GenericWindowsDriver_OfAnotherClass_IsReplacedOnlyWhereTheMakersDoesMore(string? deviceClass, bool offered)
+    {
+        var device = RealtekOnGeneric() with { ClassGuid = deviceClass is null ? null : new Guid(deviceClass) };
+
+        var normal = DriverRanker.Check(device, _win11, [Realtek()]);
+
+        Assert.Equal(offered, normal.Best is not null);
+        Assert.Equal(offered, DriverRanker.MayReplaceGeneric(device, RealtekId));
+        Assert.Equal(offered ? [] : [RejectReason.NotNewerVersion], normal.Rejected.Select(r => r.Reason));
+        Assert.NotNull(DriverRanker.Check(device, _win11, [Realtek()], replaceGeneric: true).Best);
+    }
+
+    [Fact]
+    public void MakersDriver_IsStillNeverReplacedByAnOlderOneOfTheMaker()
+    {
+        var device = RealtekOnGeneric("oem7.inf", "Realtek Semiconductor Corp.", RealtekId);
+        device = device with { Driver = device.Driver! with { Version = "6.0.9900.1", Date = new DateOnly(2025, 9, 1) } };
+
+        Assert.Equal(RejectReason.NotNewerVersion, Assert.Single(DriverRanker.Check(device, _win11, [Realtek()]).Rejected).Reason);
+        Assert.False(DriverRanker.MayReplaceGeneric(device, RealtekId));
+    }
+
+    [Fact]
+    public void ReplacesGeneric_OnAnOrdinaryUpdate_IsFalse()
+    {
+        var newer = Realtek() with { Version = new DriverVersion(11, 0, 0, 1) };
+
+        Assert.False(DriverRanker.Check(RealtekOnGeneric(), _win11, [newer]).ReplacesGeneric);
+        Assert.False(DriverRanker.Check(RealtekOnGeneric() with { Driver = null }, _win11, [Realtek()]).ReplacesGeneric);
+        Assert.False(DriverRanker.Check(RealtekOnGeneric(), _win11, []).ReplacesGeneric);
     }
 
     [Theory]

@@ -245,6 +245,11 @@ public sealed partial class DeviceRow : ResultRow, INotifyPropertyChanged
             text = Strings.Get(ResultSections.SelectedByDefault(section, settings) ? "Row_ManualOnlyWhy" : "Row_ManualOnly");
         }
 
+        else if (result.Check is { ReplacesGeneric: true })
+        {
+            text = Strings.Get("Row_MakersDriver");
+        }
+
         // WHY not "no driver" again: the group's title and the versions say it already.
         if (ProblemCodes.IsDriverProblem(device.ProblemCode) && device.ProblemCode != ProblemCodes.FailedInstall)
         {

@@ -1806,6 +1806,9 @@ Put DYDUŚ (the portable version) on the stick too.</value>
   </data>
   <data name="Problems_How" xml:space="preserve">
     <value>The list shows the devices that Device Manager marks with an error. Each one has buttons for what can help: turn it on, restart it, or reinstall its driver. To reinstall, Windows removes the device, finds it again and picks the driver itself.
+  <data name="Row_MakersDriver" xml:space="preserve">
+    <value>The maker's driver instead of Windows' general one</value>
+  </data>
 
 DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</value>
   </data>

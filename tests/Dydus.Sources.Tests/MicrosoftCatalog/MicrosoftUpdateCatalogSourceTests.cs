@@ -231,6 +231,31 @@ public sealed partial class MicrosoftUpdateCatalogSourceTests : IDisposable
         Assert.Null(check.Best);
     }
 
+    /// <summary>Windows' general sound driver is 10.0, the maker's own is 6.0: found all the same, but not for a camera.</summary>
+    [Theory]
+    [InlineData("4d36e96c-e325-11ce-bfc1-08002be10318", true)]
+    [InlineData("ca3e7ab9-b4c3-4ae6-8251-579ef933890f", false)]
+    public async Task WindowsGeneralDriver_DoesNotHideTheMakersLowerVersion(string deviceClass, bool offered)
+    {
+        const string Codec = @"HDAUDIO\FUNC_01&VEN_1234&DEV_0001";
+        var older = Driver(Codec, "6.0.1.1", [Codec], date: "2025-01-01");
+        var newest = Driver(Codec, "6.0.2.1", [Codec], date: "2025-06-01");
+        using var source = Source();
+        var device = new Device
+        {
+            InstanceId = "sound",
+            ClassGuid = new Guid(deviceClass),
+            HardwareIds = [Codec],
+            CompatibleIds = [@"HDAUDIO\FUNC_01"],
+            Driver = new InstalledDriver { Version = "10.0.26100.1", Date = new DateOnly(2026, 10, 25), Provider = "Microsoft", InfPath = "hdaudio.inf", MatchingDeviceId = @"HDAUDIO\FUNC_01" },
+        };
+
+        var candidates = await source.FindCandidatesAsync(device, _win11, Ct);
+
+        Assert.Equal(offered ? newest.ToString("D") : null, Best(device, candidates)?.Candidate.Id);
+        Assert.Equal(offered, _service.Asked.Any(a => a.Ids.Contains(older)));
+    }
+
     [Theory]
     [InlineData("Windows Server 2025 and later, Servicing Drivers")]
     [InlineData("Windows 11 Client, version 26H1 and later, Servicing Drivers")]

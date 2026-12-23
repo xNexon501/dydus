@@ -56,6 +56,15 @@ public sealed record DeviceUpdateCheck(
     /// </summary>
     public IReadOnlyList<DriverOffer> MissingAddons { get; init; } = [];
 
+    /// <summary>
+    /// The offer is the maker's driver in the place of Windows' general one, with a version number that is not higher
+    /// (<see cref="DriverRanker.ReplacesGeneric"/>). WHY to be said wherever the versions are shown: "10.0 -> 6.0" looks like a step back.
+    /// </summary>
+    public bool ReplacesGeneric => MissingAddons.Count == 0
+        && Best is { } offer
+        && DriverVersion.ParseOrNull(Device.Driver?.Version) is { } installed
+        && offer.Candidate.Version <= installed;
+
     /// <summary>The missing add-ons by name and version, e.g. <c>hdx_gigabyteext_rtk 6.0.9075.1</c>; null for a driver.</summary>
     public string? AddonNames => MissingAddons.Count == 0
         ? null

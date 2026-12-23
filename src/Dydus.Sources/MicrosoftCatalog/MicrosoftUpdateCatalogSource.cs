@@ -198,8 +198,8 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
         var rows = Fitting(pages.SelectMany((p, i) => p.Rows.Select(r => (Row: r, Query: i))), platform);
         var installed = DriverVersion.ParseOrNull(device.Driver?.Version);
 
-        // WHY only newer ones: every description costs time, and a version that isn't newer can't win.
-        lookup.Promising = [.. rows.Where(r => device.Driver is null || (installed is { } iv && r.Version > iv))];
+        // WHY only these: every description costs time, and a version that isn't newer can win only over Windows' general driver.
+        lookup.Promising = [.. rows.Where(r => device.Driver is null || (installed is { } iv && r.Version > iv) || DriverRanker.MayReplaceGeneric(device, ids[r.Query]))];
         if (lookup.Promising.Count == 0 && NotNewerFromSearch(rows, ids, device, platform) is { } notNewer)
         {
             lookup.Candidates.Add(notNewer);
@@ -231,8 +231,8 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
     /// from the search alone, so the ranker reports the device as up to date instead of "nothing found". It names the
     /// searched ID as its hardware ID and this PC's architecture, which the update's description would have confirmed.
     /// WHY without the description: most devices are up to date, and it would only tell "up to date" from "not found".
-    /// Such a candidate can never become an offer: its version is not newer than the installed driver, and the ranker
-    /// never offers that. Accepted limits: the search also finds IDs that start with the asked one, so a device the
+    /// Such a candidate can never become an offer: its version is not newer than the installed driver, and it names no
+    /// provider, without which the ranker never puts it in the place of Windows' general driver. Accepted limits: the search also finds IDs that start with the asked one, so a device the
     /// catalog has nothing for can show as up to date instead of "no update offered" (neither offers anything). Its
     /// date is the row's "last updated" date in the catalog, not the driver date.
     /// </summary>

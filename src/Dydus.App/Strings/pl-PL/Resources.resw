@@ -1808,6 +1808,9 @@ Wgraj na pendrive też DYDUŚ (wersję portable).</value>
   </data>
   <data name="Problems_How" xml:space="preserve">
     <value>Lista pokazuje urządzenia, które Menedżer urządzeń oznacza błędem. Przy każdym są przyciski z tym, co może pomóc: włączenie, ponowne uruchomienie albo ponowna instalacja sterownika. Przy ponownej instalacji Windows usuwa urządzenie, znajduje je od nowa i sam wybiera sterownik.
+  <data name="Row_MakersDriver" xml:space="preserve">
+    <value>Sterownik producenta zamiast ogólnego z Windows</value>
+  </data>
 
 DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Sterowniki.</value>
   </data>

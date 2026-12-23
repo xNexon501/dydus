@@ -260,7 +260,8 @@ public sealed partial class DriversPage
                 DeviceText.NameOf(item.Device, offer).Name,
                 item.AddonNames is { } addons
                     ? Strings.Format("Confirm_Addon", addons, offer.Source)
-                    : Strings.Format("Confirm_Item", item.Device.Driver?.Version ?? Strings.Get("Row_None"), offer.Version, offer.Source));
+                    : Strings.Format("Confirm_Item", item.Device.Driver?.Version ?? Strings.Get("Row_None"), offer.Version, offer.Source)
+                        + (item.ReplacesGeneric ? "\n" + Strings.Get("Row_MakersDriver") : ""));
         }
 
         // WHY this height: it ends in the middle of the sixth driver, so it shows that the list goes on.

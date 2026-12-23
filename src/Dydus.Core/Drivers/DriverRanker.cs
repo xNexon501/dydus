@@ -6,7 +6,8 @@ namespace Dydus.Core.Drivers;
 /// <summary>
 /// Decides whether any candidate is a safe update for a device. A candidate must match one of the device's
 /// IDs at least as specifically as the installed driver, fit the architecture and OS build, and be newer
-/// (never a downgrade); each rejection keeps its <see cref="RejectReason"/>. Pure logic: no I/O, no network.
+/// (never a downgrade; a maker's driver in the place of Windows' general one is no downgrade, see
+/// <see cref="MakerFirstClasses"/>); each rejection keeps its <see cref="RejectReason"/>. Pure logic: no I/O, no network.
 /// </summary>
 public static class DriverRanker
 {
@@ -20,9 +21,28 @@ public static class DriverRanker
         new("4d36e96a-e325-11ce-bfc1-08002be10318"), // HDC
     };
 
+    /// <summary>
+    /// Device classes where a maker's driver takes the place of Windows' general one whatever the two version numbers are
+    /// (<see cref="ReplacesGeneric"/>): sound, Bluetooth, network, and the software parts of a driver. WHY these: Windows' general
+    /// driver there does only what every device of the kind can (sound without the maker's jack detection and effects, a Bluetooth
+    /// adapter without its firmware), and for a software part it is an empty stand-in.
+    /// <para>
+    /// WHY not all classes: storage, USB controllers, card readers, cameras, mice, keyboards and touch screens work by a common
+    /// standard. Windows' driver for it is complete and gets its fixes with every Windows update, while the maker's one in the
+    /// catalog is often years old. There the maker's driver still has to be newer.
+    /// </para>
+    /// </summary>
+    public static readonly IReadOnlySet<Guid> MakerFirstClasses = new HashSet<Guid>
+    {
+        new("4d36e96c-e325-11ce-bfc1-08002be10318"), // MEDIA
+        new("e0cbf06c-cd8b-4647-bb8a-263b43f0f974"), // Bluetooth
+        new("4d36e972-e325-11ce-bfc1-08002be10318"), // Net
+        new("5c4c3332-344d-483c-8739-259e934c9cc8"), // SoftwareComponent
+    };
+
     /// <param name="replaceGeneric">
-    /// Whether a maker's driver may take the place of Microsoft's generic one whatever its version
-    /// (<see cref="ReplacesGeneric"/>). Only for restoring a driver backup; a normal check compares versions always.
+    /// Whether a maker's driver may take the place of Microsoft's generic one in every class (<see cref="ReplacesGeneric"/>), not
+    /// only in <see cref="MakerFirstClasses"/>. For restoring a driver backup: it is what the PC ran before.
     /// </param>
     public static DeviceUpdateCheck Check(Device device, TargetPlatform platform, IEnumerable<DriverCandidate> candidates, bool replaceGeneric = false)
     {
@@ -105,7 +125,7 @@ public static class DriverRanker
                 return (RejectReason.LessSpecificMatch, null);
             }
 
-            if (hasDriver && !(replaceGeneric && ReplacesGeneric(device, c, usableIds[index])))
+            if (hasDriver && !((replaceGeneric || IsMakerFirst(device)) && ReplacesGeneric(device, c, usableIds[index])))
             {
                 // WHY reject an unparsable installed version: "newer" can't be proven, and never
                 // downgrading matters more than offering an update.
@@ -143,15 +163,32 @@ public static class DriverRanker
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(candidate);
         ArgumentException.ThrowIfNullOrEmpty(matchedId);
-        return device.Driver is { InfPath: { } inf, MatchingDeviceId: { } installedId } driver
-            && !WindowsPath.FileName(inf).StartsWith("oem", StringComparison.OrdinalIgnoreCase)
-            && IsMicrosoft(driver.Provider)
-            && InstalledMatchIndex(device) is not null
-            && !NamesMaker(installedId)
+        return RunsGeneric(device)
             && !string.IsNullOrWhiteSpace(candidate.Provider)
             && !IsMicrosoft(candidate.Provider)
             && NamesMaker(matchedId);
     }
+
+    /// <summary>
+    /// Whether a driver found for <paramref name="id"/> can be an offer for the device although its version is not newer. WHY for
+    /// a search: it knows a driver's maker only after asking for its description, and must not leave it out before that.
+    /// </summary>
+    public static bool MayReplaceGeneric(Device device, string id)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentException.ThrowIfNullOrEmpty(id);
+        return IsMakerFirst(device) && RunsGeneric(device) && NamesMaker(id);
+    }
+
+    private static bool IsMakerFirst(Device device) => device.ClassGuid is { } cls && MakerFirstClasses.Contains(cls);
+
+    /// <summary>The installed driver ships with Windows, is Microsoft's and matched an ID that names no maker.</summary>
+    private static bool RunsGeneric(Device device) =>
+        device.Driver is { InfPath: { } inf, MatchingDeviceId: { } installedId } driver
+        && !WindowsPath.FileName(inf).StartsWith("oem", StringComparison.OrdinalIgnoreCase)
+        && IsMicrosoft(driver.Provider)
+        && InstalledMatchIndex(device) is not null
+        && !NamesMaker(installedId);
 
     private static bool IsMicrosoft(string? provider) =>
         provider?.Trim().StartsWith("Microsoft", StringComparison.OrdinalIgnoreCase) == true;

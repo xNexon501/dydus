@@ -115,7 +115,8 @@ public static class LogLines
         var offer = item.Best ?? throw new ArgumentException("The item has no offer.", nameof(item));
         return item.AddonNames is { } addons
             ? $"{item.Device.DisplayName}: add-on {addons} ({offer.Candidate.Source}), the driver {item.Device.Driver?.Version} stays"
-            : $"{item.Device.DisplayName}: {item.Device.Driver?.Version ?? "no driver"} -> {offer.Candidate.Version} ({offer.Candidate.Source})";
+            : $"{item.Device.DisplayName}: {item.Device.Driver?.Version ?? "no driver"} -> {offer.Candidate.Version} ({offer.Candidate.Source})"
+                + (item.ReplacesGeneric ? ", the maker's driver instead of Windows' general one" : "");
     }
 
     /// <summary>How an update run ended, for a log's header: its result and a one-line summary.</summary>

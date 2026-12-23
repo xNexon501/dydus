@@ -49,7 +49,7 @@ internal static partial class CatalogQueries
     /// <item><c>*INTC1041</c> next to <c>ACPI\INTC1041</c>, and IDs of what the device does (<c>&amp;UP:</c>, <c>COMPAT_VID_</c>);</item>
     /// <item>for a device that runs a driver from Windows, IDs that don't name its maker: they belong to any device of the
     /// kind, and Windows' own driver is the right one for those; and keyboards, mice and monitors, whose makers' files
-    /// have small version numbers (1.x), which never count as newer than Windows' 10.0.</item>
+    /// have small version numbers (1.x), which never count as newer than Windows' 10.0 (<see cref="DriverRanker.MakerFirstClasses"/>).</item>
     /// </list>
     /// </summary>
     public static IReadOnlyList<string> IdsFor(Device device)
