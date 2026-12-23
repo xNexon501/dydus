@@ -178,7 +178,7 @@ Nothing else. No driver packs, no mirrors, no "driver database" of my own. Realt
 
 ## What DYDUŚ won't do
 
-- Offer a driver that doesn't match the device's hardware IDs, or one older than what you have.
+- Offer a driver that doesn't match the device's hardware IDs, or one older than what you have. The one exception: when a sound, Bluetooth or network device, or a software part of its driver, runs on Windows' general driver, the maker's own one is offered even with a lower number. The two are numbered separately (Windows' 10.0, Realtek's 6.0), and the maker's was made for exactly that device.
 - Swap a driver from your PC maker for a generic one, unless you tick it.
 - Update the controller of the disk Windows runs from, unless you choose to.
 - Install anything that isn't downloaded over HTTPS from the source's own servers and signed by the publisher it should be. When the source publishes a SHA-256 hash, that has to match too. The driver's INF file is checked once more right before the install.
@@ -247,7 +247,7 @@ Not for drivers. DYDUŚ reads your PC maker's own driver catalog for your model 
 <details>
 <summary><b>Why didn't DYDUŚ find a driver for my device?</b></summary>
 
-Most often the installed driver is already the newest one. DYDUŚ only offers a driver when an official source has one that matches the device and is newer. Some makers don't publish their drivers to Windows Update or the Microsoft Update Catalog, and PC maker catalogs are only read for Dell, HP, Lenovo and Acer. "Check details" in the "..." menu of the results opens the check's log: which sources answered, which offers were skipped and why, and which devices weren't checked.
+Most often the installed driver is already the newest one. DYDUŚ only offers a driver when an official source has one that matches the device and is newer (or takes the place of [Windows' general driver](#what-dyduś-wont-do)). Some makers don't publish their drivers to Windows Update or the Microsoft Update Catalog, and PC maker catalogs are only read for Dell, HP, Lenovo and Acer. "Check details" in the "..." menu of the results opens the check's log: which sources answered, which offers were skipped and why, and which devices weren't checked.
 
 </details>
 

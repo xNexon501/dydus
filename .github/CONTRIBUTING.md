@@ -14,7 +14,7 @@ These are what make DYDUŚ different from other driver updaters. A pull request 
 
 - **Official sources only.** Windows Update, the Microsoft Update Catalog, and the hardware or PC makers' own servers. No third-party driver packs or mirrors. Every source has a host allowlist and an expected signer.
 - **Every download is checked:** HTTPS only, Authenticode signature with the expected publisher (`WinVerifyTrust`), SHA-256 when the source provides it, and the driver's INF is checked again before installing.
-- **Correct matching:** a driver is offered only when it matches the device's hardware IDs. Never an older version, never a generic driver over the PC maker's one by default, and storage controllers are never updated automatically.
+- **Correct matching:** a driver is offered only when it matches the device's hardware IDs. Never an older version (the maker's sound, Bluetooth or network driver in the place of Windows' general one is not one: the two are numbered separately), never a generic driver over the PC maker's one by default, and storage controllers are never updated automatically.
 - **Windows mechanisms:** devices are read through SetupAPI/CfgMgr32 (never WMI), drivers are installed through Plug and Play (never forced onto a device).
 - **No shell command lines.** Prefer Windows APIs. When a process is unavoidable, use `ProcessStartInfo.ArgumentList`, never a string-built command line or a shell.
 - **Untrusted input has limits:** size limits and timeouts on network and parsing code, XML with DTD processing off.
