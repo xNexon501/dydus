@@ -374,10 +374,8 @@ public sealed partial class DriversPage
             var check = Graphics?.CheckOf(gpu.Device);
             if (check is { HasUpdate: true })
             {
-                // WHY not with an Acer pack's or a folder's results: that install takes its drivers only from there. WHY not two
-                // NVIDIA cards: NVIDIA's setup changes both at once, so the second one's turn would come without a backup.
-                bool canTick = results.Source == ResultSource.Scan && Graphics is not { IsRunning: true }
-                    && !(gpu.Vendor == GpuVendor.Nvidia && results.Run.Gpus.Count(g => g.Vendor == GpuVendor.Nvidia) > 1);
+                // WHY not with an Acer pack's or a folder's results: that install takes its drivers only from there.
+                bool canTick = results.Source == ResultSource.Scan && Graphics is not { IsRunning: true } && GpuChecker.CanTickInScan(check, results.Run.Gpus);
                 (check.State == GpuUpdateState.NotInstalled ? missing : updates).Add(canTick
                     ? CardToTick(check, parts, results, keepSelection)
                     : WaitingCard(check, parts));

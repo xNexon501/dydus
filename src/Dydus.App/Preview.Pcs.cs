@@ -90,6 +90,8 @@ internal static partial class Preview
         "cards" => CardsPc(),
         "twins" => TwinsPc(newerTwin: false),
         "twins-refused" => TwinsPc(newerTwin: true),
+        "nvidia-twins" => TwoNvidiaPc(oneFile: true),
+        "nvidia-mixed" => TwoNvidiaPc(oneFile: false),
         _ => null,
     };
 
@@ -370,6 +372,17 @@ internal static partial class Preview
                     : new(Twin("23991EAE", "32.0.21025.1024", "2026-09-03"), offer, GpuUpdateState.UpdateAvailable) { NewVersion = "32.0.21046.1001", AmdVersion = "26.8.2", AmdBuild = "25.10.25.01-260820a" },
             ]);
     }
+
+    /// <summary>Two NVIDIA cards: one tick and one download for both, or, when NVIDIA has an older branch for one of them, a button for each.</summary>
+    private static Pc TwoNvidiaPc(bool oneFile) => new(
+        Machine("ASUSTeK COMPUTER INC.", "ROG STRIX"),
+        [.. UpToDateRows(), .. Plain(40)],
+        [
+            new(Gpu("NVIDIA GeForce RTX 4070", @"PCI\VEN_10DE&DEV_2786&SUBSYS_40E51458&REV_A1", "32.0.16.2140", "2026-11-18", "NVIDIA"), Nvidia("621.47", "2026-12-09"), GpuUpdateState.UpdateAvailable) { NewVersion = "32.0.16.2147" },
+            oneFile
+                ? new(Gpu("NVIDIA GeForce RTX 3060", @"PCI\VEN_10DE&DEV_2504&SUBSYS_88771043&REV_A1", "32.0.16.2140", "2026-11-18", "NVIDIA"), Nvidia("621.47", "2026-12-09"), GpuUpdateState.UpdateAvailable) { NewVersion = "32.0.16.2147" }
+                : new(Gpu("NVIDIA GeForce GTX 1060 6GB", @"PCI\VEN_10DE&DEV_1C03&SUBSYS_61633842&REV_A1", "32.0.15.8180", "2025-11-18", "NVIDIA"), Nvidia("582.28", "2026-10-13"), GpuUpdateState.UpdateAvailable) { NewVersion = "32.0.15.8228" },
+        ]);
 
     private static GpuDriverOffer Amd(string version, string date) => new()
     {

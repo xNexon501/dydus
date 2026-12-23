@@ -228,6 +228,22 @@ public static class GpuChecker
             && check.PackageAlsoFor.Contains(other.Gpu.Device.InstanceId, StringComparer.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// Whether the card can be ticked among a scan's results, to go in with the drivers. WHY not an NVIDIA card next to one that
+    /// NVIDIA has another file for, or none: both run on one driver service (<c>nvlddmkm</c>), so two setups in a row could each
+    /// change the other one's card. The Graphics card tab still installs them one at a time.
+    /// </summary>
+    /// <param name="all">The graphics cards of the PC.</param>
+    public static bool CanTickInScan(GpuCheck check, IEnumerable<GpuDevice> all)
+    {
+        ArgumentNullException.ThrowIfNull(check);
+        ArgumentNullException.ThrowIfNull(all);
+        string own = check.Gpu.Device.InstanceId;
+        return check.Gpu.Vendor != GpuVendor.Nvidia || all
+            .Where(g => g.Vendor == GpuVendor.Nvidia && !string.Equals(g.Device.InstanceId, own, StringComparison.OrdinalIgnoreCase))
+            .All(g => check.PackageAlsoFor.Contains(g.Device.InstanceId, StringComparer.OrdinalIgnoreCase));
+    }
+
     /// <remarks>WHY the earlier attempt too: it showed that the package is no update for that card, which its release number does not say.</remarks>
     private static bool MayGet(GpuDriverOffer offer, GpuCheck other) =>
         other.State != GpuUpdateState.NotAnUpdateForThisCard && GpuUpdateRule.MayGetWithAnother(offer, other.Gpu.Device, other.AmdReleaseVersion);

@@ -287,6 +287,30 @@ public class GpuCheckerTests
         Assert.False(GpuChecker.GoesInWith(checks[0], checks[2]));
     }
 
+    [Fact]
+    public void NvidiaCards_CanBeTickedInAScan_OnlyWhenOnePackageIsForAll()
+    {
+        var older = Waiting(3, "582.10") with { Offer = Nvidia("582.10") with { DownloadUrl = new Uri("https://us.download.nvidia.com/legacy.exe") } };
+        var noDriver = new GpuCheck(Card(4, Installed), GpuChannel.GameReady, null, null, null, null);
+        static bool[] CanTick(params GpuCheck[] checks) => [.. GpuChecker.WithOtherCards(checks).Select(c => GpuChecker.CanTickInScan(c, checks.Select(o => o.Gpu)))];
+
+        Assert.Equal([true], CanTick(Waiting(1)));
+        Assert.Equal([true, true], CanTick(Waiting(1), Waiting(2)));
+        Assert.Equal([false, false, false], CanTick(Waiting(1), Waiting(2), older));
+        Assert.Equal([false, false], CanTick(Waiting(1), noDriver));
+        Assert.Equal([true, true], CanTick(Waiting(1), Amd(2)));
+    }
+
+    /// <summary>NVIDIA did not answer for the second card: its setup changes it all the same, and the question names it.</summary>
+    [Fact]
+    public void AnNvidiaCardWhoseLookupFailed_DoesNotStopTheTick()
+    {
+        var checks = GpuChecker.WithOtherCards([Waiting(1), Waiting(2) with { Offer = null, State = null, Error = "no answer" }]);
+
+        Assert.True(GpuChecker.CanTickInScan(checks[0], checks.Select(c => c.Gpu)));
+        Assert.Equal([checks[1].Gpu], GpuChecker.AlsoUpdated(checks[0], checks, [checks[0]]));
+    }
+
     private static GpuDevice Card(int number, string version) =>
         Gpu(NvidiaHwId, version) is var gpu ? gpu with { Device = gpu.Device with { InstanceId = $@"PCI\card\{number}" } } : null!;
 
