@@ -51,6 +51,8 @@ public static class Program
         };
         TaskScheduler.UnobservedTaskException += (_, e) => WriteCrashLog(e.Exception);
 
+        FullDates.Use();
+
         // Tells the installer to wait until this window is closed.
         RunningMarker.Hold();
 
