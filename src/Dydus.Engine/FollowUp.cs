@@ -15,7 +15,8 @@ namespace Dydus.Engine;
 /// <param name="check">The check the run was made from.</param>
 /// <param name="dump">The devices it looked at.</param>
 /// <param name="settings">Decide what is installed without a question, as they decide what is ticked after a check.</param>
-public sealed class FollowUp(CheckRun check, HardwareDump dump, AppSettings settings)
+/// <param name="onlyMissing">The user wanted missing drivers only, so what is found for a device with a working one stays out.</param>
+public sealed class FollowUp(CheckRun check, HardwareDump dump, AppSettings settings, bool onlyMissing = false)
 {
     /// <summary>How long the connection may take to come back after a network driver was installed.</summary>
     private static readonly TimeSpan _internetWait = TimeSpan.FromSeconds(20);
@@ -75,7 +76,7 @@ public sealed class FollowUp(CheckRun check, HardwareDump dump, AppSettings sett
             log?.Invoke(note);
         }
 
-        return (UpdatePlanner.Plan(run, now, deviceIds: null, settings).Items, [.. _lookedUp.Values]);
+        return (UpdatePlanner.Plan(run, now, deviceIds: null, settings, onlyMissing).Items, [.. _lookedUp.Values]);
     }
 
     /// <summary>The devices that need a look: new ones, changed ones, and the ones the check got no answer for.</summary>

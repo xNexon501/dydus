@@ -45,6 +45,12 @@
   <data name="Results_SelectAll.Content" xml:space="preserve">
     <value>Zaznacz zalecane</value>
   </data>
+  <data name="Results_OnlyMissing.Content" xml:space="preserve">
+    <value>Tylko brakujące</value>
+  </data>
+  <data name="Results_OnlyMissing.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Zaznacz tylko urządzenia bez sterownika</value>
+  </data>
   <data name="Results_Failed" xml:space="preserve">
     <value>Niesprawdzone z powodu błędu: {0}.</value>
   </data>
@@ -2881,6 +2887,9 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   </data>
   <data name="Details_CopyAll.Content" xml:space="preserve">
     <value>Kopiuj wszystko</value>
+  </data>
+  <data name="Details_WhatChanged.Content" xml:space="preserve">
+    <value>Co nowego</value>
   </data>
   <data name="Log_LiveTitle.Text" xml:space="preserve">
     <value>Przebieg</value>

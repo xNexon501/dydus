@@ -70,6 +70,7 @@
                         <local:DetailsTable Details="{x:Bind Details}" />
                         <local:WrapRow>
                             <Button x:Uid="Details_CopyAll" Click="OnCopyDetailsClick" AutomationProperties.HelpText="{x:Bind Name}" />
+                            <Button x:Uid="Details_WhatChanged" Visibility="{x:Bind ReleaseNotesVisibility}" Click="OnWhatChangedClick" AutomationProperties.HelpText="{x:Bind Name}" />
                             <Button x:Uid="Row_CopyId" Visibility="{x:Bind CopyIdVisibility}" Click="OnCopyIdClick" AutomationProperties.HelpText="{x:Bind Name}" />
                             <Button x:Uid="Row_IgnoreDevice" Visibility="{x:Bind IgnoreVisibility}" Click="OnIgnoreDeviceClick" AutomationProperties.HelpText="{x:Bind Name}" />
                             <Button Content="{x:Bind IgnoreVersionText}" Visibility="{x:Bind IgnoreVersionVisibility}" Click="OnIgnoreVersionClick" AutomationProperties.HelpText="{x:Bind Name}" />
@@ -389,7 +390,11 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <CheckBox x:Name="SelectAllBox" x:Uid="Results_SelectAll" VerticalAlignment="Center" Click="OnSelectAllClick" />
+                    <StackPanel VerticalAlignment="Center">
+                        <CheckBox x:Name="SelectAllBox" x:Uid="Results_SelectAll" Click="OnSelectAllClick" />
+                        <!-- WHY only next to other updates: with nothing but missing drivers it would do nothing. -->
+                        <HyperlinkButton x:Name="OnlyMissingButton" x:Uid="Results_OnlyMissing" Padding="28,2,8,4" Click="OnOnlyMissingClick" />
+                    </StackPanel>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock x:Name="SelectionText" TextWrapping="Wrap" />
                         <!-- WHY here and once: it is true for every driver, and this is where the user decides. -->

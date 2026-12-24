@@ -244,7 +244,7 @@ internal static partial class Preview
             Machine("Acer", "Aspire A715-51G"),
             [
                 new(wifi) { Newer = New("3.5.0.1458", "2026-07-02", "MediaTek, Inc.", Catalog, 4.9) },
-                new(audio) { Newer = New("6.0.9844.1", "2026-08-12", "Realtek Semiconductor Corp.", Catalog, 62.7) },
+                new(audio) { Newer = New("6.0.9844.1", "2026-08-12", "Realtek Semiconductor Corp.", Catalog, 62.7) with { ReleaseNotes = new Uri("https://ftp.hp.com/pub/softpaq/sp174501-175000/sp174856.html") } },
                 new(dock) { Newer = New("6.4.0.2430", "2025-06-18", "Realtek Semiconductor Corp.", Catalog, 8.8), SharedId = @"USB\VID_0BDA&PID_4014&MI_00" },
                 new(headset),
                 new(fingerprint) { Newer = New("3.12804.0.260", "2025-01-09", "Goodix", Catalog, 2.2) },

@@ -560,6 +560,14 @@ public sealed partial class DriversPage
         }
     }
 
+    private void OnWhatChangedClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is DriverRow { ReleaseNotes: { } page })
+        {
+            OpenPage(page);
+        }
+    }
+
     private void OnSearchCatalogClick(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is DriverRow { SearchTerm: { } term })
@@ -646,10 +654,12 @@ public sealed partial class DriversPage
         SelectionText.Text = count == 0 ? Strings.Get("Results_NothingSelected") : DownloadText([.. selected.Select(r => r.Check!)], chosen);
 
         // WHY the number on the button: it says what a click does, before the question that follows.
-        bool onlyMissing = selected.All(r => r.Check!.Device.Driver is null) && chosen.All(c => GpuUpdateRule.HasNoVendorDriver(c.Gpu.Device));
+        bool onlyMissing = selected.All(IsMissing) && cards.Where(c => c.IsSelected).All(IsMissing);
         UpdateButton.Content = count == 0 ? Strings.Get("Results_UpdateSelected") : Strings.Count(onlyMissing ? "Results_InstallCount" : "Results_UpdateDrivers", count);
         UpdateButton.IsEnabled = count > 0;
         SelectAllBox.IsEnabled = defaults.Count + cards.Count > 0;
+        var tickable = Rows.Where(r => r.IsSelectable).Concat(cards).ToList();
+        OnlyMissingButton.Visibility = tickable.Any(IsMissing) && !tickable.All(IsMissing) ? Visibility.Visible : Visibility.Collapsed;
         SelectAllBox.IsChecked = defaults.Count + cards.Count > 0 && defaults.All(r => r.IsSelected) && chosen.Count == cards.Count;
     }
 
@@ -689,6 +699,42 @@ public sealed partial class DriversPage
             foreach (var card in CardRows)
             {
                 card.IsSelected = select;
+            }
+        }
+        finally
+        {
+            _updatingSelection = false;
+        }
+
+        UpdateSelection();
+    }
+
+    /// <summary>The device has no driver, or a graphics card only Windows' basic one.</summary>
+    private static bool IsMissing(DriverRow row) =>
+        row.Card is { } card ? GpuUpdateRule.HasNoVendorDriver(card.Gpu.Device) : UpdatePlanner.IsMissing(row.Check!.Device);
+
+    /// <summary>
+    /// Every update was left unticked, and only missing drivers go in. WHY from the ticks and not from a click on "Only missing":
+    /// what is ticked when the run starts is what the user wants.
+    /// </summary>
+    private bool WantsOnlyMissing()
+    {
+        var rows = Rows.Where(r => r.IsSelectable).Concat(CardRows).ToList();
+        return rows.Any(r => !IsMissing(r)) && rows.Where(r => r.IsSelected).All(IsMissing);
+    }
+
+    /// <summary>"Only missing": what has no driver is ticked, everything else is not.</summary>
+    private void OnOnlyMissingClick(object sender, RoutedEventArgs e)
+    {
+        _updatingSelection = true;
+        try
+        {
+            var rows = Rows.Where(r => r.IsSelectable).Concat(CardRows).ToList();
+
+            // WHY unticked first: rows that go in together follow each other, and a missing one must win.
+            foreach (var row in rows.OrderBy(IsMissing))
+            {
+                row.IsSelected = IsMissing(row) && (row.Card is not null || ResultSections.SelectedByDefault(row.Section, AppConfig.Settings));
             }
         }
         finally

@@ -27,6 +27,9 @@ public static class DellCatalog
     /// </summary>
     public const string Host = "downloads.dell.com";
 
+    /// <summary>Dell's pages for people, only opened in the user's browser. WHY not fetched: it refuses programs (403).</summary>
+    public const string PageHost = "www.dell.com";
+
     public static readonly Uri IndexUri = new($"https://{Host}/catalog/CatalogIndexPC.cab");
 
     public static readonly IReadOnlySet<string> Hosts = new HashSet<string>([Host], StringComparer.OrdinalIgnoreCase);
@@ -136,6 +139,7 @@ public static class DellCatalog
             string title = Display(component.Element(_ns + "Name")) ?? id;
             string? category = Display(component.Element(_ns + "Category"));
             long? size = long.TryParse((string?)component.Attribute("size"), NumberStyles.None, CultureInfo.InvariantCulture, out long s) ? s : null;
+            var notes = Page((string?)component.Element(_ns + "ImportantInfo")?.Attribute("URL"));
             foreach (var device in component.Element(_ns + "SupportedDCHDevices")?.Elements(_ns + "Device") ?? [])
             {
                 var ids = HardwareIds(device);
@@ -160,6 +164,7 @@ public static class DellCatalog
                     HardwareIds = ids,
                     SizeBytes = size,
                     Download = download,
+                    ReleaseNotes = notes,
                 });
             }
         }
@@ -230,6 +235,13 @@ public static class DellCatalog
 
         return new PackageDownload(new Uri($"https://{Host}/{path}"), parts[^1], Convert.FromHexString(hex), null);
     }
+
+    /// <summary>A page of Dell's support site; null for any other address.</summary>
+    private static Uri? Page(string? url) =>
+        Uri.TryCreate(url?.Trim(), UriKind.Absolute, out var page) && page.Scheme == Uri.UriSchemeHttps && page.IsDefaultPort && page.UserInfo.Length == 0
+            && string.Equals(page.Host, PageHost, StringComparison.OrdinalIgnoreCase) && page.AbsolutePath.StartsWith("/support/", StringComparison.OrdinalIgnoreCase)
+                ? page
+                : null;
 
     /// <summary>WHY: every path is taken relative to this base; a catalog naming another host or plain HTTP is refused.</summary>
     private static void CheckBase(XElement root, string what)

@@ -143,6 +143,7 @@ public static class HpCatalog
                     HardwareIds = [id],
                     SizeBytes = softPaq.Size,
                     Download = softPaq.Download,
+                    ReleaseNotes = softPaq.ReleaseNotes,
                 });
             }
         }
@@ -150,7 +151,7 @@ public static class HpCatalog
         return result;
     }
 
-    private sealed record SoftPaq(string Id, string Name, string Category, long? Size, PackageDownload Download);
+    private sealed record SoftPaq(string Id, string Name, string Category, long? Size, PackageDownload Download, Uri? ReleaseNotes);
 
     private static SoftPaq? SoftPaqOf(XElement update, bool windows11, string release)
     {
@@ -181,14 +182,23 @@ public static class HpCatalog
 
         string name = ((string?)update.Element("Name"))?.Trim() is { Length: > 0 } n ? n : id;
         long? size = long.TryParse((string?)update.Element("Size"), NumberStyles.None, CultureInfo.InvariantCulture, out long s) ? s : null;
-        return new SoftPaq(id.ToLowerInvariant(), name, category, size, download);
+        return new SoftPaq(id.ToLowerInvariant(), name, category, size, download, Address((string?)update.Element("ReleaseNotesUrl"), ".html"));
+    }
+
+    /// <summary>Null without a usable address (<see cref="Address"/>) or SHA-256.</summary>
+    private static PackageDownload? Download(string? url, string? sha256)
+    {
+        string hex = sha256?.Trim() ?? "";
+        return Address(url, ".exe") is { } address && hex.Length == 64 && hex.All(char.IsAsciiHexDigit)
+            ? new PackageDownload(address, address.Segments[^1], Convert.FromHexString(hex), null)
+            : null;
     }
 
     /// <summary>
     /// <c>ftp.hp.com/pub/softpaq/sp144001-144500/sp144427.exe</c> (no scheme) becomes an HTTPS URL on <see cref="SoftPaqHost"/>.
-    /// Null for another host, a scheme other than HTTPS, a path that isn't plain, or a missing SHA-256.
+    /// Null for another host, a scheme other than HTTPS, a path that isn't plain, or another <paramref name="extension"/>.
     /// </summary>
-    private static PackageDownload? Download(string? url, string? sha256)
+    private static Uri? Address(string? url, string extension)
     {
         string value = url?.Trim() ?? "";
         if (value.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
@@ -197,16 +207,14 @@ public static class HpCatalog
         }
 
         string[] parts = value.Split('/');
-        string hex = sha256?.Trim() ?? "";
         if (parts.Length < 2 || !string.Equals(parts[0], SoftPaqHost, StringComparison.OrdinalIgnoreCase)
             || parts.Skip(1).Any(p => p.Length == 0 || p is "." or ".." || !p.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.'))
-            || !parts[^1].EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
-            || hex.Length != 64 || !hex.All(char.IsAsciiHexDigit))
+            || !parts[^1].EndsWith(extension, StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
 
-        return new PackageDownload(new Uri($"https://{SoftPaqHost}/{string.Join('/', parts.Skip(1))}"), parts[^1], Convert.FromHexString(hex), null);
+        return new Uri($"https://{SoftPaqHost}/{string.Join('/', parts.Skip(1))}");
     }
 
     private static bool IsHex4(string value) => value.Length == 4 && value.All(char.IsAsciiHexDigit);

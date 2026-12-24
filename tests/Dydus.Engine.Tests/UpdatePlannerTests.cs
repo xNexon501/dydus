@@ -40,6 +40,23 @@ public class UpdatePlannerTests
     }
 
     [Fact]
+    public void Plan_OnlyMissing_LeavesWorkingDevicesAlone()
+    {
+        var none = Dev("NONE", "Net");
+        var broken = Dev("BROKEN", "System") with { Driver = new InstalledDriver { Version = "1.0.0.0" }, ProblemCode = 39 };
+        var works = Dev("WORKS", "Net") with { Driver = new InstalledDriver { Version = "1.0.0.0" } };
+        var unread = Dev("UNREAD", "Net") with { DriverUnread = true };
+        var sata = Dev("SATA", "HDC");
+        var check = Run(Result(none), Result(broken), Result(works), Result(unread), Result(sata, manualOnly: true));
+
+        var plan = UpdatePlanner.Plan(check, [none, broken, works, unread, sata], null, onlyMissing: true);
+
+        // A storage controller stays the user's own choice, also without a driver.
+        Assert.Equal(["BROKEN", "NONE"], plan.Items.Select(c => c.Device.InstanceId).Order(StringComparer.Ordinal));
+        Assert.Equal(1, plan.ManualOnlyAvailable);
+    }
+
+    [Fact]
     public void Plan_All_StorageSetting_IncludesManualOnly()
     {
         var chipset = Dev("CHIPSET-1", "System");

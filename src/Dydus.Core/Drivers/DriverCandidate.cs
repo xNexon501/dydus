@@ -48,4 +48,10 @@ public sealed record DriverCandidate
     /// Microsoft's sources: their package is looked up in the Microsoft Update Catalog right before the download.
     /// </summary>
     public PackageDownload? Download { get; init; }
+
+    /// <summary>
+    /// The maker's own page about this version, on the maker's own host over HTTPS. Only from a PC maker's catalog; null when it
+    /// names none.
+    /// </summary>
+    public Uri? ReleaseNotes { get; init; }
 }

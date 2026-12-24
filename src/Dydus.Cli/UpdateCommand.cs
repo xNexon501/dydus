@@ -48,7 +48,7 @@ internal static class UpdateCommand
     {
         string command = acerPack ? "acer" : "update";
         var deviceIds = new List<string>();
-        bool yes = false, skipRestorePoint = false, json = false, verbose = false;
+        bool yes = false, skipRestorePoint = false, json = false, verbose = false, onlyMissing = false;
         for (int i = 0; i < options.Length; i++)
         {
             switch (options[i])
@@ -68,10 +68,19 @@ internal static class UpdateCommand
                 case "--verbose":
                     verbose = true;
                     break;
+                case "--missing":
+                    onlyMissing = true;
+                    break;
                 default:
                     Console.Error.WriteLine($"Unknown option: {options[i]}. Run 'dydus --help' for usage.");
                     return 1;
             }
+        }
+
+        if (onlyMissing && deviceIds.Count > 0)
+        {
+            Console.Error.WriteLine("Use either --missing or --device, not both.");
+            return 1;
         }
 
         if (!Elevation.IsElevated())
@@ -122,7 +131,7 @@ internal static class UpdateCommand
 
         try
         {
-            var run = new RunOptions(deviceIds.Count > 0 ? deviceIds : null, yes, skipRestorePoint, json, CheckCommand.Log(verbose));
+            var run = new RunOptions(deviceIds.Count > 0 ? deviceIds : null, yes, skipRestorePoint, json, CheckCommand.Log(verbose), onlyMissing);
             return acerPack
                 ? await AcerAsync(run, history, settings, cancel.Token).ConfigureAwait(false)
                 : await UpdateAsync(run, history, settings, cancel.Token).ConfigureAwait(false);
@@ -135,7 +144,7 @@ internal static class UpdateCommand
         }
     }
 
-    internal sealed record RunOptions(IReadOnlyCollection<string>? DeviceIds, bool Yes, bool SkipRestorePoint, bool Json, Action<string>? Log);
+    internal sealed record RunOptions(IReadOnlyCollection<string>? DeviceIds, bool Yes, bool SkipRestorePoint, bool Json, Action<string>? Log, bool OnlyMissing = false);
 
     private static async Task<int> UpdateAsync(RunOptions options, HistoryFile history, AppSettings settings, CancellationToken ct)
     {
@@ -314,7 +323,7 @@ internal static class UpdateCommand
         Install? install = null)
     {
         bool incomplete = PrintCheckGaps(check);
-        var plan = UpdatePlanner.Plan(check, dump.Devices, options.DeviceIds, settings);
+        var plan = UpdatePlanner.Plan(check, dump.Devices, options.DeviceIds, settings, options.OnlyMissing);
         foreach (string id in plan.UnknownIds)
         {
             Console.Error.WriteLine(
@@ -359,7 +368,7 @@ internal static class UpdateCommand
         });
 
         // WHY no look for more after named devices: the user asked for exactly those.
-        var followUp = options.DeviceIds is null ? new FollowUp(check, dump, settings) : null;
+        var followUp = options.DeviceIds is null ? new FollowUp(check, dump, settings, options.OnlyMissing) : null;
         var outcome = install is null
             ? await Updater.RunAsync(plan.Items, [], followUp, platform, history, updateOptions, events, options.Log, ct).ConfigureAwait(false)
             : await install(plan.Items, updateOptions, events).ConfigureAwait(false);

@@ -68,10 +68,11 @@ static int PrintUsage(TextWriter writer, int exitCode)
     writer.WriteLine("  dydus report [<file>] [--verbose]");
     writer.WriteLine("      Run the check and save a driver report: every device, its installed driver and the update");
     writer.WriteLine("      found for it. A .csv file gets CSV for Excel, any other name plain text. Read-only.");
-    writer.WriteLine("  dydus update [--device <instance-id>]... [--yes] [--skip-restore-point] [--json] [--verbose]");
+    writer.WriteLine("  dydus update [--missing | --device <instance-id>...] [--yes] [--skip-restore-point] [--json] [--verbose]");
     writer.WriteLine("      Check, show the plan, ask, then download, verify and install the updates. Needs an");
     writer.WriteLine("      administrator terminal. Creates one restore point and backs up every replaced driver.");
     writer.WriteLine("      Storage controllers are only updated when named with --device.");
+    writer.WriteLine("      --missing installs only drivers for devices that have none, or whose driver does not work.");
     writer.WriteLine("  dydus acer [--device <instance-id>]... [--yes] [--skip-restore-point] [--json] [--verbose]");
     writer.WriteLine("      Like update, with Acer's driver pack for this model (TravelMate): downloads the whole");
     writer.WriteLine("      pack (about 2 GB), offers the drivers in it that are newer, and installs the chosen ones.");

@@ -73,6 +73,7 @@ public class HpCatalogTests
         Assert.Equal(2, txt.Count);
         var first = txt[0];
         Assert.Equal(["ACPI\\INTC1025"], first.HardwareIds);
+        Assert.Equal("https://ftp.hp.com/pub/softpaq/sp144001-144500/sp144427.html", first.ReleaseNotes?.AbsoluteUri);
         Assert.Equal(DriverVersion.ParseOrNull("1.14.46.0"), first.Version);
         Assert.Equal(new DateOnly(2022, 8, 19), first.Date);
         Assert.Equal("HP", first.Source);
@@ -137,5 +138,22 @@ public class HpCatalogTests
     public void Candidates_NotAReferenceFile_Throws()
     {
         Assert.Throws<SourceException>(() => HpCatalog.Candidates(Utf8(PlatformList), _win11, _25h2));
+    }
+
+    /// <summary>The page is opened in the user's browser, so only HP's own host counts; the driver itself stays.</summary>
+    [Theory]
+    [InlineData("ftp.example.com/pub/softpaq/sp144001-144500/sp144427.html")]
+    [InlineData("http://ftp.hp.com/pub/softpaq/sp144001-144500/sp144427.html")]
+    [InlineData("ftp.hp.com/pub/../sp144427.html")]
+    [InlineData("ftp.hp.com/pub/softpaq/sp144001-144500/sp144427.exe")]
+    [InlineData("")]
+    public void Candidates_AnotherReleaseNotesAddress_IsLeftOut(string address)
+    {
+        const string Real = "ftp.hp.com/pub/softpaq/sp144001-144500/sp144427.html";
+        string xml = Reference.Replace(Real, address, StringComparison.Ordinal);
+
+        var candidates = Candidates(xml).Where(c => c.Id == "sp144427").ToList();
+        Assert.NotEmpty(candidates);
+        Assert.All(candidates, c => Assert.Null(c.ReleaseNotes));
     }
 }

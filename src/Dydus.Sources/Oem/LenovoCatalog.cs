@@ -154,6 +154,7 @@ public static class LenovoCatalog
         string title = Title(root) ?? id;
         DateOnly? released = Date((string?)root.Element("ReleaseDate"));
         long? size = long.TryParse((string?)root.Element("Files")?.Element("Installer")?.Element("File")?.Element("Size"), NumberStyles.None, CultureInfo.InvariantCulture, out long s) ? s : null;
+        var notes = Readme(root, package.Descriptor);
         var result = new List<DriverCandidate>();
         foreach (var driver in detect.Descendants("_Driver"))
         {
@@ -186,6 +187,7 @@ public static class LenovoCatalog
                 HardwareIds = ids,
                 SizeBytes = size,
                 Download = download,
+                ReleaseNotes = notes,
             });
         }
 
@@ -276,8 +278,7 @@ public static class LenovoCatalog
 
         string name = ((string?)files[0].Element("Name"))?.Trim() ?? "";
         string hex = ((string?)files[0].Element("CRC"))?.Trim() ?? "";
-        if (name.Length is 0 or > 64 || !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
-            || !name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.') || name.StartsWith('.') || !IsSha256(hex)
+        if (!IsPlainName(name, ".exe") || !IsSha256(hex)
             || !IsLenovoExtractor((string?)root.Element("ExtractCommand"), name))
         {
             return null;
@@ -285,6 +286,18 @@ public static class LenovoCatalog
 
         return new PackageDownload(new Uri(descriptor, name), name, Convert.FromHexString(hex), null);
     }
+
+    /// <summary>The package's readme, a page in the descriptor's folder: <c>Files/Readme/File</c>. Null when there is none.</summary>
+    private static Uri? Readme(XElement root, Uri descriptor)
+    {
+        string name = ((string?)root.Element("Files")?.Element("Readme")?.Element("File")?.Element("Name"))?.Trim() ?? "";
+        return IsPlainName(name, ".html") ? new Uri(descriptor, name) : null;
+    }
+
+    /// <summary>WHY: the name is put behind the folder's address, and must not lead anywhere else.</summary>
+    private static bool IsPlainName(string name, string extension) =>
+        name.Length is > 0 and <= 64 && name.EndsWith(extension, StringComparison.OrdinalIgnoreCase)
+        && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.') && !name.StartsWith('.');
 
     private static bool IsLenovoExtractor(string? command, string name)
     {

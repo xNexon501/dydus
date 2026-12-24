@@ -46,6 +46,12 @@
   <data name="Results_SelectAll.Content" xml:space="preserve">
     <value>Select recommended</value>
   </data>
+  <data name="Results_OnlyMissing.Content" xml:space="preserve">
+    <value>Only missing</value>
+  </data>
+  <data name="Results_OnlyMissing.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Select only devices without a driver</value>
+  </data>
   <data name="Results_Failed" xml:space="preserve">
     <value>Not checked because of an error: {0}.</value>
   </data>
@@ -2879,6 +2885,9 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   </data>
   <data name="Details_CopyAll.Content" xml:space="preserve">
     <value>Copy all</value>
+  </data>
+  <data name="Details_WhatChanged.Content" xml:space="preserve">
+    <value>What changed</value>
   </data>
   <data name="Log_LiveTitle.Text" xml:space="preserve">
     <value>What happens</value>

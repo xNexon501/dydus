@@ -156,6 +156,7 @@ public class LenovoCatalogTests
         Assert.Equal(
             [@"HDAUDIO\FUNC_01&VEN_10EC&DEV_0287&SUBSYS_17AA22C0&REV_1003", @"HDAUDIO\FUNC_01&VEN_10EC&DEV_0287&SUBSYS_17AA22C0"],
             realtek.HardwareIds);
+        Assert.Equal("https://download.lenovo.com/pccbbs/mobiles/n32a134w.html", realtek.ReleaseNotes?.AbsoluteUri);
 
         // The Intel SST entry names full IDs, kept as they are; "10.29.00.12108^".
         var intel = Assert.Single(candidates, c => c.Version.ToString() == "10.29.0.12108");

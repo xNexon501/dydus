@@ -24,18 +24,26 @@ public sealed record UpdatePlan(
 
 public static class UpdatePlanner
 {
+    /// <summary>The device has no driver, or Windows says that its driver is the problem.</summary>
+    public static bool IsMissing(Device device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        return (device.Driver is null && !device.DriverUnread) || ProblemCodes.IsDriverProblem(device.ProblemCode);
+    }
+
     /// <summary>
     /// The install plan from a check. Without <paramref name="deviceIds"/>: every update except the ones
     /// <paramref name="settings"/> ignore and, unless the settings select them, manual-only ones. With it: exactly
     /// those devices, ignored or not (the user named them). Offers that would also change a device outside the plan
     /// (<see cref="SharedIds"/>) are moved to <see cref="UpdatePlan.Skipped"/>.
     /// </summary>
-    public static UpdatePlan Plan(CheckRun check, IEnumerable<Device> present, IReadOnlyCollection<string>? deviceIds, AppSettings? settings = null)
+    /// <param name="onlyMissing">Leaves out every device that has a working driver (<see cref="IsMissing"/>).</param>
+    public static UpdatePlan Plan(CheckRun check, IEnumerable<Device> present, IReadOnlyCollection<string>? deviceIds, AppSettings? settings = null, bool onlyMissing = false)
     {
         ArgumentNullException.ThrowIfNull(check);
         settings ??= AppSettings.Default;
         var presentList = present.ToList();
-        var checks = check.Results.Select(r => r.Check).OfType<DeviceUpdateCheck>().ToList();
+        var checks = check.Results.Select(r => r.Check).OfType<DeviceUpdateCheck>().Where(c => !onlyMissing || IsMissing(c.Device)).ToList();
         int ignored = 0;
         if (deviceIds is null)
         {

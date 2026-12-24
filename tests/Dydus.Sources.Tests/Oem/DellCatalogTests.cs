@@ -176,4 +176,25 @@ public class DellCatalogTests
     {
         Assert.Throws<SourceException>(() => DellCatalog.Candidates(Utf8(Index), XpsSystemId, _win11));
     }
+
+    [Fact]
+    public void Candidates_NameDellsPage()
+    {
+        var realtek = XpsCandidates().First(c => c.Id == "7366F");
+        Assert.Equal("https://www.dell.com/support/home/us/en/19/Drivers/DriversDetails?driverId=7366F", realtek.ReleaseNotes?.AbsoluteUri);
+    }
+
+    /// <summary>The page is opened in the user's browser, so only Dell's support site counts; the driver itself stays.</summary>
+    [Theory]
+    [InlineData("http://www.dell.com/support/home/x")]
+    [InlineData("https://www.dell.com.example.com/support/home/x")]
+    [InlineData("https://user@www.dell.com/support/home/x")]
+    [InlineData("https://www.dell.com/other")]
+    [InlineData("file:///C:/Windows/System32/calc.exe")]
+    public void Candidates_AnotherPage_IsLeftOut(string address)
+    {
+        string xml = Xps.Replace("https://www.dell.com/support/home/us/en/19/Drivers/DriversDetails?driverId=7366F", address, StringComparison.Ordinal);
+
+        Assert.Null(XpsCandidates(xml: xml).First(c => c.Id == "7366F").ReleaseNotes);
+    }
 }

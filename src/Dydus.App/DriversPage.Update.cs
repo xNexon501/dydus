@@ -62,6 +62,7 @@ public sealed partial class DriversPage
         }
 
         var ids = Rows.Where(r => r.IsSelected && r.Check is not null).Select(r => r.Check!.Device.InstanceId).ToList();
+        bool onlyMissing = WantsOnlyMissing();
         List<GpuCheck> chosenCards = [.. CardRows.Where(r => r.IsSelected).Select(r => r.Card!)];
         if (ids.Count + chosenCards.Count == 0 || Dialogs.AnyOpen)
         {
@@ -161,7 +162,7 @@ public sealed partial class DriversPage
             outcome = await Task.Run(
                 () => folder is not null
                     ? folder.Install(plan.Items, results.Platform, history, options, progress, runLog.Line, cancel.Token)
-                    : EngineCalls.Current.Update(plan.Items, cards, new FollowUp(results.Run, results.Dump, AppConfig.Settings), pack, results.Platform, history, options, progress, runLog.Line, cancel.Token),
+                    : EngineCalls.Current.Update(plan.Items, cards, new FollowUp(results.Run, results.Dump, AppConfig.Settings, onlyMissing), pack, results.Platform, history, options, progress, runLog.Line, cancel.Token),
                 CancellationToken.None);
         }
         catch (Exception ex)
@@ -204,7 +205,7 @@ public sealed partial class DriversPage
         }
 
         // WHY not after a stopped run or one from a folder: the user did not want the rest, or not from the internet.
-        var leftOut = outcome.Stop == UpdateStop.Completed && results.Source == ResultSource.Scan ? LeftOut() : null;
+        var leftOut = outcome.Stop == UpdateStop.Completed && results.Source == ResultSource.Scan ? LeftOut(onlyMissing) : null;
         bool withoutPoint = _withoutRestorePoint || after?.Note.WithoutRestorePoint == true;
         bool goesOn = await Task.Run(() => EngineCalls.Current.RememberForRestart(leftOut, withoutPoint));
         ShowSummary(outcome, history.Current, runLog.Path, goesOn);

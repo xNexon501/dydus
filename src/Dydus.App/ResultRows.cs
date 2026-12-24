@@ -162,6 +162,11 @@ public sealed partial class DriverRow : ResultRow, INotifyPropertyChanged
 
     public Visibility CopyIdVisibility => Show(HardwareId is not null);
 
+    /// <summary>The PC maker's page about the offered version.</summary>
+    internal Uri? ReleaseNotes { get; init; }
+
+    public Visibility ReleaseNotesVisibility => Show(ReleaseNotes is not null);
+
     /// <summary>What "Search the catalog" looks for.</summary>
     internal string? SearchTerm { get; init; }
 
@@ -314,6 +319,7 @@ public sealed partial class DriverRow : ResultRow, INotifyPropertyChanged
             IgnoreRule = ignoreRule,
             HardwareId = hardwareId,
             SearchTerm = DeviceIdNames.SearchTerm(device),
+            ReleaseNotes = candidate?.ReleaseNotes,
             Check = offer is null ? null : result.Check,
         };
 
