@@ -13,7 +13,8 @@ public sealed class ProblemRow
         ArgumentNullException.ThrowIfNull(device);
         Device = device;
         var fixes = DeviceFixes.For(device, present);
-        Name = device.IsHidden ? Strings.Format("Tools_Hidden", device.DisplayName) : device.DisplayName;
+        string name = DeviceText.NameOf(device, offer: null).Name;
+        Name = device.IsHidden ? Strings.Format("Tools_Hidden", name) : name;
         Details = string.Join("  |  ", new[] { device.ClassDescription ?? device.ClassName, device.InstanceId }.Where(s => !string.IsNullOrWhiteSpace(s)));
         Hint = device.ProblemCode == ProblemCodes.DisabledInFirmware ? Strings.Get("Tools_HintFirmware")
             : DeviceFixes.HasNoFix(device) ? Strings.Get("Tools_HintNoFix")

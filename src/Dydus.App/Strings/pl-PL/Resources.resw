@@ -2204,6 +2204,12 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   <data name="Row_CopyId.Content" xml:space="preserve">
     <value>Kopiuj identyfikator</value>
   </data>
+  <data name="Row_SearchCatalog.Content" xml:space="preserve">
+    <value>Szukaj w katalogu</value>
+  </data>
+  <data name="Row_SearchCatalog.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Otwiera katalog sterowników Microsoftu w przeglądarce</value>
+  </data>
   <data name="Row_NoDate" xml:space="preserve">
     <value>brak daty</value>
   </data>

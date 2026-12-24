@@ -113,4 +113,10 @@ public class CatalogQueriesTests
 
         Assert.Equal([network], CatalogQueries.Order([headphones, network]));
     }
+
+    /// <summary>For the user's browser: the ID must arrive there whole.</summary>
+    [Fact]
+    public void SearchPage_IsTheCatalogsOwnPage() => Assert.Equal(
+        "https://www.catalog.update.microsoft.com/Search.aspx?q=VEN_8086%26DEV_51CB&scol=DateComputed&sdir=desc",
+        MicrosoftUpdateCatalogSource.SearchPage("VEN_8086&DEV_51CB").AbsoluteUri);
 }

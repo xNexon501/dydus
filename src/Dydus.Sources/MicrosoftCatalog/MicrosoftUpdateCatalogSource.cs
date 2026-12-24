@@ -463,6 +463,9 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
         }
     }
 
+    /// <summary>The catalog's page with the results for <paramref name="text"/>, newest first, for the user's browser.</summary>
+    public static Uri SearchPage(string text) => new(CatalogClient.BaseUri, SearchUrl(text, byVersion: false));
+
     internal static string SearchUrl(string query, bool byVersion = false) =>
         $"Search.aspx?q={Uri.EscapeDataString(query)}&scol={(byVersion ? "DriverVerVersion" : "DateComputed")}&sdir=desc";
 

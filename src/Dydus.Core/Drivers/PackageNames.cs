@@ -5,8 +5,8 @@ namespace Dydus.Core.Drivers;
 
 /// <summary>What to call a device, before it is put into words of one language.</summary>
 /// <param name="Own">The name Windows has for it; null when it has none.</param>
-/// <param name="Kind">What the offered package says the device is; <see cref="DeviceKind.Other"/> when its own name is better.</param>
-/// <param name="Maker">The package's maker, to go with the kind (or with "unknown device").</param>
+/// <param name="Kind">What the offered package, or the device's IDs, say it is; <see cref="DeviceKind.Other"/> when its own name is better.</param>
+/// <param name="Maker">The maker of the package or of the device, to go with the kind (or with its own name).</param>
 public sealed record DeviceNaming(string? Own, DeviceKind Kind = DeviceKind.Other, string? Maker = null);
 
 /// <summary>
@@ -59,17 +59,23 @@ public static partial class PackageNames
     };
 
     /// <summary>
-    /// The device's own name, or what the driver offered for it says it is. WHY: without a driver a device has only its
-    /// bus's name ("Network Controller", "SM Bus Controller").
+    /// The device's own name, or what the driver offered for it says it is, or its IDs when there is no offer. WHY: without a
+    /// driver a device has only its bus's name ("Network Controller", "SM Bus Controller").
     /// </summary>
     public static DeviceNaming NamingOf(Device device, DriverCandidate? offer)
     {
         ArgumentNullException.ThrowIfNull(device);
         bool unnamed = (string.IsNullOrWhiteSpace(device.FriendlyName) && string.IsNullOrWhiteSpace(device.Description)) || device.DisplayName == "Unknown device";
         string? own = unnamed ? null : device.DisplayName;
-        if (offer is null || (device.Driver is not null && !unnamed))
+        if (device.Driver is not null && (offer is null || !unnamed))
         {
             return new DeviceNaming(own);
+        }
+
+        if (offer is null)
+        {
+            var (byId, maker) = DeviceIdNames.Of(device);
+            return new DeviceNaming(own, byId, maker);
         }
 
         var kind = KindOf(offer);

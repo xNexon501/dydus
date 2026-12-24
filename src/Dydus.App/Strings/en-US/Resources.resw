@@ -2202,6 +2202,12 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   <data name="Row_CopyId.Content" xml:space="preserve">
     <value>Copy ID</value>
   </data>
+  <data name="Row_SearchCatalog.Content" xml:space="preserve">
+    <value>Search the catalog</value>
+  </data>
+  <data name="Row_SearchCatalog.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Opens Microsoft's driver catalog in the browser</value>
+  </data>
   <data name="Row_NoDate" xml:space="preserve">
     <value>no date</value>
   </data>

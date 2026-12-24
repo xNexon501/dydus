@@ -8,6 +8,7 @@ using Dydus.Core.History;
 using Dydus.Core.Inf;
 using Dydus.Core.Settings;
 using Dydus.Engine;
+using Dydus.Sources.MicrosoftCatalog;
 using Dydus.Sources.Realtek;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -556,6 +557,14 @@ public sealed partial class DriversPage
         if ((sender as FrameworkElement)?.DataContext is DriverRow { HardwareId: { } id })
         {
             Copy(id);
+        }
+    }
+
+    private void OnSearchCatalogClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is DriverRow { SearchTerm: { } term })
+        {
+            OpenPage(MicrosoftUpdateCatalogSource.SearchPage(term));
         }
     }
 

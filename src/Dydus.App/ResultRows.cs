@@ -162,6 +162,9 @@ public sealed partial class DriverRow : ResultRow, INotifyPropertyChanged
 
     public Visibility CopyIdVisibility => Show(HardwareId is not null);
 
+    /// <summary>What "Search the catalog" looks for.</summary>
+    internal string? SearchTerm { get; init; }
+
     /// <summary>The update to install when selected; null for rows without an offer and for graphics cards.</summary>
     internal DeviceUpdateCheck? Check { get; init; }
 
@@ -294,7 +297,7 @@ public sealed partial class DriverRow : ResultRow, INotifyPropertyChanged
             Glyph = KindIcons.Of(kind),
 
             // WHY its own name instead of the kind when it is named by its kind: the same words would stand there twice.
-            Line = own is not null ? KindLine.Of(own, more) : hardwareId is not null ? KindLine.Of(hardwareId) : KindLine.Of(kind, candidate?.Provider ?? device.Driver?.Provider, more),
+            Line = own is not null ? KindLine.Of(own, more) : hardwareId is not null ? KindLine.Of(hardwareId, more) : KindLine.Of(kind, candidate?.Provider ?? device.Driver?.Provider, more),
             Old = device.Driver is { } driver ? driver.Version ?? "?" : offer is null ? "" : Strings.Get("Row_None"),
             OldDate = DeviceText.RowDate(device.Driver?.Date),
 
@@ -310,6 +313,7 @@ public sealed partial class DriverRow : ResultRow, INotifyPropertyChanged
             Section = section,
             IgnoreRule = ignoreRule,
             HardwareId = hardwareId,
+            SearchTerm = DeviceIdNames.SearchTerm(device),
             Check = offer is null ? null : result.Check,
         };
 
