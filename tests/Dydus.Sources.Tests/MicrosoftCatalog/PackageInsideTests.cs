@@ -182,6 +182,15 @@ public sealed class PackageInsideTests : IDisposable
         Assert.Empty(_downloads.Requests);
     }
 
+    /// <summary>A fresh Windows: no driver, so no setup class either.</summary>
+    [Fact]
+    public async Task AnAdapterWithoutADriver_GetsTheNewest()
+    {
+        var id = Package("1168.31.603.2026", [Board]);
+
+        Assert.Equal(id.ToString("D"), (await CheckAsync(Lan(null) with { ClassGuid = null, ClassName = null }))!.Candidate.Id);
+    }
+
     [Fact]
     public async Task ADamagedDownload_IsNotUsed()
     {
@@ -190,6 +199,30 @@ public sealed class PackageInsideTests : IDisposable
 
         Assert.Null(await CheckAsync(Lan()));
         Assert.Single(_downloads.Requests);
+    }
+
+    /// <summary>The headers came and then nothing more: the check must go on without the package.</summary>
+    [Fact]
+    public async Task ABodyThatStopsComing_DoesNotHoldUpTheCheck()
+    {
+        Package("1168.31.603.2026", [Board]);
+        using var stalled = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new StalledStream()) });
+        var source = new MicrosoftUpdateCatalogSource(
+            new CatalogClient(_catalog, null, TimeSpan.Zero), new SyncServiceClient(_service), null, new DateOnly(2026, 12, 24), new PackageInside(stalled, timeout: TimeSpan.FromMilliseconds(50)));
+
+        var found = (await source.FindAsync([Lan()], _win11, leaveOut: null, searched: null, TestContext.Current.CancellationToken)).Values.Single();
+
+        Assert.Null(found.Error);
+        Assert.Equal(2, stalled.Requests.Count);
+    }
+
+    private sealed class StalledStream : MemoryStream
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return 0;
+        }
     }
 
     [Fact]

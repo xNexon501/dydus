@@ -131,6 +131,8 @@ public sealed class RealtekLanTests
         var wifi = Lan("6001.15.123.3") with { CompatibleIds = [@"PCI\VEN_10EC&DEV_B852", @"PCI\VEN_10EC&CC_0280"] };
 
         Assert.True(RealtekLan.IsWired(wired));
+        Assert.True(RealtekLan.IsWired(wired with { ClassGuid = null, Driver = null }));
+        Assert.False(RealtekLan.IsWired(wired with { ClassGuid = Guid.Empty }));
         Assert.False(RealtekLan.IsWired(wifi));
         Assert.Equal(@"PCI\VEN_10EC&DEV_8168", RealtekLan.ChipId(wired));
         Assert.Null(RealtekLan.ChipId(Lan("1168.28.1224.2025")));

@@ -25,15 +25,18 @@ internal sealed class PackageInside : IDisposable
     private const int MaxInfBytes = 16 * 1024 * 1024;
 
     private const int Attempts = 2;
-    private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan _defaultTimeout = TimeSpan.FromSeconds(30);
 
     private readonly HttpClient _http;
+    private readonly TimeSpan _timeout;
     private readonly Action<string>? _log;
 
-    public PackageInside(HttpMessageHandler? handler = null, Action<string>? log = null)
+    /// <param name="timeout">For one attempt; 30 seconds when null.</param>
+    public PackageInside(HttpMessageHandler? handler = null, Action<string>? log = null, TimeSpan? timeout = null)
     {
+        _timeout = timeout ?? _defaultTimeout;
         handler ??= new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = CatalogClient.ConnectTimeout };
-        _http = new HttpClient(handler, disposeHandler: true) { Timeout = _timeout };
+        _http = new HttpClient(handler, disposeHandler: true) { Timeout = Timeout.InfiniteTimeSpan };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd($"{ProductInfo.AsciiName}/{ProductInfo.Version}");
         _log = log;
     }
@@ -84,15 +87,18 @@ internal sealed class PackageInside : IDisposable
     {
         for (int attempt = 1; ; attempt++)
         {
+            // WHY not HttpClient's own timeout: it ends with the headers, and a body that stops coming would hold up the whole check.
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(_timeout);
             try
             {
-                using var response = await _http.GetAsync(download.Url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+                using var response = await _http.GetAsync(download.Url, HttpCompletionOption.ResponseHeadersRead, limit.Token).ConfigureAwait(false);
                 if (response.StatusCode != HttpStatusCode.OK)
                 {
                     throw new SourceException($"The package {download.FileName} answered HTTP {(int)response.StatusCode}.");
                 }
 
-                using var body = await HttpBody.ReadAsync(response.Content, MaxPackageBytes, download.FileName, ct).ConfigureAwait(false);
+                using var body = await HttpBody.ReadAsync(response.Content, MaxPackageBytes, download.FileName, limit.Token).ConfigureAwait(false);
                 return body.ToArray();
             }
             catch (Exception ex) when (CatalogClient.IsTransient(ex, ct))

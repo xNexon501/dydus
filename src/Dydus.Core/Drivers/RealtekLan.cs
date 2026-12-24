@@ -50,9 +50,17 @@ public static class RealtekLan
             && device.HardwareIds.Any(id => id.StartsWith(@"PCI\VEN_10EC&", StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>A wired one. WHY apart: Realtek's Wi-Fi drivers are other packages, much larger, with other version numbers.</summary>
-    public static bool IsWired(Device device) =>
-        IsRealtekLan(device) && device.HardwareIds.Concat(device.CompatibleIds).Any(id => id.Contains(EthernetClass, StringComparison.OrdinalIgnoreCase));
+    /// <summary>
+    /// A wired one. WHY apart: Realtek's Wi-Fi drivers are other packages, much larger, with other version numbers. WHY also without a
+    /// setup class: a device gets that from its driver, so on a fresh Windows an adapter without one has none.
+    /// </summary>
+    public static bool IsWired(Device device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        return (device.ClassGuid is null || device.ClassGuid == NetClass)
+            && device.HardwareIds.Any(id => id.StartsWith(@"PCI\VEN_10EC&", StringComparison.OrdinalIgnoreCase))
+            && device.HardwareIds.Concat(device.CompatibleIds).Any(id => id.Contains(EthernetClass, StringComparison.OrdinalIgnoreCase));
+    }
 
     /// <summary>The ID that names only the chip (<c>PCI\VEN_10EC&amp;DEV_8168</c>), or null when the device lists none.</summary>
     public static string? ChipId(Device device)
