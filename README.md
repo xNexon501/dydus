@@ -150,7 +150,7 @@ After that, every few months, or whenever a device acts up or a new game wants a
 - Finds the newest NVIDIA, AMD or Intel graphics driver for your card and installs it silently. For NVIDIA you can choose Game Ready or Studio.
 - Leaves out or switches off the parts of the NVIDIA or AMD driver you don't want, without touching its signature ([more](#a-clean-graphics-driver-nvidia-and-amd)).
 - Keeps a history of every install, with who signed the driver. Rollback puts back the driver an update replaced.
-- Keeps Windows Update away from your drivers, if you want: one switch in Settings, or hide a single driver there. And it tells you when an older driver is back on a device it had updated.
+- Keeps Windows Update away from your drivers, if you want: one switch in Settings (Windows' own setting, which Microsoft supports from Windows Pro up), or hide a single driver there. And it tells you when an older driver is back on a device it had updated.
 - Fixes devices that report a problem (restart, reinstall, enable) and removes old driver packages no device uses any more.
 - Saves the drivers you have before you reinstall Windows and puts them back afterwards, without internet too.
 - Gets drivers onto a PC that has no internet yet, with a USB stick and a second PC.
@@ -210,10 +210,10 @@ To make sure a file is the one GitHub built from this repository:
 
 ```powershell
 # Compare with the file's line in SHA256SUMS from the same release
-Get-FileHash .\Dydus-0.9.0-setup.exe -Algorithm SHA256
+Get-FileHash .\Dydus-0.9.1-setup.exe -Algorithm SHA256
 
 # Or check GitHub's build attestation (needs the GitHub CLI)
-gh attestation verify .\Dydus-0.9.0-setup.exe -R xNexon501/dydus
+gh attestation verify .\Dydus-0.9.1-setup.exe -R xNexon501/dydus
 ```
 
 Every release also includes an SBOM (`.spdx.json`) that lists the components inside.
