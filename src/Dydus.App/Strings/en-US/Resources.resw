@@ -2802,9 +2802,6 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   <data name="Column_Was.Text" xml:space="preserve">
     <value>Before</value>
   </data>
-  <data name="Column_Is.Text" xml:space="preserve">
-    <value>Now</value>
-  </data>
   <data name="Column_State.Text" xml:space="preserve">
     <value>State</value>
   </data>
@@ -3023,5 +3020,14 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   </data>
   <data name="Details_WindowsVersion" xml:space="preserve">
     <value>Windows' version number</value>
+  </data>
+  <data name="Item_Queued" xml:space="preserve">
+    <value>Waiting</value>
+  </data>
+  <data name="Item_Downloading" xml:space="preserve">
+    <value>Downloading...</value>
+  </data>
+  <data name="Item_Verifying" xml:space="preserve">
+    <value>Checking hash, signatures and INF...</value>
   </data>
 </root>

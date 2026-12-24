@@ -311,7 +311,7 @@ public sealed partial class DriverRow : ResultRow, INotifyPropertyChanged
         {
             Name = GpuRow.NameInList(check.Gpu),
             Glyph = KindIcons.Of(DeviceKind.Graphics),
-            Line = KindLine.Of(DeviceKind.Graphics, maker),
+            Line = GpuUpdateRule.HasNoVendorDriver(device) ? KindLine.Of(device.DisplayName) : KindLine.Of(DeviceKind.Graphics, maker),
             Old = old,
             OldDate = DeviceText.RowDate(device.Driver?.Date),
             New = @new,

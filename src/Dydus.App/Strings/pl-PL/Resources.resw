@@ -2804,9 +2804,6 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   <data name="Column_Was.Text" xml:space="preserve">
     <value>Było</value>
   </data>
-  <data name="Column_Is.Text" xml:space="preserve">
-    <value>Jest</value>
-  </data>
   <data name="Column_State.Text" xml:space="preserve">
     <value>Stan</value>
   </data>
@@ -3025,5 +3022,14 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   </data>
   <data name="Details_WindowsVersion" xml:space="preserve">
     <value>Numer wersji w Windows</value>
+  </data>
+  <data name="Item_Queued" xml:space="preserve">
+    <value>Oczekuje</value>
+  </data>
+  <data name="Item_Downloading" xml:space="preserve">
+    <value>Pobieranie...</value>
+  </data>
+  <data name="Item_Verifying" xml:space="preserve">
+    <value>Sprawdzanie skrótu, podpisów i INF...</value>
   </data>
 </root>

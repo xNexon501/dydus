@@ -76,14 +76,11 @@
             <Style x:Key="QuietText" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
                 <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
             </Style>
+            <!-- WHY they wrap: AMD's versions with their build ("26.11.2 (25.10.45.01)") are longer than the column. -->
             <Style x:Key="OldVersion" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
                 <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
-                <Setter Property="TextWrapping" Value="NoWrap" />
-                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
             </Style>
             <Style x:Key="NewVersion" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
-                <Setter Property="TextWrapping" Value="NoWrap" />
-                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
             </Style>
             <Style x:Key="KindIcon" TargetType="FontIcon">
                 <Setter Property="FontSize" Value="20" />

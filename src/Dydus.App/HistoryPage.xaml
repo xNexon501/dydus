@@ -32,8 +32,10 @@
                                                Style="{StaticResource QuietText}" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Text="{x:Bind Text}" Visibility="{x:Bind local:ScreenText.WhenAny(Text)}" Style="{StaticResource QuietText}" TextWrapping="Wrap" />
                                 </StackPanel>
-                                <TextBlock Grid.Column="2" Text="{x:Bind Old}" Style="{StaticResource OldVersion}" VerticalAlignment="Center" Margin="0,0,14,0" />
-                                <TextBlock Grid.Column="3" Text="{x:Bind New}" Style="{StaticResource NewVersion}" VerticalAlignment="Center" Margin="0,0,14,0" />
+                                <TextBlock Grid.Column="2" Text="{x:Bind Old}" Style="{StaticResource OldVersion}" VerticalAlignment="Center" Margin="0,0,14,0"
+                                           Visibility="{x:Bind local:RowLayout.OnWide(local:RowLayout.Current.IsNarrow, HasVersions), Mode=OneWay}" />
+                                <TextBlock Grid.Column="3" Text="{x:Bind New}" Style="{StaticResource NewVersion}" VerticalAlignment="Center" Margin="0,0,14,0"
+                                           Visibility="{x:Bind local:RowLayout.OnWide(local:RowLayout.Current.IsNarrow, HasVersions), Mode=OneWay}" />
                                 <Button Grid.Column="4" Content="{x:Bind RestoreText}" VerticalAlignment="Center" HorizontalAlignment="Right" Visibility="{x:Bind RestoreVisibility}"
                                         Click="OnRestoreClick" ToolTipService.ToolTip="{x:Bind RestoreTip}" AutomationProperties.HelpText="{x:Bind Name}" />
                                 <Button Grid.Column="4" x:Uid="Log_Show" VerticalAlignment="Center" HorizontalAlignment="Right" Visibility="{x:Bind LogVisibility}"

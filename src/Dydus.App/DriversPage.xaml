@@ -45,15 +45,15 @@
                                 <TextBlock Text="{x:Bind Note}" Visibility="{x:Bind NoteVisibility}" Style="{StaticResource CaptionTextBlockStyle}"
                                            Foreground="{ThemeResource SystemFillColorCautionBrush}" TextWrapping="Wrap" />
                             </StackPanel>
-                            <StackPanel Grid.Column="3" VerticalAlignment="Center" Spacing="2" Margin="0,0,14,0">
+                            <StackPanel Grid.Column="3" VerticalAlignment="Center" Spacing="2" Margin="0,0,14,0" Visibility="{x:Bind local:RowLayout.OnWide(local:RowLayout.Current.IsNarrow, HasVersions), Mode=OneWay}">
                                 <TextBlock Text="{x:Bind Old}" Style="{StaticResource OldVersion}" />
                                 <TextBlock Text="{x:Bind OldDate}" Visibility="{x:Bind OldDateVisibility}" Style="{StaticResource QuietText}" />
                             </StackPanel>
-                            <StackPanel Grid.Column="4" VerticalAlignment="Center" Spacing="2" Margin="0,0,14,0">
+                            <StackPanel Grid.Column="4" VerticalAlignment="Center" Spacing="2" Margin="0,0,14,0" Visibility="{x:Bind local:RowLayout.OnWide(local:RowLayout.Current.IsNarrow, HasNew), Mode=OneWay}">
                                 <TextBlock Text="{x:Bind New}" Style="{StaticResource NewVersion}" />
                                 <TextBlock Text="{x:Bind NewDate}" Visibility="{x:Bind NewDateVisibility}" Style="{StaticResource QuietText}" />
                             </StackPanel>
-                            <TextBlock Grid.Column="5" Text="{x:Bind Size}" Style="{StaticResource QuietText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="5" Text="{x:Bind Size}" Style="{StaticResource QuietText}" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="{x:Bind local:RowLayout.OnWide(local:RowLayout.Current.IsNarrow, HasNew), Mode=OneWay}" />
                             <Button Grid.Column="6" x:Uid="Row_CopyId" Visibility="{x:Bind CopyIdVisibility}" VerticalAlignment="Center" Margin="12,0,0,0"
                                     Click="OnCopyIdClick" AutomationProperties.HelpText="{x:Bind Name}" />
                             <Button Grid.Column="6" x:Uid="Row_StopIgnoring" Visibility="{x:Bind StopIgnoringVisibility}" VerticalAlignment="Center" Margin="12,0,0,0"
@@ -374,9 +374,10 @@
                     </Grid.ColumnDefinitions>
                     <CheckBox x:Name="SelectAllBox" x:Uid="Results_SelectAll" VerticalAlignment="Center" Click="OnSelectAllClick" />
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock x:Name="SelectionText" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="SelectionText" TextWrapping="Wrap" />
                         <!-- WHY here and once: it is true for every driver, and this is where the user decides. -->
-                        <TextBlock x:Uid="Results_Signatures" Style="{StaticResource QuietText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Uid="Results_Signatures" Style="{StaticResource QuietText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                   Visibility="{x:Bind local:RowLayout.OnWide(local:RowLayout.Current.IsNarrow, x:True), Mode=OneWay}" />
                     </StackPanel>
                     <Button x:Name="UpdateButton" Grid.Column="2" Style="{StaticResource AccentButtonStyle}" MinWidth="210" Padding="24,11" Click="OnUpdateClick" />
                 </Grid>

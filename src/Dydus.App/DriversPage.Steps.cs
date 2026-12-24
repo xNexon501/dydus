@@ -245,8 +245,13 @@ public sealed partial class DriversPage
     }
 
     /// <summary>WHY the ring gives way: title, steps and buttons need about 330 pixels, and "Cancel" should be seen without scrolling.</summary>
-    private void OnCheckingSizeChanged(object sender, SizeChangedEventArgs e) =>
-        CheckRingBox.Width = CheckRingBox.Height = Math.Clamp(e.NewSize.Height - 370, 132, 212);
+    private void OnCheckingSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        double size = Math.Clamp(e.NewSize.Height - 370, 132, 212);
+        CheckRingBox.Width = CheckRingBox.Height = size;
+        bool small = size < 180;
+        (CheckCount.FontSize, CheckCount.LineHeight, CheckTotal.FontSize) = small ? (32, 36, 11) : (52, 56, 14);
+    }
 
     private void OnCheckEvent(ScanSteps s, CheckEvent e)
     {

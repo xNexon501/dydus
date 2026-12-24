@@ -47,8 +47,10 @@
                                                Visibility="{x:Bind local:RowLayout.OnNarrow(local:RowLayout.Current.IsNarrow, HasVersions), Mode=OneWay}" />
                                     <TextBlock Text="{x:Bind Note, Mode=OneWay}" Visibility="{x:Bind local:ScreenText.WhenAny(Note), Mode=OneWay}" Style="{StaticResource QuietText}" TextWrapping="Wrap" />
                                 </StackPanel>
-                                <TextBlock Grid.Column="3" Text="{x:Bind Old}" Style="{StaticResource OldVersion}" VerticalAlignment="Center" Margin="0,0,14,0" />
-                                <TextBlock Grid.Column="4" Text="{x:Bind New}" Style="{StaticResource NewVersion}" VerticalAlignment="Center" Margin="0,0,14,0" />
+                                <TextBlock Grid.Column="3" Text="{x:Bind Old}" Style="{StaticResource OldVersion}" VerticalAlignment="Center" Margin="0,0,14,0"
+                                           Visibility="{x:Bind local:RowLayout.OnWide(local:RowLayout.Current.IsNarrow, HasVersions), Mode=OneWay}" />
+                                <TextBlock Grid.Column="4" Text="{x:Bind New}" Style="{StaticResource NewVersion}" VerticalAlignment="Center" Margin="0,0,14,0"
+                                           Visibility="{x:Bind local:RowLayout.OnWide(local:RowLayout.Current.IsNarrow, HasVersions), Mode=OneWay}" />
                                 <StackPanel Grid.Column="5" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind Tip, Mode=OneWay}">
                                     <TextBlock Text="{x:Bind State, Mode=OneWay}" TextWrapping="Wrap" />
                                     <TextBlock Text="{x:Bind Detail, Mode=OneWay}" Visibility="{x:Bind local:ScreenText.WhenAny(Detail), Mode=OneWay}" Style="{StaticResource QuietText}" TextWrapping="Wrap" />
