@@ -28,7 +28,7 @@ DYDUŚ asks Windows Update, the Microsoft Update Catalog, your PC maker and your
 
 It also does for NVIDIA **and AMD** cards what people use NVCleanstall for: a graphics driver without the maker's apps, with the parts you don't want left out or switched off. It's open source, and the driver keeps its original signature the whole time. [How that works](#a-clean-graphics-driver-nvidia-and-amd).
 
-![DYDUŚ Drivers tab after a check of a real PC: twelve updates, each with what the device is, who made the driver, and the installed and the new version with their dates](.github/readme/drivers.png)
+![DYDUŚ in the dark and the light theme. In front the check of a real PC: twelve updates, each with what the device is, who made the driver, and the installed and the new version with their dates](.github/readme/drivers.png)
 
 ## How to install
 
