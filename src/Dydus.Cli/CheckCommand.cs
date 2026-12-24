@@ -17,7 +17,7 @@ using Dydus.Windows;
 
 namespace Dydus.Cli;
 
-/// <summary><c>dydus check</c>: read-only update check. Never downloads or installs a driver.</summary>
+/// <summary><c>dydus check</c>: read-only update check. Never installs a driver.</summary>
 internal static class CheckCommand
 {
     private const int NameWidth = 44;
@@ -381,7 +381,7 @@ internal static class CheckCommand
             Console.WriteLine($"{notChecked} devices were not looked up in the {MicrosoftUpdateCatalogSource.SourceName} this time (it was busy). Run the check again in 5 minutes to cover them.");
         }
 
-        Console.WriteLine("Read-only check: nothing was downloaded or installed. Details: dydus check --json");
+        Console.WriteLine("Read-only check: nothing was installed or changed. Details: dydus check --json");
     }
 
     private static CheckReport ToReport(HardwareDump dump, bool fromDump, TargetPlatform platform, CheckRun run, AppSettings settings) => new()

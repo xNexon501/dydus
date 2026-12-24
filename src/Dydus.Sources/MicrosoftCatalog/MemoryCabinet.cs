@@ -23,6 +23,9 @@ internal sealed unsafe class MemoryCabinet
     private readonly byte[] _cabinet;
     private readonly int _maxBytes;
 
+    /// <summary>The end of the wanted file's name; null when the cabinet must hold only one file.</summary>
+    private readonly string? _extension;
+
     // FDI keeps its own read position per handle.
     private readonly Dictionary<nint, long> _positions = [];
     private nint _nextHandle = OutputHandle + 1;
@@ -30,8 +33,9 @@ internal sealed unsafe class MemoryCabinet
     private int _written;
     private string? _problem;
 
-    private MemoryCabinet(byte[] cabinet, int maxBytes)
+    private MemoryCabinet(byte[] cabinet, int maxBytes, string? extension)
     {
+        _extension = extension;
         _cabinet = cabinet;
         _maxBytes = maxBytes;
     }
@@ -41,7 +45,16 @@ internal sealed unsafe class MemoryCabinet
     public static byte[] Unpack(byte[] cabinet, int maxBytes)
     {
         ArgumentNullException.ThrowIfNull(cabinet);
-        return new MemoryCabinet(cabinet, maxBytes).Unpack();
+        return new MemoryCabinet(cabinet, maxBytes, extension: null).Unpack();
+    }
+
+    /// <summary>The cabinet's only file with this extension; the others are skipped.</summary>
+    /// <exception cref="SourceException">Not a readable cabinet, not exactly one such file, or larger than <paramref name="maxBytes"/>.</exception>
+    public static byte[] UnpackOnly(byte[] cabinet, string extension, int maxBytes)
+    {
+        ArgumentNullException.ThrowIfNull(cabinet);
+        ArgumentException.ThrowIfNullOrEmpty(extension);
+        return new MemoryCabinet(cabinet, maxBytes, extension).Unpack();
     }
 
     private byte[] Unpack()
@@ -76,7 +89,7 @@ internal sealed unsafe class MemoryCabinet
 
             if (!ok || _problem is not null || _output is null || _written != _output.Length)
             {
-                throw new SourceException($"A packed driver description can't be unpacked: {_problem ?? $"cabinet error {error->erfOper}"}.");
+                throw new SourceException($"A cabinet from Microsoft can't be unpacked: {_problem ?? $"cabinet error {error->erfOper}"}.");
             }
 
             return _output;
@@ -190,9 +203,15 @@ internal sealed unsafe class MemoryCabinet
         switch (type)
         {
             case FDINOTIFICATIONTYPE.fdintCOPY_FILE:
+                if (_extension is not null && Marshal.PtrToStringAnsi((nint)info->psz1.Value)?.EndsWith(_extension, StringComparison.OrdinalIgnoreCase) != true)
+                {
+                    // 0 = skip this file.
+                    return 0;
+                }
+
                 if (_output is not null)
                 {
-                    _problem = "it holds more than one file";
+                    _problem = $"it holds more than one {_extension ?? "file"}";
                     return Failed;
                 }
 

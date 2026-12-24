@@ -46,7 +46,7 @@ internal sealed class FakeSyncService : HttpMessageHandler
     }
 
     /// <summary>A made-up update in the shape of a recorded one.</summary>
-    public Guid Add(string title, string version, string date, string[] hardwareIds, string system = "amd64.10.0", int revision = 200, Guid? id = null)
+    public Guid Add(string title, string version, string date, string[] hardwareIds, string system = "amd64.10.0", int revision = 200, Guid? id = null, byte[]? package = null)
     {
         var updateId = id ?? Guid.NewGuid();
         XNamespace upd = "http://schemas.microsoft.com/msus/2002/12/Update", drv = "http://schemas.microsoft.com/msus/2002/12/UpdateHandlers/WindowsDriver";
@@ -69,7 +69,7 @@ internal sealed class FakeSyncService : HttpMessageHandler
                 new XAttribute("Digest", sha1),
                 new XAttribute("DigestAlgorithm", "SHA1"),
                 new XAttribute("FileName", $"{updateId:D}.cab"),
-                new XElement(upd + "AdditionalDigest", new XAttribute("Algorithm", "SHA256"), Convert.ToBase64String(new byte[32])))));
+                new XElement(upd + "AdditionalDigest", new XAttribute("Algorithm", "SHA256"), Convert.ToBase64String(package is null ? new byte[32] : System.Security.Cryptography.SHA256.HashData(package))))));
         _urls.Add(new XElement(_ns + "ServerSyncUrlData", new XElement(_ns + "FileDigest", sha1), new XElement(_ns + "MUUrl", "http://download.windowsupdate.com/d/msdownload/update/driver/drvs/2026/01/" + file)));
         _updates[updateId] = (
             new XElement(

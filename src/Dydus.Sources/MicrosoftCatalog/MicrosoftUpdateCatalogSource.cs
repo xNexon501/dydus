@@ -17,7 +17,8 @@ public sealed record CatalogLookup(IReadOnlyList<DriverCandidate> Candidates, So
 /// Microsoft Update Catalog, a supplement to Windows Update with many more driver versions. The catalog's search page
 /// finds the updates for a hardware ID; Microsoft's update sync service then describes them (hardware IDs, architecture,
 /// driver date), up to 50 in one request. When that service doesn't answer, the catalog's own details pages do, one
-/// per update and only for the most promising ones. Read-only: no driver package is downloaded here.
+/// per update and only for the most promising ones. Read-only: nothing is installed or written here. A wired Realtek
+/// adapter is the only device a package is opened for, in memory (<see cref="PackageInside"/>).
 /// </summary>
 public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
 {
@@ -46,6 +47,8 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
 
     private readonly CatalogClient _client;
     private readonly SyncServiceClient _service;
+    private readonly PackageInside _packages;
+    private readonly Action<string>? _log;
     private readonly ResponseCache? _cache;
     private readonly DateOnly _today;
 
@@ -65,13 +68,16 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
         CatalogPace? pace = null,
         Action<string>? log = null,
         Func<TimeSpan, CancellationToken, Task>? waitWhileBlocked = null)
-        : this(new CatalogClient(cache: cache, pace: pace, log: log, waitWhileBlocked: waitWhileBlocked), new SyncServiceClient(log: log), cache)
+        : this(new CatalogClient(cache: cache, pace: pace, log: log, waitWhileBlocked: waitWhileBlocked), new SyncServiceClient(log: log), cache, packages: new PackageInside(log: log), log: log)
     {
     }
 
     /// <param name="today">For tests; the current date when null.</param>
-    internal MicrosoftUpdateCatalogSource(CatalogClient client, SyncServiceClient service, ResponseCache? cache = null, DateOnly? today = null)
+    internal MicrosoftUpdateCatalogSource(
+        CatalogClient client, SyncServiceClient service, ResponseCache? cache = null, DateOnly? today = null, PackageInside? packages = null, Action<string>? log = null)
     {
+        _packages = packages ?? new PackageInside();
+        _log = log;
         _client = client;
         _service = service;
         _cache = cache;
@@ -135,6 +141,7 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
 
         // What the sync service could not describe: the catalog's own pages, for the updates most likely to win.
         await Task.WhenAll(lookups.Select(l => ReadDetailsPagesAsync(l, platform, serviceError, cancellationToken))).ConfigureAwait(false);
+        await Task.WhenAll(lookups.Where(l => l.ForTheChip.Count > 0).Select(l => LookInsideAsync(l, platform, cancellationToken))).ConfigureAwait(false);
         foreach (var lookup in lookups.Where(l => l.Skipped is not null && !l.HasUpdate(platform)))
         {
             // WHY said: "nothing found" would be a claim about an ID nobody could ask about.
@@ -164,6 +171,9 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
 
         public List<DriverCandidate> Candidates { get; } = [];
 
+        /// <summary>For a wired Realtek adapter: the rows for its chip, whatever board they are described for.</summary>
+        public IReadOnlyList<Row> ForTheChip { get; set; } = [];
+
         public SourceException? Error { get; set; }
 
         /// <summary>A search of this device is left out for now (see <see cref="CatalogPace.IsSkipped"/>).</summary>
@@ -179,6 +189,7 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
     {
         var device = lookup.Device;
         var ids = CatalogQueries.IdsFor(device);
+        var forTheChip = ForTheChipAsync(device, platform, ct);
         var pages = await Task.WhenAll(ids.Select(async id =>
         {
             try
@@ -206,7 +217,98 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
             lookup.Candidates.Add(notNewer);
         }
 
+        lookup.ForTheChip = await forTheChip.ConfigureAwait(false);
         return lookup;
+    }
+
+    /// <summary>
+    /// The rows for the chip of a wired Realtek adapter that may be worth a look inside (<see cref="RealtekLan.WorthOpening"/>).
+    /// Empty for any other device. A failure is only logged: the searches for the device's own IDs say what the check knows.
+    /// </summary>
+    private async Task<IReadOnlyList<Row>> ForTheChipAsync(Device device, TargetPlatform platform, CancellationToken ct)
+    {
+        if (!RealtekLan.IsWired(device) || RealtekLan.ChipId(device) is not { } chip)
+        {
+            return [];
+        }
+
+        IReadOnlyList<DriverVersion> Worth(List<Row> rows) => RealtekLan.WorthOpening(device, rows.Select(r => r.Version), _today);
+        try
+        {
+            // WHY this search first for the older line: in the one for the newest Windows release the other line fills the page.
+            // It is published for Windows 10 too, the other one never is.
+            if (RealtekLan.InstalledLine(device.Driver?.Version) is { Family: RealtekLanFamily.Ndis } && platform.Build >= CatalogProducts.VibraniumBuild)
+            {
+                var older = Fitting((await SearchAsync($"{chip} {CatalogProducts.Vibranium}", ct).ConfigureAwait(false)).Rows.Select(r => (r, 0)), platform);
+                if (Worth(older).Count > 0 || !RealtekLan.MayChangeLine(device, _today))
+                {
+                    return older;
+                }
+            }
+
+            return Fitting((await SearchIdAsync(chip, platform, ct).ConfigureAwait(false)).Rows.Select(r => (r, 0)), platform);
+        }
+        catch (SourceException ex)
+        {
+            _log?.Invoke($"The other drivers for {chip} were not looked at: {ex.Message}");
+            return [];
+        }
+    }
+
+    /// <summary>
+    /// Opens the newest packages for the chip of a wired Realtek adapter, until one fits the device. WHY one per version: all of
+    /// Realtek's updates with the same version hold the same INF (13 packages compared, 2026-12-24).
+    /// </summary>
+    private async Task LookInsideAsync(Lookup lookup, TargetPlatform platform, CancellationToken ct)
+    {
+        var best = lookup.Best(platform)?.Version;
+        foreach (var version in RealtekLan.WorthOpening(lookup.Device, lookup.ForTheChip.Select(r => r.Version), _today))
+        {
+            if (best is { } offered && version <= offered)
+            {
+                return;
+            }
+
+            var rows = lookup.ForTheChip.Where(r => r.Version == version && r.Data.SizeBytes is not > PackageInside.MaxPackageBytes).ToList();
+            await DescribeAsync(rows, ct).ConfigureAwait(false);
+
+            // WHY by the description: the same version is there for ARM64 too, and the search does not show which one a row is.
+            if (rows.Find(r => _descriptions.TryGetValue(r.Id, out var d) && d.Drivers.Any(x => x.Ids.ContainsKey(platform.Architecture))) is not { } row)
+            {
+                continue;
+            }
+
+            try
+            {
+                var inside = await InsideAsync(row, lookup.Device, platform, ct).ConfigureAwait(false);
+                lookup.Candidates.AddRange(inside.For(platform).Where(d => d.HardwareIds.Count > 0).Select(d => ToCandidate(d, row)).OfType<DriverCandidate>());
+            }
+            catch (SourceException ex)
+            {
+                _log?.Invoke($"No look inside {row.Data.Title}: {ex.Message}");
+                continue;
+            }
+
+            if (lookup.Best(platform) is { } found && Guid.Parse(found.Id) == row.Id)
+            {
+                return;
+            }
+        }
+    }
+
+    private async Task<DriverMetadata> InsideAsync(Row row, Device device, TargetPlatform platform, CancellationToken ct)
+    {
+        // WHY the board in the key: only this device's IDs are kept.
+        string key = $"{CacheKey(row.Id)}/inside/{device.HardwareIds[0]}";
+        if (_cache is not null && _cache.TryGet(key, out string json) && DriverMetadata.FromJson(json, row.Id) is { } saved)
+        {
+            return saved;
+        }
+
+        var download = await GetDownloadAsync(row.Id, ct).ConfigureAwait(false);
+        var inside = await _packages.ReadAsync(row.Id, row.Data.Title, download, device, platform, ct).ConfigureAwait(false);
+        _cache?.Set(key, inside.ToJson());
+        return inside;
     }
 
     /// <summary>
@@ -573,5 +675,6 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
     {
         _client.Dispose();
         _service.Dispose();
+        _packages.Dispose();
     }
 }

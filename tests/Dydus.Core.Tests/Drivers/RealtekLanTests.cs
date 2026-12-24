@@ -22,6 +22,8 @@ public sealed class RealtekLanTests
     [InlineData("10.76.1209.2025", RealtekLanFamily.Ndis, 76)]
     [InlineData("10.80.1003.2026", RealtekLanFamily.Ndis, 80)]
     [InlineData("1168.22.1118.2024", RealtekLanFamily.NetAdapterCx, 22)]
+    [InlineData("1125.33.50.909", RealtekLanFamily.NetAdapterCx, 33)]
+    [InlineData("1110.34.1007.2026", RealtekLanFamily.NetAdapterCx, 34)]
     public void InstalledLine_KnownShapes(string version, RealtekLanFamily family, int line)
     {
         Assert.Equal((family, line), RealtekLan.InstalledLine(version));
@@ -77,6 +79,61 @@ public sealed class RealtekLanTests
         var device = Lan("10.76.1209.2025", hardwareId, classGuid is null ? null : new Guid(classGuid));
 
         Assert.Empty(RealtekLan.Compare([device], _both));
+    }
+
+    private static readonly DateOnly _today = new(2026, 12, 24);
+
+    /// <summary>A device with a maker's driver (or, without "oem", with the one from Windows).</summary>
+    private static Device Installed(string? version, string date = "2025-12-24", string inf = "oem1.inf") => Lan(version) is var lan && version is null
+        ? lan
+        : lan with { Driver = new InstalledDriver { Version = version, Date = DateOnly.Parse(date, System.Globalization.CultureInfo.InvariantCulture), InfPath = inf } };
+
+    private static string[] Worth(Device device, params string[] listed) =>
+        [.. RealtekLan.WorthOpening(device, listed.Select(v => DriverVersion.ParseOrNull(v)!.Value), _today).Select(v => v.ToString())];
+
+    [Fact]
+    public void WorthOpening_StaysInTheDriversOwnLine_NewestFirst_NoMoreThanTwo()
+    {
+        string[] listed = ["1168.31.50.603", "1166.31.603.2026", "1168.31.603.2026", "10.80.407.2026", "1168.31.603.2026", "1168.30.508.2026", "1168.28.1224.2025"];
+
+        Assert.Equal(["1168.31.603.2026", "1168.31.50.603"], Worth(Installed("1168.28.1224.2025"), listed));
+        Assert.Equal(["10.80.407.2026"], Worth(Installed("10.50.511.2021", "2013-05-11"), listed));
+    }
+
+    /// <summary>An old driver whose line has nothing newer: that line has ended for the chip.</summary>
+    [Theory]
+    [InlineData("8.20.815.2013", "2013-08-15", "1168.31.603.2026")]
+    [InlineData("10.80.407.2026", "2026-04-07", null)]
+    [InlineData("10.80.407.2026", "2024-12-23", "1168.31.603.2026")]
+    [InlineData("10.80.407.2026", "2024-12-24", null)]
+    public void WorthOpening_AnotherLine_OnlyForAnOldDriverWithNothingNewerInItsOwn(string installed, string date, string? expected) =>
+        Assert.Equal(expected is null ? [] : [expected], Worth(Installed(installed, date), "1168.31.603.2026", "10.80.407.2026").Take(1));
+
+    [Fact]
+    public void WorthOpening_NoDriverOrTheOneFromWindows_TakesTheHighest()
+    {
+        Assert.Equal("1168.31.603.2026", Worth(Installed(null), "10.80.407.2026", "1168.31.603.2026")[0]);
+        Assert.Equal("1168.31.603.2026", Worth(Installed("10.40.1.1", inf: "rt640x64.inf"), "10.80.407.2026", "1168.31.603.2026")[0]);
+    }
+
+    [Fact]
+    public void WorthOpening_NothingNewer_OrAnUnknownInstalledDriver_OpensNothing()
+    {
+        Assert.Empty(Worth(Installed("1168.31.603.2026", "2013-01-01"), "1168.31.603.2026", "10.80.407.2026"));
+        Assert.Empty(Worth(Installed("not a version"), "1168.31.603.2026"));
+        Assert.Empty(Worth(Installed(null) with { DriverUnread = true }, "1168.31.603.2026"));
+    }
+
+    [Fact]
+    public void Wired_AndTheIdOfItsChip()
+    {
+        var wired = Lan("1168.28.1224.2025") with { CompatibleIds = [@"PCI\VEN_10EC&DEV_8168&REV_15", @"PCI\VEN_10EC&DEV_8168", @"PCI\VEN_10EC&CC_0200"] };
+        var wifi = Lan("6001.15.123.3") with { CompatibleIds = [@"PCI\VEN_10EC&DEV_B852", @"PCI\VEN_10EC&CC_0280"] };
+
+        Assert.True(RealtekLan.IsWired(wired));
+        Assert.False(RealtekLan.IsWired(wifi));
+        Assert.Equal(@"PCI\VEN_10EC&DEV_8168", RealtekLan.ChipId(wired));
+        Assert.Null(RealtekLan.ChipId(Lan("1168.28.1224.2025")));
     }
 
     [Fact]

@@ -100,8 +100,8 @@ public sealed record CheckRun(
     public AcerPack? AcerPack { get; init; }
 
     /// <summary>
-    /// Realtek LAN devices whose installed driver is older than the one Realtek lists. Only shown: Realtek's downloads
-    /// sit behind a captcha, so DYDUŚ can't fetch or install the driver.
+    /// Realtek LAN devices whose installed driver is older than the one Realtek lists, when no source offers a newer one. Only
+    /// shown: Realtek's downloads sit behind a captcha, so DYDUŚ can't fetch or install the driver.
     /// </summary>
     public IReadOnlyList<RealtekLanNote> RealtekLanNotes { get; init; } = [];
 
@@ -114,8 +114,8 @@ public sealed record CheckRun(
 
 /// <summary>
 /// The read-only update check: Windows Update, the PC maker's catalog, AMD's chipset package, the Microsoft Update Catalog
-/// and Realtek's page, all at the same time. Never downloads a driver package from them or installs anything (AMD's
-/// chipset package is the exception, it has to be read from its inside).
+/// and Realtek's page, all at the same time. Never installs anything, and downloads no driver package but
+/// two kinds that have to be read from their inside: AMD's chipset package, and a small one for a wired Realtek adapter.
 /// </summary>
 public static class UpdateChecker
 {
@@ -206,7 +206,9 @@ public static class UpdateChecker
         return new CheckRun(results, notes, wuaFailed, gpus, components)
         {
             AcerPack = fromDump ? null : acerPack,
-            RealtekLanNotes = realtekNotes,
+
+            // WHY not next to an offer: the catalog's driver goes in with one click; what Realtek has on top of it can be said after that.
+            RealtekLanNotes = [.. realtekNotes.Where(n => results.Any(r => r.Device == n.Device && r.Status != DeviceStatus.UpdateAvailable))],
 
             Offline = IsOffline(wuaFailed, makerAnswered, fromCatalog.Reach, Connectivity.MayHaveInternet),
         };

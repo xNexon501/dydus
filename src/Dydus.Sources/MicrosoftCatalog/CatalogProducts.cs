@@ -40,14 +40,17 @@ internal static partial class CatalogProducts
     };
 
     /// <summary>"Vibranium" is the 2004 (19041) servicing branch; 20H2-22H2 are updates of it.</summary>
-    private const int VibraniumBuild = 19041;
+    internal const int VibraniumBuild = 19041;
+
+    /// <summary>The word for it in the catalog's product names.</summary>
+    internal const string Vibranium = "Vibranium";
 
     // Newest first. "Common": what drivers for older hardware are published for. WHY no 26H2 here: no maker publishes for it
     // yet (asked for 12 devices, 2026-12-23), and the word would find nothing while "25H2 and later" has what fits.
     private static readonly (int Build, string Word, bool Common)[] _releaseWords =
     [
         (26200, "25H2", false), (26100, "24H2", false), (22621, "22H2", true), (22000, "21H2", false),
-        (VibraniumBuild, "Vibranium", true), (18362, "1903", false), (17763, "1809", false),
+        (VibraniumBuild, Vibranium, true), (18362, "1903", false), (17763, "1809", false),
     ];
 
     /// <summary>
@@ -77,7 +80,7 @@ internal static partial class CatalogProducts
 
     private static int? Map(string os, string version)
     {
-        if (version.Equals("Vibranium", StringComparison.OrdinalIgnoreCase))
+        if (version.Equals(Vibranium, StringComparison.OrdinalIgnoreCase))
         {
             return os.StartsWith("Windows 10", StringComparison.OrdinalIgnoreCase) ? VibraniumBuild : null;
         }
