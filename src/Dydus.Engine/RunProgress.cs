@@ -109,7 +109,6 @@ public sealed class RunProgress
 
     private readonly TimeProvider _time;
     private readonly long _startedAt;
-    private readonly bool _downloads;
     private readonly Dictionary<int, Item> _items = [];
     private readonly HashSet<Download> _files = [];
     private readonly Dictionary<string, Download> _byPackage = new(StringComparer.OrdinalIgnoreCase);
@@ -140,7 +139,7 @@ public sealed class RunProgress
         ArgumentNullException.ThrowIfNull(cards);
         _time = time ?? TimeProvider.System;
         _startedAt = _time.GetTimestamp();
-        _downloads = downloads;
+        Downloads = downloads;
         AddItems(0, plan);
         foreach (var card in cards)
         {
@@ -149,6 +148,9 @@ public sealed class RunProgress
             _cards[card.Check.Gpu.Device.InstanceId] = row;
         }
     }
+
+    /// <summary>False when the packages were here already, so nothing of the plan is downloaded.</summary>
+    public bool Downloads { get; }
 
     private TimeSpan Elapsed => _time.GetElapsedTime(_startedAt);
 
@@ -372,7 +374,7 @@ public sealed class RunProgress
             Download? file = null;
 
             // AMD's chipset package was downloaded and unpacked by the check.
-            if (_downloads && candidate is not null && !AmdChipset.IsFrom(candidate))
+            if (Downloads && candidate is not null && !AmdChipset.IsFrom(candidate))
             {
                 string package = $"{candidate.Source}|{candidate.Id}";
                 if (!_byPackage.TryGetValue(package, out file))

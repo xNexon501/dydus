@@ -353,7 +353,7 @@ public sealed partial class DriversPage
         // WHY the check of the button: after "Stop" the line says that the run is stopping.
         if (StopButton.IsEnabled || now.Phase == RunPhase.Ending)
         {
-            UpdateStatus.Text = RunText.Status(now, row => _items[row].Name);
+            UpdateStatus.Text = RunText.Status(now, row => _items[row].Name, _run.Downloads);
         }
     }
 

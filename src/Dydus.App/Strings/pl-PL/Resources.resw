@@ -150,6 +150,9 @@
   <data name="Update_Working" xml:space="preserve">
     <value>Pobieranie i sprawdzanie pakietów...</value>
   </data>
+  <data name="Update_Checking" xml:space="preserve">
+    <value>Sprawdzanie pakietów...</value>
+  </data>
   <data name="Update_Stopping" xml:space="preserve">
     <value>Zatrzymywanie po bieżącej instalacji...</value>
   </data>

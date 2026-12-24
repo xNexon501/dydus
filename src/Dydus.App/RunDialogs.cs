@@ -264,7 +264,8 @@ internal static class RunText
 
     /// <summary>What a run is doing, or what holds it up.</summary>
     /// <param name="nameOf">The name in a row of the run.</param>
-    public static string Status(RunNumbers now, Func<int, string> nameOf)
+    /// <param name="downloads">False when the packages come from a folder or an unpacked driver pack.</param>
+    public static string Status(RunNumbers now, Func<int, string> nameOf, bool downloads = true)
     {
         ArgumentNullException.ThrowIfNull(now);
         ArgumentNullException.ThrowIfNull(nameOf);
@@ -279,7 +280,7 @@ internal static class RunText
             RunPhase.WaitingForDevices => Strings.Get("Update_WaitingForDevices"),
             RunPhase.LookingForMore => Strings.Get("Update_LookingForMore"),
             RunPhase.Ending => Strings.Get("Update_Finishing"),
-            _ => Strings.Get("Update_Working"),
+            _ => Strings.Get(downloads ? "Update_Working" : "Update_Checking"),
         };
     }
 
