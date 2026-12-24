@@ -208,7 +208,7 @@ public static unsafe class DriverInstaller
         {
             WIN32_ERROR.ERROR_NO_MORE_ITEMS => new InstallAttempt(InstallOutcome.NotBetter, false, null),
             WIN32_ERROR.ERROR_NO_SUCH_DEVINST => new InstallAttempt(InstallOutcome.NoDevice, false, null),
-            _ => new InstallAttempt(InstallOutcome.Failed, reboot, new Win32Exception((int)error).Message + $" (0x{(uint)error:X8})"),
+            _ => new InstallAttempt(InstallOutcome.Failed, reboot, Text((int)error)),
         };
     }
 
@@ -235,8 +235,7 @@ public static unsafe class DriverInstaller
                 }
             }
 
-            int error = Marshal.GetLastPInvokeError();
-            return $"{new Win32Exception(error).Message} (0x{(uint)error:X8})";
+            return Text(Marshal.GetLastPInvokeError());
         }
         finally
         {
@@ -273,12 +272,13 @@ public static unsafe class DriverInstaller
                 return failure;
             }
 
-            foreach (var listed in drivers)
+            // WHY the best of them: one INF can list the device twice, for its exact board and for the chip in general, each with
+            // settings of its own, and the list comes in no documented order (seen with a Realtek network adapter: the first
+            // one was the general one).
+            var fitting = drivers.Where(d => d.Info.DriverVersion == wanted).ToList();
+            if (fitting.Count > 0)
             {
-                if (listed.Info.DriverVersion == wanted)
-                {
-                    return Install(set, device, listed.Info);
-                }
+                return Install(set, device, fitting.MinBy(d => d.Order).Info);
             }
 
             return new InstallAttempt(InstallOutcome.Failed, false, $"{Path.GetFileName(infPath)} has no driver {version} for this device");
@@ -571,7 +571,18 @@ public static unsafe class DriverInstaller
     private static InstallAttempt Fail(string call)
     {
         int error = Marshal.GetLastPInvokeError();
-        return new InstallAttempt(InstallOutcome.Failed, false, $"{call} failed: {new Win32Exception(error).Message} (0x{(uint)error:X8})");
+        return new InstallAttempt(InstallOutcome.Failed, false, $"{call} failed: {Text(error)}");
+    }
+
+    /// <summary>
+    /// What Windows says about an error of its driver setup, with the number. WHY changed first: those errors (0xE0000xxx) have no
+    /// text of their own, only the result code made of them has one (<c>HRESULT_FROM_SETUPAPI</c> in setupapi.h).
+    /// </summary>
+    internal static string Text(int error)
+    {
+        const uint SetupApi = 0xE0000000;
+        int withText = ((uint)error & SetupApi) == SetupApi ? unchecked((int)(0x800F0000 | ((uint)error & 0xFFFF))) : error;
+        return $"{new Win32Exception(withText).Message} (0x{(uint)error:X8})";
     }
 
     private static void RequireX64()

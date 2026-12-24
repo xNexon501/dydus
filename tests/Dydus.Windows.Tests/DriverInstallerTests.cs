@@ -10,6 +10,20 @@ public class DriverInstallerTests
         // 1.46.2024.221 as Windows stores it in SP_DRVINFO_DATA.DriverVersion.
         Assert.Equal(0x0001_002E_07E8_00DDUL, DriverInstaller.Pack(new DriverVersion(1, 46, 2024, 221)));
 
+    /// <summary>0xE0000248: the device is forbidden by a policy. Windows has no text under that number, only under 0x800F0248.</summary>
+    [Fact]
+    public void Text_AnErrorOfWindowsDriverSetup_HasWordsAndItsOwnNumber()
+    {
+        int blocked = unchecked((int)0xE0000248);
+
+        string text = DriverInstaller.Text(blocked);
+
+        Assert.EndsWith(" (0xE0000248)", text, StringComparison.Ordinal);
+        Assert.StartsWith(new System.ComponentModel.Win32Exception(unchecked((int)0x800F0248)).Message, text, StringComparison.Ordinal);
+        Assert.DoesNotContain(new System.ComponentModel.Win32Exception(blocked).Message, text, StringComparison.Ordinal);
+        Assert.EndsWith(" (0x00000005)", DriverInstaller.Text(5), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Matching_TakesHardwareAndCompatibleIds_InAnyCase()
     {
