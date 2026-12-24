@@ -54,7 +54,7 @@ public static class DriverRanker
         int? installedIndex = InstalledMatchIndex(device);
         var installedVersion = DriverVersion.ParseOrNull(device.Driver?.Version);
         var installedDate = device.Driver?.Date;
-        bool hasDriver = device.Driver is not null || device.DriverUnread;
+        bool hasDriver = device.Driver is not null;
 
         var offers = new List<DriverOffer>();
         var rejected = new List<RejectedCandidate>();
@@ -119,6 +119,12 @@ public static class DriverRanker
 
             // From here on the candidate fits the device and OS: if nothing is newer, the device is up to date.
             anyMatched = true;
+
+            // WHY nothing at all: with a part of the driver's data missing neither "newer" nor "there is a way back" is certain.
+            if (device.DriverUnread)
+            {
+                return (RejectReason.NotNewerVersion, null);
+            }
 
             if (installedIndex is { } current && index > current)
             {

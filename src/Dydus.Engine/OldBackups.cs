@@ -25,7 +25,7 @@ public static class OldBackups
                 DriverBackup.Delete(folder);
                 deleted++;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
             {
                 // It only takes space.
             }
@@ -42,20 +42,24 @@ public static class OldBackups
     internal static IReadOnlyList<string> Unused(InstallHistory history)
     {
         ArgumentNullException.ThrowIfNull(history);
-        var named = history.Entries.Where(e => e.BackupFolder is not null).ToList();
-        var needed = named.Where(e => MayNeed(history, e)).Select(e => e.BackupFolder!).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var named = history.Entries.Where(e => !string.IsNullOrWhiteSpace(e.BackupFolder)).ToList();
+        var needed = named.Where((e, i) => MayNeed(history, e, named.Skip(i + 1))).Select(e => e.BackupFolder!).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return [.. named.Select(e => e.BackupFolder!).Distinct(StringComparer.OrdinalIgnoreCase).Where(f => !needed.Contains(f))];
     }
 
-    private static bool MayNeed(InstallHistory history, HistoryEntry entry) => entry switch
+    /// <param name="later">The entries after it that name a copy.</param>
+    private static bool MayNeed(InstallHistory history, HistoryEntry entry, IEnumerable<HistoryEntry> later) => entry switch
     {
         // An option this version does not know was written by a newer DYDUŚ, which may still undo it.
         { Option: not null } => GpuOptionRun.OptionOf(entry) is null || GpuOptionRun.CanUndo(history, entry),
 
         // WHY kept although it can't be rolled back: Windows may have changed the driver before the install failed or was cut
-        // off, and then the copy is the way back by hand. WHY only the last one: each new attempt copies the same driver again.
+        // off, and then the copy is the way back by hand. WHY not when a later failed attempt copied the same driver: that one is enough.
         { Result: InstallResult.Failed } => Rollback.NewerChange(history, entry) is null
-            && history.Entries.Last(e => e.IsDriver && e.BackupFolder is not null && string.Equals(e.DeviceInstanceId, entry.DeviceInstanceId, StringComparison.OrdinalIgnoreCase)) == entry,
+            && !later.Any(e => e is { IsDriver: true, Result: InstallResult.Failed }
+                && string.Equals(e.DeviceInstanceId, entry.DeviceInstanceId, StringComparison.OrdinalIgnoreCase)
+                && e.Old.Version == entry.Old.Version
+                && string.Equals(e.Old.InfName, entry.Old.InfName, StringComparison.OrdinalIgnoreCase)),
         _ => Rollback.CanRollBack(history, entry),
     };
 }

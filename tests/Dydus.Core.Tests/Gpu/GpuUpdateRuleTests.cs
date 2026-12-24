@@ -90,6 +90,11 @@ public class GpuUpdateRuleTests
         // Right after DDU the card runs Microsoft Basic Display Adapter: the vendor's package is offered as an install.
         Assert.Equal(GpuUpdateState.NotInstalled, GpuUpdateRule.Evaluate(Amd(DevPcAmdRelease), Gpu(provider, "10.0.26100.1", "2006-06-21"), null));
         Assert.Equal(GpuUpdateState.NotInstalled, GpuUpdateRule.Evaluate(Nvidia("621.40"), Gpu(provider, "10.0.26100.1", "2006-06-21"), null));
+
+        // Windows did not say which driver it is.
+        var unread = Gpu(provider, "10.0.26100.1", "2006-06-21") with { DriverUnread = true };
+        Assert.Equal(GpuUpdateState.Unknown, GpuUpdateRule.Evaluate(Nvidia("621.40"), unread, null));
+        Assert.False(GpuUpdateRule.MayGetWithAnother(Nvidia("621.40"), unread, null));
     }
 
     [Theory]

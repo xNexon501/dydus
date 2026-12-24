@@ -38,6 +38,7 @@ internal sealed record LeftOutPart(AmdPart Part, string InfPath);
 /// <param name="MakerValue">The maker's value of a setting, for putting back a change made outside DYDUŚ; null deletes it.</param>
 /// <param name="RestoreService">Gives a part's disabled service its INF's start type back; true when a restart finishes it.</param>
 /// <param name="RestoreAutostart">Writes a part's autostart entry back from the backup folder.</param>
+/// <param name="KeepAutostart">Copies a part's saved autostart entry from one backup folder into another.</param>
 /// <param name="HasPhysX">Whether NVIDIA's PhysX is installed.</param>
 /// <param name="RemovePhysX">Uninstalls it with its own uninstaller; true when a restart finishes it.</param>
 /// <param name="HasBugReportTool">Whether AMD's report window is there.</param>
@@ -68,7 +69,8 @@ internal sealed record GpuOptionCalls(
     Func<AmdPart, bool>? AddDownloaded = null,
     Func<AmdAppState>? AppState = null,
     Func<bool>? RemoveApp = null,
-    Func<AmdAppResult>? InstallApp = null)
+    Func<AmdAppResult>? InstallApp = null,
+    Action<AmdPart, string, string>? KeepAutostart = null)
 {
     public static readonly GpuOptionCalls Windows = new(
         DeviceScanner.Scan,
@@ -89,7 +91,8 @@ internal sealed record GpuOptionCalls(
         AmdBugReportTool.Remove,
         AmdBugReportTool.Restore,
         AppState: AmdSoftware.Read,
-        RemoveApp: AmdSoftware.Uninstall);
+        RemoveApp: AmdSoftware.Uninstall,
+        KeepAutostart: PartAutostart.Keep);
 }
 
 /// <summary>
@@ -568,6 +571,13 @@ public static class GpuOptionRun
             {
                 calls.Save(Path.GetDirectoryName(infPath)!, id);
                 backup = id;
+
+                // WHY: a part that an earlier run took out has no autostart entry any more, and this entry is the one an undo reads.
+                if (LastChange(history.Current, part.Option, card.InstanceId)?.BackupFolder is { } earlier)
+                {
+                    calls.KeepAutostart?.Invoke(part, earlier, id);
+                }
+
                 if (calls.RemovePart(part, id))
                 {
                     (result, message) = (InstallResult.RebootRequired, Updater.RestartReason);

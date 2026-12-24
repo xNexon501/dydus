@@ -59,10 +59,13 @@ public class DriverRankerTests
     [Fact]
     public void AnUnreadDriver_IsNotNoDriver()
     {
-        var result = DriverRanker.Check(Ax210() with { Driver = null, DriverUnread = true }, _win11, [Candidate("24.70.0.3", "2026-09-01")]);
+        foreach (var device in new[] { Ax210() with { Driver = null }, Ax210() with { Driver = Ax210().Driver! with { InfPath = null } } })
+        {
+            var result = DriverRanker.Check(device with { DriverUnread = true }, _win11, [Candidate("24.70.0.3", "2026-09-01")]);
 
-        Assert.Null(result.Best);
-        Assert.Equal(RejectReason.NotNewerVersion, Assert.Single(result.Rejected).Reason);
+            Assert.Null(result.Best);
+            Assert.Equal(RejectReason.NotNewerVersion, Assert.Single(result.Rejected).Reason);
+        }
     }
 
     private static DriverCandidate FromSource(string source, string version = "24.70.0.3", bool makerPackage = false) =>

@@ -53,6 +53,12 @@ public static class GpuUpdateRule
         ArgumentNullException.ThrowIfNull(offer);
         ArgumentNullException.ThrowIfNull(device);
 
+        // WHY not "no driver": Windows did not say what the card has, and that may be a newer one or the PC maker's.
+        if (device.DriverUnread)
+        {
+            return GpuUpdateState.Unknown;
+        }
+
         if (HasNoVendorDriver(device) || device.Driver is not { } driver)
         {
             return GpuUpdateState.NotInstalled;
@@ -82,7 +88,7 @@ public static class GpuUpdateRule
     /// <param name="amdReleaseVersion">See <see cref="Evaluate"/>.</param>
     public static bool MayGetWithAnother(GpuDriverOffer offer, Device device, string? amdReleaseVersion) =>
         Evaluate(offer, device, amdReleaseVersion) is GpuUpdateState.UpdateAvailable or GpuUpdateState.NotInstalled
-        || (device.Driver is { } driver && IsVendorDriver(offer.Vendor, driver.Provider) && Compare(offer, driver, amdReleaseVersion) == 0);
+        || (!device.DriverUnread && device.Driver is { } driver && IsVendorDriver(offer.Vendor, driver.Provider) && Compare(offer, driver, amdReleaseVersion) == 0);
 
     /// <summary>The GPU has no driver, or only Windows' own basic one; its name is then Windows' name for that driver, not the card's.</summary>
     public static bool HasNoVendorDriver(Device device)

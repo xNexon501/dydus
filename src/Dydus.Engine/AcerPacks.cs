@@ -232,7 +232,7 @@ public static class AcerPacks
 
         // WHY chosen again from what was unpacked: the install chooses from exactly these files, so an offer shown
         // here is one the install can take (a file outside the unpacked folders shows up now, not at install).
-        var candidates = infs.Where(i => PackageCheck.CanBeTheDriver(i.Inf)).Select(i => i.AsCandidate(template, platform)).OfType<DriverCandidate>().ToList();
+        var drivers = infs.Where(i => PackageCheck.CanBeTheDriver(i.Inf)).ToList();
         var notes = new List<string>();
         var results = new List<DeviceResult>();
         foreach (var device in devices)
@@ -258,7 +258,7 @@ public static class AcerPacks
 
             // No usable offer: up to date or not in the pack, unless the pack has an update the rules refuse
             // (two INFs for the device, a file missing), which is shown as that device's error.
-            var check = DriverRanker.Check(device, platform, candidates);
+            var check = DriverRanker.Check(device, platform, drivers.Select(i => i.For(device).AsCandidate(template, platform)).OfType<DriverCandidate>());
             string why = first.Choice is null ? first.Reason ?? "no INF in the package is an update for this device"
                 : reason ?? $"{choice!.Inf.RelativePath} would be chosen instead of {first.Choice.Inf.RelativePath}";
             results.Add(check.Best is null && first.Choice is null

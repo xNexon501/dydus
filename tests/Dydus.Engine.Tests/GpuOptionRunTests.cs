@@ -154,7 +154,8 @@ public sealed class GpuOptionRunTests : IDisposable
 
             _app = AmdAppState.None;
             return _appNeedsRestart;
-        });
+        },
+        KeepAutostart: (part, from, to) => _calls.Add($"keep autostart of {from} {IsNewId(to)}"));
 
     /// <summary>The made-up maker's values: AMD's audio INF writes 10 s, a PC-wide value has none, Ansel is on.</summary>
     private Func<GpuSetting, GpuSettingValue, Device, uint?> _maker = (s, _, _) => s.Place switch
@@ -440,6 +441,19 @@ public sealed class GpuOptionRunTests : IDisposable
 
     private void RemoveParts(params GpuOption[] options) =>
         GpuOptionRun.RemoveParts(_devices[0], [.. options.Select(Part)], "Driver 1", _history, null, Calls(), Record);
+
+    /// <summary>The next driver update takes the part out again; its autostart entry is only in the first copy by then.</summary>
+    [Fact]
+    public void APartTakenOutAgain_TakesTheSavedAutostartEntryAlong()
+    {
+        RemoveParts(GpuOption.NoiseSuppressionOff);
+        string first = _recorded[0].BackupFolder!;
+        _calls.Clear();
+
+        RemoveParts(GpuOption.NoiseSuppressionOff);
+
+        Assert.Equal(["save part True", $"keep autostart of {first} True", $"remove {AmdPart.Of(GpuOption.NoiseSuppressionOff)!.InfName}"], _calls);
+    }
 
     [Fact]
     public void Parts_AreSavedBeforeTheyAreRemoved_OneFailureDoesNotStopTheOthers()

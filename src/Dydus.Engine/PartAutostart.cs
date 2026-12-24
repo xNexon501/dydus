@@ -60,6 +60,30 @@ internal static partial class PartAutostart
     }
 
     /// <summary>
+    /// Copies the entries saved in an earlier backup into the new one. What <see cref="Save"/> finds in Windows after that takes
+    /// their place. Best effort: without them only the autostart is missing after an undo.
+    /// </summary>
+    public static void Keep(AmdPart part, string from, string to)
+    {
+        if (part.Option != GpuOption.NoiseSuppressionOff)
+        {
+            return;
+        }
+
+        try
+        {
+            if (DriverBackup.OpenEntry(from) is { } earlier && DriverBackup.OpenEntry(to) is { } now && File.Exists(Path.Combine(earlier.FullName, FileName)))
+            {
+                File.Copy(Path.Combine(earlier.FullName, FileName), Path.Combine(now.FullName, FileName), overwrite: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            // As above.
+        }
+    }
+
+    /// <summary>
     /// After the part is gone: deletes the entries that point at a file that is not there any more, and the part's folder
     /// when it is empty. WHY only the saved entries: another user may have logged on since. WHY only empty and never with its content: whatever is still in it is not known to be the part's.
     /// </summary>

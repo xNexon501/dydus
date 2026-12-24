@@ -25,6 +25,11 @@ public static unsafe class DriverBackup
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentException.ThrowIfNullOrEmpty(entryId);
+        if (device.DriverUnread)
+        {
+            throw new IOException("Windows does not say which driver the device has, so it can't be saved");
+        }
+
         if (device.Driver?.InfPath is not { } inf || !inf.StartsWith("oem", StringComparison.OrdinalIgnoreCase))
         {
             return null;

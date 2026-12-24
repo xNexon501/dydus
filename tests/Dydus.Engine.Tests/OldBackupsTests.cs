@@ -58,6 +58,17 @@ public class OldBackupsTests
         Assert.Equal(["1", "2", "3"], Unused(before, first, second, Update("4", "2.0.0.0", "3.0.0.0")));
     }
 
+    /// <summary>The first attempt was recorded as failed although the driver went in: only its copy has the one from before.</summary>
+    [Theory]
+    [InlineData(InstallResult.Failed, new string[0])]
+    [InlineData(InstallResult.KeptCurrent, new[] { "2" })]
+    public void AFailedInstallThatChangedTheDriver_KeepsItsCopy(InstallResult second, string[] unused) =>
+        Assert.Equal(unused, Unused(Update("1", "1.0.0.0", "2.0.0.0", InstallResult.Failed), Update("2", "2.0.0.0", "3.0.0.0", second)));
+
+    [Fact]
+    public void AnEntryWithAnEmptyFolderName_IsNoFolder() =>
+        Assert.Empty(Unused(Update("1", "1.0.0.0", "2.0.0.0", backup: " "), Update("2", "2.0.0.0", "3.0.0.0")));
+
     /// <summary>Two cards with one driver share its copy, under the first one's entry ID.</summary>
     [Fact]
     public void ASharedCopy_StaysWhileOneOfTheDevicesNeedsIt()
