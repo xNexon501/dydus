@@ -221,9 +221,10 @@ public sealed class UpdaterRunTests : IDisposable
         Assert.StartsWith("C:\\backup\\", entry.BackupFolder, StringComparison.Ordinal);
         Assert.Equal(7L, entry.RestorePoint);
         Assert.Equal("1.0.0.0", entry.Old.Version);
+        Assert.Equal("Microsoft Windows Hardware Compatibility Publisher", entry.Signer);
         Assert.Equal(UpdateStop.Completed, outcome.Stop);
         Assert.Single(_history.Current.Entries);
-        Assert.Single(HistoryFile.OpenUnchecked(_history.Path).Current.Entries);
+        Assert.Equal(entry.Signer, Assert.Single(HistoryFile.OpenUnchecked(_history.Path).Current.Entries).Signer);
     }
 
     /// <summary>Windows' own log goes with the driver it is about, not with a later one that was never handed to Windows.</summary>

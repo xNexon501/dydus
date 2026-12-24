@@ -74,6 +74,10 @@ public sealed record HistoryOption(string Option, IReadOnlyList<HistoryValue> Va
 /// Only when a restart of Windows is needed: the mark of the Windows that ran then, so that the restart is noticed also
 /// when the clock was changed. Missing otherwise, and in files written before it existed.
 /// </param>
+/// <param name="Signer">
+/// Who signed the package, as its certificate says it: only when DYDUŚ checked that signature right before the install.
+/// Missing otherwise, and in files written before it existed.
+/// </param>
 public sealed record HistoryEntry(
     string Id,
     DateTimeOffset Time,
@@ -93,7 +97,8 @@ public sealed record HistoryEntry(
     string? Kind = null,
     bool? RestartNeeded = null,
     HistoryOption? Option = null,
-    string? Session = null)
+    string? Session = null,
+    string? Signer = null)
 {
     /// <summary>The entry is about the device's driver, not about an add-on or an option next to it.</summary>
     [JsonIgnore]

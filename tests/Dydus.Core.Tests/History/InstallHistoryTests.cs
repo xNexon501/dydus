@@ -35,7 +35,7 @@ public class InstallHistoryTests
     [Fact]
     public void RunKindAndRelease_AreKept_AndMissingInOlderFiles()
     {
-        var entry = Entry("a") with { Run = "a", Kind = "Network", New = new HistoryDriver("32.0.21045.29003", null, null, null, "26.11.2") };
+        var entry = Entry("a") with { Run = "a", Kind = "Network", Signer = "Microsoft Windows Hardware Compatibility Publisher", New = new HistoryDriver("32.0.21045.29003", null, null, null, "26.11.2") };
 
         Assert.Equal(entry, InstallHistory.Deserialize(InstallHistory.Empty.Add(entry).Serialize()).Entries[0]);
 
@@ -43,6 +43,7 @@ public class InstallHistoryTests
         Assert.DoesNotContain("\"run\"", older, StringComparison.Ordinal);
         Assert.DoesNotContain("\"kind\"", older, StringComparison.Ordinal);
         Assert.DoesNotContain("\"release\"", older, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"signer\"", older, StringComparison.Ordinal);
     }
 
     [Fact]

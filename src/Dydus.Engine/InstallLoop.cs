@@ -666,7 +666,7 @@ internal sealed class InstallLoop : IAsyncDisposable
         }
 
         HistoryEntry EntryOf(int i, InstallResult result, string? message) =>
-            Updater.Entry(_history, slots[i].Item.Device, i == 0 ? package.Offer : slots[i].Item.Best! with { Candidate = package.Offer.Candidate }, source, backups.ElementAtOrDefault(i), result, message, _point, ids[i]);
+            Updater.Entry(_history, slots[i].Item.Device, i == 0 ? package.Offer : slots[i].Item.Best! with { Candidate = package.Offer.Candidate }, source, backups.ElementAtOrDefault(i), result, message, _point, ids[i]) with { Signer = ExpectedSigner.MicrosoftWhql.CommonName };
 
         try
         {
@@ -839,7 +839,7 @@ internal sealed class InstallLoop : IAsyncDisposable
             problems.Add("restart Windows to finish the add-on that was installed");
         }
 
-        Record(slot, Updater.Entry(_history, check.Device, package.Offer, source, null, worst, WithNotes(null, problems), _point, addon: check.AddonNames));
+        Record(slot, Updater.Entry(_history, check.Device, package.Offer, source, null, worst, WithNotes(null, problems), _point, addon: check.AddonNames) with { Signer = ExpectedSigner.MicrosoftWhql.CommonName });
         _windowsLog = null;
     }
 

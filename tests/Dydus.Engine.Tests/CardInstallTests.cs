@@ -112,6 +112,7 @@ public sealed class CardInstallTests : IDisposable
             },
             calls ?? Calls(), null);
         Record(run.Others.Prepend(run.Card));
+        Assert.All(run.Others.Prepend(run.Card), e => Assert.Equal("NVIDIA Corporation", e.Signer));
         return run;
     }
 

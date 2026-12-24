@@ -48,7 +48,7 @@ internal static class NvidiaInstall
         var ids = new List<string>();
         IReadOnlyList<string?> backups = [];
         HistoryEntry EntryOf(int i, InstallResult result, string? message, Device? after = null) =>
-            GpuUpdater.Entry(history, cards[i], offer, result, message, point, backups.ElementAtOrDefault(i), ids.ElementAtOrDefault(i), after);
+            GpuUpdater.Entry(history, cards[i], offer, result, message, point, backups.ElementAtOrDefault(i), ids.ElementAtOrDefault(i), after) with { Signer = GpuUpdater.InstallerSigner(GpuVendor.Nvidia).CommonName };
         NvidiaRun All(InstallResult result, string? message, IReadOnlyList<Device>? now = null, bool timedOut = false) => new(
             EntryOf(0, result, message, After(now, card)),
             [.. Enumerable.Range(1, cards.Count - 1).Select(i => EntryOf(i, result, message, After(now, cards[i])))],

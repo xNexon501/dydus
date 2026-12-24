@@ -100,6 +100,19 @@ public sealed class RunLog
         }
     }
 
+    /// <summary>
+    /// The lines from number <paramref name="next"/> on (the first line ever added is number 0). WHY: a screen that shows a
+    /// running log adds what is new; taking the whole text again for each line made a long check slow and lost the selection.
+    /// </summary>
+    /// <returns>The lines, the number of the first one still kept, and the number the next line will get.</returns>
+    public (IReadOnlyList<string> Lines, int First, int Next) Since(int next)
+    {
+        lock (_lock)
+        {
+            return ([.. _lines.Skip(Math.Max(0, next - _dropped))], _dropped, _dropped + _lines.Count);
+        }
+    }
+
     /// <summary>Raised after a line was added, on the thread that added it.</summary>
     public event EventHandler? Changed;
 

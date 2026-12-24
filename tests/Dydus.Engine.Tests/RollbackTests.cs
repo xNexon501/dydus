@@ -333,7 +333,7 @@ public class RollbackTests
     [Fact]
     public void Entry_SwapsTheDriversAndKeepsNoBackupOrRestorePoint()
     {
-        var update = Entry("u1", InstallResult.Installed) with { BackupFolder = "C:\\backup\\u1", RestorePoint = 42 };
+        var update = Entry("u1", InstallResult.Installed) with { BackupFolder = "C:\\backup\\u1", RestorePoint = 42, Signer = "Somebody" };
         var time = new DateTimeOffset(2026, 12, 7, 12, 0, 0, TimeSpan.Zero);
 
         var rollback = Rollback.Entry(update, "r1", time, InstallResult.RolledBack, "restart Windows to finish", _old);
@@ -344,6 +344,7 @@ public class RollbackTests
         Assert.Equal(update.Old, rollback.New);
         Assert.Null(rollback.BackupFolder);
         Assert.Null(rollback.RestorePoint);
+        Assert.Null(rollback.Signer);
         Assert.Equal("rollback of u1", rollback.Source);
         Assert.Equal(InstallResult.RolledBack, rollback.Result);
         Assert.Equal("restart Windows to finish", rollback.Message);

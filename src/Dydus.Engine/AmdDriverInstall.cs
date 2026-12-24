@@ -386,7 +386,7 @@ internal static class AmdDriverInstall
         var ids = new List<string>();
         IReadOnlyList<string?> backups = [];
         HistoryEntry EntryOf(int i, InstallResult result, string? message) =>
-            Updater.Entry(history, devices[i], package.Offer, offer.Name, backups.ElementAtOrDefault(i), result, message, point, ids[i]);
+            Updater.Entry(history, devices[i], package.Offer, offer.Name, backups.ElementAtOrDefault(i), result, message, point, ids[i]) with { Signer = ExpectedSigner.MicrosoftWhql.CommonName };
         IReadOnlyList<HistoryEntry> All(InstallResult result, string? message) => [.. devices.Select((_, i) => EntryOf(i, result, message))];
 
         foreach (var device in devices)

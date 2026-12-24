@@ -345,6 +345,9 @@ public static class Rollback
         Result = result,
         Message = message,
         RestorePoint = null,
+
+        // WHY not the entry's: that is who signed the driver that goes out.
+        Signer = null,
     };
 
     /// <summary>The INF in the backup folder whose DriverVer is the old version (exactly one).</summary>
