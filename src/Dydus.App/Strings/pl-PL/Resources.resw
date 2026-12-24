@@ -993,6 +993,12 @@
   <data name="Cleanup_ReasonNotConnected" xml:space="preserve">
     <value>Tylko dla urządzenia, które nie jest podłączone: {0}</value>
   </data>
+  <data name="Cleanup_ReasonOlderForThisPc" xml:space="preserve">
+    <value>Starsza wersja: w magazynie sterowników jest wersja {0}. Obsługuje mniej sprzętu niż ta, ale wszystko, co ten komputer miał do tej pory.</value>
+  </data>
+  <data name="Cleanup_LastConnected" xml:space="preserve">
+    <value>{0} (ostatnio podłączone {1})</value>
+  </data>
   <data name="Cleanup_SizeUnknown" xml:space="preserve">
     <value>rozmiar nieznany</value>
   </data>

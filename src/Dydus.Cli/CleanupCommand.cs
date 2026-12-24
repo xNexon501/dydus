@@ -5,12 +5,12 @@ using Dydus.Windows;
 
 namespace Dydus.Cli;
 
-/// <summary><c>dydus cleanup [--not-connected] [--extensions]</c> lists old driver packages; with <c>--remove</c> it removes them.</summary>
+/// <summary><c>dydus cleanup [--not-connected] [--extensions] [--this-pc]</c> lists old driver packages; with <c>--remove</c> it removes them.</summary>
 internal static class CleanupCommand
 {
     public static async Task<int> RunAsync(string[] options)
     {
-        bool remove = false, notConnected = false, extensions = false, yes = false, skipRestorePoint = false;
+        bool remove = false, notConnected = false, extensions = false, thisPc = false, yes = false, skipRestorePoint = false;
         foreach (string option in options)
         {
             switch (option)
@@ -23,6 +23,9 @@ internal static class CleanupCommand
                     break;
                 case "--extensions":
                     extensions = true;
+                    break;
+                case "--this-pc":
+                    thisPc = true;
                     break;
                 case "--yes":
                     yes = true;
@@ -65,16 +68,22 @@ internal static class CleanupCommand
 
         var list = StoreCleaner.Find();
         var shown = list.Candidates
-            .Where(c => (notConnected || c.Reason == CleanupReason.OlderVersion) && (extensions || !c.IsExtension))
+            .Where(c => (extensions || !c.IsExtension) && c.Reason switch
+            {
+                CleanupReason.NotConnectedOnly => notConnected,
+                CleanupReason.OlderForThisPc => thisPc,
+                _ => true,
+            })
             .ToList();
         int hiddenNotConnected = notConnected ? 0 : list.Candidates.Count(c => c.Reason == CleanupReason.NotConnectedOnly);
         int hiddenExtensions = extensions ? 0 : list.Candidates.Count(c => c.IsExtension && c.Reason == CleanupReason.OlderVersion);
-        Print(list, shown, hiddenNotConnected, hiddenExtensions);
+        int hiddenThisPc = thisPc ? 0 : list.Candidates.Count(c => c.Reason == CleanupReason.OlderForThisPc);
+        Print(list, shown, hiddenNotConnected, hiddenExtensions, hiddenThisPc);
         if (!remove || shown.Count == 0)
         {
             if (!remove && shown.Count > 0)
             {
-                string again = string.Concat(notConnected ? " --not-connected" : "", extensions ? " --extensions" : "");
+                string again = string.Concat(notConnected ? " --not-connected" : "", extensions ? " --extensions" : "", thisPc ? " --this-pc" : "");
                 Console.WriteLine($"Remove them with 'dydus cleanup --remove{again}' in an administrator terminal.");
             }
 
@@ -133,7 +142,7 @@ internal static class CleanupCommand
         return outcome.Removals.All(r => r.Result == PackageRemovalResult.Removed) ? 0 : 3;
     }
 
-    private static void Print(CleanupList list, List<CleanupCandidate> shown, int hiddenNotConnected, int hiddenExtensions)
+    private static void Print(CleanupList list, List<CleanupCandidate> shown, int hiddenNotConnected, int hiddenExtensions, int hiddenThisPc)
     {
         foreach (var unread in list.Unread)
         {
@@ -154,7 +163,8 @@ internal static class CleanupCommand
             Console.WriteLine("    " + candidate.Reason switch
             {
                 CleanupReason.OlderVersion => $"older version, {candidate.Newer!.Inf.DriverVersion} is in the driver store ({candidate.Newer.PublishedName})",
-                _ => $"only for a device that is not connected: {string.Join(", ", candidate.NotConnectedDevices.Select(d => d.DisplayName).Distinct())}",
+                CleanupReason.OlderForThisPc => $"older version, {candidate.Newer!.Inf.DriverVersion} is in the driver store ({candidate.Newer.PublishedName}) and supports less hardware, but everything this PC has had",
+                _ => $"only for a device that is not connected: {string.Join(", ", candidate.NotConnectedNames().Select(d => d.Last is { } last ? $"{d.Name} (last connected {last.ToLocalTime():yyyy-MM-dd})" : d.Name))}",
             } + (candidate.IsExtension ? "; extension package, no device names it as applied (an undocumented Windows record)" : ""));
         }
 
@@ -166,6 +176,11 @@ internal static class CleanupCommand
         if (hiddenNotConnected > 0)
         {
             Console.WriteLine($"{hiddenNotConnected} more only for devices that are not connected: add --not-connected to list them.");
+        }
+
+        if (hiddenThisPc > 0)
+        {
+            Console.WriteLine($"{hiddenThisPc} older packages with hardware the newer version leaves out, none of which this PC has had: add --this-pc to list them.");
         }
 
         if (hiddenExtensions > 0)

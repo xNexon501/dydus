@@ -158,6 +158,7 @@ public static class DeviceScanner
             StatusFlags = statusFlags,
             ProblemCode = problemCode,
             IsHidden = hiddenByStatus || classInfo?.NoDisplayClass == true,
+            LastConnected = ReadLastConnected(set, data),
             Driver = ReadDriver(AboutDriver),
 
             // WHY: the only record of which extension INFs Windows applied (Windows 11; in the SDK's devpkey.h, no
@@ -169,6 +170,20 @@ public static class DeviceScanner
             // Last: the two above set it.
             DriverUnread = driverUnread,
         };
+    }
+
+    /// <summary>
+    /// The later of arrival and removal. WHY both: a device unplugged while the PC was off has no removal date (most of the
+    /// devices of the dev PC, 2026-12-24). Both properties are in the SDK's devpkey.h without a Microsoft Learn page;
+    /// <c>pnputil /enum-devices /properties</c> and Device Manager's Details tab show them.
+    /// </summary>
+    private static DateTimeOffset? ReadLastConnected(SafeHandle set, SP_DEVINFO_DATA data)
+    {
+        DateTimeOffset? time(DEVPROPKEY key) =>
+            ReadDeviceProperty(set, data, key, DEVPROPTYPE.DEVPROP_TYPE_FILETIME) is { } raw ? PropertyDecoder.DecodeFileTime(raw) : null;
+        var arrived = time(PInvoke.DEVPKEY_Device_LastArrivalDate);
+        var removed = time(PInvoke.DEVPKEY_Device_LastRemovalDate);
+        return arrived is null || removed > arrived ? removed : arrived;
     }
 
     private static InstalledDriver? ReadDriver(Func<DEVPROPKEY, DEVPROPTYPE, byte[]?> read)

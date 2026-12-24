@@ -25,13 +25,20 @@ public enum CleanupReason
     /// <summary>No device uses the package, and the store holds a newer version of it.</summary>
     OlderVersion,
 
+    /// <summary>
+    /// As <see cref="OlderVersion"/>, but the newer version leaves out some of the package's hardware, none of which this PC
+    /// knows. WHY apart: makers split a driver (AMD's older cards got a branch of their own), and the old package, often more
+    /// than 1 GB, would stay for good. Hardware put in later may be the kind that only the old one covers.
+    /// </summary>
+    OlderForThisPc,
+
     /// <summary>Only devices that are not connected use the package. They are uninstalled before it is removed.</summary>
     NotConnectedOnly,
 }
 
 /// <summary>
 /// A package that may be removed. <see cref="Newer"/> is the newest version in the store (for
-/// <see cref="CleanupReason.OlderVersion"/>); <see cref="NotConnectedDevices"/> are the devices that use it (for
+/// <see cref="CleanupReason.OlderVersion"/> and <see cref="CleanupReason.OlderForThisPc"/>); <see cref="NotConnectedDevices"/> are the devices that use it (for
 /// <see cref="CleanupReason.NotConnectedOnly"/>).
 /// </summary>
 public sealed record CleanupCandidate(
@@ -54,12 +61,19 @@ public sealed record CleanupCandidate(
             && Package.Inf.DriverDate == other.Package.Inf.DriverDate;
     }
 
+    /// <summary>
+    /// The names of <see cref="NotConnectedDevices"/>, each once, with the last time one of that name was connected (null when
+    /// Windows doesn't say): the same stick in three ports is three devices.
+    /// </summary>
+    public IEnumerable<(string Name, DateTimeOffset? Last)> NotConnectedNames() =>
+        NotConnectedDevices.GroupBy(d => d.DisplayName).Select(g => (g.Key, g.Max(d => d.LastConnected)));
+
     /// <summary>An extension INF (it adds to a device's driver and is never a device's own driver).</summary>
     public bool IsExtension => Package.Inf.ExtensionId is not null;
 
     /// <summary>
     /// Whether the package is chosen for removal unless the user picks otherwise. Not for a package used by devices
-    /// that are not connected (the user asks for those on purpose), and not for an extension INF: Windows 11 records
+    /// that are not connected (the user asks for those on purpose), not for one with hardware the newer version left out, and not for an extension INF: Windows 11 records
     /// the applied extension INFs in <c>DEVPKEY_Device_ExtendedConfigurationIds</c>, and extensions named there are
     /// never listed, but that property has no documentation page and older Windows versions lack it. Without it, a
     /// newer extension that is only staged in the store (not applied yet) makes the applied older one look unused.
@@ -147,6 +161,10 @@ public static partial class StoreCleanup
             {
                 result.Add(new CleanupCandidate(package, CleanupReason.OlderVersion, newest, []));
             }
+            else if (package.Inf.ExtensionId is null && NewestVersionForThisPc(package, removable, allDevices, platform) is { } newer)
+            {
+                result.Add(new CleanupCandidate(package, CleanupReason.OlderForThisPc, newer, []));
+            }
         }
 
         return [.. result
@@ -214,22 +232,40 @@ public static partial class StoreCleanup
     /// </summary>
     private static StorePackage? NewestVersionOf(StorePackage package, IReadOnlyList<StorePackage> packages, TargetPlatform platform)
     {
-        if (string.IsNullOrWhiteSpace(package.Inf.Provider))
-        {
-            return null;
-        }
-
         var olderIds = ModelIds(package.Inf, platform);
-        return packages
+        return NewerVersionsOf(package, packages).FirstOrDefault(p => ModelIds(p.Inf, platform).IsSupersetOf(olderIds));
+    }
+
+    /// <summary>
+    /// The newest version of the package's driver when, for every device this PC knows that the package matches, a newer
+    /// version matches it too; else null.
+    /// </summary>
+    private static StorePackage? NewestVersionForThisPc(StorePackage package, IReadOnlyList<StorePackage> packages, IReadOnlyList<Device> devices, TargetPlatform platform)
+    {
+        var newer = NewerVersionsOf(package, packages).ToList();
+        return newer.Count > 0 && CoverKnownDevices(newer, package, devices, platform) ? newer[0] : null;
+    }
+
+    /// <summary>The newer versions of the package's driver, newest first: same name, provider and class.</summary>
+    private static IEnumerable<StorePackage> NewerVersionsOf(StorePackage package, IReadOnlyList<StorePackage> packages) =>
+        string.IsNullOrWhiteSpace(package.Inf.Provider) ? [] : packages
             .Where(p => p.Inf.ExtensionId is null
                 && SameDriverName(p.OriginalName, package.OriginalName)
                 && string.Equals(p.Inf.Provider?.Trim(), package.Inf.Provider.Trim(), StringComparison.OrdinalIgnoreCase)
                 && SameClass(p.Inf, package.Inf)
-                && CompareVersionThenDate(p.Inf, package.Inf) > 0
-                && ModelIds(p.Inf, platform).IsSupersetOf(olderIds))
+                && CompareVersionThenDate(p.Inf, package.Inf) > 0)
             .OrderByDescending(p => p.Inf.DriverVersion)
-            .ThenByDescending(p => p.Inf.DriverDate)
-            .FirstOrDefault();
+            .ThenByDescending(p => p.Inf.DriverDate);
+
+    /// <summary>Whether every known device that <paramref name="older"/> matches is matched by one of <paramref name="newer"/> too.</summary>
+    private static bool CoverKnownDevices(IReadOnlyList<StorePackage> newer, StorePackage older, IReadOnlyList<Device> devices, TargetPlatform platform)
+    {
+        var olderIds = ModelIds(older.Inf, platform);
+        var newerIds = newer.Select(p => ModelIds(p.Inf, platform)).ToList();
+        return devices
+            .Select(d => d.HardwareIds.Concat(d.CompatibleIds).ToList())
+            .Where(ids => ids.Any(olderIds.Contains))
+            .All(ids => newerIds.Any(n => ids.Any(n.Contains)));
     }
 
     /// <summary>
@@ -248,28 +284,10 @@ public static partial class StoreCleanup
     {
         var newer = packages
             .Where(p => p.Inf.ExtensionId == package.Inf.ExtensionId && CompareDateThenVersion(p.Inf, package.Inf) > 0)
-            .Select(p => (Package: p, Ids: ModelIds(p.Inf, platform)))
-            .ToList();
-        if (newer.Count == 0)
-        {
-            return null;
-        }
-
-        var olderIds = ModelIds(package.Inf, platform);
-        foreach (var device in devices)
-        {
-            var deviceIds = device.HardwareIds.Concat(device.CompatibleIds).ToList();
-            if (deviceIds.Any(olderIds.Contains) && !newer.Any(n => deviceIds.Any(n.Ids.Contains)))
-            {
-                return null;
-            }
-        }
-
-        return newer
-            .Select(n => n.Package)
             .OrderByDescending(p => p.Inf.DriverDate)
             .ThenByDescending(p => p.Inf.DriverVersion)
-            .First();
+            .ToList();
+        return newer.Count > 0 && CoverKnownDevices(newer, package, devices, platform) ? newer[0] : null;
     }
 
     /// <summary>

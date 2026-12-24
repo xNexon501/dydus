@@ -22,7 +22,7 @@ public sealed partial class ToolsPage
     private bool _finding;
 
     private List<CleanupRow> VisibleCleanupRows =>
-        [.. _cleanupRows.Where(r => NotConnectedBox.IsChecked == true || r.Candidate.Reason == CleanupReason.OlderVersion)];
+        [.. _cleanupRows.Where(r => NotConnectedBox.IsChecked == true || r.Candidate.Reason != CleanupReason.NotConnectedOnly)];
 
     private void OnFindClick(object sender, RoutedEventArgs e)
     {

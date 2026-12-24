@@ -10,6 +10,7 @@ public class StoreCleanupTests
     private const string ExtensionClass = "{e2f84ce7-8efa-411c-aa69-97454ca4cb57}";
     private const string ExtensionA = "{6d5a1b0e-2c3f-4a7b-9e8d-1f2a3b4c5d6e}";
     private const string DeviceId = @"PCI\VEN_1234&DEV_0001";
+    private const string SecondId = @"PCI\VEN_1234&DEV_0002";
 
     private static readonly TargetPlatform _win11 = new("amd64", 10, 0, 26100);
 
@@ -210,14 +211,55 @@ public class StoreCleanupTests
         ]));
     }
 
-    [Fact]
-    public void NewerPackage_MustSupportAllHardwareOfTheOlder()
+    /// <summary>The newer version dropped the second device: the older package is the only driver for it.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ADroppedDeviceThisPcKnows_KeepsTheOlderPackage(bool connected)
     {
-        // The newer version dropped the second device: the older package is the only driver for it.
-        Assert.Empty(Find([
-            Package("oem1.inf", "1.0.0.0", ids: $@"{DeviceId}, PCI\VEN_1234&DEV_0002"),
-            Package("oem2.inf", "2.0.0.0"),
-        ]));
+        var dropped = DeviceUsing(null, SecondId, @"PCI\VEN_1234&DEV_0002\3&1&1");
+
+        Assert.Empty(Find(
+            [Package("oem1.inf", "1.0.0.0", ids: $"{DeviceId}, {SecondId}"), Package("oem2.inf", "2.0.0.0")],
+            connected ? [DeviceUsing("oem2.inf"), dropped] : [DeviceUsing("oem2.inf")],
+            connected ? [] : [dropped]));
+    }
+
+    [Fact]
+    public void ADroppedDeviceThisPcNeverHad_MakesTheOlderPackageACandidate_NotChosen()
+    {
+        var candidate = Assert.Single(Find(
+            [Package("oem1.inf", "1.0.0.0", ids: $"{DeviceId}, {SecondId}"), Package("oem2.inf", "2.0.0.0")],
+            present: [DeviceUsing("oem2.inf")]));
+
+        Assert.Equal(("oem1.inf", CleanupReason.OlderForThisPc, "oem2.inf"), (candidate.Package.PublishedName, candidate.Reason, candidate.Newer!.PublishedName));
+        Assert.False(candidate.ChosenByDefault);
+    }
+
+    /// <summary>A driver split in two: each part covers one device, and neither part is older than the other one's hardware.</summary>
+    [Fact]
+    public void ASplitDriver_OnlyThePackageFromBeforeTheSplitGoes()
+    {
+        var candidate = Assert.Single(Find(
+            [
+                Package("oem1.inf", "1.0.0.0", ids: $@"{DeviceId}, {SecondId}, PCI\VEN_1234&DEV_0003"),
+                Package("oem2.inf", "2.0.0.0"),
+                Package("oem3.inf", "3.0.0.0", ids: SecondId),
+            ],
+            present: [DeviceUsing("oem2.inf"), DeviceUsing("oem3.inf", SecondId, @"PCI\VEN_1234&DEV_0002\3&1&1")]));
+
+        Assert.Equal(("oem1.inf", CleanupReason.OlderForThisPc), (candidate.Package.PublishedName, candidate.Reason));
+    }
+
+    [Fact]
+    public void NotConnectedNames_EachOnce_WithTheLastTime()
+    {
+        var day = new DateTimeOffset(2026, 10, 6, 12, 0, 0, TimeSpan.Zero);
+        var stick = DeviceUsing("oem1.inf");
+        var candidate = new CleanupCandidate(Package("oem1.inf", "1.0.0.0"), CleanupReason.NotConnectedOnly, null,
+            [stick with { LastConnected = day }, stick with { LastConnected = day.AddDays(1) }, stick, stick with { FriendlyName = "Other" }]);
+
+        Assert.Equal([("Contoso Adapter", day.AddDays(1)), ("Other", null)], candidate.NotConnectedNames());
     }
 
     [Fact]
@@ -234,11 +276,13 @@ public class StoreCleanupTests
     [Fact]
     public void Newer_IsTheNewestThatSupportsAllHardware()
     {
-        var candidates = Find([
-            Package("oem1.inf", "1.0.0.0", ids: $@"{DeviceId}, PCI\VEN_1234&DEV_0002"),
-            Package("oem2.inf", "2.0.0.0", ids: $@"{DeviceId}, PCI\VEN_1234&DEV_0002"),
-            Package("oem3.inf", "3.0.0.0"),
-        ]);
+        var candidates = Find(
+            [
+                Package("oem1.inf", "1.0.0.0", ids: $@"{DeviceId}, PCI\VEN_1234&DEV_0002"),
+                Package("oem2.inf", "2.0.0.0", ids: $@"{DeviceId}, PCI\VEN_1234&DEV_0002"),
+                Package("oem3.inf", "3.0.0.0"),
+            ],
+            present: [DeviceUsing("oem3.inf"), DeviceUsing(null, SecondId, @"PCI\VEN_1234&DEV_0002\3&1&1")]);
 
         var candidate = Assert.Single(candidates);
         Assert.Equal("oem1.inf", candidate.Package.PublishedName);

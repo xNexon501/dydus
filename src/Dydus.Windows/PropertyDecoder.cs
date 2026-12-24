@@ -43,7 +43,11 @@ internal static class PropertyDecoder
     /// DEVPROP_TYPE_FILETIME. WHY UTC: the INF <c>DriverVer</c> date is stored as midnight UTC of that day,
     /// so converting to local time would shift it to the previous day west of Greenwich.
     /// </summary>
-    public static DateOnly? DecodeFileTimeDate(ReadOnlySpan<byte> raw)
+    public static DateOnly? DecodeFileTimeDate(ReadOnlySpan<byte> raw) =>
+        DecodeFileTime(raw) is { } time ? DateOnly.FromDateTime(time.UtcDateTime) : null;
+
+    /// <summary>DEVPROP_TYPE_FILETIME, a moment in UTC.</summary>
+    public static DateTimeOffset? DecodeFileTime(ReadOnlySpan<byte> raw)
     {
         if (raw.Length < sizeof(long))
         {
@@ -56,7 +60,7 @@ internal static class PropertyDecoder
             return null;
         }
 
-        return DateOnly.FromDateTime(DateTime.FromFileTimeUtc(ticks));
+        return new DateTimeOffset(DateTime.FromFileTimeUtc(ticks));
     }
 
     /// <summary>DEVPROP_TYPE_GUID.</summary>

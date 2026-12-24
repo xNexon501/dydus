@@ -62,6 +62,13 @@ public sealed record Device
     public bool DriverUnread { get; init; }
 
     /// <summary>
+    /// When the device was last seen by Windows; null when Windows doesn't say. Only of use for a device that is not
+    /// connected, and not in dumps: it says when the user had something plugged in.
+    /// </summary>
+    [JsonIgnore]
+    public DateTimeOffset? LastConnected { get; init; }
+
+    /// <summary>
     /// <c>DEVPKEY_Device_ExtendedConfigurationIds</c>: the extension INFs Windows applied to the device, one entry
     /// each, as <c>oem29.inf:USB\VID_1038&amp;PID_1722,DeviceExtension_Install,11/18/2025,1.0.17.0</c> (published INF
     /// name, the ID it matched, install section, date, version). Empty when none were applied, on Windows versions

@@ -994,6 +994,12 @@
   <data name="Cleanup_ReasonNotConnected" xml:space="preserve">
     <value>Only for a device that is not connected: {0}</value>
   </data>
+  <data name="Cleanup_ReasonOlderForThisPc" xml:space="preserve">
+    <value>Older version: version {0} is in the driver store. It supports less hardware than this one, but everything this PC has had so far.</value>
+  </data>
+  <data name="Cleanup_LastConnected" xml:space="preserve">
+    <value>{0} (last connected {1})</value>
+  </data>
   <data name="Cleanup_SizeUnknown" xml:space="preserve">
     <value>size unknown</value>
   </data>

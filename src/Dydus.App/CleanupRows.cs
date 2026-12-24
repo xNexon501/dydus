@@ -16,9 +16,13 @@ public sealed class CleanupRow
 
         Selected = candidate.ChosenByDefault;
         Name = NameOf(package);
-        Reason = candidate.Reason == CleanupReason.OlderVersion
-            ? Strings.Format("Cleanup_ReasonOlder", candidate.Newer!.Inf.DriverVersion?.ToString() ?? "")
-            : Strings.Format("Cleanup_ReasonNotConnected", string.Join(", ", candidate.NotConnectedDevices.Select(d => d.DisplayName).Distinct()));
+        Reason = candidate.Reason switch
+        {
+            CleanupReason.OlderVersion => Strings.Format("Cleanup_ReasonOlder", candidate.Newer!.Inf.DriverVersion?.ToString() ?? ""),
+            CleanupReason.OlderForThisPc => Strings.Format("Cleanup_ReasonOlderForThisPc", candidate.Newer!.Inf.DriverVersion?.ToString() ?? ""),
+            _ => Strings.Format("Cleanup_ReasonNotConnected", string.Join(", ", candidate.NotConnectedNames().Select(d =>
+                d.Last is { } last ? Strings.Format("Cleanup_LastConnected", d.Name, last.ToLocalTime().ToString("d", CultureInfo.CurrentCulture)) : d.Name))),
+        };
         if (candidate.IsExtension)
         {
             Reason += " " + Strings.Get("Cleanup_ExtensionNote");
