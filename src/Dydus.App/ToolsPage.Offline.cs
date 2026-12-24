@@ -422,7 +422,7 @@ public sealed partial class ToolsPage
         _offlineRows = [.. run.Results
             .Where(r => r.Status == DeviceStatus.UpdateAvailable && r.Check?.Best is not null)
             .Select(r => new OfflineRow(r.Check!, SoftwareComponents.IsComponent(r.Device) ? SoftwareComponents.Owner(r.Device, devices.GetValueOrDefault) : null))
-            .Concat(offline.Cards.Where(c => c.HasUpdate).Select(c => new OfflineRow(c)))
+            .Concat(offline.Cards.Where(c => c.HasUpdate && GpuChecker.CanTickInScan(c, run.Gpus)).Select(c => new OfflineRow(c)))
             .OrderBy(r => !r.IsNetwork)
             .ThenBy(r => r.Card is null)
             .ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase)];
@@ -463,9 +463,16 @@ public sealed partial class ToolsPage
         OfflineNetworkBar.IsOpen = noDriver.Count > 0;
 
         // WHY said: without the row nobody would know that the card's driver is missing in the folder.
-        bool oldList = GpuChecker.NeedsNewList(offline.List);
-        OfflineCardBar.Message = Strings.Get(oldList ? "Offline_CardOldList" : "Offline_CardFailed");
-        OfflineCardBar.IsOpen = oldList || offline.Cards.Any(c => c.Error is not null);
+        List<string> cardNotes =
+        [
+            .. GpuChecker.NeedsNewList(offline.List) ? [Strings.Get("Offline_CardOldList")] : Array.Empty<string>(),
+            .. offline.Cards.Any(c => c.Error is not null) ? [Strings.Get("Offline_CardFailed")] : Array.Empty<string>(),
+
+            // WHY already here: they could not go in from the folder, and each has about 1 GB.
+            .. offline.Cards.Any(c => c.HasUpdate && !GpuChecker.CanTickInScan(c, run.Gpus)) ? [Strings.Get("Card_NotTogether")] : Array.Empty<string>(),
+        ];
+        OfflineCardBar.Message = string.Join(" ", cardNotes);
+        OfflineCardBar.IsOpen = cardNotes.Count > 0;
 
         if (_offlineRows.Count == 0)
         {

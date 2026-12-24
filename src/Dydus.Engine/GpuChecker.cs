@@ -366,7 +366,7 @@ public static class GpuChecker
     /// </summary>
     /// <param name="checks">The cards as they were checked.</param>
     /// <param name="installed">The checks the run went by; each takes the place of the one in <paramref name="checks"/>.</param>
-    /// <param name="entries">What came of the run.</param>
+    /// <param name="entries">What came of the run, or of a rollback.</param>
     /// <param name="now">The devices after it; null when they can't be read, then the entries alone say what was installed.</param>
     public static IReadOnlyList<GpuCheck> AfterRun(IReadOnlyList<GpuCheck> checks, IReadOnlyList<GpuCheck> installed, IReadOnlyList<HistoryEntry> entries, IReadOnlyList<Device>? now, InstallHistory history)
     {
@@ -413,6 +413,7 @@ public static class GpuChecker
                 AmdReleaseVersion = check.Gpu.Vendor == GpuVendor.Amd ? check.Offer!.InternalBuild : null,
             },
             InstallResult.KeptCurrent => next with { State = GpuUpdateState.NotAnUpdateForThisCard, EarlierAttempt = entry },
+            InstallResult.RolledBack => Again(check, device, history),
             _ => next,
         };
     }

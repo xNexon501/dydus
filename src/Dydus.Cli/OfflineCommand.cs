@@ -119,7 +119,7 @@ internal static class OfflineCommand
         Console.Error.WriteLine($"Device list of {list.System.SystemManufacturer} {list.System.SystemProductName}, saved {list.CreatedUtc.ToLocalTime():yyyy-MM-dd HH:mm}.");
         var check = await CheckCommand.CheckAsync(list, platform, fromDump: true, history: null, log, ct).ConfigureAwait(false);
         bool incomplete = UpdateCommand.PrintCheckGaps(check, cardsToo: true);
-        IReadOnlyList<GpuCheck> cards = [];
+        List<GpuCheck> cards = [];
         if (!networkOnly)
         {
             Console.Error.WriteLine("Asking the graphics card makers...");
@@ -136,7 +136,7 @@ internal static class OfflineCommand
                 incomplete = true;
             }
 
-            cards = [.. all.Where(c => c.HasUpdate)];
+            cards = UpdateCommand.TogetherOnly([.. all.Where(c => c.HasUpdate)], check);
         }
 
         var network = networkOnly

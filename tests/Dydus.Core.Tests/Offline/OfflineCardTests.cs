@@ -90,6 +90,15 @@ public class OfflineCardTests
         Assert.False(card.IsFor(Gpu(@"PCI\VEN_10DE&DEV_2685&SUBSYS_16F110DE&REV_A1")));
     }
 
+    [Theory]
+    [InlineData("GeForce Game Ready Driver", "GeForce Game Ready Driver 621.47")]
+    [InlineData("GeForce Game Ready Driver 621.47", "GeForce Game Ready Driver 621.47")]
+    [InlineData("GeForce Game Ready Driver 655.10 (621.47)", "NVIDIA graphics driver 621.47")]
+    [InlineData("Line one\nline two", "NVIDIA graphics driver 621.47")]
+    [InlineData("", "NVIDIA graphics driver 621.47")]
+    public void TheTitle_NeverPromisesAnotherVersion(string title, string name) =>
+        Assert.Equal(name, (Card() with { Title = title }).ToOffer().Name);
+
     [Fact]
     public void EverythingThatIsNotOneInstallerOfAKnownMaker_IsRefused()
     {

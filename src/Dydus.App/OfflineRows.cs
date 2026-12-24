@@ -115,7 +115,9 @@ public sealed partial class OfflineRow : FolderRow
         Selected = true;
         Name = GpuRow.CardName(card.Gpu);
         var (old, @new) = GpuRow.VersionPair(card);
-        Versions = Strings.Format("Confirm_Item", old, @new, offer.DownloadFrom);
+
+        // WHY not the installer's host: AMD's is "www2.ati.com", which says nothing to most people.
+        Versions = Strings.Format("Confirm_Item", old, @new, offer.Package is null ? GpuRow.VendorName(offer.Vendor) : offer.DownloadFrom);
         Details = Join(offer.Title, offer.Date.ToString("d", CultureInfo.CurrentCulture));
         Size = SizeText(offer.SizeBytes);
     }

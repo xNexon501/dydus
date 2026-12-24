@@ -451,13 +451,18 @@ public static class OfflineDrivers
                 return null;
             }
 
-            if (OfflineCards.WithCards(Cards[i], wanted.Cards.Select(c => c.Card)) is { } more)
+            var kept = OfflineCards.WithCards(Cards[i], wanted.Cards.Select(c => c.Card)) ?? Cards[i];
+            if (kept != Cards[i] || i < Cards.Count - 1)
             {
-                WriteManifest(Folder, List, Packages, [.. Cards.Select((c, n) => n == i ? more : c)]);
-                Cards[i] = more;
+                // WHY to the end: the last entry for a card is the one that gets installed, and the maker offers this one now (it took
+                // a newer release back).
+                List<OfflineCard> cards = [.. Cards.Where((_, n) => n != i), kept];
+                WriteManifest(Folder, List, Packages, cards);
+                Cards.RemoveAt(i);
+                Cards.Add(kept);
             }
 
-            return Cards[i].Folder;
+            return kept.Folder;
         }
 
         private void Write(string added, List<OfflinePackage> packages, List<OfflineCard> cards)
@@ -729,14 +734,14 @@ public static class OfflineDrivers
         return manifest.Packages.Any(p => SamePackage(p.Candidate, candidate));
     }
 
-    /// <summary>Whether <paramref name="manifest"/> already holds the graphics driver of <paramref name="check"/> for its card.</summary>
+    /// <summary>Whether <paramref name="manifest"/> already holds the graphics driver of <paramref name="check"/> for its card, as the one to install.</summary>
     public static bool HasCard(OfflineManifest manifest, GpuCheck check)
     {
         ArgumentNullException.ThrowIfNull(manifest);
         ArgumentNullException.ThrowIfNull(check);
         return check.Offer is { } offer && (offer.Package is { } package
             ? HasPackage(manifest, package.Candidate)
-            : manifest.Cards.Any(c => OfflineCards.IsSame(c, offer) && c.IsFor(check.Gpu)));
+            : manifest.Cards.LastOrDefault(c => c.IsFor(check.Gpu)) is { } last && OfflineCards.IsSame(last, offer));
     }
 
     /// <summary>The same package of the same source, whatever the device it was downloaded for.</summary>

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Dydus.Core.Hardware;
 using Dydus.Core.Inf;
 
@@ -10,9 +11,10 @@ namespace Dydus.Core.Gpu;
 /// </summary>
 public static class NvidiaPackage
 {
+    /// <param name="card">With the driver it has now.</param>
     /// <param name="infs">The package's display INFs (<see cref="NvidiaPcf.InfFolder"/>), each with its file name.</param>
     /// <param name="version">The promised release, e.g. <c>621.47</c>.</param>
-    /// <returns>Null when every INF with a driver for the card is of that release; otherwise what is wrong.</returns>
+    /// <returns>Null when every INF with a driver for the card is of that release and not older than its driver; otherwise what is wrong.</returns>
     public static string? Mismatch(Device card, IEnumerable<(string Name, DriverInf Inf)> infs, TargetPlatform platform, string version)
     {
         var (_, matched) = NvidiaPcf.Match(card, infs, platform);
@@ -27,6 +29,13 @@ public static class NvidiaPackage
             if (release?.ToString() != version)
             {
                 return $"the NVIDIA package is release {release?.ToString() ?? "?"} ({name}), not {version}";
+            }
+
+            // WHY the date from the INF too: a higher number on an older date is an old branch that must not replace a newer driver
+            // (GpuUpdateRule), and the date the folder's manifest names is not signed by anyone.
+            if (!GpuUpdateRule.HasNoVendorDriver(card) && inf.DriverDate < card.Driver!.Date)
+            {
+                return string.Create(CultureInfo.InvariantCulture, $"the NVIDIA package is from {inf.DriverDate:yyyy-MM-dd}, older than the card's driver ({card.Driver.Date:yyyy-MM-dd})");
             }
         }
 

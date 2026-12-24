@@ -576,11 +576,17 @@ public sealed partial class DriversPage
             return;
         }
 
+        var history = entries.Aggregate(results.History, (all, entry) => all?.Add(entry));
+        if (CardsOfFolder(results) is { } cards && history is not null)
+        {
+            _folder = _folder! with { Cards = GpuChecker.AfterRun(cards, [], entries, now, history) };
+        }
+
         _results = results with
         {
             Run = RunAftermath.Apply(results.Run, entries, now),
             Dump = results.Dump with { Devices = now ?? results.Dump.Devices },
-            History = entries.Aggregate(results.History, (history, entry) => history?.Add(entry)),
+            History = history,
         };
         BuildList(CurrentTicks());
         if (ResultsPanel.Visibility == Visibility.Visible)
@@ -641,9 +647,9 @@ public sealed partial class DriversPage
             .GroupBy(e => e.DeviceInstanceId, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.Last(), StringComparer.OrdinalIgnoreCase);
         _ticksAfterRun = CurrentTicks().Where(t => !failed.ContainsKey(t.Key)).ToDictionary(StringComparer.OrdinalIgnoreCase);
-        if (_folder is { Cards: { } cards } && results.Source == ResultSource.Folder)
+        if (CardsOfFolder(results) is { } cards)
         {
-            _folder = _folder with { Cards = GpuChecker.AfterRun(cards, [], entries, now, history) };
+            _folder = _folder! with { Cards = GpuChecker.AfterRun(cards, [], entries, now, history) };
         }
 
         _results = results with

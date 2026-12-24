@@ -423,11 +423,14 @@ public sealed partial class DriversPage
 
             if (inFolder is not null && (!check!.HasUpdate || !GpuChecker.CanTickInScan(check, results.Run.Gpus)))
             {
-                (check.State == GpuUpdateState.UpToDate ? rows[ResultGroup.UpToDate] : elsewhere).Add(new ActionRow
+                bool problem = GpuRow.HasProblem(check.Gpu.Device);
+                bool current = check.State == GpuUpdateState.UpToDate;
+                bad += problem ? 1 : 0;
+                (current && !problem ? rows[ResultGroup.UpToDate] : elsewhere).Add(new ActionRow
                 {
                     Name = GpuRow.CardName(check.Gpu),
                     Glyph = KindIcons.Of(DeviceKind.Graphics),
-                    Text = check.HasUpdate ? Strings.Get("Card_NotTogether") : check.State == GpuUpdateState.UpToDate ? "" : GpuRow.StateText(check),
+                    Text = check.HasUpdate ? Strings.Get("Card_NotTogether") : !current ? GpuRow.StateText(check) : problem ? Strings.Get("Card_Problem") : OlderBack(check.Gpu.Device),
                     Versions = GpuRow.VersionOf(check),
                     Tip = parts,
                 });
@@ -570,6 +573,13 @@ public sealed partial class DriversPage
     {
         if (!_updating)
         {
+            // A card of an offline folder got a driver on the Graphics card tab: the folder's one is compared again.
+            if (_results is { History: { } known } results && CardsOfFolder(results) is { } cards && Graphics?.History is { } newer && newer.Entries.Count > known.Entries.Count)
+            {
+                _folder = _folder! with { Cards = GpuChecker.AfterRun(cards, [], [.. newer.Entries.Skip(known.Entries.Count)], now: null, newer) };
+                _results = results with { History = newer };
+            }
+
             BuildList(CurrentTicks());
             FillSummary();
         }

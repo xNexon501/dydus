@@ -82,6 +82,17 @@ public sealed record OfflineCard
         };
     }
 
+    /// <summary>
+    /// The title, when no number is in it but the version. WHY: it is in the question the user agrees to, and a folder that somebody
+    /// changed must not promise another version there than the one that goes in.
+    /// </summary>
+    private string PlainTitle()
+    {
+        string rest = Title.Replace(Version, "", StringComparison.Ordinal);
+        return Title.Length is > 0 and <= 100 && !rest.Any(c => char.IsDigit(c) || char.IsControl(c)) ? Title
+            : Vendor == GpuVendor.Nvidia ? "NVIDIA graphics driver" : "AMD graphics driver";
+    }
+
     /// <summary>The maker's offer again; its address only names where the file came from.</summary>
     /// <exception cref="InvalidDataException">The maker, version, date or address can't be used.</exception>
     public GpuDriverOffer ToOffer()
@@ -111,7 +122,7 @@ public sealed record OfflineCard
         {
             Vendor = Vendor,
             Channel = Channel,
-            Title = Title,
+            Title = PlainTitle(),
             Version = Version,
             InternalBuild = InternalBuild,
             Date = date,

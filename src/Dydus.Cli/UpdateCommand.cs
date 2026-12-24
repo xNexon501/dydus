@@ -327,10 +327,8 @@ internal static class UpdateCommand
         IReadOnlyList<GpuCheck>? folderCards = null)
     {
         bool incomplete = PrintCheckGaps(check, cardsToo: folderCards is not null);
-        IReadOnlyList<CardPlan> cards = [.. (folderCards ?? [])
-            .Where(c => c.HasUpdate && GpuChecker.CanTickInScan(c, check.Gpus)
-                && (options.DeviceIds is null || options.DeviceIds.Contains(c.Gpu.Device.InstanceId, StringComparer.OrdinalIgnoreCase)))
-            .Select(c => new CardPlan(c, settings.OptionsFor(c.Gpu.Vendor)))];
+        var chosenCards = (folderCards ?? []).Where(c => c.HasUpdate && (options.DeviceIds is null || options.DeviceIds.Contains(c.Gpu.Device.InstanceId, StringComparer.OrdinalIgnoreCase)));
+        IReadOnlyList<CardPlan> cards = [.. TogetherOnly([.. chosenCards], check).Select(c => new CardPlan(c, settings.OptionsFor(c.Gpu.Vendor)))];
         var plan = UpdatePlanner.Plan(check, dump.Devices, options.DeviceIds, settings, options.OnlyMissing);
         List<string> unknown = [.. plan.UnknownIds.Except(cards.Select(c => c.Check.Gpu.Device.InstanceId), StringComparer.OrdinalIgnoreCase)];
         foreach (string id in unknown)
@@ -396,6 +394,18 @@ internal static class UpdateCommand
             default:
                 return Finish(outcome.Entries, options.Json, outcome.AllSucceeded ? 0 : 3, outcome.RebootRequired);
         }
+    }
+
+    /// <summary>The cards that can go in with the others of a run (<see cref="GpuChecker.CanTickInScan"/>); says which ones can't.</summary>
+    internal static List<GpuCheck> TogetherOnly(List<GpuCheck> cards, CheckRun check)
+    {
+        var apart = cards.Where(c => !GpuChecker.CanTickInScan(c, check.Gpus)).ToList();
+        if (apart.Count > 0)
+        {
+            Console.Error.WriteLine($"Skipped {string.Join(", ", apart.Select(c => c.Gpu.Device.DisplayName))}: NVIDIA cards that need different drivers can't share a run. Install them one by one with 'dydus gpu update' when there is internet.");
+        }
+
+        return [.. cards.Except(apart)];
     }
 
     private static void PrintProgress(UpdateEvent e)

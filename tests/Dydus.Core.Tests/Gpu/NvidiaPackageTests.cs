@@ -47,6 +47,24 @@ public class NvidiaPackageTests
         Assert.Contains("621.47", problem, StringComparison.Ordinal);
     }
 
+    /// <summary>The INFs here are from 2026-12-01.</summary>
+    [Theory]
+    [InlineData("NVIDIA", "2026-12-02", false)]
+    [InlineData("NVIDIA", "2026-12-01", true)]
+    [InlineData("NVIDIA", null, true)]
+    [InlineData("Microsoft", "2026-12-24", true)]
+    public void AHigherNumberFromAnOlderBranch_IsRefusedByItsOwnDate(string provider, string? installed, bool passes)
+    {
+        var card = new Device
+        {
+            InstanceId = Board + @"\4&1",
+            HardwareIds = [Board, Chip],
+            Driver = new InstalledDriver { Provider = provider, Version = "32.0.15.8200", Date = installed is null ? null : DateOnly.ParseExact(installed, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) },
+        };
+
+        Assert.Equal(passes, NvidiaPackage.Mismatch(card, [("nv_dispi.inf", Inf("32.0.16.2147", Chip))], _win11, "621.47") is null);
+    }
+
     [Fact]
     public void AVersionThatIsNoNvidiaRelease_IsRefused() =>
         Assert.NotNull(Mismatch("621.47", ("nv_dispi.inf", Inf("32.0.16.12147", Chip))));

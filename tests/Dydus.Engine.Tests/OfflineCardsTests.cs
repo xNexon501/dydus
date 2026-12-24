@@ -1,6 +1,7 @@
 using Dydus.Core.Drivers;
 using Dydus.Core.Gpu;
 using Dydus.Core.Hardware;
+using Dydus.Core.History;
 using Dydus.Core.Inf;
 using Dydus.Core.Offline;
 
@@ -94,6 +95,22 @@ public class OfflineCardsTests
 
         Assert.True(check.NotChecked);
         Assert.Null(check.State);
+    }
+
+    /// <summary>The way back in the History tab: the folder's release is an update again, and its row says that it was rolled back.</summary>
+    [Fact]
+    public void ACardThatWasRolledBack_IsComparedAgain()
+    {
+        var offer = _amd with { Vendor = GpuVendor.Nvidia, Channel = GpuChannel.GameReady, Title = "GeForce Game Ready Driver", Version = "621.47", InternalBuild = null, DownloadUrl = new Uri("https://us.download.nvidia.com/a.exe") };
+        var check = Assert.Single(CheckFolder(Gpu(NvidiaId, "NVIDIA", "32.0.16.2147"), offer));
+        var before = Gpu(NvidiaId, "NVIDIA", "32.0.15.6636").Device;
+        var history = InstallHistory.Empty;
+        var entry = new HistoryEntry("2", DateTimeOffset.UnixEpoch, before.InstanceId, "GPU", NvidiaId, new HistoryDriver("32.0.16.2147", null, null, null), new HistoryDriver("32.0.15.6636", null, "NVIDIA", null), null, Rollback.SourcePrefix + "1", InstallResult.RolledBack, null, null);
+
+        var after = Assert.Single(GpuChecker.AfterRun([check], [], [entry], [before], history));
+
+        Assert.False(check.HasUpdate);
+        Assert.True(after.HasUpdate);
     }
 
     /// <summary>Also proves that no maker is asked: there is no network in these tests.</summary>

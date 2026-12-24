@@ -379,4 +379,40 @@ public sealed class OfflineDriversTests : IDisposable
         await Assert.ThrowsAsync<ArgumentException>(
             () => Updater.RunAsync([], [new CardPlan(foreign, [])], check, _win11, null!, new UpdateOptions(), null, null, TestContext.Current.CancellationToken));
     }
+
+    /// <summary>NVIDIA took 622.10 back: the row must not say "already in the folder" while the other PC would get 622.10.</summary>
+    [Fact]
+    public void HasCard_LooksAtTheOneThatWouldBeInstalled()
+    {
+        var card = Nvidia();
+        var files = new[] { new OfflineFile("a.exe", new string('a', 64), 1) };
+        var old = OfflineCard.From(_release, card, "packages/1", files);
+        var withdrawn = OfflineCard.From(_release with { Version = "622.10", DownloadUrl = new Uri("https://us.download.nvidia.com/Windows/622.10/a.exe") }, card, "packages/2", files);
+        var offered = new GpuCheck(card, GpuChannel.GameReady, _release, GpuUpdateState.UpdateAvailable, null, null);
+        OfflineManifest Manifest(params OfflineCard[] cards) => new() { SchemaVersion = 2, CreatedUtc = _listCreated, ToolVersion = "0.9.2", ListCreatedUtc = _listCreated, Packages = [], Cards = cards };
+
+        Assert.False(OfflineDrivers.HasCard(Manifest(old, withdrawn), offered));
+        Assert.True(OfflineDrivers.HasCard(Manifest(withdrawn, old), offered));
+    }
+
+    [Fact]
+    public async Task Download_OfAReleaseThatIsThereAlready_MakesItTheOneToInstall()
+    {
+        var card = Nvidia();
+        string folder = FolderWithCard(card);
+        var list = List();
+        var there = OfflineDrivers.ReadManifest(folder)!.Cards[0];
+        var withdrawn = there with { Folder = "packages/2", Version = "622.10", DownloadUrl = "https://us.download.nvidia.com/Windows/622.10/a.exe" };
+        OfflineDrivers.WriteManifest(folder, list, [], [there, withdrawn]);
+        File.WriteAllText(Path.Combine(folder, OfflineFolder.ListFile), DumpSerializer.Serialize(list));
+        var second = Nvidia("00001043");
+        GpuCheck Offered(GpuDevice gpu) => new(gpu, GpuChannel.GameReady, _release, GpuUpdateState.UpdateAvailable, null, null);
+
+        var outcome = await OfflineDrivers.DownloadAsync(folder, list, [], [Offered(card), Offered(second)], _win11, 1, null, null, TestContext.Current.CancellationToken);
+
+        Assert.All(outcome.Entries, e => Assert.Equal((OfflineSaveResult.AlreadyInFolder, there.Folder), (e.Result, e.Folder)));
+        var cards = OfflineDrivers.ReadManifest(folder)!.Cards;
+        Assert.Equal(["622.10", "621.47"], cards.Select(c => c.Version));
+        Assert.True(cards[1].IsFor(card) && cards[1].IsFor(second));
+    }
 }
