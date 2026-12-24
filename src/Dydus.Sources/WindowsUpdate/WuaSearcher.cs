@@ -37,18 +37,22 @@ internal static class WuaSearcher
             return done.TryAdd(Take(update.Identity.UpdateID) ?? "", true);
         }
 
-        try
+        // WHY offline first: the check has just asked Windows Update, and its answer is still on the PC; asking again takes
+        // up to half a minute.
+        foreach (bool online in (bool[])[false, true])
         {
-            // WHY offline first: the check has just asked Windows Update, and its answer is still on the PC; asking again takes
-            // up to half a minute.
-            await RunAsync(() => Search(criteria, online: false, Mark), cancellationToken).ConfigureAwait(false);
-            if (done.Count < updateIds.Count)
+            try
             {
-                await RunAsync(() => Search(criteria, online: true, Mark), cancellationToken).ConfigureAwait(false);
+                await RunAsync(() => Search(criteria, online, Mark), cancellationToken).ConfigureAwait(false);
             }
-        }
-        catch (SourceException) when (!done.IsEmpty)
-        {
+            catch (SourceException) when (!online || !done.IsEmpty)
+            {
+            }
+
+            if (done.Count >= updateIds.Count)
+            {
+                break;
+            }
         }
 
         return [.. done.Keys];
