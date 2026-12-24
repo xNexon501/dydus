@@ -11,6 +11,7 @@ public class PackageFolderNameTests
     [InlineData(null, "Urz\u0105dzenie d\u017awi\u0119kowe", "packages/3-Urzadzenie-dzwiekowe")]
     [InlineData(null, @"..\..\Windows: a/b?", "packages/3-Windows-a-b")]
     [InlineData(null, "USB 3.", "packages/3-USB-3")]
+    [InlineData(null, "Cut in half \ud83d", "packages/3-Cut-in-half")]
     [InlineData(null, "\u8a2d\u5099", "packages/3")]
     [InlineData("Network", "\u8a2d\u5099", "packages/3-Network")]
     [InlineData(null, "", "packages/3")]

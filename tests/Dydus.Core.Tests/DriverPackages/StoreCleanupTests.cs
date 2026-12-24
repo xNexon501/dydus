@@ -251,6 +251,27 @@ public class StoreCleanupTests
         Assert.Equal(("oem1.inf", CleanupReason.OlderForThisPc), (candidate.Package.PublishedName, candidate.Reason));
     }
 
+    /// <summary>
+    /// The newest version dropped a device that is not connected, and only the one between supports it. That one is on the list for
+    /// not connected devices: with both ticked the device would have no driver left.
+    /// </summary>
+    [Fact]
+    public void ADroppedDeviceWhoseOnlyOtherPackageMayGoToo_KeepsTheOlderPackage()
+    {
+        var unplugged = DeviceUsing("oem2.inf", SecondId, @"PCI\VEN_1234&DEV_0002\3&1&1");
+
+        var candidate = Assert.Single(Find(
+            [
+                Package("oem1.inf", "1.0.0.0", ids: $@"{DeviceId}, {SecondId}, PCI\VEN_1234&DEV_0003"),
+                Package("oem2.inf", "2.0.0.0", ids: SecondId),
+                Package("oem3.inf", "3.0.0.0"),
+            ],
+            present: [DeviceUsing("oem3.inf")],
+            notPresent: [unplugged]));
+
+        Assert.Equal(("oem2.inf", CleanupReason.NotConnectedOnly), (candidate.Package.PublishedName, candidate.Reason));
+    }
+
     [Fact]
     public void NotConnectedNames_EachOnce_WithTheLastTime()
     {

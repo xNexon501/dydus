@@ -1728,6 +1728,9 @@ Wgraj na pendrive też DYDUŚ (wersję portable), żeby uruchomić go na obu kom
   <data name="Backup_Copying" xml:space="preserve">
     <value>Zapisywanie {0} z {1}: {2}</value>
   </data>
+  <data name="Backup_ReadingBack" xml:space="preserve">
+    <value>Sprawdzanie zapisu na nośniku: {0} z {1}</value>
+  </data>
   <data name="Backup_SaveFailed" xml:space="preserve">
     <value>Nie udało się zapisać kopii: {0}</value>
   </data>

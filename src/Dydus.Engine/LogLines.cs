@@ -65,6 +65,7 @@ public static class LogLines
         BackupChecking c => $"[{c.Index + 1}/{c.Count}] Checking the signature of {c.Item.Package.OriginalName} ({c.Item.Devices[0].DisplayName})...",
         BackupCopying c => $"[{c.Index + 1}/{c.Count}] Saving {c.Item.Package.OriginalName} ({c.Item.Devices[0].DisplayName})...",
         BackupEntryDone d => $"[{d.Index + 1}] {Saved(d.Entry)}",
+        BackupReadingBack { Index: 0 } r => $"Reading {r.Count} drivers back from the drive...",
         _ => null,
     };
 

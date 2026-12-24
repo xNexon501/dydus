@@ -148,7 +148,7 @@ internal static class OfflineCommand
         if (plan.Items.Count + cards.Count == 0)
         {
             Console.WriteLine(incomplete ? "Nothing to download among the devices that could be checked." : "Nothing to download.");
-            return 0;
+            return incomplete ? 3 : 0;
         }
 
         Console.WriteLine("Will download and verify, then save to the folder:");
@@ -189,7 +189,7 @@ internal static class OfflineCommand
             Console.WriteLine("Next, on the PC without internet: dydus offline install <the same folder>");
         }
 
-        return outcome.Cancelled ? 130 : outcome.Entries.All(e => e.Result is OfflineSaveResult.Saved or OfflineSaveResult.AlreadyInFolder or OfflineSaveResult.NotAnUpdate) ? 0 : 3;
+        return outcome.Cancelled ? 130 : outcome.Entries.All(e => e.Result is OfflineSaveResult.Saved or OfflineSaveResult.AlreadyInFolder or OfflineSaveResult.NotAnUpdate) && !incomplete ? 0 : 3;
     }
 
     private static Task<int> InstallAsync(string folder, UpdateCommand.RunOptions options, CancellationToken ct) =>

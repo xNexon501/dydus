@@ -156,6 +156,36 @@ public sealed class ReinstallBackupTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(Picked, "packages", "1")));
     }
 
+    /// <summary>A stick with less room than it says: the last driver was written over the first one, which was fine right after it was written.</summary>
+    [Fact]
+    public void Save_ReadsEverythingBackAfterTheLastDriver()
+    {
+        int written = 0;
+        (string, long) ReadBack(string path)
+        {
+            written = Math.Max(written, Directory.GetDirectories(Path.Combine(Picked, "DYDUS-backup-2026-12-11", "packages")).Length);
+            byte[] bytes = path.Contains("1-Network", StringComparison.Ordinal) ? [1] : File.ReadAllBytes(path);
+            return (Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)), bytes.Length);
+        }
+
+        Assert.Throws<IOException>(() => ReinstallBackup.Save(Picked, [LanItem(), CodecItem()], "", null, _win11, _today, ReadUnsigned, null, TestContext.Current.CancellationToken, ReadBack));
+
+        Assert.Equal(2, written);
+        Assert.False(Directory.Exists(Path.Combine(Picked, "DYDUS-backup-2026-12-11")));
+    }
+
+    [Fact]
+    public void NetworkFolder_NamesEveryNetworkDriver_TheConnectedOnesFirst()
+    {
+        var usb = new BackupItem(Store("oem4.inf", "rtusb", NetClass, LanId, "10.50.0.1"), [Lan() with { FriendlyName = "A USB adapter" }], false, []);
+        var wifi = new BackupItem(Store("oem5.inf", "wifi", NetClass, LanId, "23.0.0.1"), [Lan() with { FriendlyName = "Wi-Fi" }], true, []);
+
+        var outcome = Save([usb, CodecItem(), LanItem(), wifi]);
+
+        Assert.Equal(Path.Combine(outcome.Folder!, "packages", "1-Network-Realtek-2.5GbE") + ", 2-Network-Wi-Fi, 3-Network-A-USB-adapter", outcome.NetworkFolder);
+        Assert.Null(Save([CodecItem()]).NetworkFolder);
+    }
+
     [Fact]
     public void Save_Again_MakesANewFolderNextToTheEarlierOne()
     {

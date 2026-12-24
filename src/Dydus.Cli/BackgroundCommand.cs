@@ -26,7 +26,7 @@ internal static class BackgroundCommand
             or InvalidDataException or System.Text.Json.JsonException or TimeoutException)
         {
             Console.Error.WriteLine($"Error: {ex.Message}");
-            return 1;
+            return 3;
         }
     }
 

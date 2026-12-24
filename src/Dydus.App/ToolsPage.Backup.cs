@@ -119,8 +119,8 @@ public sealed partial class ToolsPage
         {
             await RunStepAsync(BackupStatus, Strings.Get("Backup_Saving"), stoppable: true, async ct =>
             {
-                // Every driver is checked first, then copied: two steps of the bar each.
-                BackupStatus.ShowProgress(0, rows.Count * 2);
+                // Every driver is checked first, then copied, then read back: three steps of the bar each.
+                BackupStatus.ShowProgress(0, rows.Count * 3);
                 var progress = new Progress<UpdateEvent>(ev =>
                 {
                     if (LogLines.Event(ev) is { } line)
@@ -158,11 +158,15 @@ public sealed partial class ToolsPage
         {
             case BackupChecking c:
                 BackupStatus.BusyText = Strings.Format("Backup_Checking", c.Index + 1, c.Count);
-                BackupStatus.ShowProgress(c.Index, c.Count * 2);
+                BackupStatus.ShowProgress(c.Index, c.Count * 3);
                 break;
             case BackupCopying c:
                 BackupStatus.BusyText = Strings.Format("Backup_Copying", c.Index + 1, c.Count, rows[c.Index].Name);
-                BackupStatus.ShowProgress(c.Count + c.Index, c.Count * 2);
+                BackupStatus.ShowProgress(c.Count + c.Index, c.Count * 3);
+                break;
+            case BackupReadingBack r:
+                BackupStatus.BusyText = Strings.Format("Backup_ReadingBack", r.Index + 1, r.Count);
+                BackupStatus.ShowProgress((r.Count * 2) + r.Index, r.Count * 3);
                 break;
             case BackupEntryDone d:
                 ShowBackupEntry(rows[d.Index], d.Entry);

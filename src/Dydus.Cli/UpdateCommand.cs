@@ -350,7 +350,7 @@ internal static class UpdateCommand
         {
             PrintIgnored(plan.Ignored);
             Console.WriteLine(incomplete ? "Nothing to install among the devices that could be checked." : "Nothing to install.");
-            return unknown.Count > 0 || plan.Skipped.Count > 0 ? 1 : 0;
+            return unknown.Count > 0 || plan.Skipped.Count > 0 ? 1 : incomplete ? 3 : 0;
         }
 
         PrintPlan(plan.Items, cards, folderCards ?? [], plan.ManualOnlyAvailable, options.DeviceIds is null);
@@ -392,7 +392,7 @@ internal static class UpdateCommand
                 Console.Error.WriteLine("Cancelled. Nothing more will be installed.");
                 return 130;
             default:
-                return Finish(outcome.Entries, options.Json, outcome.AllSucceeded ? 0 : 3, outcome.RebootRequired);
+                return Finish(outcome.Entries, options.Json, outcome.AllSucceeded && !incomplete ? 0 : 3, outcome.RebootRequired);
         }
     }
 

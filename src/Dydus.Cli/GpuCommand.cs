@@ -153,7 +153,8 @@ internal static class GpuCommand
         if (withUpdate.Count == 0)
         {
             Console.WriteLine(deviceId is null ? "No graphics driver updates." : $"No graphics driver update for device '{deviceId}'.");
-            return deviceId is null ? 0 : 1;
+            return checks.Any(c => c.Error is not null && (deviceId is null || string.Equals(c.Gpu.Device.InstanceId, deviceId, StringComparison.OrdinalIgnoreCase))) ? 3
+                : deviceId is null ? 0 : 1;
         }
 
         // WHY one GPU per run: each vendor installer runs on its own, takes long and may need a restart; two in one

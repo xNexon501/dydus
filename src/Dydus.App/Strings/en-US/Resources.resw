@@ -1728,6 +1728,9 @@ Put DYDUŚ (the portable version) on the stick too, so you can run it on both PC
   <data name="Backup_Copying" xml:space="preserve">
     <value>Saving {0} of {1}: {2}</value>
   </data>
+  <data name="Backup_ReadingBack" xml:space="preserve">
+    <value>Reading back from the drive: {0} of {1}</value>
+  </data>
   <data name="Backup_SaveFailed" xml:space="preserve">
     <value>The backup could not be saved: {0}</value>
   </data>

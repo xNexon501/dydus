@@ -128,7 +128,7 @@ internal static class BackupCommand
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or PackageVerificationException)
         {
             Console.Error.WriteLine($"Error: the drivers could not be saved in {picked}: {ex.Message}");
-            return 2;
+            return 3;
         }
 
         if (outcome.Cancelled)
@@ -208,7 +208,7 @@ internal static class BackupCommand
 
     private static void Print(UpdateEvent e)
     {
-        if (e is BackupChecking or BackupCopying or BackupEntryDone)
+        if (e is BackupChecking or BackupCopying or BackupEntryDone or BackupReadingBack { Index: 0 })
         {
             Console.Error.WriteLine(LogLines.Event(e));
         }

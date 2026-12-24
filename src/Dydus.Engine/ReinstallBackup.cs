@@ -18,6 +18,9 @@ public sealed record BackupChecking(int Index, int Count, BackupItem Item) : Upd
 /// <summary>A checked driver is being copied into the backup folder.</summary>
 public sealed record BackupCopying(int Index, int Count, BackupItem Item) : UpdateEvent;
 
+/// <summary>Everything is written; the drivers in the backup are read back from the drive one by one.</summary>
+public sealed record BackupReadingBack(int Index, int Count, BackupItem Item) : UpdateEvent;
+
 /// <summary>A driver is in the backup folder, or will not be; <paramref name="Entry"/> says which.</summary>
 public sealed record BackupEntryDone(int Index, BackupSaveEntry Entry) : UpdateEvent;
 
@@ -39,10 +42,15 @@ public sealed record BackupSaveEntry(BackupItem Item, BackupPackage? Saved, stri
 /// <param name="Entries">One per chosen driver, in the order given; empty when cancelled.</param>
 public sealed record BackupSaveOutcome(string? Folder, IReadOnlyList<BackupSaveEntry> Entries, bool Cancelled)
 {
-    /// <summary>The folder of the first network driver, for Windows' setup when it finds no network; null without one.</summary>
-    public string? NetworkFolder => Folder is not null && Entries.Select(e => e.Saved).FirstOrDefault(s => s?.NetworkAdapter == true) is { } saved
-        ? PackageFolder.PathIn(Folder, saved.Folder)
-        : null;
+    /// <summary>
+    /// The folders of the network drivers, for Windows' setup when it finds no network: the first one with its whole path, the
+    /// others by name; null without any. WHY not only the first: a laptop has a wired and a wireless adapter, and only the user knows
+    /// which one is needed.
+    /// </summary>
+    public string? NetworkFolder => Folder is not null
+        && Entries.Select(e => e.Saved).OfType<BackupPackage>().Where(s => s.NetworkAdapter).Select(s => s.Folder).OrderBy(PackageFolderName.NumberOf).ToList() is [var first, .. var others]
+            ? string.Join(", ", others.Select(o => o[(o.LastIndexOf('/') + 1)..]).Prepend(PackageFolder.PathIn(Folder, first)))
+            : null;
 }
 
 /// <summary>A package of a backup that can't be used, and why (its INF is missing or damaged).</summary>
@@ -164,6 +172,7 @@ public static class ReinstallBackup
     }
 
     /// <param name="read">Reads and verifies a driver store package (<see cref="ReadStored"/>); a test seam.</param>
+    /// <param name="readBack">See <see cref="PackageFolder.ReadBack"/>.</param>
     internal static BackupSaveOutcome Save(
         string picked,
         IReadOnlyList<BackupItem> chosen,
@@ -173,7 +182,8 @@ public static class ReinstallBackup
         DateOnly today,
         Func<StorePackage, StoredPackage> read,
         IProgress<UpdateEvent>? progress,
-        CancellationToken ct)
+        CancellationToken ct,
+        Func<string, (string Sha256, long Bytes)>? readBack = null)
     {
         var entries = new BackupSaveEntry[chosen.Count];
         var ready = new List<(int Index, StoredPackage Driver, DriverCandidate Candidate, List<StoredPackage> Addons, List<BackupAddonProblem> Problems)>();
@@ -218,18 +228,19 @@ public static class ReinstallBackup
             folder = CreateFolder(parent, today);
             int number = 0;
 
-            // WHY network drivers first: they get the lowest numbers, where a person looks for them in Windows' setup.
-            foreach (var (index, driver, candidate, addons, problems) in ready.OrderByDescending(r => IsNetwork(chosen[r.Index])))
+            // WHY network drivers first: they get the lowest numbers, where a person looks for them in Windows' setup. WHY the connected
+            // ones before the others: those are what the PC goes online with.
+            foreach (var (index, driver, candidate, addons, problems) in ready.OrderByDescending(r => IsNetwork(chosen[r.Index])).ThenByDescending(r => chosen[r.Index].Connected))
             {
                 var item = chosen[index];
                 progress?.Report(new BackupCopying(index, chosen.Count, item));
                 string own = NextFolder(IsNetwork(item) ? PackageFolder.NetworkLabel : null, item.Devices[0].DisplayName, driver);
-                var files = PackageFolder.Write(folder, own, driver.Files, ct);
+                var files = PackageFolder.Write(folder, own, driver.Files, ct, readBackNow: false);
                 var savedAddons = new List<BackupAddon>(addons.Count);
                 foreach (var addon in addons)
                 {
                     string addonFolder = NextFolder("Addon", Path.GetFileNameWithoutExtension(addon.Inf.RelativePath), addon);
-                    savedAddons.Add(new BackupAddon { Folder = addonFolder, Inf = addon.Inf.RelativePath, Files = PackageFolder.Write(folder, addonFolder, addon.Files, ct) });
+                    savedAddons.Add(new BackupAddon { Folder = addonFolder, Inf = addon.Inf.RelativePath, Files = PackageFolder.Write(folder, addonFolder, addon.Files, ct, readBackNow: false) });
                 }
 
                 var saved = new BackupPackage
@@ -244,6 +255,19 @@ public static class ReinstallBackup
                 };
                 entries[index] = new BackupSaveEntry(item, saved, null, problems);
                 progress?.Report(new BackupEntryDone(index, entries[index]));
+            }
+
+            // WHY only when everything is written: a stick with less room than it says writes the later files over the first ones.
+            var written = entries.Where(e => e.Saved is not null).ToList();
+            for (int i = 0; i < written.Count; i++)
+            {
+                progress?.Report(new BackupReadingBack(i, written.Count, written[i].Item));
+                var saved = written[i].Saved!;
+                PackageFolder.ReadBack(folder, saved.Folder, saved.Files, ct, readBack);
+                foreach (var addon in saved.Addons)
+                {
+                    PackageFolder.ReadBack(folder, addon.Folder, addon.Files, ct, readBack);
+                }
             }
 
             WriteManifest(folder, readme, new BackupManifest

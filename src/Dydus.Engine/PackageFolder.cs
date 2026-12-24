@@ -81,6 +81,7 @@ internal static class PackageFolder
     /// Copies a package's files into the new folder <paramref name="relativeFolder"/> under <paramref name="folder"/>,
     /// hashing each as it goes, and reads the copy back once. A copy that fails halfway is removed again.
     /// </summary>
+    /// <param name="readBackNow">False when the caller calls <see cref="ReadBack"/> itself, once everything is written.</param>
     /// <param name="readBack">For tests; null = <see cref="UncachedFile"/>.</param>
     /// <exception cref="IOException">A file could not be written, or reads back differently.</exception>
     internal static List<OfflineFile> Write(
@@ -88,9 +89,9 @@ internal static class PackageFolder
         string relativeFolder,
         IReadOnlyList<(string Source, string Relative)> files,
         CancellationToken ct,
+        bool readBackNow = true,
         Func<string, (string Sha256, long Bytes)>? readBack = null)
     {
-        readBack ??= path => UncachedFile.Hash(ShellUser.RunForChosenFile(() => UncachedFile.Open(path)), ct);
         RequireSafeNames(relativeFolder, files);
         string target = PathIn(folder, relativeFolder);
         var written = new List<OfflineFile>(files.Count);
@@ -114,14 +115,9 @@ internal static class PackageFolder
                 written.Add(new OfflineFile(relative, hash, bytes));
             }
 
-            // WHY read back at all: a worn-out or fake stick takes everything and gives something else back, and the user would
-            // find out after the reinstall, when the drivers are gone from the PC.
-            foreach (var file in written)
+            if (readBackNow)
             {
-                if (readBack(PathIn(target, file.Path)) != (file.Sha256, file.Bytes))
-                {
-                    throw new IOException($"{file.Path} reads back differently than it was written; the drive may be damaged, use another one");
-                }
+                ReadBack(folder, relativeFolder, written, ct, readBack);
             }
         }
         catch
@@ -131,6 +127,25 @@ internal static class PackageFolder
         }
 
         return written;
+    }
+
+    /// <summary>
+    /// Reads a written package past Windows' cache and compares it with what was written. WHY at all: a worn-out or fake stick takes
+    /// everything and gives something else back, and the user would find out after the reinstall, when the drivers are gone from the PC.
+    /// </summary>
+    /// <param name="readBack">For tests; null = <see cref="UncachedFile"/>.</param>
+    /// <exception cref="IOException">A file reads back differently, or not at all.</exception>
+    internal static void ReadBack(string folder, string relativeFolder, IReadOnlyList<OfflineFile> files, CancellationToken ct, Func<string, (string Sha256, long Bytes)>? readBack = null)
+    {
+        readBack ??= path => UncachedFile.Hash(ShellUser.RunForChosenFile(() => UncachedFile.Open(path)), ct);
+        foreach (var file in files)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (readBack(PathIn(PathIn(folder, relativeFolder), file.Path)) != (file.Sha256, file.Bytes))
+            {
+                throw new IOException($"{file.Path} reads back differently than it was written; the drive may be damaged, use another one");
+            }
+        }
     }
 
     /// <summary>

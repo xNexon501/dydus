@@ -161,7 +161,7 @@ public static partial class StoreCleanup
             {
                 result.Add(new CleanupCandidate(package, CleanupReason.OlderVersion, newest, []));
             }
-            else if (package.Inf.ExtensionId is null && NewestVersionForThisPc(package, removable, allDevices, platform) is { } newer)
+            else if (package.Inf.ExtensionId is null && NewestVersionForThisPc(package, removable, allDevices, usedByPresent, platform) is { } newer)
             {
                 result.Add(new CleanupCandidate(package, CleanupReason.OlderForThisPc, newer, []));
             }
@@ -237,13 +237,23 @@ public static partial class StoreCleanup
     }
 
     /// <summary>
-    /// The newest version of the package's driver when, for every device this PC knows that the package matches, a newer
-    /// version matches it too; else null.
+    /// The newest version of the package's driver that matches every device this PC knows that the package matches. When a driver
+    /// was split, so that no single one does: the newest of those that do together; else null.
     /// </summary>
-    private static StorePackage? NewestVersionForThisPc(StorePackage package, IReadOnlyList<StorePackage> packages, IReadOnlyList<Device> devices, TargetPlatform platform)
+    /// <remarks>
+    /// WHY the parts of a split one only when a connected device uses them: one that isn't used may be on the list itself, and with
+    /// both ticked a device could lose its last driver, although this package's row said that it is supported.
+    /// </remarks>
+    private static StorePackage? NewestVersionForThisPc(StorePackage package, IReadOnlyList<StorePackage> packages, IReadOnlyList<Device> devices, HashSet<string> usedByPresent, TargetPlatform platform)
     {
         var newer = NewerVersionsOf(package, packages).ToList();
-        return newer.Count > 0 && CoverKnownDevices(newer, package, devices, platform) ? newer[0] : null;
+        if (newer.Find(p => CoverKnownDevices([p], package, devices, platform)) is { } one)
+        {
+            return one;
+        }
+
+        var used = newer.Where(p => usedByPresent.Contains(p.PublishedName)).ToList();
+        return used.Count > 0 && CoverKnownDevices(used, package, devices, platform) ? used[0] : null;
     }
 
     /// <summary>The newer versions of the package's driver, newest first: same name, provider and class.</summary>

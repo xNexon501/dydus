@@ -50,6 +50,9 @@ public static class PackageFolderName
             text = text.Replace(mark, " ", StringComparison.OrdinalIgnoreCase);
         }
 
+        // WHY through UTF-8: a name that was cut in the middle of a character can't be normalized, and one bad name must not end a
+        // whole backup. The half character becomes a replacement character, which is left out below.
+        text = Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(text));
         var label = new StringBuilder();
         foreach (char c in text.Normalize(NormalizationForm.FormD))
         {
