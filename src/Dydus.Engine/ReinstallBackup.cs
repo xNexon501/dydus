@@ -37,7 +37,13 @@ public sealed record BackupSaveEntry(BackupItem Item, BackupPackage? Saved, stri
 
 /// <param name="Folder">The new backup folder, or null when nothing was saved.</param>
 /// <param name="Entries">One per chosen driver, in the order given; empty when cancelled.</param>
-public sealed record BackupSaveOutcome(string? Folder, IReadOnlyList<BackupSaveEntry> Entries, bool Cancelled);
+public sealed record BackupSaveOutcome(string? Folder, IReadOnlyList<BackupSaveEntry> Entries, bool Cancelled)
+{
+    /// <summary>The folder of the first network driver, for Windows' setup when it finds no network; null without one.</summary>
+    public string? NetworkFolder => Folder is not null && Entries.Select(e => e.Saved).FirstOrDefault(s => s?.NetworkAdapter == true) is { } saved
+        ? PackageFolder.PathIn(Folder, saved.Folder)
+        : null;
+}
 
 /// <summary>A package of a backup that can't be used, and why (its INF is missing or damaged).</summary>
 public sealed record UnusableBackupPackage(BackupPackage Package, string Reason);
@@ -97,7 +103,8 @@ public static class ReinstallBackup
 
         How to use it:
         1. Keep this folder on a USB stick or another drive. Reinstalling Windows can erase the system drive.
-        2. After the reinstall: DYDUŚ > Tools > Driver backup > Restore, then choose this folder.
+        2. If Windows setup finds no network: choose "Install driver" there and open the "Network" folder in packages.
+        3. After the reinstall: DYDUŚ > Tools > Driver backup > Restore, then choose this folder.
         Every driver is checked again (signature, and that it fits the device) before it is installed. A driver Windows
         already has in a newer version is left as it is.
 
@@ -108,7 +115,7 @@ public static class ReinstallBackup
     /// <summary>WHY a limit: a folder with more backups than this is not one a person made.</summary>
     private const int MaxAttempts = 1000;
 
-    /// <summary>The longest folder name a package can get (see <see cref="BackupManifestSerializer.Validate"/>).</summary>
+    /// <summary>The longest name a package's folder needs; <see cref="PackageFolderName"/> adds words only where there is room.</summary>
     private static readonly string _longestFolder = string.Create(CultureInfo.InvariantCulture, $"{BackupFolder.PackagesFolder}/{OfflineManifestSerializer.MaxPackages}");
 
     /// <summary>A package in the driver store that passed every check, with the files to copy.</summary>
@@ -210,16 +217,18 @@ public static class ReinstallBackup
             PackageFolder.RequireFreeSpace(parent, ready.Sum(r => Size(r.Driver) + r.Addons.Sum(Size)));
             folder = CreateFolder(parent, today);
             int number = 0;
-            foreach (var (index, driver, candidate, addons, problems) in ready)
+
+            // WHY network drivers first: they get the lowest numbers, where a person looks for them in Windows' setup.
+            foreach (var (index, driver, candidate, addons, problems) in ready.OrderByDescending(r => IsNetwork(chosen[r.Index])))
             {
                 var item = chosen[index];
                 progress?.Report(new BackupCopying(index, chosen.Count, item));
-                string own = NextFolder();
+                string own = NextFolder(IsNetwork(item) ? PackageFolder.NetworkLabel : null, item.Devices[0].DisplayName, driver);
                 var files = PackageFolder.Write(folder, own, driver.Files, ct);
                 var savedAddons = new List<BackupAddon>(addons.Count);
                 foreach (var addon in addons)
                 {
-                    string addonFolder = NextFolder();
+                    string addonFolder = NextFolder("Addon", Path.GetFileNameWithoutExtension(addon.Inf.RelativePath), addon);
                     savedAddons.Add(new BackupAddon { Folder = addonFolder, Inf = addon.Inf.RelativePath, Files = PackageFolder.Write(folder, addonFolder, addon.Files, ct) });
                 }
 
@@ -229,7 +238,7 @@ public static class ReinstallBackup
                     Inf = driver.Inf.RelativePath,
                     Files = files,
                     DeviceName = item.Devices[0].DisplayName,
-                    NetworkAdapter = item.Devices.Any(NetworkAdapters.IsNetworkAdapter),
+                    NetworkAdapter = IsNetwork(item),
                     Candidate = OfflineCandidate.From(candidate),
                     Addons = savedAddons,
                 };
@@ -247,7 +256,9 @@ public static class ReinstallBackup
             });
             return new BackupSaveOutcome(folder, entries, false);
 
-            string NextFolder() => string.Create(CultureInfo.InvariantCulture, $"{BackupFolder.PackagesFolder}/{++number}");
+            static bool IsNetwork(BackupItem item) => item.Devices.Any(NetworkAdapters.IsNetworkAdapter);
+            string NextFolder(string? kind, string name, StoredPackage package) =>
+                PackageFolderName.For(BackupFolder.PackagesFolder, ++number, kind, name, package.Files.Select(f => f.Relative));
         }
         catch (Exception ex)
         {

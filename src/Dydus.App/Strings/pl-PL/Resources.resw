@@ -1740,6 +1740,9 @@ Wgraj na pendrive też DYDUŚ (wersję portable), żeby uruchomić go na obu kom
   <data name="Backup_SavedNext" xml:space="preserve">
     <value>Po reinstalacji użyj kroku 2.</value>
   </data>
+  <data name="Backup_SavedNetwork" xml:space="preserve">
+    <value>Jeśli instalator Windows nie znajdzie sieci, wybierz w nim instalację sterownika i wskaż {0}.</value>
+  </data>
   <data name="Backup_SavedOnWindowsDrive" xml:space="preserve">
     <value>To dysk z Windowsem, a reinstalacja może go wymazać. Skopiuj ten folder na pendrive albo inny dysk.</value>
   </data>
@@ -1784,7 +1787,9 @@ Nie ma tu sterowników kart graficznych i drukarek: zainstaluj świeże od ich p
 
 Jak tego użyć:
 1. Trzymaj ten folder na pendrive albo innym dysku. Reinstalacja Windowsa może wymazać dysk systemowy.
-2. Po reinstalacji: DYDUŚ &gt; Narzędzia &gt; Kopia sterowników &gt; krok 2 &gt; Przywróć z kopii, potem wybierz ten folder.
+2. Jeśli instalator Windowsa nie znajdzie sieci: wybierz w nim instalację sterownika i wskaż folder "Network"
+   w packages.
+3. Po reinstalacji: DYDUŚ &gt; Narzędzia &gt; Kopia sterowników &gt; krok 2 &gt; Przywróć z kopii, potem wybierz ten folder.
 Przed instalacją każdy sterownik jest sprawdzany ponownie (podpis i dopasowanie do urządzenia). Jeśli Windows
 ma już nowszą wersję sterownika, zostaje ona bez zmian.
 </value>

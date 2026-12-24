@@ -1739,6 +1739,9 @@ Put DYDUŚ (the portable version) on the stick too, so you can run it on both PC
   <data name="Backup_SavedNext" xml:space="preserve">
     <value>After the reinstall, use step 2.</value>
   </data>
+  <data name="Backup_SavedNetwork" xml:space="preserve">
+    <value>If Windows setup finds no network, choose "Install driver" there and open {0}.</value>
+  </data>
   <data name="Backup_SavedOnWindowsDrive" xml:space="preserve">
     <value>This is the drive with Windows, and a reinstall can erase it. Copy the folder to a USB stick or another drive.</value>
   </data>
@@ -1782,7 +1785,8 @@ Graphics card drivers and printer drivers are not in it: install fresh ones from
 
 How to use it:
 1. Keep this folder on a USB stick or another drive. Reinstalling Windows can erase the system drive.
-2. After the reinstall: DYDUŚ &gt; Tools &gt; Driver backup &gt; step 2 &gt; Restore from backup, then choose this folder.
+2. If Windows setup finds no network: choose "Install driver" there and open the "Network" folder in packages.
+3. After the reinstall: DYDUŚ &gt; Tools &gt; Driver backup &gt; step 2 &gt; Restore from backup, then choose this folder.
 Every driver is checked again (signature, and that it fits the device) before it is installed. A driver Windows
 already has in a newer version is left as it is.
 </value>

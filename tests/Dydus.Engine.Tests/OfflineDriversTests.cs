@@ -104,24 +104,27 @@ public sealed class OfflineDriversTests : IDisposable
         packages.Add(first);
         var second = OfflineDrivers.WritePackage(folder, packages, OfflinePackageKind.Cab, [(cab, "netwtw.cab")], item, TestContext.Current.CancellationToken);
 
-        Assert.Equal("packages/1", first.Folder);
-        Assert.Equal("packages/2", second.Folder);
+        Assert.Equal("packages/1-Network-Intel-Wi-Fi-6-AX200-160MHz", first.Folder);
+        Assert.Equal("packages/2-Network-Intel-Wi-Fi-6-AX200-160MHz", second.Folder);
         Assert.Equal([new OfflineFile("netwtw.cab", Sha256(content), content.Length)], first.Files);
-        Assert.Equal(content, File.ReadAllBytes(Path.Combine(folder, "packages", "1", "netwtw.cab")));
+        Assert.Equal(content, File.ReadAllBytes(Path.Combine(folder, "packages", "1-Network-Intel-Wi-Fi-6-AX200-160MHz", "netwtw.cab")));
         Assert.True(first.NetworkAdapter);
         Assert.Equal("Intel(R) Wi-Fi 6 AX200 160MHz", first.DeviceName);
     }
 
-    [Fact]
-    public void WritePackage_SkipsALeftoverFolderOfAStoppedRun()
+    /// <summary>"1": the names up to 0.9.1.</summary>
+    [Theory]
+    [InlineData("1")]
+    [InlineData("1-Something-else")]
+    public void WritePackage_SkipsALeftoverFolderOfAStoppedRun(string leftover)
     {
         string folder = Folder();
-        Directory.CreateDirectory(Path.Combine(folder, "packages", "1"));
+        Directory.CreateDirectory(Path.Combine(folder, "packages", leftover));
         string cab = SourceFile("netwtw.cab", "a cab");
 
         var package = OfflineDrivers.WritePackage(folder, [], OfflinePackageKind.Cab, [(cab, "netwtw.cab")], PlanItem(Wifi(), WifiCandidate()), TestContext.Current.CancellationToken);
 
-        Assert.Equal("packages/2", package.Folder);
+        Assert.Equal(2, PackageFolderName.NumberOf(package.Folder));
     }
 
     [Fact]
@@ -171,7 +174,7 @@ public sealed class OfflineDriversTests : IDisposable
             folder, [], OfflinePackageKind.Folder, [(inf, "Drivers/x64/netwtw.inf"), (sys, "Drivers/x64/netwtw.sys")], PlanItem(Wifi(), WifiCandidate()), TestContext.Current.CancellationToken);
 
         Assert.Equal(["Drivers/x64/netwtw.inf", "Drivers/x64/netwtw.sys"], package.Files.Select(f => f.Path));
-        Assert.True(File.Exists(Path.Combine(folder, "packages", "1", "Drivers", "x64", "netwtw.sys")));
+        Assert.True(File.Exists(Path.Combine(folder, "packages", "1-Network-Intel-Wi-Fi-6-AX200-160MHz", "Drivers", "x64", "netwtw.sys")));
     }
 
     [Fact]
@@ -237,7 +240,7 @@ public sealed class OfflineDriversTests : IDisposable
         string cab = SourceFile("netwtw.cab", "a cab");
         var package = OfflineDrivers.WritePackage(folder, [], OfflinePackageKind.Cab, [(cab, "netwtw.cab")], PlanItem(Wifi(), WifiCandidate()), TestContext.Current.CancellationToken);
         OfflineDrivers.WriteManifest(folder, List(), [package]);
-        File.WriteAllText(Path.Combine(folder, "packages", "1", "netwtw.cab"), "b cab");
+        File.WriteAllText(Path.Combine(folder, "packages", "1-Network-Intel-Wi-Fi-6-AX200-160MHz", "netwtw.cab"), "b cab");
         var check = OfflineDrivers.Check(folder, [Wifi()], _win11);
         var item = check.Run.Results.Single().Check!;
         string work = Directory.CreateDirectory(Path.Combine(_root, "work")).FullName;
@@ -254,7 +257,7 @@ public sealed class OfflineDriversTests : IDisposable
         string cab = SourceFile("netwtw.cab", "a cab");
         var package = OfflineDrivers.WritePackage(folder, [], OfflinePackageKind.Cab, [(cab, "netwtw.cab")], PlanItem(Wifi(), WifiCandidate()), TestContext.Current.CancellationToken);
         OfflineDrivers.WriteManifest(folder, List(), [package]);
-        File.WriteAllText(Path.Combine(folder, "packages", "1", "netwtw.cab"), "a cab and much more");
+        File.WriteAllText(Path.Combine(folder, "packages", "1-Network-Intel-Wi-Fi-6-AX200-160MHz", "netwtw.cab"), "a cab and much more");
         var check = OfflineDrivers.Check(folder, [Wifi()], _win11);
         var item = check.Run.Results.Single().Check!;
         string work = Directory.CreateDirectory(Path.Combine(_root, "work")).FullName;

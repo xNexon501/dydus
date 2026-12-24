@@ -17,6 +17,9 @@ namespace Dydus.Engine;
 /// </summary>
 internal static class PackageFolder
 {
+    /// <summary>Starts the folder name of a network adapter's driver, the one Windows' setup may ask for.</summary>
+    internal const string NetworkLabel = "Network";
+
     /// <summary>A validated '/'-separated relative path under <paramref name="root"/>.</summary>
     internal static string PathIn(string root, string relative) =>
         Path.Combine([root, .. relative.Split('/')]);
@@ -73,10 +76,18 @@ internal static class PackageFolder
 
     /// <summary>
     /// Copies a package's files into the new folder <paramref name="relativeFolder"/> under <paramref name="folder"/>,
-    /// hashing each as it goes. A copy that fails halfway is removed again.
+    /// hashing each as it goes, and reads the copy back once. A copy that fails halfway is removed again.
     /// </summary>
-    internal static List<OfflineFile> Write(string folder, string relativeFolder, IReadOnlyList<(string Source, string Relative)> files, CancellationToken ct)
+    /// <param name="readBack">For tests; null = <see cref="UncachedFile"/>.</param>
+    /// <exception cref="IOException">A file could not be written, or reads back differently.</exception>
+    internal static List<OfflineFile> Write(
+        string folder,
+        string relativeFolder,
+        IReadOnlyList<(string Source, string Relative)> files,
+        CancellationToken ct,
+        Func<string, (string Sha256, long Bytes)>? readBack = null)
     {
+        readBack ??= path => UncachedFile.Hash(ShellUser.RunForChosenFile(() => UncachedFile.Open(path)), ct);
         RequireSafeNames(relativeFolder, files);
         string target = PathIn(folder, relativeFolder);
         var written = new List<OfflineFile>(files.Count);
@@ -94,7 +105,20 @@ internal static class PackageFolder
                     return new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                 });
                 var (hash, bytes) = CopyHashing(input, output, long.MaxValue, ct);
+
+                // WHY: what Windows still holds in memory is not on the stick yet, and the stick is what gets read back.
+                output.Flush(flushToDisk: true);
                 written.Add(new OfflineFile(relative, hash, bytes));
+            }
+
+            // WHY read back at all: a worn-out or fake stick takes everything and gives something else back, and the user would
+            // find out after the reinstall, when the drivers are gone from the PC.
+            foreach (var file in written)
+            {
+                if (readBack(PathIn(target, file.Path)) != (file.Sha256, file.Bytes))
+                {
+                    throw new IOException($"{file.Path} reads back differently than it was written; the drive may be damaged, use another one");
+                }
             }
         }
         catch

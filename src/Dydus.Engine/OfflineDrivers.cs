@@ -209,6 +209,9 @@ public static class OfflineDrivers
             }
         }
 
+        // WHY: without a network driver the rest of the folder is all that PC gets, and a download may be stopped halfway.
+        todo = [.. todo.OrderByDescending(i => NetworkAdapters.IsNetworkAdapter(plan[i].Device))];
+
         var run = SecureDirectory.CreateUnique("work");
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         using var catalog = new MicrosoftUpdateCatalogSource(ResponseCache.Default("microsoft-catalog"), CatalogPace.Shared, log, (wait, token) =>
@@ -359,7 +362,7 @@ public static class OfflineDrivers
     }
 
     /// <summary>
-    /// Copies a package's files into a new <c>packages\&lt;n&gt;</c> folder, hashing each as it goes. A copy that
+    /// Copies a package's files into a new folder (<see cref="PackageFolderName"/>), hashing each as it goes. A copy that
     /// fails halfway is removed again.
     /// </summary>
     internal static OfflinePackage WritePackage(
@@ -377,20 +380,11 @@ public static class OfflineDrivers
 
         long needed = files.Sum(f => new FileInfo(f.Source).Length);
         PackageFolder.RequireFreeSpace(folder, needed);
-        int number = packages.Select(p => PackageNumber(p.Folder)).DefaultIfEmpty(0).Max() + 1;
-        string relativeFolder;
-        while (true)
-        {
-            relativeFolder = $"{OfflineFolder.PackagesFolder}/{number.ToString(CultureInfo.InvariantCulture)}";
-            if (!ShellUser.RunForChosenFile(() => Directory.Exists(PackageFolder.PathIn(folder, relativeFolder))))
-            {
-                break;
-            }
+        bool network = NetworkAdapters.IsNetworkAdapter(item.Device);
 
-            // A leftover of an earlier run that stopped before its manifest was written.
-            number++;
-        }
-
+        // WHY the folders on the drive too: an earlier run that stopped before its manifest was written left one.
+        int number = packages.Select(p => p.Folder).Concat(ExistingPackageFolders(folder)).Select(PackageFolderName.NumberOf).DefaultIfEmpty(0).Max() + 1;
+        string relativeFolder = PackageFolderName.For(OfflineFolder.PackagesFolder, number, network ? PackageFolder.NetworkLabel : null, item.Device.DisplayName, files.Select(f => f.Relative));
         var written = PackageFolder.Write(folder, relativeFolder, files, ct);
         return new OfflinePackage
         {
@@ -398,13 +392,16 @@ public static class OfflineDrivers
             Folder = relativeFolder,
             Files = written,
             DeviceName = item.Device.DisplayName,
-            NetworkAdapter = NetworkAdapters.IsNetworkAdapter(item.Device),
+            NetworkAdapter = network,
             Candidate = OfflineCandidate.From(item.Best!.Candidate),
         };
     }
 
-    private static int PackageNumber(string relativeFolder) =>
-        int.TryParse(relativeFolder.AsSpan(relativeFolder.LastIndexOf('/') + 1), NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n : 0;
+    private static string[] ExistingPackageFolders(string folder) => ShellUser.RunForChosenFile(() =>
+    {
+        string packages = Path.Combine(folder, OfflineFolder.PackagesFolder);
+        return Directory.Exists(packages) ? Directory.EnumerateDirectories(packages).Select(d => Path.GetFileName(d)).ToArray() : [];
+    });
 
     /// <summary>WHY written to a temporary file first: a stick pulled out halfway must not leave a cut manifest.</summary>
     internal static void WriteManifest(string folder, HardwareDump list, List<OfflinePackage> packages)

@@ -177,7 +177,7 @@ public static partial class OfflineManifestSerializer
     public const long MaxFileBytes = 4L * 1024 * 1024 * 1024 - 1;
 
     /// <summary>WHY: Windows' classic path limit; the package's work folder adds its own prefix.</summary>
-    private const int MaxPathLength = 200;
+    internal const int MaxPathLength = 200;
 
     private static readonly OfflineJsonContext _context = new(new JsonSerializerOptions(OfflineJsonContext.Default.Options)
     {

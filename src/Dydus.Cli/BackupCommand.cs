@@ -151,6 +151,11 @@ internal static class BackupCommand
             Console.WriteLine("This is the Windows drive, and a reinstall can erase it: copy the folder to a USB stick or another drive.");
         }
 
+        if (outcome.NetworkFolder is { } network)
+        {
+            Console.WriteLine($"If Windows setup finds no network, choose \"Install driver\" there and open {network}.");
+        }
+
         Console.WriteLine("Next, after the reinstall: dydus backup restore <the same folder>");
         return saved == chosen.Count && list.Unread.Count == 0 && outcome.Entries.All(e => e.AddonProblems.Count == 0) ? 0 : 3;
     }

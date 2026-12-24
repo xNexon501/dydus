@@ -218,6 +218,7 @@ public sealed partial class ToolsPage
             Strings.Get(all ? "Backup_SavedTitle" : "Backup_PartlySavedTitle"),
             Strings.Format("Backup_Saved", saved, rows.Count, Size(outcome.Entries.Sum(e => e.Bytes)), folder)
                 + " " + Strings.Get(onWindowsDrive ? "Backup_SavedOnWindowsDrive" : "Backup_SavedNext")
+                + (outcome.NetworkFolder is { } network ? " " + Strings.Format("Backup_SavedNetwork", network) : "")
                 + (unread.Count > 0 ? " " + UnreadText(unread) : ""));
     }
 

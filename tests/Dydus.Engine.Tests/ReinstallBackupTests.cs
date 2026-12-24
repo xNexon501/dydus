@@ -3,6 +3,7 @@ using Dydus.Core.DriverPackages;
 using Dydus.Core.Drivers;
 using Dydus.Core.Hardware;
 using Dydus.Core.Inf;
+using Dydus.Core.Offline;
 using Dydus.Windows.Trust;
 
 namespace Dydus.Engine.Tests;
@@ -120,15 +121,39 @@ public sealed class ReinstallBackupTests : IDisposable
         Assert.All(outcome.Entries, e => Assert.NotNull(e.Saved));
         var manifest = BackupManifestSerializer.ReadFile(Path.Combine(outcome.Folder!, "manifest.json"));
         Assert.Equal("Gigabyte Z590 D", manifest.PcModel);
-        Assert.Equal(["packages/1", "packages/3"], manifest.Packages.Select(p => p.Folder));
+        Assert.Equal(["packages/1-Network-Realtek-2.5GbE", "packages/3-High-Definition-Audio-Device"], manifest.Packages.Select(p => p.Folder));
+        Assert.Equal(Path.Combine(outcome.Folder!, "packages", "1-Network-Realtek-2.5GbE"), outcome.NetworkFolder);
         var lan = manifest.Packages[0];
         Assert.True(lan.NetworkAdapter);
         Assert.Equal("rtlan.inf", lan.Inf);
         Assert.Equal(["rtlan.cat", "rtlan.inf", "rtlan.sys"], lan.Files.Select(f => f.Path).Order(StringComparer.Ordinal));
-        Assert.Equal("packages/2", Assert.Single(lan.Addons).Folder);
-        Assert.Equal("sys of ext", File.ReadAllText(Path.Combine(outcome.Folder!, "packages", "2", "ext.sys")));
+        Assert.Equal("packages/2-Addon-ext", Assert.Single(lan.Addons).Folder);
+        Assert.Equal("sys of ext", File.ReadAllText(Path.Combine(outcome.Folder!, "packages", "2-Addon-ext", "ext.sys")));
         Assert.Equal("line 1\r\nline 2", File.ReadAllText(Path.Combine(outcome.Folder!, "README.txt")));
         Assert.False(File.Exists(Path.Combine(outcome.Folder!, "manifest.json.tmp")));
+    }
+
+    /// <summary>The user looks for the network driver in Windows' setup; the results stay in the order of the choice.</summary>
+    [Fact]
+    public void Save_NetworkDriversGetTheFirstNumbers()
+    {
+        var outcome = Save([CodecItem(), LanItem()]);
+
+        Assert.Equal([2, 1], outcome.Entries.Select(e => PackageFolderName.NumberOf(e.Saved!.Folder)));
+    }
+
+    /// <summary>A worn-out or fake stick: found out now, not after the reinstall.</summary>
+    [Fact]
+    public void Write_AFileThatReadsBackDifferently_IsAnErrorAndLeavesNothing()
+    {
+        string source = Path.Combine(_root, "a.sys");
+        File.WriteAllText(source, "driver");
+
+        var error = Assert.Throws<IOException>(() => PackageFolder.Write(
+            Picked, "packages/1", [(source, "a.sys")], TestContext.Current.CancellationToken, readBack: _ => (new string('0', 64), 6)));
+
+        Assert.Contains("a.sys", error.Message, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(Path.Combine(Picked, "packages", "1")));
     }
 
     [Fact]
@@ -237,7 +262,7 @@ public sealed class ReinstallBackupTests : IDisposable
     public void Check_DamagedInf_IsReportedAndTheOthersStay()
     {
         string folder = Save([LanItem(), CodecItem()]).Folder!;
-        File.Delete(Path.Combine(folder, "packages", "1", "rtlan.inf"));
+        File.Delete(Path.Combine(folder, "packages", "1-Network-Realtek-2.5GbE", "rtlan.inf"));
 
         var check = ReinstallBackup.Check(folder, [Lan(), Codec()], _win11);
 
@@ -266,7 +291,7 @@ public sealed class ReinstallBackupTests : IDisposable
     public async Task CopyToWork_ChangedFile_IsRefused()
     {
         string folder = Save([LanItem(Extension())]).Folder!;
-        File.WriteAllText(Path.Combine(folder, "packages", "1", "rtlan.sys"), "changed");
+        File.WriteAllText(Path.Combine(folder, "packages", "1-Network-Realtek-2.5GbE", "rtlan.sys"), "changed");
 
         var ex = await Assert.ThrowsAsync<PackageVerificationException>(() => Copied(folder, Lan()));
         Assert.Contains("rtlan.sys", ex.Message, StringComparison.Ordinal);
@@ -278,7 +303,7 @@ public sealed class ReinstallBackupTests : IDisposable
     public async Task DamagedAddon_IsNeverUsed_AndTheDriverGoesOn(bool deleted)
     {
         string folder = Save([LanItem(Extension())]).Folder!;
-        string file = Path.Combine(folder, "packages", "2", "ext.sys");
+        string file = Path.Combine(folder, "packages", "2-Addon-ext", "ext.sys");
         if (deleted)
         {
             File.Delete(file);
@@ -419,7 +444,7 @@ public sealed class ReinstallBackupTests : IDisposable
     public void Check_DamagedAddon_IsNotOfferedAndReported()
     {
         string folder = Save([LanItem(Extension())]).Folder!;
-        File.Delete(Path.Combine(folder, "packages", "2", "ext.inf"));
+        File.Delete(Path.Combine(folder, "packages", "2-Addon-ext", "ext.inf"));
 
         var check = ReinstallBackup.Check(folder, [Lan("1168.30.0.0")], _win11, () => []);
 
