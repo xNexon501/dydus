@@ -268,7 +268,11 @@ public static class Updater
     /// <param name="Prepare">See <see cref="InstallCalls.Prepare"/>.</param>
     internal sealed record FolderPackages(
         Func<FolderItem, CancellationToken, Task<Fetched>> Copy,
-        Func<Fetched, Device, CancellationToken, (VerifiedPackage? Package, string? NotAnUpdate)> Prepare);
+        Func<Fetched, Device, CancellationToken, (VerifiedPackage? Package, string? NotAnUpdate)> Prepare)
+    {
+        /// <summary>Copies NVIDIA's or AMD's installer into an admin-only folder and returns its path there; null for a folder without any.</summary>
+        public Func<GpuDriverOffer, string, CancellationToken, string>? CopyInstaller { get; init; }
+    }
 
     /// <summary>A planned item to copy; <paramref name="Source"/> is what the history names as its source.</summary>
     internal sealed record FolderItem(DeviceUpdateCheck Item, int Index, int Count, DriverOffer Offer, string Source, string RunDir, IProgress<UpdateEvent>? Progress);
@@ -338,13 +342,15 @@ public static class Updater
     }
 
     /// <summary>
-    /// Installs from an offline folder checked with <see cref="OfflineDrivers.Check"/>: nothing is downloaded. Each
-    /// package is copied from the folder into the admin-only work folder, its files must match the folder's manifest,
+    /// Installs from an offline folder checked with <see cref="OfflineDrivers.Check"/>, its graphics cards too: nothing is
+    /// downloaded. Each package is copied from the folder into the admin-only work folder, its files must match the folder's manifest,
     /// and it is verified again for the device as it is right before its install. Revocation is skipped only when its
     /// servers can't be reached (the PC has no internet); the PC that downloaded the package checked it with revocation.
     /// </summary>
+    /// <param name="cards">Cards of <paramref name="offline"/>; their rows come right after the plan's.</param>
     public static Task<UpdateOutcome> RunAsync(
         IReadOnlyList<DeviceUpdateCheck> plan,
+        IReadOnlyList<CardPlan> cards,
         OfflineCheck offline,
         TargetPlatform platform,
         HistoryFile history,
@@ -359,10 +365,18 @@ public static class Updater
             throw new ArgumentException("Every planned offer must come from this offline folder's check.", nameof(plan));
         }
 
+        if (cards?.Any(c => c.Check.Offer is not { } offer || !offline.Has(offer)) == true)
+        {
+            throw new ArgumentException("Every graphics card's offer must come from this offline folder's check.", nameof(cards));
+        }
+
         var folder = new FolderPackages(
             (f, token) => OfflineDrivers.CopyToWorkAsync(offline, f.Item, f.Index, f.Count, f.Offer, f.Source, f.RunDir, f.Progress, token),
-            (fetched, device, token) => (OfflineDrivers.Prepare(offline, fetched, device, platform, token, out string? notAnUpdate), notAnUpdate));
-        return RunAsync(plan!, platform, history, options, progress, log, pack: null, ct, folder);
+            (fetched, device, token) => (OfflineDrivers.Prepare(offline, fetched, device, platform, token, out string? notAnUpdate), notAnUpdate))
+        {
+            CopyInstaller = (offer, work, token) => OfflineCards.CopyToWork(offline.Folder, offline.Installers[offer], work, token),
+        };
+        return RunAsync(plan!, platform, history, options, progress, log, pack: null, ct, folder, cards);
     }
 
     /// <summary>
@@ -475,12 +489,14 @@ public static class Updater
             return started;
         }
 
-        async Task<Fetched> CopyAsync(FolderItem item, CancellationToken token)
+        Task<Fetched> CopyAsync(FolderItem item, CancellationToken token) => InTurnAsync(() => folder!.Copy(item, token), token);
+
+        async Task<T> InTurnAsync<T>(Func<Task<T>> copy, CancellationToken token)
         {
             await copies.WaitAsync(token).ConfigureAwait(false);
             try
             {
-                return await folder!.Copy(item, token).ConfigureAwait(false);
+                return await copy().ConfigureAwait(false);
             }
             finally
             {
@@ -524,7 +540,9 @@ public static class Updater
                 }
                 else
                 {
-                    var install = new GpuCardInstall(card, history, loop.Next, count, firstVerified, progress, stop.Token);
+                    Func<string, CancellationToken, Task<string>>? copy = folder is null ? null
+                        : (work, token) => InTurnAsync(() => Task.Run(() => (folder.CopyInstaller ?? throw new InvalidOperationException("This folder has no graphics drivers."))(card.Check.Offer!, work, token), token), token);
+                    var install = new GpuCardInstall(card, history, loop.Next, count, firstVerified, progress, copy, stop.Token);
                     cardInstalls.Add(install);
                     loop.Add(install);
                 }

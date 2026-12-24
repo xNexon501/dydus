@@ -28,12 +28,13 @@ internal static class VisualCppRuntime
     private static readonly TimeSpan _timeout = TimeSpan.FromMinutes(5);
 
     /// <summary>The runtime's installer among <paramref name="programs"/>, or null. Their names say nothing, so each is looked into.</summary>
-    public static VisualCppPackage? Find(IEnumerable<string> programs)
+    /// <param name="acceptRevocationOffline">See <see cref="SignatureVerifier.VerifyFile"/>.</param>
+    public static VisualCppPackage? Find(IEnumerable<string> programs, bool acceptRevocationOffline)
     {
         foreach (string program in programs)
         {
             // WHY the signature first: what a file says about itself counts only then.
-            if (Problem(program) is null
+            if (Problem(program, acceptRevocationOffline) is null
                 && FileVersionInfo.GetVersionInfo(program) is var info
                 && string.Equals(info.OriginalFilename, FileName, StringComparison.OrdinalIgnoreCase)
                 && VisualCppVersion.Parse(info.FileVersion) is { } version)
@@ -48,10 +49,11 @@ internal static class VisualCppRuntime
     /// <summary>Installs the runtime when there is none, or an older one. Needs an elevated process.</summary>
     /// <param name="package">Null when AMD's installer has none.</param>
     /// <param name="temp">An admin-only folder.</param>
+    /// <param name="acceptRevocationOffline">See <see cref="SignatureVerifier.VerifyFile"/>.</param>
     /// <returns>Whether Windows has to restart to finish it.</returns>
     /// <exception cref="PackageVerificationException">The file changed since it was checked.</exception>
     /// <exception cref="IOException">It did not go in.</exception>
-    public static bool Ensure(VisualCppPackage? package, string temp, IProgress<UpdateEvent>? progress)
+    public static bool Ensure(VisualCppPackage? package, string temp, bool acceptRevocationOffline, IProgress<UpdateEvent>? progress)
     {
         var installed = Installed();
         if (package is null)
@@ -65,7 +67,7 @@ internal static class VisualCppRuntime
         }
 
         using var pin = new FileStream(package.Path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (Problem(package.Path) is { } problem)
+        if (Problem(package.Path, acceptRevocationOffline) is { } problem)
         {
             throw new PackageVerificationException(problem);
         }
@@ -96,9 +98,9 @@ internal static class VisualCppRuntime
         return key?.GetValue("Installed") is 1 ? VisualCppVersion.Parse(key.GetValue("Version") as string) : null;
     }
 
-    private static string? Problem(string path)
+    private static string? Problem(string path, bool acceptRevocationOffline)
     {
-        var check = SignatureVerifier.VerifyFile(path);
+        var check = SignatureVerifier.VerifyFile(path, acceptRevocationOffline);
         string? problem = check.IsTrusted ? ExpectedSigner.Microsoft.Mismatch(check.Chain) : check.Describe();
         return problem is null ? null : $"{Path.GetFileName(path)} was refused: {problem}";
     }

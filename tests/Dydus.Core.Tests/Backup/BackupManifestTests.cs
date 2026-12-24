@@ -61,6 +61,7 @@ public class BackupManifestTests
     {
         string json = OfflineManifestSerializer.Serialize(new OfflineManifest
         {
+            SchemaVersion = 1,
             CreatedUtc = DateTimeOffset.UnixEpoch,
             ToolVersion = "0.3.0",
             ListCreatedUtc = DateTimeOffset.UnixEpoch,

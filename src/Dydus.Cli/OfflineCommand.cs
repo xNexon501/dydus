@@ -1,3 +1,4 @@
+using Dydus.Core.Gpu;
 using Dydus.Core.Hardware;
 using Dydus.Core.Inf;
 using Dydus.Core.Offline;
@@ -117,14 +118,34 @@ internal static class OfflineCommand
 
         Console.Error.WriteLine($"Device list of {list.System.SystemManufacturer} {list.System.SystemProductName}, saved {list.CreatedUtc.ToLocalTime():yyyy-MM-dd HH:mm}.");
         var check = await CheckCommand.CheckAsync(list, platform, fromDump: true, history: null, log, ct).ConfigureAwait(false);
-        bool incomplete = UpdateCommand.PrintCheckGaps(check);
+        bool incomplete = UpdateCommand.PrintCheckGaps(check, cardsToo: true);
+        IReadOnlyList<GpuCheck> cards = [];
+        if (!networkOnly)
+        {
+            Console.Error.WriteLine("Asking the graphics card makers...");
+            var all = await GpuChecker.CheckListAsync(list, new GpuChannels(), log, ct).ConfigureAwait(false);
+            if (GpuChecker.NeedsNewList(list))
+            {
+                Console.Error.WriteLine("Note: the list was saved with an older DYDUŚ, which does not say enough about the graphics card. Save it again to get its driver too.");
+                incomplete = true;
+            }
+
+            foreach (var failed in all.Where(c => c.Error is not null))
+            {
+                Console.Error.WriteLine($"Note: no answer about {failed.Gpu.Device.DisplayName}: {failed.Error}");
+                incomplete = true;
+            }
+
+            cards = [.. all.Where(c => c.HasUpdate)];
+        }
+
         var network = networkOnly
             ? check.Results.Where(r => NetworkAdapters.IsNetworkAdapter(r.Device)).Select(r => r.Device.InstanceId).ToList()
             : null;
 
         // WHY the default settings: this PC's ignore list names this PC's devices, not the other PC's.
         var plan = UpdatePlanner.Plan(check, list.Devices, network, AppSettings.Default);
-        if (plan.Items.Count == 0)
+        if (plan.Items.Count + cards.Count == 0)
         {
             Console.WriteLine(incomplete ? "Nothing to download among the devices that could be checked." : "Nothing to download.");
             return 0;
@@ -137,8 +158,13 @@ internal static class OfflineCommand
             Console.WriteLine($" {item.Device.DisplayName}{label}: {item.Device.Driver?.Version ?? "no driver"} -> {item.Best!.Candidate.Version} ({item.Best.Candidate.Source}){(item.ReplacesGeneric ? $", {LogLines.MakersDriver}" : "")}");
         }
 
+        foreach (var card in cards)
+        {
+            Console.WriteLine($" {LogLines.Planned(card)}");
+        }
+
         Console.WriteLine();
-        if (!yes && !UpdateCommand.Confirm($"Download {plan.Items.Count} driver package(s)?"))
+        if (!yes && !UpdateCommand.Confirm($"Download {plan.Items.Count + cards.Count} driver package(s)?"))
         {
             Console.WriteLine("Nothing downloaded.");
             return 0;
@@ -147,7 +173,7 @@ internal static class OfflineCommand
         OfflineDownloadOutcome outcome;
         try
         {
-            outcome = await OfflineDrivers.DownloadAsync(folder, list, plan.Items, platform, new UpdateOptions().MaxParallelDownloads, new SyncProgress<UpdateEvent>(Print), log, ct).ConfigureAwait(false);
+            outcome = await OfflineDrivers.DownloadAsync(folder, list, plan.Items, cards, platform, new UpdateOptions().MaxParallelDownloads, new SyncProgress<UpdateEvent>(Print), log, ct).ConfigureAwait(false);
         }
         catch (InvalidDataException ex)
         {
@@ -172,9 +198,9 @@ internal static class OfflineCommand
             options,
             (dump, platform, history) =>
             {
-                var offline = OfflineDrivers.Check(folder, dump.Devices, platform);
+                var offline = OfflineDrivers.Check(folder, dump.Devices, platform, history.Current);
                 Console.Error.WriteLine("Note: without internet the certificates' revocation can't be checked here; the PC that downloaded the packages checked it.");
-                return (offline.Run, (plan, updateOptions, events) => Updater.RunAsync(plan, offline, platform, history, updateOptions, events, options.Log, ct));
+                return (offline.Run, offline.Cards, (plan, cards, updateOptions, events) => Updater.RunAsync(plan, cards, offline, platform, history, updateOptions, events, options.Log, ct));
             },
             ct);
 
@@ -185,7 +211,7 @@ internal static class OfflineCommand
             case CatalogBusyWait q:
                 Console.Error.WriteLine($"[{q.Index + 1}] {UpdateCommand.CatalogWaitText(q.Wait)}");
                 break;
-            case DownloadStarted or DownloadFinished or PackageVerified or PackageSaved or PackageNotSaved or WorkFolderNotDeleted:
+            case DownloadStarted or DownloadFinished or PackageVerified or SaveStarted or PackageSaved or PackageNotSaved or WorkFolderNotDeleted:
                 Console.Error.WriteLine(LogLines.Event(e));
                 break;
         }

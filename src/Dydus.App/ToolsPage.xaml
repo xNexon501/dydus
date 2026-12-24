@@ -288,6 +288,7 @@
                                 </InfoBar.ActionButton>
                             </InfoBar>
                             <InfoBar x:Name="OfflineNetworkBar" Visibility="{x:Bind OfflineNetworkBar.IsOpen, Mode=OneWay}" IsOpen="False" IsClosable="True" Severity="Warning" />
+                            <InfoBar x:Name="OfflineCardBar" Visibility="{x:Bind OfflineCardBar.IsOpen, Mode=OneWay}" IsOpen="False" IsClosable="True" Severity="Warning" />
                             <ItemsControl x:Name="OfflineList" ItemTemplate="{StaticResource FolderRowTemplate}" />
                         </StackPanel>
                     </StackPanel>

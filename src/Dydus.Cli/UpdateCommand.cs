@@ -1,5 +1,6 @@
 using Dydus.Core;
 using Dydus.Core.Drivers;
+using Dydus.Core.Gpu;
 using Dydus.Core.Hardware;
 using Dydus.Core.History;
 using Dydus.Core.Inf;
@@ -207,7 +208,7 @@ internal static class UpdateCommand
         {
             return await PlanAndInstallAsync(
                 pack.Run, dump, platform, options, history, settings, ct,
-                (plan, updateOptions, events) => Updater.RunAsync(plan, pack, platform, history, updateOptions, events, options.Log, ct)).ConfigureAwait(false);
+                (plan, _, updateOptions, events) => Updater.RunAsync(plan, pack, platform, history, updateOptions, events, options.Log, ct)).ConfigureAwait(false);
         }
         finally
         {
@@ -247,17 +248,17 @@ internal static class UpdateCommand
     }
 
     /// <summary>The install of a chosen plan, when its packages are not simply downloaded.</summary>
-    internal delegate Task<UpdateOutcome> Install(IReadOnlyList<DeviceUpdateCheck> plan, UpdateOptions options, IProgress<UpdateEvent> progress);
+    internal delegate Task<UpdateOutcome> Install(IReadOnlyList<DeviceUpdateCheck> plan, IReadOnlyList<CardPlan> cards, UpdateOptions options, IProgress<UpdateEvent> progress);
 
     /// <summary>
     /// The drivers of a folder the user named (<c>dydus offline install</c>, <c>dydus backup restore</c>) for this PC:
     /// the same plan, question and install as <c>update</c>. Nothing is downloaded.
     /// </summary>
-    /// <param name="read">Reads the folder and compares it with this PC's devices.</param>
+    /// <param name="read">Reads the folder and compares it with this PC's devices and graphics cards (none when the folder never has drivers for them).</param>
     internal static async Task<int> InstallFromFolderAsync(
         string folder,
         RunOptions options,
-        Func<HardwareDump, TargetPlatform, HistoryFile, (CheckRun Check, Install Install)> read,
+        Func<HardwareDump, TargetPlatform, HistoryFile, (CheckRun Check, IReadOnlyList<GpuCheck>? Cards, Install Install)> read,
         CancellationToken ct)
     {
         if (!RestorePoint.InitializeComSecurity())
@@ -297,10 +298,11 @@ internal static class UpdateCommand
         }
 
         CheckRun check;
+        IReadOnlyList<GpuCheck>? cards;
         Install install;
         try
         {
-            (check, install) = read(dump, platform, history);
+            (check, cards, install) = read(dump, platform, history);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
@@ -308,10 +310,11 @@ internal static class UpdateCommand
             return 2;
         }
 
-        return await PlanAndInstallAsync(check, dump, platform, options, history, settings, ct, install).ConfigureAwait(false);
+        return await PlanAndInstallAsync(check, dump, platform, options, history, settings, ct, install, cards).ConfigureAwait(false);
     }
 
     /// <param name="install">Set when the packages come from Acer's pack or from a folder; null downloads them.</param>
+    /// <param name="folderCards">The graphics cards compared with an offline folder; null when graphics cards are not part of this command.</param>
     internal static async Task<int> PlanAndInstallAsync(
         CheckRun check,
         HardwareDump dump,
@@ -320,11 +323,17 @@ internal static class UpdateCommand
         HistoryFile history,
         AppSettings settings,
         CancellationToken ct,
-        Install? install = null)
+        Install? install = null,
+        IReadOnlyList<GpuCheck>? folderCards = null)
     {
-        bool incomplete = PrintCheckGaps(check);
+        bool incomplete = PrintCheckGaps(check, cardsToo: folderCards is not null);
+        IReadOnlyList<CardPlan> cards = [.. (folderCards ?? [])
+            .Where(c => c.HasUpdate && GpuChecker.CanTickInScan(c, check.Gpus)
+                && (options.DeviceIds is null || options.DeviceIds.Contains(c.Gpu.Device.InstanceId, StringComparer.OrdinalIgnoreCase)))
+            .Select(c => new CardPlan(c, settings.OptionsFor(c.Gpu.Vendor)))];
         var plan = UpdatePlanner.Plan(check, dump.Devices, options.DeviceIds, settings, options.OnlyMissing);
-        foreach (string id in plan.UnknownIds)
+        List<string> unknown = [.. plan.UnknownIds.Except(cards.Select(c => c.Check.Gpu.Device.InstanceId), StringComparer.OrdinalIgnoreCase)];
+        foreach (string id in unknown)
         {
             Console.Error.WriteLine(
                 check.Gpus.Any(g => string.Equals(g.Device.InstanceId, id, StringComparison.OrdinalIgnoreCase))
@@ -339,23 +348,23 @@ internal static class UpdateCommand
             Console.Error.WriteLine($"Skipped {skipped.Check.Device.DisplayName}: {skipped.Reason}.");
         }
 
-        if (plan.Items.Count == 0)
+        if (plan.Items.Count + cards.Count == 0)
         {
             PrintIgnored(plan.Ignored);
             Console.WriteLine(incomplete ? "Nothing to install among the devices that could be checked." : "Nothing to install.");
-            return plan.UnknownIds.Count > 0 || plan.Skipped.Count > 0 ? 1 : 0;
+            return unknown.Count > 0 || plan.Skipped.Count > 0 ? 1 : 0;
         }
 
-        PrintPlan(plan.Items, plan.ManualOnlyAvailable, options.DeviceIds is null);
+        PrintPlan(plan.Items, cards, folderCards ?? [], plan.ManualOnlyAvailable, options.DeviceIds is null);
         PrintIgnored(plan.Ignored);
-        if (!options.Yes && !Confirm($"Install {plan.Items.Count} driver update(s)?"))
+        if (!options.Yes && !Confirm($"Install {plan.Items.Count + cards.Count} driver update(s)?"))
         {
             Console.WriteLine("Nothing installed.");
             return 0;
         }
 
         var updateOptions = new UpdateOptions(options.SkipRestorePoint);
-        var run = new RunProgress(plan.Items, [], downloads: install is null);
+        var run = new RunProgress(plan.Items, cards, downloads: install is null);
         var events = new SyncProgress<UpdateEvent>(e =>
         {
             // WHY a lock: downloads and checks report from their own threads.
@@ -371,7 +380,7 @@ internal static class UpdateCommand
         var followUp = options.DeviceIds is null ? new FollowUp(check, dump, settings, options.OnlyMissing) : null;
         var outcome = install is null
             ? await Updater.RunAsync(plan.Items, [], followUp, platform, history, updateOptions, events, options.Log, ct).ConfigureAwait(false)
-            : await install(plan.Items, updateOptions, events).ConfigureAwait(false);
+            : await install(plan.Items, cards, updateOptions, events).ConfigureAwait(false);
         Console.Error.WriteLine($"Time: {RunLog.Seconds(run.Read().Elapsed)} in total. {LogLines.Times(run.Times())}");
         switch (outcome.Stop)
         {
@@ -396,7 +405,7 @@ internal static class UpdateCommand
             case CatalogBusyWait q:
                 Console.Error.WriteLine($"[{q.Index + 1}] {CatalogWaitText(q.Wait)}");
                 break;
-            case DownloadStarted or DownloadFinished or CopyStarted or CopyFinished or PackageVerified or NotGoingIn or RestorePointStarted or RestorePointReused or RestorePointNotClosed or WaitingForDownloads or WaitingForDevices or AddonStaged or InstallStarted or LookingForMore or LookingFailed or MoreFound or WindowsLogged or WorkFolderNotDeleted:
+            case DownloadStarted or DownloadFinished or CopyStarted or CopyFinished or PackageVerified or NotGoingIn or RestorePointStarted or RestorePointReused or RestorePointNotClosed or WaitingForDownloads or WaitingForDevices or AddonStaged or InstallStarted or GpuPackageExtracting or GpuInstallStarted or GpuPartSkipped or GpuOptionsStarted or GpuAppInstallStarted or GpuOptionNote or LookingForMore or LookingFailed or MoreFound or WindowsLogged or WorkFolderNotDeleted:
                 Console.Error.WriteLine(LogLines.Event(e));
                 break;
         }
@@ -410,14 +419,15 @@ internal static class UpdateCommand
     /// Tells what the check could not cover, so an empty or short plan doesn't read as "everything is up to date".
     /// True when something was left out.
     /// </summary>
-    internal static bool PrintCheckGaps(CheckRun check)
+    /// <param name="cardsToo">The command does graphics cards too, with their makers' packages.</param>
+    internal static bool PrintCheckGaps(CheckRun check, bool cardsToo = false)
     {
         foreach (string note in check.Notes)
         {
             Console.Error.WriteLine($"Note: {note}");
         }
 
-        if (check.Gpus.Count > 0)
+        if (check.Gpus.Count > 0 && !cardsToo)
         {
             Console.Error.WriteLine("Note: graphics cards are not part of 'update', they get their vendor's package with 'dydus gpu update'.");
         }
@@ -468,13 +478,25 @@ internal static class UpdateCommand
         return exitCode;
     }
 
-    internal static void PrintPlan(IReadOnlyList<DeviceUpdateCheck> plan, int manualOnly, bool all)
+    private static void PrintPlan(IReadOnlyList<DeviceUpdateCheck> plan, IReadOnlyList<CardPlan> cards, IReadOnlyList<GpuCheck> allCards, int manualOnly, bool all)
     {
         Console.WriteLine("Will install, in this order:");
         foreach (var c in plan)
         {
             Console.WriteLine($" {LogLines.Planned(c)}");
             Console.WriteLine($"     device {c.Device.InstanceId}");
+        }
+
+        foreach (var card in cards)
+        {
+            Console.WriteLine($" {LogLines.Planned(card)}");
+            Console.WriteLine($"     device {card.Check.Gpu.Device.InstanceId}");
+
+            // WHY said: no driver changes without the user knowing it.
+            if (GpuChecker.AlsoUpdated(card.Check, allCards, [.. cards.Select(c => c.Check)]) is { Count: > 0 } others)
+            {
+                Console.WriteLine($"     the driver also goes onto: {string.Join(", ", others.Select(g => g.Device.DisplayName))}");
+            }
         }
 
         if (all && manualOnly > 0)

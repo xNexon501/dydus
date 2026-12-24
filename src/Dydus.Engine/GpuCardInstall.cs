@@ -3,6 +3,7 @@ using Dydus.Core.Drivers;
 using Dydus.Core.Gpu;
 using Dydus.Core.Hardware;
 using Dydus.Core.History;
+using Dydus.Core.Inf;
 using Dydus.Sources.Download;
 using Dydus.Sources.Gpu;
 using Dydus.Windows;
@@ -11,7 +12,8 @@ using Dydus.Windows.Trust;
 namespace Dydus.Engine;
 
 /// <summary>
-/// One NVIDIA or AMD graphics card of a run: downloads the maker's installer into an admin-only work folder and checks its
+/// One NVIDIA or AMD graphics card of a run: downloads the maker's installer into an admin-only work folder (or copies it there
+/// from a folder the user picked) and checks its
 /// signature and version in the background, then, when it is the card's turn, backs up the current drivers and installs the
 /// display driver and the card's HDMI audio driver only. NVIDIA: the installer runs silently with just those two
 /// components. AMD: the installer is not run; its driver INFs are unpacked and installed the PnP way
@@ -25,6 +27,9 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
     private readonly IReadOnlyList<GpuOption> _options;
     private readonly IProgress<UpdateEvent>? _progress;
     private readonly DirectoryInfo _run;
+
+    /// <summary>Copies the installer out of a folder the user picked; null when it is downloaded.</summary>
+    private readonly Func<string, CancellationToken, Task<string>>? _copy;
     private readonly int _index;
     private readonly int _count;
 
@@ -53,9 +58,22 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
     /// <summary>Starts the download and the checks.</summary>
     /// <param name="index">The card's row in the run.</param>
     /// <param name="firstVerified">Completed when the package passed every check.</param>
+    /// <param name="copy">
+    /// Instead of the download: copies the installer into the admin-only folder it is given and returns its path there. The PC may
+    /// have no internet then, so a signature also counts when nobody can say whether its certificate was revoked.
+    /// </param>
     /// <param name="ct">Stops them; an install that has started finishes.</param>
-    public GpuCardInstall(CardPlan card, HistoryFile history, int index, int count, TaskCompletionSource firstVerified, IProgress<UpdateEvent>? progress, CancellationToken ct)
+    public GpuCardInstall(
+        CardPlan card,
+        HistoryFile history,
+        int index,
+        int count,
+        TaskCompletionSource firstVerified,
+        IProgress<UpdateEvent>? progress,
+        Func<string, CancellationToken, Task<string>>? copy,
+        CancellationToken ct)
     {
+        _copy = copy;
         _check = card.Check;
         _offer = _check.Offer!;
         _device = _check.Gpu.Device;
@@ -139,21 +157,24 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
             return (InstallResult.Failed, unfit);
         }
 
-        _progress?.Report(new DownloadStarted(_index, _count, _device));
-        string installer;
-        using (var downloader = GpuInstallerDownload.CreateDownloader(_offer.Vendor))
-        {
-            var bytes = _progress is null ? null : new Updater.InlineProgress<DownloadProgress>(p => _progress.Report(new DownloadProgressed(_index, p)));
-            var download = GpuInstallerDownload.For(_offer);
-            installer = await downloader.DownloadAsync(download, _run.FullName, ct, bytes).ConfigureAwait(false);
-            _progress?.Report(new DownloadFinished(_index, download, new FileInfo(installer).Length));
-        }
-
+        string installer = _copy is null ? await DownloadAsync(ct).ConfigureAwait(false) : await CopyAsync(_copy, ct).ConfigureAwait(false);
         _progress?.Report(new VerifyStarted(_index));
         _pin = new FileStream(installer, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (GpuUpdater.InstallerProblem(installer, _offer) is { } problem)
+        if (GpuUpdater.InstallerProblem(installer, _offer, acceptRevocationOffline: _copy is not null) is { } problem)
         {
             return (InstallResult.Failed, problem);
+        }
+
+        IReadOnlyList<(string Name, DriverInf Inf)>? infs = null;
+        if (_copy is not null && _offer.Vendor == GpuVendor.Nvidia)
+        {
+            var platform = TargetPlatform.FromSystemInfo(SystemInfoReader.Read()) ?? throw new PackageVerificationException("This system's architecture is not supported.");
+            _progress?.Report(new GpuPackageExtracting(_device));
+            infs = GpuUpdater.NvidiaInfs(_pin, _run.FullName, ct);
+            if (NvidiaPackage.Mismatch(_device, infs, platform, _offer.Version) is { } mismatch)
+            {
+                return (InstallResult.Failed, mismatch);
+            }
         }
 
         if (StateProblem() is { } changed)
@@ -161,7 +182,7 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
             return (InstallResult.Failed, changed);
         }
 
-        if (_offer.Vendor == GpuVendor.Nvidia && GpuUpdater.DecidePcf(_pin, _device, _run.FullName, _progress, ct) is { } decision)
+        if (_offer.Vendor == GpuVendor.Nvidia && GpuUpdater.DecidePcf(_pin, _device, _run.FullName, infs, _progress, ct) is { } decision)
         {
             _progress?.Report(new NvidiaPcfDecided(decision));
             _pcf = decision.Pass;
@@ -171,7 +192,7 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
         {
             _progress?.Report(new GpuPackageExtracting(_device));
             string packageDir = Directory.CreateDirectory(Path.Combine(_run.FullName, "package")).FullName;
-            _amd = AmdDriverInstall.Prepare(_pin, packageDir, _check.Gpu with { Device = _device }, _offer, _check.PackageAlsoFor, _options, _progress, ct, out string? notAnUpdate, out var other);
+            _amd = AmdDriverInstall.Prepare(_pin, packageDir, _check.Gpu with { Device = _device }, _offer, _check.PackageAlsoFor, _options, acceptRevocationOffline: _copy is not null, _progress, ct, out string? notAnUpdate, out var other);
             if (_amd is null && other is not null)
             {
                 _cardProblem = AmdDriverInstall.OtherKeepsItsDriver;
@@ -192,6 +213,25 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
         }
 
         return null;
+    }
+
+    private async Task<string> DownloadAsync(CancellationToken ct)
+    {
+        _progress?.Report(new DownloadStarted(_index, _count, _device));
+        using var downloader = GpuInstallerDownload.CreateDownloader(_offer.Vendor);
+        var bytes = _progress is null ? null : new Updater.InlineProgress<DownloadProgress>(p => _progress.Report(new DownloadProgressed(_index, p)));
+        var download = GpuInstallerDownload.For(_offer);
+        string installer = await downloader.DownloadAsync(download, _run.FullName, ct, bytes).ConfigureAwait(false);
+        _progress?.Report(new DownloadFinished(_index, download, new FileInfo(installer).Length));
+        return installer;
+    }
+
+    private async Task<string> CopyAsync(Func<string, CancellationToken, Task<string>> copy, CancellationToken ct)
+    {
+        _progress?.Report(new CopyStarted(_index, _count, _device));
+        string installer = await copy(_run.FullName, ct).ConfigureAwait(false);
+        _progress?.Report(new CopyFinished(_index, new FileInfo(installer).Length));
+        return installer;
     }
 
     /// <summary>

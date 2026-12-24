@@ -469,15 +469,17 @@ public sealed partial class GpuPage : Page
     internal Task OptionsRead => _statesRead ?? Task.CompletedTask;
 
     /// <summary>The line about the other cards that get the driver too; empty when there are none.</summary>
+    /// <param name="all">The cards of the PC.</param>
     /// <param name="chosen">The cards of the run.</param>
-    private string AlsoUpdated(GpuCheck check, IReadOnlyCollection<GpuCheck> chosen) =>
-        GpuChecker.AlsoUpdated(check, Checks ?? [], chosen) is { Count: > 0 } others
+    private static string AlsoUpdated(GpuCheck check, IReadOnlyList<GpuCheck> all, IReadOnlyCollection<GpuCheck> chosen) =>
+        GpuChecker.AlsoUpdated(check, all, chosen) is { Count: > 0 } others
             ? Strings.Format(check.Gpu.Vendor == GpuVendor.Amd ? "Confirm_AlsoUpdatesAmd" : "Confirm_AlsoUpdates", string.Join(", ", others.Select(g => GpuUpdateRule.HasNoVendorDriver(g.Device) ? GpuRow.CardName(g) : g.Device.DisplayName)))
             : "";
 
     /// <summary>What the question before an install says about a card besides its version: what goes in, and its options.</summary>
     /// <param name="chosen">The cards of the run.</param>
-    internal string AboutInstall(CardPlan card, IReadOnlyCollection<GpuCheck> chosen)
+    /// <param name="all">The cards of the PC when they were not checked on this tab (an offline folder); null for this tab's.</param>
+    internal string AboutInstall(CardPlan card, IReadOnlyCollection<GpuCheck> chosen, IReadOnlyList<GpuCheck>? all = null)
     {
         var vendor = card.Check.Gpu.Vendor;
         var lines = new List<string>();
@@ -486,7 +488,7 @@ public sealed partial class GpuPage : Page
             lines.Add(card.Options.Contains(GpuOption.AmdSoftware) ? Strings.Get("Confirm_CardWhatApp") : Strings.Format("Confirm_CardWhat", GpuRow.VendorName(vendor)));
         }
 
-        if (AlsoUpdated(card.Check, chosen) is { Length: > 0 } others)
+        if (AlsoUpdated(card.Check, all ?? Checks ?? [], chosen) is { Length: > 0 } others)
         {
             lines.Add(others);
         }
@@ -497,7 +499,7 @@ public sealed partial class GpuPage : Page
         }
 
         // WHY only for NVIDIA/AMD: their packages are the ones a laptop maker's own driver can rank above.
-        if (_laptop && vendor is GpuVendor.Nvidia or GpuVendor.Amd)
+        if ((all is null ? _laptop : PowerInfo.IsLaptop()) && vendor is GpuVendor.Nvidia or GpuVendor.Amd)
         {
             lines.Add(Strings.Get("Gpu_ConfirmLaptop"));
         }
@@ -506,6 +508,7 @@ public sealed partial class GpuPage : Page
     }
 
     /// <summary>The Drivers tab installed cards in its own run: shows them as they are now.</summary>
+    /// <param name="cards">The cards as this tab checked them; none after a run from a folder: what was offered here is then compared again.</param>
     internal async Task TakeOverAsync(IReadOnlyList<CardPlan> cards, UpdateOutcome outcome, InstallHistory history)
     {
         // WHY: a check of this tab that still runs saw the cards before the run, and would show them that way again.
@@ -649,7 +652,7 @@ public sealed partial class GpuPage : Page
             offer.Vendor == GpuVendor.Intel ? Strings.Get("Gpu_ConfirmBodyIntel")
             : chosen.Contains(GpuOption.AmdSoftware) ? Strings.Get("Gpu_ConfirmBodyApp")
             : Strings.Format("Gpu_ConfirmBody", GpuRow.VendorName(offer.Vendor))));
-        if (AlsoUpdated(check, [check]) is { Length: > 0 } others)
+        if (AlsoUpdated(check, Checks ?? [], [check]) is { Length: > 0 } others)
         {
             content.Children.Add(Dialogs.Text(others));
         }

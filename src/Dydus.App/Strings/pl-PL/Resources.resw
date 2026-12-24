@@ -1508,6 +1508,12 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
   <data name="Offline_NoNetworkDriver" xml:space="preserve">
     <value>Nie znaleziono sterownika dla: {0}. DYDUŚ pobiera sterowniki tylko z oficjalnych źródeł; poszukaj go na stronie wsparcia producenta komputera lub płyty głównej.</value>
   </data>
+  <data name="Offline_CardFailed" xml:space="preserve">
+    <value>Producent karty graficznej nie odpowiedział, więc jej sterownika nie ma na liście. Otwórz ten folder ponownie później, żeby spróbować jeszcze raz.</value>
+  </data>
+  <data name="Offline_CardOldList" xml:space="preserve">
+    <value>Tę listę zapisał starszy DYDUŚ, więc brakuje tu sterownika karty graficznej. Zapisz listę ponownie tą wersją, żeby pobrać też jego.</value>
+  </data>
   <data name="Offline_NoneFoundTitle" xml:space="preserve">
     <value>Nic do pobrania</value>
   </data>
@@ -1531,6 +1537,9 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
   </data>
   <data name="Offline_RowDownloading" xml:space="preserve">
     <value>Pobieranie... {0}%</value>
+  </data>
+  <data name="Offline_RowSaving" xml:space="preserve">
+    <value>Zapisywanie w folderze...</value>
   </data>
   <data name="Offline_RowSaved" xml:space="preserve">
     <value>Zapisany w folderze</value>
@@ -1616,7 +1625,7 @@ Co tu jest:
   wersję Windowsa oraz producenta i model komputera. Numery seryjne, adresy sieciowe (MAC) i nazwy nadane
   urządzeniom (słuchawki Bluetooth, drukarki) są usunięte. Nic z tego folderu nie jest nigdzie wysyłane.
 - packages i manifest.json: sterowniki pobrane dla tej listy, tylko z oficjalnych źródeł (katalog producenta
-  komputera i Microsoft Update Catalog), z ich sumami SHA-256.
+  komputera, Microsoft Update Catalog, a dla karty graficznej NVIDIA albo AMD), z ich sumami SHA-256.
 
 Jak tego użyć:
 1. Na komputerze bez internetu: DYDUŚ &gt; Narzędzia &gt; Komputer bez internetu &gt; Zapisz listę urządzeń.
@@ -2283,6 +2292,9 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   </data>
   <data name="Card_NotOffered" xml:space="preserve">
     <value>DYDUŚ zostawia jej sterownik, powód jest w zakładce Karta graficzna</value>
+  </data>
+  <data name="Card_NotTogether" xml:space="preserve">
+    <value>W tym komputerze są dwie karty NVIDIA, które potrzebują różnych sterowników. Zainstaluj je po kolei w zakładce Karta graficzna, gdy będzie internet.</value>
   </data>
   <data name="Card_Running" xml:space="preserve">
     <value>Jej sterownik właśnie się instaluje</value>

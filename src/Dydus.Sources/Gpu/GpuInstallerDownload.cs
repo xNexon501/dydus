@@ -70,6 +70,7 @@ public static class GpuInstallerDownload
     }
 
     /// <summary>A downloader with the vendor's hosts and the limits for a GPU installer.</summary>
-    public static PackageDownloader CreateDownloader(GpuVendor vendor) =>
-        new(Hosts(vendor), maxBytes: PackageDownloader.VendorMaxBytes, totalTimeout: TotalTimeout, reserveBytes: ReserveBytes);
+    /// <param name="installsHere">False when the file is only for another PC, so nothing gets unpacked on this one.</param>
+    public static PackageDownloader CreateDownloader(GpuVendor vendor, bool installsHere = true) =>
+        new(Hosts(vendor), maxBytes: PackageDownloader.VendorMaxBytes, totalTimeout: TotalTimeout, reserveBytes: installsHere ? ReserveBytes : 0);
 }

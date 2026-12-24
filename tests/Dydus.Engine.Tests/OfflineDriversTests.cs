@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Dydus.Core.Drivers;
+using Dydus.Core.Gpu;
 using Dydus.Core.Hardware;
 using Dydus.Core.Inf;
 using Dydus.Core.Offline;
@@ -186,7 +187,7 @@ public sealed class OfflineDriversTests : IDisposable
         OfflineDrivers.WriteManifest(folder, List(), [package]);
 
         // The PC without internet: the same card (its instance ID is not the anonymized one of the list) and audio.
-        var check = OfflineDrivers.Check(folder, [Wifi(), Audio()], _win11);
+        var check = OfflineDrivers.Check(folder, [Wifi(), Audio()], _win11, history: null);
 
         var wifi = Assert.Single(check.Run.Results, r => r.Status == DeviceStatus.UpdateAvailable);
         Assert.Equal(Wifi().InstanceId, wifi.Device.InstanceId);
@@ -204,7 +205,7 @@ public sealed class OfflineDriversTests : IDisposable
         var package = OfflineDrivers.WritePackage(folder, [], OfflinePackageKind.Cab, [(cab, "netwtw.cab")], PlanItem(Wifi(), WifiCandidate()), TestContext.Current.CancellationToken);
         OfflineDrivers.WriteManifest(folder, List(), [package]);
 
-        var check = OfflineDrivers.Check(folder, [Wifi("23.5.0.3")], _win11);
+        var check = OfflineDrivers.Check(folder, [Wifi("23.5.0.3")], _win11, history: null);
 
         Assert.Equal(UpdateStatus.UpToDate, Assert.Single(check.Run.Results).Check!.Status);
     }
@@ -212,7 +213,7 @@ public sealed class OfflineDriversTests : IDisposable
     [Fact]
     public void Check_EmptyFolder_SaysNothingWasDownloaded()
     {
-        var ex = Assert.Throws<InvalidDataException>(() => OfflineDrivers.Check(Folder(), [Wifi()], _win11));
+        var ex = Assert.Throws<InvalidDataException>(() => OfflineDrivers.Check(Folder(), [Wifi()], _win11, history: null));
         Assert.Contains("no downloaded drivers", ex.Message, StringComparison.Ordinal);
     }
 
@@ -223,7 +224,7 @@ public sealed class OfflineDriversTests : IDisposable
         string cab = SourceFile("netwtw.cab", "a cab");
         var package = OfflineDrivers.WritePackage(folder, [], OfflinePackageKind.Cab, [(cab, "netwtw.cab")], PlanItem(Wifi(), WifiCandidate()), TestContext.Current.CancellationToken);
         OfflineDrivers.WriteManifest(folder, List(), [package]);
-        var check = OfflineDrivers.Check(folder, [Wifi()], _win11);
+        var check = OfflineDrivers.Check(folder, [Wifi()], _win11, history: null);
         var item = check.Run.Results.Single().Check!;
         string work = Directory.CreateDirectory(Path.Combine(_root, "work")).FullName;
 
@@ -241,7 +242,7 @@ public sealed class OfflineDriversTests : IDisposable
         var package = OfflineDrivers.WritePackage(folder, [], OfflinePackageKind.Cab, [(cab, "netwtw.cab")], PlanItem(Wifi(), WifiCandidate()), TestContext.Current.CancellationToken);
         OfflineDrivers.WriteManifest(folder, List(), [package]);
         File.WriteAllText(Path.Combine(folder, "packages", "1-Network-Intel-Wi-Fi-6-AX200-160MHz", "netwtw.cab"), "b cab");
-        var check = OfflineDrivers.Check(folder, [Wifi()], _win11);
+        var check = OfflineDrivers.Check(folder, [Wifi()], _win11, history: null);
         var item = check.Run.Results.Single().Check!;
         string work = Directory.CreateDirectory(Path.Combine(_root, "work")).FullName;
 
@@ -258,7 +259,7 @@ public sealed class OfflineDriversTests : IDisposable
         var package = OfflineDrivers.WritePackage(folder, [], OfflinePackageKind.Cab, [(cab, "netwtw.cab")], PlanItem(Wifi(), WifiCandidate()), TestContext.Current.CancellationToken);
         OfflineDrivers.WriteManifest(folder, List(), [package]);
         File.WriteAllText(Path.Combine(folder, "packages", "1-Network-Intel-Wi-Fi-6-AX200-160MHz", "netwtw.cab"), "a cab and much more");
-        var check = OfflineDrivers.Check(folder, [Wifi()], _win11);
+        var check = OfflineDrivers.Check(folder, [Wifi()], _win11, history: null);
         var item = check.Run.Results.Single().Check!;
         string work = Directory.CreateDirectory(Path.Combine(_root, "work")).FullName;
 
@@ -273,12 +274,109 @@ public sealed class OfflineDriversTests : IDisposable
         string cab = SourceFile("netwtw.cab", "a cab");
         var package = OfflineDrivers.WritePackage(folder, [], OfflinePackageKind.Cab, [(cab, "netwtw.cab")], PlanItem(Wifi(), WifiCandidate()), TestContext.Current.CancellationToken);
         OfflineDrivers.WriteManifest(folder, List(), [package]);
-        var check = OfflineDrivers.Check(folder, [Wifi()], _win11);
+        var check = OfflineDrivers.Check(folder, [Wifi()], _win11, history: null);
 
         // The same package described again is not the check's candidate object, so it can't be traced to a file.
         var foreign = PlanItem(Wifi(), WifiCandidate());
 
         await Assert.ThrowsAsync<ArgumentException>(
-            () => Updater.RunAsync([foreign], check, _win11, null!, new UpdateOptions(), null, null, TestContext.Current.CancellationToken));
+            () => Updater.RunAsync([foreign], [], check, _win11, null!, new UpdateOptions(), null, null, TestContext.Current.CancellationToken));
+    }
+
+    private static readonly GpuDriverOffer _release = new()
+    {
+        Vendor = GpuVendor.Nvidia,
+        Channel = GpuChannel.GameReady,
+        Title = "GeForce Game Ready Driver",
+        Version = "621.47",
+        Date = new DateOnly(2026, 12, 1),
+        DownloadUrl = new Uri("https://us.download.nvidia.com/Windows/621.47/621.47-desktop.exe"),
+    };
+
+    private static GpuDevice Nvidia(string subsystem = "16F110DE", string driver = "32.0.15.6636") => GpuDevices.From(new Device
+    {
+        InstanceId = $@"PCI\VEN_10DE&DEV_2684&SUBSYS_{subsystem}&REV_A1\4&1",
+        FriendlyName = "NVIDIA GeForce RTX 4090",
+        ClassName = "Display",
+        HardwareIds = [$@"PCI\VEN_10DE&DEV_2684&SUBSYS_{subsystem}&REV_A1"],
+        Driver = new InstalledDriver { Provider = "NVIDIA", Version = driver, Date = new DateOnly(2024, 12, 5) },
+    })!;
+
+    /// <summary>A folder with one installer for <paramref name="card"/>, as a download leaves it.</summary>
+    private string FolderWithCard(GpuDevice card, GpuDriverOffer? offer = null)
+    {
+        string folder = Folder();
+        string installer = SourceFile("621.47-desktop.exe", "an installer");
+        const string Relative = "packages/1-Graphics-NVIDIA-GeForce-RTX-4090";
+        var files = PackageFolder.Write(folder, Relative, [(installer, "621.47-desktop.exe")], TestContext.Current.CancellationToken);
+        OfflineDrivers.WriteManifest(folder, List(), [], [OfflineCard.From(offer ?? _release, card, Relative, files)]);
+        return folder;
+    }
+
+    [Fact]
+    public void Check_OffersTheFoldersInstallerForItsCardOnly()
+    {
+        var other = Nvidia("00001043");
+        string folder = FolderWithCard(Nvidia());
+
+        var check = OfflineDrivers.Check(folder, [Wifi(), Nvidia().Device, other.Device], _win11, history: null);
+
+        Assert.True(check.Cards[0].HasUpdate);
+        Assert.Equal("621.47", check.Cards[0].Offer!.Version);
+        Assert.True(check.Has(check.Cards[0].Offer!));
+        Assert.True(check.Cards[1].NotChecked);
+        Assert.Null(check.Cards[1].Offer);
+
+        // NVIDIA's setup updates every NVIDIA card, also one the folder says nothing about.
+        Assert.Equal([other.Device.InstanceId], check.Cards[0].PackageAlsoFor);
+        Assert.True(OfflineDrivers.HasCard(check.Manifest, check.Cards[0]));
+        Assert.False(OfflineDrivers.HasCard(check.Manifest, check.Cards[0] with { Gpu = other }));
+    }
+
+    [Fact]
+    public void Check_NeverOffersACardAnOlderDriver()
+    {
+        var newer = Nvidia(driver: "32.0.16.2150");
+
+        var check = OfflineDrivers.Check(FolderWithCard(newer), [newer.Device], _win11, history: null);
+
+        Assert.Equal(GpuUpdateState.UpToDate, Assert.Single(check.Cards).State);
+    }
+
+    [Fact]
+    public void Check_RefusesAnInstallerFromAnAddressItsMakerDoesNotHave()
+    {
+        string folder = FolderWithCard(Nvidia(), _release with { DownloadUrl = new Uri("https://nvidia.example.com/621.47-desktop.exe") });
+
+        Assert.Throws<InvalidDataException>(() => OfflineDrivers.Check(folder, [Nvidia().Device], _win11, history: null));
+    }
+
+    [Fact]
+    public void AnInstaller_IsCopiedAsItWasDownloaded_AndRefusedWhenItChanged()
+    {
+        string folder = FolderWithCard(Nvidia());
+        var card = Assert.Single(OfflineDrivers.ReadManifest(folder)!.Cards);
+        string work = Directory.CreateDirectory(Path.Combine(_root, "work")).FullName;
+
+        string copy = OfflineCards.CopyToWork(folder, card, work, TestContext.Current.CancellationToken);
+
+        Assert.Equal("an installer", File.ReadAllText(copy));
+        Assert.StartsWith(work, copy, StringComparison.OrdinalIgnoreCase);
+        Assert.Single(Directory.GetFileSystemEntries(Path.GetDirectoryName(copy)!));
+
+        File.WriteAllText(PackageFolder.PathIn(folder, card.Folder + "/" + card.Files[0].Path), "another one!");
+        string again = Directory.CreateDirectory(Path.Combine(_root, "work2")).FullName;
+        Assert.Throws<PackageVerificationException>(() => OfflineCards.CopyToWork(folder, card, again, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Updater_OfflineRun_RefusesACardFromAnotherCheck()
+    {
+        string folder = FolderWithCard(Nvidia());
+        var check = OfflineDrivers.Check(folder, [Nvidia().Device], _win11, history: null);
+        var foreign = OfflineDrivers.Check(folder, [Nvidia().Device], _win11, history: null).Cards[0];
+
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => Updater.RunAsync([], [new CardPlan(foreign, [])], check, _win11, null!, new UpdateOptions(), null, null, TestContext.Current.CancellationToken));
     }
 }

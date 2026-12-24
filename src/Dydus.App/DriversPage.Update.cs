@@ -161,7 +161,7 @@ public sealed partial class DriversPage
             });
             outcome = await Task.Run(
                 () => folder is not null
-                    ? folder.Install(plan.Items, results.Platform, history, options, progress, runLog.Line, cancel.Token)
+                    ? folder.Install(plan.Items, cards, results.Platform, history, options, progress, runLog.Line, cancel.Token)
                     : EngineCalls.Current.Update(plan.Items, cards, new FollowUp(results.Run, results.Dump, AppConfig.Settings, onlyMissing), pack, results.Platform, history, options, progress, runLog.Line, cancel.Token),
                 CancellationToken.None);
         }
@@ -194,7 +194,7 @@ public sealed partial class DriversPage
         UpdateStatus.Text = Strings.Get("Update_Finishing");
         if (cards.Count > 0)
         {
-            await Graphics!.TakeOverAsync(cards, outcome, history.Current);
+            await Graphics!.TakeOverAsync(folder is null ? cards : [], outcome, history.Current);
         }
 
         await UpdateResultsAsync(results, outcome, history.Current);
@@ -251,7 +251,7 @@ public sealed partial class DriversPage
         foreach (var card in cards)
         {
             string what = Strings.Format("Confirm_Item", GpuRow.VersionOf(card.Check), card.Check.Offer!.Name, card.Check.Offer.DownloadFrom);
-            Add(GpuRow.CardName(card.Check.Gpu), Graphics!.AboutInstall(card, [.. cards.Select(c => c.Check)]) is { Length: > 0 } about ? $"{what}\n{about}" : what);
+            Add(GpuRow.CardName(card.Check.Gpu), Graphics!.AboutInstall(card, [.. cards.Select(c => c.Check)], _results is { } shown ? CardsOfFolder(shown) : null) is { Length: > 0 } about ? $"{what}\n{about}" : what);
         }
 
         foreach (var item in items)
@@ -266,7 +266,7 @@ public sealed partial class DriversPage
         }
 
         // WHY this height: it ends in the middle of the sixth driver, so it shows that the list goes on.
-        content.Children.Add(Text(DownloadText(items, [.. cards.Select(c => c.Check)])));
+        content.Children.Add(Text(DownloadText([.. items], [.. cards.Select(c => c.Check)])));
         content.Children.Add(new ScrollViewer { Content = list, MaxHeight = 246, Padding = new Thickness(0, 0, 16, 0) });
         content.Children.Add(Text(Strings.Get("Confirm_Body")));
         if (items.Any(i => i.ManualOnly))
@@ -501,7 +501,9 @@ public sealed partial class DriversPage
         var rows = summary.Outcome.Entries.Select((entry, i) => SummaryOf(i < _items.Count ? _items[i].Name : UpdateItem.From(entry).Name, entry, summary)).ToList();
         var tried = summary.Outcome.Entries.Select(e => e.DeviceInstanceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var installed = rows.Where(r => r.Mark == RunMark.Installed).ToList();
-        var cards = (_results?.Run.Gpus ?? []).Select(g => Graphics?.CheckOf(g.Device)).Where(c => c is { HasUpdate: true } && !tried.Contains(c.Gpu.Device.InstanceId)).Select(c =>
+
+        // WHY none after an offline folder: the button of these rows downloads the driver, and the PC may have no internet.
+        var cards = (_results is { } results && CardsOfFolder(results) is null ? results.Run.Gpus : []).Select(g => Graphics?.CheckOf(g.Device)).Where(c => c is { HasUpdate: true } && !tried.Contains(c.Gpu.Device.InstanceId)).Select(c =>
         {
             var card = WaitingCard(c!, null);
             return new SummaryRow(RunMark.Card, card.Name, Strings.Format("Summary_CardWaits", c!.Offer!.Version)) { Button = card.Button, IsMain = card.IsMain, Clicked = card.Clicked };
@@ -639,6 +641,11 @@ public sealed partial class DriversPage
             .GroupBy(e => e.DeviceInstanceId, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.Last(), StringComparer.OrdinalIgnoreCase);
         _ticksAfterRun = CurrentTicks().Where(t => !failed.ContainsKey(t.Key)).ToDictionary(StringComparer.OrdinalIgnoreCase);
+        if (_folder is { Cards: { } cards } && results.Source == ResultSource.Folder)
+        {
+            _folder = _folder with { Cards = GpuChecker.AfterRun(cards, [], entries, now, history) };
+        }
+
         _results = results with
         {
             Run = RunAftermath.Apply(results.Run, outcome, now),

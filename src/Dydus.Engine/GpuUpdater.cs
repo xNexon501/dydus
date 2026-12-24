@@ -115,9 +115,10 @@ public static class GpuUpdater
     internal static ExpectedSigner InstallerSigner(GpuVendor vendor) => vendor == GpuVendor.Nvidia ? ExpectedSigner.Nvidia : ExpectedSigner.Amd;
 
     /// <summary>Null when the file is the vendor's own installer of the offered version; otherwise why not.</summary>
-    internal static string? InstallerProblem(string installer, GpuDriverOffer offer)
+    /// <param name="acceptRevocationOffline">See <see cref="SignatureVerifier.VerifyFile"/>.</param>
+    internal static string? InstallerProblem(string installer, GpuDriverOffer offer, bool acceptRevocationOffline = false)
     {
-        var signature = SignatureVerifier.VerifyFile(installer);
+        var signature = SignatureVerifier.VerifyFile(installer, acceptRevocationOffline);
         if (!signature.IsTrusted)
         {
             return $"the installer's signature is {signature.Describe()}";
@@ -134,12 +135,21 @@ public static class GpuUpdater
             : null;
     }
 
+    /// <summary>The display INFs of a checked NVIDIA package, unpacked into a new folder in <paramref name="run"/> (about 13 s for 621.47).</summary>
+    internal static List<(string Name, DriverInf Inf)> NvidiaInfs(FileStream pin, string run, CancellationToken ct)
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(run, "infs")).FullName;
+        var files = SelfExtractingArchive.ExtractFiles(pin, NvidiaPcf.InfFolder, ".inf", folder, ct);
+        return [.. files.Select(f => (Path.GetFileName(f), DriverInf.Load(Path.Combine(folder, f))))];
+    }
+
     /// <summary>
     /// Null when the PC has no NVIDIA platform controller (desktops): nothing is read then. Otherwise the display INFs
-    /// come out of the checked package (about 13 s for 621.47) and decide. WHY a failure only says "no": without the
+    /// come out of the checked package and decide. WHY a failure only says "no": without the
     /// name the install goes on as it always did, the platform controller just keeps the driver it has.
     /// </summary>
-    internal static NvidiaPcfDecision? DecidePcf(FileStream pin, Device card, string run, IProgress<UpdateEvent>? progress, CancellationToken ct)
+    /// <param name="infs">The package's display INFs when they were read already.</param>
+    internal static NvidiaPcfDecision? DecidePcf(FileStream pin, Device card, string run, IReadOnlyList<(string Name, DriverInf Inf)>? infs, IProgress<UpdateEvent>? progress, CancellationToken ct)
     {
         try
         {
@@ -148,15 +158,17 @@ public static class GpuUpdater
                 return null;
             }
 
-            progress?.Report(new GpuPackageExtracting(card));
             if (TargetPlatform.FromSystemInfo(SystemInfoReader.Read()) is not { } platform)
             {
                 return new(false, "the Windows architecture is not known");
             }
 
-            string folder = Directory.CreateDirectory(Path.Combine(run, "pcf")).FullName;
-            var files = SelfExtractingArchive.ExtractFiles(pin, NvidiaPcf.InfFolder, ".inf", folder, ct);
-            var infs = files.Select(f => (Path.GetFileName(f), DriverInf.Load(Path.Combine(folder, f)))).ToList();
+            if (infs is null)
+            {
+                progress?.Report(new GpuPackageExtracting(card));
+                infs = NvidiaInfs(pin, run, ct);
+            }
+
             return NvidiaPcf.Decide(card, infs, platform);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

@@ -141,10 +141,20 @@ public sealed record OfflineCandidate
 /// <summary>What the offline folder holds: the packages downloaded for one saved device list.</summary>
 public sealed record OfflineManifest
 {
-    /// <summary>Bump when the JSON shape changes incompatibly.</summary>
-    public const int CurrentSchemaVersion = 1;
+    /// <summary>Bump when the JSON shape changes incompatibly. 2: <see cref="Cards"/>.</summary>
+    public const int CurrentSchemaVersion = 2;
 
-    public int SchemaVersion { get; init; } = CurrentSchemaVersion;
+    /// <summary>
+    /// What to write for a folder with these cards. WHY 1 without any: such a folder can still be used by a DYDUŚ from before the
+    /// cards, and the one on the PC without internet is the harder one to replace.
+    /// </summary>
+    public static int SchemaVersionFor(IReadOnlyCollection<OfflineCard> cards)
+    {
+        ArgumentNullException.ThrowIfNull(cards);
+        return cards.Count > 0 ? CurrentSchemaVersion : 1;
+    }
+
+    public required int SchemaVersion { get; init; }
 
     /// <summary>When the packages were last added.</summary>
     public required DateTimeOffset CreatedUtc { get; init; }
@@ -156,6 +166,14 @@ public sealed record OfflineManifest
     public required DateTimeOffset ListCreatedUtc { get; init; }
 
     public required IReadOnlyList<OfflinePackage> Packages { get; init; }
+
+    /// <summary>NVIDIA's and AMD's installers for graphics cards, the newest one last.</summary>
+    /// <remarks>WHY not a default value: the JSON reader sets a property the file doesn't have to null, and version 1 has none.</remarks>
+    public IReadOnlyList<OfflineCard> Cards { get => field ?? []; init; }
+
+    /// <summary>How many drivers the folder holds.</summary>
+    [JsonIgnore]
+    public int Count => Packages.Count + Cards.Count;
 }
 
 /// <summary>
@@ -206,10 +224,10 @@ public static partial class OfflineManifestSerializer
             throw new InvalidDataException("The manifest is empty.");
         }
 
-        if (manifest.SchemaVersion != OfflineManifest.CurrentSchemaVersion)
+        if (manifest.SchemaVersion is < 1 or > OfflineManifest.CurrentSchemaVersion)
         {
             throw new InvalidDataException(
-                $"Unsupported manifest version {manifest.SchemaVersion} (expected {OfflineManifest.CurrentSchemaVersion}); use the same DYDUŚ version on both PCs.");
+                $"Unsupported manifest version {manifest.SchemaVersion} (expected {OfflineManifest.CurrentSchemaVersion} or older); use the same DYDUŚ version on both PCs.");
         }
 
         Validate(manifest);
@@ -286,9 +304,9 @@ public static partial class OfflineManifestSerializer
             throw new InvalidDataException("The manifest is incomplete.");
         }
 
-        if (manifest.Packages.Count > MaxPackages)
+        if (manifest.Count > MaxPackages)
         {
-            throw new InvalidDataException($"The manifest lists {manifest.Packages.Count} packages, more than the {MaxPackages} allowed.");
+            throw new InvalidDataException($"The manifest lists {manifest.Count} packages, more than the {MaxPackages} allowed.");
         }
 
         var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -321,6 +339,23 @@ public static partial class OfflineManifestSerializer
 
             // WHY parsed here: a manifest that can't be turned into candidates fails as a whole, before any choice.
             _ = package.Candidate.ToCandidate();
+        }
+
+        foreach (var card in manifest.Cards)
+        {
+            if (card?.Folder is null || card.Files is null || card.DeviceName is null || card.Title is null || card.Version is null || card.CardIds is not { Count: > 0 })
+            {
+                throw new InvalidDataException("A graphics card entry of the manifest is incomplete.");
+            }
+
+            // WHY an .exe: NVIDIA's file is run as the installer, so nothing else may be in its place.
+            if (card.Files.Count != 1 || card.Files[0]?.Path?.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) != true)
+            {
+                throw new InvalidDataException($"The graphics driver in '{card.Folder}' is not one installer.");
+            }
+
+            ValidateFiles(card.Folder, card.Files, folders);
+            _ = card.ToOffer();
         }
     }
 

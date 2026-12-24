@@ -285,7 +285,8 @@ public sealed partial class GpuRow : INotifyPropertyChanged
         _ => "RunIconUnchanged",
     };
 
-    private static string StateText(GpuCheck check)
+    /// <summary>What the card's state is, in a sentence.</summary>
+    internal static string StateText(GpuCheck check)
     {
         if (check.NotChecked)
         {

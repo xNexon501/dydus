@@ -110,9 +110,10 @@ static int PrintUsage(TextWriter writer, int exitCode)
     writer.WriteLine("      On a PC without internet: save its device list (anonymized) to <folder>\\DYDUS-offline,");
     writer.WriteLine("      e.g. on a USB stick. An earlier list and its downloaded drivers there are replaced.");
     writer.WriteLine("  dydus offline download <folder> [--network-only] [--yes] [--verbose]");
-    writer.WriteLine("      On a PC with internet: check that list (PC maker's catalog and Microsoft Update Catalog;");
-    writer.WriteLine("      Windows Update can only check this PC), then download, verify and save the updates to the");
-    writer.WriteLine("      folder. Installs nothing here. --network-only: only network adapters (administrator terminal).");
+    writer.WriteLine("      On a PC with internet: check that list (PC maker's catalog, Microsoft Update Catalog, and NVIDIA");
+    writer.WriteLine("      or AMD for a graphics card; Windows Update can only check this PC), then download, verify and");
+    writer.WriteLine("      save the updates to the folder. A graphics driver has up to 1 GB. Installs nothing here.");
+    writer.WriteLine("      --network-only: only network adapters (administrator terminal).");
     writer.WriteLine("  dydus offline install <folder> [--yes] [--skip-restore-point] [--json] [--verbose]");
     writer.WriteLine("      Back on the PC without internet: like update, from the folder. Every package is checked");
     writer.WriteLine("      again (SHA-256, signature, fits the device) before it is installed (administrator terminal).");

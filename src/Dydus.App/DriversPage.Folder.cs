@@ -1,9 +1,11 @@
 using System.Globalization;
 using Dydus.Core.Drivers;
 using Dydus.Core.Hardware;
+using Dydus.Core.History;
 using Dydus.Core.Inf;
 using Dydus.Core.Logging;
 using Dydus.Engine;
+using Dydus.Windows;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -20,6 +22,7 @@ public sealed partial class DriversPage
 
     private delegate Task<UpdateOutcome> FolderInstall(
         IReadOnlyList<DeviceUpdateCheck> plan,
+        IReadOnlyList<CardPlan> cards,
         TargetPlatform platform,
         HistoryFile history,
         UpdateOptions options,
@@ -29,8 +32,11 @@ public sealed partial class DriversPage
 
     /// <param name="Packages">Packages in the folder.</param>
     /// <param name="Message">Where the results come from, shown above them.</param>
-    /// <param name="ShowGraphics">Point to the Graphics card tab for the cards left out.</param>
-    private sealed record FolderDrivers(CheckRun Run, int Packages, string Message, bool ShowGraphics, FolderInstall Install);
+    /// <param name="Cards">
+    /// The graphics cards compared with the folder's drivers for them. Null for a folder that never has any (a driver backup): the
+    /// results then point to the Graphics card tab.
+    /// </param>
+    private sealed record FolderDrivers(CheckRun Run, int Packages, string Message, IReadOnlyList<GpuCheck>? Cards, FolderInstall Install);
 
     /// <summary>Whether a folder can be opened now: no check or update runs on this tab.</summary>
     internal bool CanOpenFolder => !_updating && !IsChecking;
@@ -39,21 +45,26 @@ public sealed partial class DriversPage
     /// Scans this PC and shows the drivers of <paramref name="folder"/> (an offline folder) for its devices. Nothing is
     /// downloaded; the network is not used.
     /// </summary>
-    internal void OpenOfflineFolder(string folder) => OpenFolder($"the offline folder {folder}", (dump, platform, log) =>
+    internal void OpenOfflineFolder(string folder) => OpenFolder($"the offline folder {folder}", (dump, platform, history, log) =>
     {
-        var offline = OfflineDrivers.Check(folder, dump.Devices, platform);
-        log($"{offline.Manifest.Packages.Count} packages in the folder, downloaded {offline.Manifest.CreatedUtc:yyyy-MM-dd HH:mm} UTC with DYDUŚ {offline.Manifest.ToolVersion}");
+        var offline = OfflineDrivers.Check(folder, dump.Devices, platform, history);
+        log($"{offline.Manifest.Count} packages in the folder, downloaded {offline.Manifest.CreatedUtc:yyyy-MM-dd HH:mm} UTC with DYDUŚ {offline.Manifest.ToolVersion}");
+        foreach (var card in offline.Cards.Where(c => c.Offer is not null))
+        {
+            log($"Graphics card: {(card.HasUpdate ? LogLines.Planned(card) : $"{card.Gpu.Device.DisplayName}, {card.Offer!.Name} is in the folder: {card.State}")}");
+        }
+
         return new FolderDrivers(
             offline.Run,
-            offline.Manifest.Packages.Count,
+            offline.Manifest.Count,
             Strings.Format("Results_FromOfflineFolder", offline.Folder, LocalTime(offline.Manifest.CreatedUtc)),
-            ShowGraphics: false,
-            (plan, p, history, options, progress, runLog, ct) => Updater.RunAsync(plan, offline, p, history, options, progress, runLog, ct));
+            offline.Cards,
+            (plan, cards, p, file, options, progress, runLog, ct) => Updater.RunAsync(plan, cards, offline, p, file, options, progress, runLog, ct));
     });
 
     /// <summary>The same for a driver backup made before a Windows reinstall.</summary>
     /// <param name="hasOlder">The folder the user picked holds older backups too; this one is the newest.</param>
-    internal void OpenBackup(string folder, bool hasOlder) => OpenFolder($"the driver backup {folder}", (dump, platform, log) =>
+    internal void OpenBackup(string folder, bool hasOlder) => OpenFolder($"the driver backup {folder}", (dump, platform, _, log) =>
     {
         var backup = ReinstallBackup.Check(folder, dump.Devices, platform);
         var manifest = backup.Manifest;
@@ -83,13 +94,13 @@ public sealed partial class DriversPage
             backup.Run,
             manifest.Packages.Count,
             message,
-            ShowGraphics: true,
-            (plan, p, history, options, progress, runLog, ct) => Updater.RunAsync(plan, backup, p, history, options, progress, runLog, ct));
+            Cards: null,
+            (plan, _, p, history, options, progress, runLog, ct) => Updater.RunAsync(plan, backup, p, history, options, progress, runLog, ct));
     });
 
     /// <param name="what">The folder, for the log.</param>
     /// <param name="read">Reads the folder and compares it with the scanned devices; runs on a worker thread.</param>
-    private async void OpenFolder(string what, Func<HardwareDump, TargetPlatform, Action<string>, FolderDrivers> read)
+    private async void OpenFolder(string what, Func<HardwareDump, TargetPlatform, InstallHistory?, Action<string>, FolderDrivers> read)
     {
         if (!CanOpenFolder || !await TakeOverAsync())
         {
@@ -119,8 +130,9 @@ public sealed partial class DriversPage
 
             // WHY the lines are collected: the read runs on a worker thread, and the log must have them before its end.
             var lines = new List<string>();
-            var folder = await Task.Run(() => read(dump, platform, lines.Add), cancel.Token);
-            Activity.ReadRestartDue(await Task.Run(() => EngineCalls.Current.OpenHistory(out _)?.Current, cancel.Token));
+            var history = await Task.Run(() => EngineCalls.Current.OpenHistory(out _)?.Current, cancel.Token);
+            var folder = await Task.Run(() => read(dump, platform, history, lines.Add), cancel.Token);
+            Activity.ReadRestartDue(history);
             CheckSteps.Done(readStep, Strings.Format("Step_OfflineReadDone", folder.Packages));
             lines.ForEach(view.Log);
             view.Finish();
@@ -129,7 +141,7 @@ public sealed partial class DriversPage
             // WHY only now: until then Cancel goes back to the earlier results.
             DiscardAcerPack();
             _folder = folder;
-            ShowResults(new CheckResults(dump, platform, folder.Run, view, ResultSource.Folder, DateTimeOffset.Now));
+            ShowResults(new CheckResults(dump, platform, folder.Run, view, ResultSource.Folder, DateTimeOffset.Now) { History = history });
         }
         catch (OperationCanceledException)
         {

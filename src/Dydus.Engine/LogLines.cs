@@ -57,8 +57,9 @@ public static class LogLines
         PackageRemovalStarted s => $"Removing {s.Candidate.Package.PublishedName} ({s.Candidate.Package.OriginalName})...",
         CopyStarted c => $"[{c.Index + 1}/{c.Count}] Copying the package for {c.Device.DisplayName} from the folder...",
         CopyFinished c => $"[{c.Index + 1}] Copied ({Size(c.Bytes)}); every file matches the folder's SHA-256 list",
-        PackageSaved s => $"[{s.Index + 1}] Saved to {s.Package.Folder} ({Size(s.Bytes)})",
-        PackageNotSaved n => $"[{n.Index + 1}] {n.Entry.Item.Device.DisplayName}: {NotSaved(n.Entry)}",
+        SaveStarted s => $"[{s.Index + 1}] Writing to the folder and reading it back...",
+        PackageSaved s => $"[{s.Index + 1}] Saved to {s.Folder} ({Size(s.Bytes)})",
+        PackageNotSaved n => $"[{n.Index + 1}] {n.Entry.Device.DisplayName}: {NotSaved(n.Entry)}",
         AddonStaged { Error: null } a => $"[{a.Index + 1}] Added {a.Inf} (an add-on of the driver) to the driver store",
         AddonStaged a => $"[{a.Index + 1}] Warning: the add-on {a.Inf} was not added to the driver store: {a.Error}",
         BackupChecking c => $"[{c.Index + 1}/{c.Count}] Checking the signature of {c.Item.Package.OriginalName} ({c.Item.Devices[0].DisplayName})...",
@@ -97,7 +98,7 @@ public static class LogLines
     /// <summary>Why a planned package is not in the offline folder (or that it already was).</summary>
     public static string NotSaved(OfflineSaveEntry entry) => entry.Result switch
     {
-        OfflineSaveResult.AlreadyInFolder => $"already in the folder ({entry.Package?.Folder})",
+        OfflineSaveResult.AlreadyInFolder => $"already in the folder ({entry.Folder})",
         OfflineSaveResult.NotAnUpdate => $"not saved, {entry.Message}",
         OfflineSaveResult.Cancelled => "cancelled, not saved",
         _ => $"failed, {entry.Message}",
@@ -107,9 +108,16 @@ public static class LogLines
     public static string Planned(CardPlan card)
     {
         ArgumentNullException.ThrowIfNull(card);
-        var (device, offer) = (card.Check.Gpu.Device, card.Check.Offer!);
         string options = card.Options.Count == 0 ? "none" : string.Join(", ", card.Options.Select(GpuOptions.Name));
-        return $"{device.DisplayName}: {device.Driver?.Version ?? "no driver"} -> {offer.Name} ({offer.Vendor}, {card.Check.Channel}), advanced options: {options}";
+        return $"{Planned(card.Check)}, advanced options: {options}";
+    }
+
+    /// <summary>One graphics card with a driver to install: installed driver and the maker's release.</summary>
+    public static string Planned(GpuCheck card)
+    {
+        ArgumentNullException.ThrowIfNull(card);
+        var (device, offer) = (card.Gpu.Device, card.Offer ?? throw new ArgumentException("The card has no offer.", nameof(card)));
+        return $"{device.DisplayName}: {device.Driver?.Version ?? "no driver"} -> {offer.Name} ({offer.Vendor}, {card.Channel})";
     }
 
     /// <summary>One planned update: device, installed and new version, source.</summary>

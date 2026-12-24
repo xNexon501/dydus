@@ -55,13 +55,14 @@ internal static class AmdDriverInstall
     /// <param name="packageDirectory">A new, empty, admin-only folder. The parts that are left out go into one next to it.</param>
     /// <param name="alsoFor">The other cards that get the driver too (<see cref="GpuCheck.PackageAlsoFor"/>); the user knows of them.</param>
     /// <param name="chosen">The advanced options; a part whose option is among them is left out.</param>
+    /// <param name="acceptRevocationOffline">The package came from a folder; see <see cref="SignatureVerifier.VerifyFile"/>.</param>
     /// <param name="other">The other card it is no update for; null when it is the GPU itself.</param>
     /// <exception cref="PackageVerificationException">The package can't be used; the message says why.</exception>
     /// <exception cref="IOException">Unpacking failed for a local reason (e.g. the disk is full).</exception>
     /// <exception cref="UnauthorizedAccessException">Writing the unpacked files was denied.</exception>
     /// <exception cref="System.ComponentModel.Win32Exception">The device scan failed.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled.</exception>
-    public static AmdPlan? Prepare(FileStream installer, string packageDirectory, GpuDevice gpu, GpuDriverOffer offer, IReadOnlyList<string> alsoFor, IReadOnlyCollection<GpuOption> chosen, IProgress<UpdateEvent>? progress, CancellationToken ct, out string? notAnUpdate, out Device? other)
+    public static AmdPlan? Prepare(FileStream installer, string packageDirectory, GpuDevice gpu, GpuDriverOffer offer, IReadOnlyList<string> alsoFor, IReadOnlyCollection<GpuOption> chosen, bool acceptRevocationOffline, IProgress<UpdateEvent>? progress, CancellationToken ct, out string? notAnUpdate, out Device? other)
     {
         other = null;
         var platform = TargetPlatform.FromSystemInfo(SystemInfoReader.Read())
@@ -120,7 +121,7 @@ internal static class AmdDriverInstall
 
         // The display INF's CopyINF lines bring Crash Defender, Controller Emulation, OpenCL and others: each of
         // those must be Microsoft-signed too (26.11.2's helpers name no further packages).
-        PackageVerifier.VerifyImported(packageDirectory, display.Inf, infs, files, unreadable, ExpectedSigner.MicrosoftWhql, ct);
+        PackageVerifier.VerifyImported(packageDirectory, display.Inf, infs, files, unreadable, ExpectedSigner.MicrosoftWhql, ct, acceptRevocationOffline);
 
         var audioInfs = InFolder(infs, AmdDriverPackage.AudioFolder);
         var audio = new List<AmdTarget>();
@@ -148,7 +149,7 @@ internal static class AmdDriverInstall
                 }
 
                 var together = Together(part, choice.Offer, scan, allAudio, d => For(d, out _) is { } same && same.Inf == choice.Inf ? same.Offer.MatchedId : null, AudioDriver);
-                PackageVerifier.VerifyCoverage(packageDirectory, choice.Inf, ExpectedSigner.MicrosoftWhql);
+                PackageVerifier.VerifyCoverage(packageDirectory, choice.Inf, ExpectedSigner.MicrosoftWhql, acceptRevocationOffline);
                 audio.Add(new AmdTarget(part, Verified(choice, packageDirectory)) { Together = together });
             }
             catch (PackageVerificationException ex)
@@ -159,11 +160,11 @@ internal static class AmdDriverInstall
             }
         }
 
-        return new AmdPlan(new AmdTarget(device, Verified(display, packageDirectory)) { Together = twins }, audio, leftOut, App(chosen, packageDirectory, files, offer, progress, ct));
+        return new AmdPlan(new AmdTarget(device, Verified(display, packageDirectory)) { Together = twins }, audio, leftOut, App(chosen, packageDirectory, files, offer, acceptRevocationOffline, progress, ct));
     }
 
     /// <summary>AMD Software of the same package, when it is chosen. WHY not over one from AMD's own setup: that one has recording with it, which would stay behind in the old version.</summary>
-    private static Func<AmdAppResult>? App(IReadOnlyCollection<GpuOption> chosen, string packageDirectory, IReadOnlyList<string> files, GpuDriverOffer offer, IProgress<UpdateEvent>? progress, CancellationToken ct)
+    private static Func<AmdAppResult>? App(IReadOnlyCollection<GpuOption> chosen, string packageDirectory, IReadOnlyList<string> files, GpuDriverOffer offer, bool acceptRevocationOffline, IProgress<UpdateEvent>? progress, CancellationToken ct)
     {
         if (!chosen.Contains(GpuOption.AmdSoftware))
         {
@@ -183,7 +184,7 @@ internal static class AmdDriverInstall
             // The driver does not need to know; the app's install asks again and says why it failed.
         }
 
-        return AmdSoftware.Installer(packageDirectory, files, packageDirectory + "-app", offer.InternalBuild, progress, ct);
+        return AmdSoftware.Installer(packageDirectory, files, packageDirectory + "-app", offer.InternalBuild, progress, ct, acceptRevocationOffline);
     }
 
     /// <summary>

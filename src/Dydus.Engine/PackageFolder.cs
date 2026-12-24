@@ -20,6 +20,9 @@ internal static class PackageFolder
     /// <summary>Starts the folder name of a network adapter's driver, the one Windows' setup may ask for.</summary>
     internal const string NetworkLabel = "Network";
 
+    /// <summary>Starts the folder name of a graphics card's driver.</summary>
+    internal const string GraphicsLabel = "Graphics";
+
     /// <summary>A validated '/'-separated relative path under <paramref name="root"/>.</summary>
     internal static string PathIn(string root, string relative) =>
         Path.Combine([root, .. relative.Split('/')]);

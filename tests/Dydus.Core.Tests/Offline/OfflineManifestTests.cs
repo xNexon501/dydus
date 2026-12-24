@@ -25,6 +25,7 @@ public class OfflineManifestTests
 
     private static OfflineManifest Manifest(params OfflinePackage[] packages) => new()
     {
+        SchemaVersion = 1,
         CreatedUtc = new DateTimeOffset(2026, 12, 11, 10, 0, 0, TimeSpan.Zero),
         ToolVersion = "0.3.0",
         ListCreatedUtc = new DateTimeOffset(2026, 12, 11, 9, 0, 0, TimeSpan.Zero),
@@ -237,7 +238,7 @@ public class OfflineManifestTests
     [Fact]
     public void Deserialize_RefusesAnotherSchemaVersion()
     {
-        string json = OfflineManifestSerializer.Serialize(Manifest(Package()) with { SchemaVersion = 2 });
+        string json = OfflineManifestSerializer.Serialize(Manifest(Package()) with { SchemaVersion = OfflineManifest.CurrentSchemaVersion + 1 });
 
         var ex = Assert.Throws<InvalidDataException>(() => OfflineManifestSerializer.Deserialize(json));
         Assert.Contains("same DYDUŚ version", ex.Message, StringComparison.Ordinal);

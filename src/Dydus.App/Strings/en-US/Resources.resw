@@ -1509,6 +1509,12 @@ Before anything is removed, a restore point is created, and right before each re
   <data name="Offline_NoNetworkDriver" xml:space="preserve">
     <value>No driver was found for: {0}. DYDUŚ offers drivers from official sources only; look for one on the support page of the PC or motherboard maker.</value>
   </data>
+  <data name="Offline_CardFailed" xml:space="preserve">
+    <value>The graphics card's maker did not answer, so its driver is not on the list. Open the folder again later to try once more.</value>
+  </data>
+  <data name="Offline_CardOldList" xml:space="preserve">
+    <value>This list was saved with an older DYDUŚ, so the driver for the graphics card is missing here. Save the list again with this version to get it too.</value>
+  </data>
   <data name="Offline_NoneFoundTitle" xml:space="preserve">
     <value>Nothing to download</value>
   </data>
@@ -1532,6 +1538,9 @@ Before anything is removed, a restore point is created, and right before each re
   </data>
   <data name="Offline_RowDownloading" xml:space="preserve">
     <value>Downloading... {0}%</value>
+  </data>
+  <data name="Offline_RowSaving" xml:space="preserve">
+    <value>Writing to the folder...</value>
   </data>
   <data name="Offline_RowSaved" xml:space="preserve">
     <value>Saved to the folder</value>
@@ -1616,7 +1625,8 @@ What is in it:
   Windows version and the PC's maker and model. Serial numbers, network (MAC) addresses and names people
   gave their devices (Bluetooth headphones, printers) are removed. Nothing in this folder is sent anywhere.
 - packages and manifest.json: the drivers downloaded for that list, from official sources only (the PC
-  maker's catalog and the Microsoft Update Catalog), with their SHA-256 hashes.
+  maker's catalog, the Microsoft Update Catalog, and NVIDIA or AMD for a graphics card), with their SHA-256
+  hashes.
 
 How to use it:
 1. On the PC without internet: DYDUŚ &gt; Tools &gt; PC without internet &gt; Save device list.
@@ -2280,6 +2290,9 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   </data>
   <data name="Card_NotOffered" xml:space="preserve">
     <value>DYDUŚ leaves its driver as it is, the Graphics card tab says why</value>
+  </data>
+  <data name="Card_NotTogether" xml:space="preserve">
+    <value>The PC has two NVIDIA cards that need different drivers. Install them one by one on the Graphics card tab when there is internet.</value>
   </data>
   <data name="Card_Running" xml:space="preserve">
     <value>Its driver is being installed now</value>

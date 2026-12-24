@@ -4,8 +4,10 @@ using System.Runtime.CompilerServices;
 using Dydus.Core.Backup;
 using Dydus.Core.DriverPackages;
 using Dydus.Core.Drivers;
+using Dydus.Core.Gpu;
 using Dydus.Core.Hardware;
 using Dydus.Core.Offline;
+using Dydus.Engine;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 
@@ -85,7 +87,9 @@ public sealed partial class OfflineRow : FolderRow
     {
         ArgumentNullException.ThrowIfNull(check);
         Check = check;
+        Device = check.Device;
         var candidate = check.Best!.Candidate;
+        Bytes = candidate.SizeBytes;
         IsNetwork = NetworkAdapters.IsNetworkAdapter(check.Device);
 
         // WHY storage controllers unticked: the same default as on the Drivers tab (a storage driver that doesn't
@@ -100,9 +104,37 @@ public sealed partial class OfflineRow : FolderRow
         ClearStatus();
     }
 
-    public override void ClearStatus() => SetStatus(Check.ManualOnly ? Strings.Get("Row_ManualOnly") : "");
+    /// <param name="card">A graphics card with a driver to install.</param>
+    public OfflineRow(GpuCheck card)
+    {
+        ArgumentNullException.ThrowIfNull(card);
+        Card = card;
+        Device = card.Gpu.Device;
+        var offer = card.Offer!;
+        Bytes = offer.SizeBytes;
+        Selected = true;
+        Name = GpuRow.CardName(card.Gpu);
+        var (old, @new) = GpuRow.VersionPair(card);
+        Versions = Strings.Format("Confirm_Item", old, @new, offer.DownloadFrom);
+        Details = Join(offer.Title, offer.Date.ToString("d", CultureInfo.CurrentCulture));
+        Size = SizeText(offer.SizeBytes);
+    }
 
-    public DeviceUpdateCheck Check { get; }
+    public override void ClearStatus() => SetStatus(Check?.ManualOnly == true ? Strings.Get("Row_ManualOnly") : "");
+
+    /// <summary>The device's driver; null for a graphics card.</summary>
+    public DeviceUpdateCheck? Check { get; }
+
+    /// <summary>The graphics card with its maker's driver; null for every other device.</summary>
+    public GpuCheck? Card { get; }
+
+    public Device Device { get; }
+
+    /// <summary>The size of the download, when its source says it.</summary>
+    public long? Bytes { get; }
+
+    /// <summary>Whether the folder has this very driver for the device already.</summary>
+    public bool IsIn(OfflineManifest manifest) => Card is not null ? OfflineDrivers.HasCard(manifest, Card) : OfflineDrivers.HasPackage(manifest, Check!.Best!.Candidate);
 
     /// <summary>The package is in the folder already: shown so, and not downloaded again.</summary>
     public void MarkInFolder()

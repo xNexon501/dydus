@@ -59,6 +59,11 @@ public static partial class DumpAnonymizer
         {
             Anonymized = true,
             Devices = [.. dump.Devices.Select(d => AnonymizeDevice(d, key))],
+
+            // Same key, same hash: the releases still belong to their cards.
+            Graphics = dump.Graphics is { } graphics
+                ? graphics with { Amd = [.. graphics.Amd.Select(a => a with { InstanceId = AnonymizeInstanceId(a.InstanceId, key) })] }
+                : null,
         };
     }
 

@@ -405,25 +405,39 @@ public sealed partial class DriversPage
     /// <returns>How many cards don't work or could not be checked: with one of them the PC is not "up to date".</returns>
     private int AddCards(CheckResults results, Dictionary<ResultGroup, List<ResultRow>> rows, List<ResultRow> elsewhere, IReadOnlyDictionary<string, bool>? keepSelection)
     {
-        // WHY not for an offline folder: the graphics tab checks the maker's site, which a PC without internet can't
-        // reach. Shown for a driver backup: graphics drivers are not in it, and the row says where they are.
-        if (results.Source == ResultSource.Folder && _folder is not { ShowGraphics: true })
-        {
-            return 0;
-        }
-
         int bad = 0;
         string? parts = results.Run.GpuComponents.Count > 0
             ? Strings.Format("Card_WithParts", string.Join(", ", results.Run.GpuComponents.Select(d => d.DisplayName)))
             : null;
         var (missing, updates) = (new List<ResultRow>(), new List<ResultRow>());
+        var inFolder = CardsOfFolder(results);
         foreach (var gpu in results.Run.Gpus)
         {
-            var check = Graphics?.CheckOf(gpu.Device);
+            var check = CardOf(results, gpu.Device);
+            if (inFolder is not null && check is not { Offer: not null })
+            {
+                // WHY no row: the folder has nothing for the card, and the Graphics card tab asks its maker's site, which a PC
+                // without internet can't reach.
+                continue;
+            }
+
+            if (inFolder is not null && (!check!.HasUpdate || !GpuChecker.CanTickInScan(check, results.Run.Gpus)))
+            {
+                (check.State == GpuUpdateState.UpToDate ? rows[ResultGroup.UpToDate] : elsewhere).Add(new ActionRow
+                {
+                    Name = GpuRow.CardName(check.Gpu),
+                    Glyph = KindIcons.Of(DeviceKind.Graphics),
+                    Text = check.HasUpdate ? Strings.Get("Card_NotTogether") : check.State == GpuUpdateState.UpToDate ? "" : GpuRow.StateText(check),
+                    Versions = GpuRow.VersionOf(check),
+                    Tip = parts,
+                });
+                continue;
+            }
+
             if (check is { HasUpdate: true })
             {
-                // WHY not with an Acer pack's or a folder's results: that install takes its drivers only from there.
-                bool canTick = results.Source == ResultSource.Scan && Graphics is not { IsRunning: true } && GpuChecker.CanTickInScan(check, results.Run.Gpus);
+                // WHY not with an Acer pack's or a backup's results: that install takes its drivers only from there.
+                bool canTick = (results.Source == ResultSource.Scan || inFolder is not null) && Graphics is not { IsRunning: true } && GpuChecker.CanTickInScan(check, results.Run.Gpus);
                 (check.State == GpuUpdateState.NotInstalled ? missing : updates).Add(canTick
                     ? CardToTick(check, parts, results, keepSelection)
                     : WaitingCard(check, parts));
@@ -459,6 +473,14 @@ public sealed partial class DriversPage
         rows[ResultGroup.Updates].InsertRange(0, updates);
         return bad;
     }
+
+    /// <summary>The cards compared with the drivers of an offline folder; null for results from anywhere else.</summary>
+    private IReadOnlyList<GpuCheck>? CardsOfFolder(CheckResults results) => results.Source == ResultSource.Folder ? _folder?.Cards : null;
+
+    /// <summary>What is known of a card in these results: from the folder they come from, otherwise what the Graphics card tab knows.</summary>
+    private GpuCheck? CardOf(CheckResults results, Device device) => CardsOfFolder(results) is { } cards
+        ? cards.FirstOrDefault(c => string.Equals(c.Gpu.Device.InstanceId, device.InstanceId, StringComparison.OrdinalIgnoreCase))
+        : Graphics?.CheckOf(device);
 
     /// <summary>The row of a graphics card that is installed together with the ticked drivers.</summary>
     private DriverRow CardToTick(GpuCheck check, string? parts, CheckResults results, IReadOnlyDictionary<string, bool>? keepSelection)
@@ -682,9 +704,14 @@ public sealed partial class DriversPage
         SelectAllBox.IsChecked = defaults.Count + cards.Count > 0 && defaults.All(r => r.IsSelected) && chosen.Count == cards.Count;
     }
 
-    /// <summary>How big the download is, as far as the sources say.</summary>
-    private static string DownloadText(IReadOnlyList<DeviceUpdateCheck> items, IReadOnlyList<GpuCheck> cards)
+    /// <summary>How big the download is, as far as the sources say; only how many there are when they come from a folder.</summary>
+    private string DownloadText(List<DeviceUpdateCheck> items, List<GpuCheck> cards)
     {
+        if (_results is { Source: ResultSource.Folder })
+        {
+            return Strings.Format("Results_Selected", items.Count + cards.Count);
+        }
+
         // WHY 0 for a card that goes in with one before it: they share one download.
         var sizes = items.Select(i => i.Best!.Candidate.SizeBytes)
             .Concat(cards.Select((c, i) => cards.Take(i).Any(o => GpuChecker.GoesInWith(o, c)) ? 0 : c.Offer!.SizeBytes)).ToList();

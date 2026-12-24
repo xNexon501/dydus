@@ -153,7 +153,7 @@ After that, every few months, or whenever a device acts up or a new game wants a
 - Keeps Windows Update away from your drivers, if you want: one switch in Settings (Windows' own setting, which Microsoft supports from Windows Pro up), or hide a single driver there. And it tells you when an older driver is back on a device it had updated.
 - Fixes devices that report a problem (restart, reinstall, enable) and removes old driver packages no device uses any more.
 - Saves the drivers you have before you reinstall Windows and puts them back afterwards, without internet too.
-- Gets drivers onto a PC that has no internet yet, with a USB stick and a second PC.
+- Gets drivers onto a PC that has no internet yet, the graphics driver too, with a USB stick and a second PC.
 - Saves a report of the last check as a text or CSV file, for example for a forum post.
 - Can check in the background once in a while and show a notification. It's off until you turn it on, and it never installs anything by itself.
 - Shows a log of every check and install, also while it runs, so you can see exactly what it does.

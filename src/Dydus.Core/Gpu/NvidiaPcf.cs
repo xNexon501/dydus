@@ -44,29 +44,38 @@ public static class NvidiaPcf
     /// <param name="infs">The display INFs, each with its file name for the log.</param>
     public static NvidiaPcfDecision Decide(Device card, IEnumerable<(string Name, DriverInf Inf)> infs, TargetPlatform platform)
     {
+        var (id, matched) = Match(card, infs, platform);
+        if (matched.Count == 0)
+        {
+            return new(false, "the card is not in the package's display INFs");
+        }
+
+        var sections = matched
+            .Select(m => (m.Name, Section: DriverInf.InstallSection(m.Inf.File, m.Model.InstallSection, platform), m.Inf))
+            .ToList();
+        var without = sections.Where(s => !SetsFlag(s.Inf.File, s.Section)).ToList();
+        string where = string.Join(", ", sections.Select(s => $"{s.Name} [{s.Section}]").Distinct(StringComparer.OrdinalIgnoreCase));
+        return without.Count == 0
+            ? new(true, $"the card's section {where} for {id} supports it")
+            : new(false, $"the card's section {where} for {id} does not support it");
+    }
+
+    /// <summary>The card's most specific ID that any of the INFs names, and every model line with it; no lines when none names the card.</summary>
+    internal static (string? Id, IReadOnlyList<(string Name, DriverInf Inf, InfModel Model)> Models) Match(Device card, IEnumerable<(string Name, DriverInf Inf)> infs, TargetPlatform platform)
+    {
         ArgumentNullException.ThrowIfNull(card);
         ArgumentNullException.ThrowIfNull(infs);
         ArgumentNullException.ThrowIfNull(platform);
         var models = infs.SelectMany(i => i.Inf.GetModels(platform).Select(m => (i.Name, i.Inf, Model: m))).ToList();
         foreach (string id in card.HardwareIds.Concat(card.CompatibleIds))
         {
-            var matched = models.Where(m => m.Model.DeviceIds.Contains(id, StringComparer.OrdinalIgnoreCase)).ToList();
-            if (matched.Count == 0)
+            if (models.Where(m => m.Model.DeviceIds.Contains(id, StringComparer.OrdinalIgnoreCase)).ToList() is { Count: > 0 } matched)
             {
-                continue;
+                return (id, matched);
             }
-
-            var sections = matched
-                .Select(m => (m.Name, Section: DriverInf.InstallSection(m.Inf.File, m.Model.InstallSection, platform), m.Inf))
-                .ToList();
-            var without = sections.Where(s => !SetsFlag(s.Inf.File, s.Section)).ToList();
-            string where = string.Join(", ", sections.Select(s => $"{s.Name} [{s.Section}]").Distinct(StringComparer.OrdinalIgnoreCase));
-            return without.Count == 0
-                ? new(true, $"the card's section {where} for {id} supports it")
-                : new(false, $"the card's section {where} for {id} does not support it");
         }
 
-        return new(false, "the card is not in the package's display INFs");
+        return (null, []);
     }
 
     private static bool SetsFlag(InfFile file, string section) =>

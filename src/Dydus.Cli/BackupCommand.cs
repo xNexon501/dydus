@@ -201,7 +201,7 @@ internal static class BackupCommand
                     Console.Error.WriteLine($"Warning: the add-on {bad.Addon.Inf} ({bad.Addon.Folder}) can't be used: {bad.Reason}");
                 }
 
-                return (backup.Run, (plan, updateOptions, events) => Updater.RunAsync(plan, backup, platform, history, updateOptions, events, options.Log, ct));
+                return (backup.Run, null, (plan, _, updateOptions, events) => Updater.RunAsync(plan, backup, platform, history, updateOptions, events, options.Log, ct));
             },
             ct).ConfigureAwait(false);
     }

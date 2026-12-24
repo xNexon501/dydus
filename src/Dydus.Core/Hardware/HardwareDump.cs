@@ -1,3 +1,5 @@
+using Dydus.Core.Gpu;
+
 namespace Dydus.Core.Hardware;
 
 /// <summary>Everything one scan found. Written by <c>dydus export-dump</c>.</summary>
@@ -19,4 +21,7 @@ public sealed record HardwareDump
     public required SystemInfo System { get; init; }
 
     public required IReadOnlyList<Device> Devices { get; init; }
+
+    /// <summary>In the device list of a PC without internet; null in every other dump, and in lists saved before 0.9.2.</summary>
+    public GraphicsFacts? Graphics { get; init; }
 }

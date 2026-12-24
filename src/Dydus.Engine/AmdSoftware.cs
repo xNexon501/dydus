@@ -55,7 +55,8 @@ internal sealed class InstallerStillRunsException(string message) : IOException(
 /// <param name="ProductCode">Belongs to this very version.</param>
 /// <param name="Version">The app's version; null when the MSI names none that can be compared.</param>
 /// <param name="Runtime">What the app needs from Microsoft; null when AMD's installer does not have it.</param>
-internal sealed record AmdApp(string MsiPath, string ProductCode, Version? Version, VisualCppPackage? Runtime);
+/// <param name="AcceptRevocationOffline">See <see cref="AmdSoftware.Installer"/>.</param>
+internal sealed record AmdApp(string MsiPath, string ProductCode, Version? Version, VisualCppPackage? Runtime, bool AcceptRevocationOffline = false);
 
 /// <summary>
 /// AMD's app with the card's settings, from its own MSI in AMD's driver package. WHY the MSI and not the installer around it:
@@ -115,13 +116,14 @@ internal static class AmdSoftware
     /// options don't need it, so only its own install fails.
     /// </summary>
     /// <param name="folder">A new folder in an admin-only one; made here, and it stays until the install. Gone again when the app can't be used.</param>
+    /// <param name="acceptRevocationOffline">The package came from a folder, and this PC may have no internet; see <see cref="SignatureVerifier.VerifyFile"/>.</param>
     /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled.</exception>
-    public static Func<AmdAppResult> Installer(string packageDirectory, IReadOnlyList<string> files, string folder, string? internalBuild, IProgress<UpdateEvent>? progress, CancellationToken ct)
+    public static Func<AmdAppResult> Installer(string packageDirectory, IReadOnlyList<string> files, string folder, string? internalBuild, IProgress<UpdateEvent>? progress, CancellationToken ct, bool acceptRevocationOffline = false)
     {
         try
         {
             Directory.CreateDirectory(folder);
-            var app = Unpack(packageDirectory, files, folder, internalBuild, ct);
+            var app = Unpack(packageDirectory, files, folder, internalBuild, acceptRevocationOffline, ct);
             return () => Install(app, folder, progress);
         }
         catch (Exception ex) when (GpuOptionRun.IsExpected(ex))
@@ -139,20 +141,20 @@ internal static class AmdSoftware
     /// <param name="internalBuild">The release of the package.</param>
     /// <exception cref="PackageVerificationException">It is not there, not signed by AMD, or not of this release.</exception>
     /// <exception cref="IOException">Unpacking failed for a local reason (e.g. the disk is full).</exception>
-    internal static AmdApp Unpack(string packageDirectory, IReadOnlyList<string> files, string folder, string? internalBuild, CancellationToken ct)
+    private static AmdApp Unpack(string packageDirectory, IReadOnlyList<string> files, string folder, string? internalBuild, bool acceptRevocationOffline, CancellationToken ct)
     {
         string file = files.FirstOrDefault(f => AmdDriverPackage.IsAppInstaller(f.Replace('\\', '/')))
             ?? throw new PackageVerificationException("this release of AMD's package does not have AMD Software");
         string installer = Path.Combine(packageDirectory, file);
         using var pin = new FileStream(installer, FileMode.Open, FileAccess.Read, FileShare.Read);
-        RequireAmd(installer);
+        RequireAmd(installer, acceptRevocationOffline);
         string target = Directory.CreateDirectory(Path.Combine(folder, "app")).FullName;
         string? found = null, code = null, version = null, problem = null;
         foreach (string msi in NsisArchive.ExtractStartingWith(pin, _msiStart, target, ".msi", ct))
         {
             // WHY the signature first: what an MSI says about itself counts only then. WHY one with another signature is passed
             // over and not an error: recording and the VR add-on are in there too, and AMD signs some of them under another name.
-            if (SignerProblem(msi) is { } unsigned)
+            if (SignerProblem(msi, acceptRevocationOffline) is { } unsigned)
             {
                 problem ??= unsigned;
                 File.Delete(msi);
@@ -175,15 +177,15 @@ internal static class AmdSoftware
         }
 
         return found is null ? throw new PackageVerificationException(problem ?? $"{AmdDriverPackage.AppInstallerName} has no AMD Software in it")
-            : Guid.TryParseExact(code, "B", out _) ? new AmdApp(found, code!, ParseVersion(version), UnpackRuntime(pin, folder, ct))
+            : Guid.TryParseExact(code, "B", out _) ? new AmdApp(found, code!, ParseVersion(version), UnpackRuntime(pin, folder, acceptRevocationOffline, ct), acceptRevocationOffline)
             : throw new PackageVerificationException("AMD Software names no product code");
     }
 
-    private static VisualCppPackage? UnpackRuntime(FileStream installer, string folder, CancellationToken ct)
+    private static VisualCppPackage? UnpackRuntime(FileStream installer, string folder, bool acceptRevocationOffline, CancellationToken ct)
     {
         string target = Directory.CreateDirectory(Path.Combine(folder, "runtime")).FullName;
         var programs = NsisArchive.ExtractStartingWith(installer, _programStart, target, ".exe", ct);
-        var runtime = VisualCppRuntime.Find(programs);
+        var runtime = VisualCppRuntime.Find(programs, acceptRevocationOffline);
         foreach (string other in programs.Where(p => p != runtime?.Path))
         {
             File.Delete(other);
@@ -217,10 +219,10 @@ internal static class AmdSoftware
         }
 
         using var pin = new FileStream(app.MsiPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-        RequireAmd(app.MsiPath);
+        RequireAmd(app.MsiPath, app.AcceptRevocationOffline);
 
         // WHY before anything is uninstalled: without it the new version would not work, and the old one would be gone.
-        bool restart = VisualCppRuntime.Ensure(app.Runtime, temp, progress);
+        bool restart = VisualCppRuntime.Ensure(app.Runtime, temp, app.AcceptRevocationOffline, progress);
 
         // WHY by hand: AMD's MSI refuses to go in over another version (seen in a VM), or does not look for one.
         foreach (var old in installed)
@@ -404,18 +406,18 @@ internal static class AmdSoftware
         };
     }
 
-    private static void RequireAmd(string path)
+    private static void RequireAmd(string path, bool acceptRevocationOffline)
     {
-        if (SignerProblem(path) is { } problem)
+        if (SignerProblem(path, acceptRevocationOffline) is { } problem)
         {
             throw new PackageVerificationException(problem);
         }
     }
 
     /// <summary>Why the file does not count as AMD's, or null.</summary>
-    private static string? SignerProblem(string path)
+    private static string? SignerProblem(string path, bool acceptRevocationOffline)
     {
-        var check = SignatureVerifier.VerifyFile(path);
+        var check = SignatureVerifier.VerifyFile(path, acceptRevocationOffline);
         string? problem = check.IsTrusted ? ExpectedSigner.Amd.Mismatch(check.Chain) : check.Describe();
         return problem is null ? null : $"{Path.GetFileName(path)} was refused: {problem}";
     }

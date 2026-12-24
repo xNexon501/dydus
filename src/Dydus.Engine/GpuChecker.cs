@@ -65,7 +65,94 @@ public static class GpuChecker
 
     /// <param name="history">The install history, to leave out releases an earlier attempt showed are no update (see
     /// <see cref="EarlierRefusal"/>); null when it can't be read (not elevated).</param>
-    public static async Task<IReadOnlyList<GpuCheck>> CheckAsync(IReadOnlyList<Device> devices, GpuChannels channels, InstallHistory? history, Action<string>? log, CancellationToken ct)
+    public static Task<IReadOnlyList<GpuCheck>> CheckAsync(IReadOnlyList<Device> devices, GpuChannels channels, InstallHistory? history, Action<string>? log, CancellationToken ct) =>
+        CheckAsync(devices, () => (SystemInfoReader.Read(), PowerInfo.IsLaptop()), InstalledAmd, channels, history, log, ct);
+
+    /// <summary>
+    /// The graphics cards of a PC without internet, from its saved list. NVIDIA and AMD cards of a list that
+    /// <see cref="NeedsNewList"/> come back as <see cref="GpuCheck.NotChecked"/>.
+    /// </summary>
+    public static async Task<IReadOnlyList<GpuCheck>> CheckListAsync(HardwareDump list, GpuChannels channels, Action<string>? log, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        ArgumentNullException.ThrowIfNull(channels);
+        var facts = list.Graphics;
+        var cards = GpuDevices.Find(list.Devices);
+        var known = cards.Where(c => facts is not null || c.Vendor == GpuVendor.Intel).ToList();
+        var checks = await CheckAsync(
+            [.. known.Select(c => c.Device)],
+            () => (list.System, facts?.Laptop ?? false),
+            device => facts?.AmdOf(device.InstanceId) is { } amd ? new(amd.Build, amd.Version) : default,
+            channels,
+            history: null,
+            log,
+            ct).ConfigureAwait(false);
+        return known.Count == cards.Count ? checks
+            : WithOtherCards([.. checks, .. cards.Except(known).Select(c => new GpuCheck(c, channels.For(c.Vendor), null, null, null, null) { NotChecked = true })]);
+    }
+
+    /// <summary>
+    /// Whether the list was saved by a DYDUŚ that did not note what NVIDIA's and AMD's lookups need, and the PC has such a card.
+    /// WHY not guessed: a desktop package on a laptop, or a driver older than the installed one, would only be found out on the PC
+    /// without internet.
+    /// </summary>
+    public static bool NeedsNewList(HardwareDump list)
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        return list.Graphics is null && GpuDevices.Find(list.Devices).Any(g => g.Vendor is GpuVendor.Nvidia or GpuVendor.Amd);
+    }
+
+    /// <summary>What <see cref="CheckListAsync"/> needs to know about this PC's cards.</summary>
+    internal static GraphicsFacts FactsOf(IReadOnlyList<Device> devices) => new()
+    {
+        Laptop = PowerInfo.IsLaptop(),
+        Amd = [.. GpuDevices.Find(devices)
+            .Where(g => g.Vendor == GpuVendor.Amd)
+            .Select(g => new AmdInstalled(g.Device.InstanceId, AmdReleaseOf(g.Device), AmdVersionOf(g.Device)))
+            .Where(a => a.Build is not null || a.Version is not null)],
+    };
+
+    /// <summary>
+    /// The cards of this PC compared with the drivers of an offline folder. A card the folder has nothing for is
+    /// <see cref="GpuCheck.NotChecked"/>: whether its maker has a newer driver is not known here.
+    /// </summary>
+    /// <param name="offerFor">The folder's NVIDIA or AMD installer for a card.</param>
+    /// <param name="packages">The folder's packages of the Microsoft Update Catalog.</param>
+    /// <param name="amd">For tests; null reads what the card's driver says.</param>
+    internal static IReadOnlyList<GpuCheck> CheckFolder(
+        IReadOnlyList<GpuDevice> cards,
+        Func<GpuDevice, GpuDriverOffer?> offerFor,
+        IReadOnlyList<DriverCandidate> packages,
+        TargetPlatform platform,
+        InstallHistory? history,
+        Func<Device, AmdNow>? amd = null)
+    {
+        amd ??= InstalledAmd;
+        return WithOtherCards([.. cards.Select(gpu =>
+        {
+            var now = gpu.Vendor == GpuVendor.Amd ? amd(gpu.Device) : default;
+            var check = gpu.Vendor == GpuVendor.Intel ? IntelCheck(gpu, DriverRanker.Check(gpu.Device, platform, packages), history)
+                : offerFor(gpu) is { } offer ? Evaluate(gpu, offer.Channel, offer, history, now.Build)
+                : null;
+            return (check is { Offer: not null } ? check : new GpuCheck(gpu, null, null, null, null, null) { NotChecked = true })
+                with { AmdVersion = now.Version, AmdReleaseVersion = now.Build };
+        })]);
+    }
+
+    /// <summary>What an AMD card's driver says about itself; both null when it says nothing.</summary>
+    internal readonly record struct AmdNow(string? Build, string? Version);
+
+    private static AmdNow InstalledAmd(Device device) => new(AmdReleaseOf(device), AmdVersionOf(device));
+
+    /// <param name="pc">The PC the devices belong to; only asked when there is a card.</param>
+    private static async Task<IReadOnlyList<GpuCheck>> CheckAsync(
+        IReadOnlyList<Device> devices,
+        Func<(SystemInfo System, bool Laptop)> pc,
+        Func<Device, AmdNow> amdNow,
+        GpuChannels channels,
+        InstallHistory? history,
+        Action<string>? log,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(devices);
         ArgumentNullException.ThrowIfNull(channels);
@@ -75,8 +162,8 @@ public static class GpuChecker
             return [];
         }
 
-        var system = SystemInfoReader.Read();
-        using var nvidia = new NvidiaSource(system.OsBuild, PowerInfo.IsLaptop(), log);
+        var (system, laptop) = pc();
+        using var nvidia = new NvidiaSource(system.OsBuild, laptop, log);
         using var amd = new AmdSource(log);
         MicrosoftUpdateCatalogSource? catalog = null;
         try
@@ -92,12 +179,11 @@ public static class GpuChecker
                 }
 
                 IGpuDriverSource source = gpu.Vendor == GpuVendor.Nvidia ? nvidia : amd;
-                var check = await CheckOneAsync(source, gpu, channels.For(gpu.Vendor), history, ct).ConfigureAwait(false);
+                var now = gpu.Vendor == GpuVendor.Amd ? amdNow(gpu.Device) : default;
+                var check = await CheckOneAsync(source, gpu, channels.For(gpu.Vendor), history, now.Build, ct).ConfigureAwait(false);
 
                 // WHY the release also when the lookup failed: a card of the same model is compared with it (WithOtherCards).
-                checks.Add(gpu.Vendor == GpuVendor.Amd
-                    ? check with { AmdVersion = AmdVersionOf(gpu.Device), AmdReleaseVersion = check.AmdReleaseVersion ?? AmdReleaseOf(gpu.Device) }
-                    : check);
+                checks.Add(check with { AmdVersion = now.Version, AmdReleaseVersion = now.Build });
             }
 
             return WithOtherCards(checks);
@@ -150,6 +236,11 @@ public static class GpuChecker
             return new GpuCheck(gpu, GpuChannel.Whql, null, null, null, error.Message);
         }
 
+        return IntelCheck(gpu, check, history);
+    }
+
+    private static GpuCheck IntelCheck(GpuDevice gpu, DeviceUpdateCheck check, InstallHistory? history)
+    {
         if (IntelCatalogOffer.From(check) is not { } found)
         {
             return new GpuCheck(gpu, GpuChannel.Whql, null, null, null, null);
@@ -170,8 +261,13 @@ public static class GpuChecker
     public static GpuCheck Evaluate(GpuDevice gpu, GpuChannel channel, GpuDriverOffer offer, InstallHistory? history)
     {
         ArgumentNullException.ThrowIfNull(gpu);
+        return Evaluate(gpu, channel, offer, history, gpu.Vendor == GpuVendor.Amd ? AmdReleaseOf(gpu.Device) : null);
+    }
+
+    /// <param name="release">AMD only: the installed release.</param>
+    private static GpuCheck Evaluate(GpuDevice gpu, GpuChannel channel, GpuDriverOffer offer, InstallHistory? history, string? release)
+    {
         ArgumentNullException.ThrowIfNull(offer);
-        string? release = gpu.Vendor == GpuVendor.Amd ? AmdReleaseOf(gpu.Device) : null;
         var state = GpuUpdateRule.Evaluate(offer, gpu.Device, release);
         var earlier = GpuCheck.Offered(state) && history is not null ? EarlierRefusal.Find(history.Entries, gpu.Device, offer) : null;
         return earlier is null
@@ -330,7 +426,7 @@ public static class GpuChecker
             : check with { Gpu = gpu };
     }
 
-    private static async Task<GpuCheck> CheckOneAsync(IGpuDriverSource source, GpuDevice gpu, GpuChannel channel, InstallHistory? history, CancellationToken ct)
+    private static async Task<GpuCheck> CheckOneAsync(IGpuDriverSource source, GpuDevice gpu, GpuChannel channel, InstallHistory? history, string? amdRelease, CancellationToken ct)
     {
         GpuDriverOffer? offer;
         try
@@ -344,6 +440,6 @@ public static class GpuChecker
 
         return offer is null
             ? new GpuCheck(gpu, channel, null, null, null, null)
-            : Evaluate(gpu, channel, offer, history);
+            : Evaluate(gpu, channel, offer, history, amdRelease);
     }
 }

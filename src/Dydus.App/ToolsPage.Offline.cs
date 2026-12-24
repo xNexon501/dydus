@@ -1,5 +1,6 @@
 using System.Globalization;
 using Dydus.Core.DriverPackages;
+using Dydus.Core.Gpu;
 using Dydus.Core.Hardware;
 using Dydus.Core.Inf;
 using Dydus.Core.Logging;
@@ -22,7 +23,7 @@ public sealed partial class ToolsPage
     private List<OfflineRow> _offlineRows = [];
 
     /// <summary>A saved list checked on this PC (step 2): its folder, the list and the check.</summary>
-    private sealed record SavedList(string Folder, HardwareDump List, TargetPlatform Platform, CheckRun Run);
+    private sealed record SavedList(string Folder, HardwareDump List, TargetPlatform Platform, CheckRun Run, IReadOnlyList<GpuCheck> Cards);
 
     /// <summary>The user opened an offline folder to install from (step 3); the Drivers tab takes it.</summary>
     internal event EventHandler<string>? OpenOfflineFolderRequested;
@@ -64,7 +65,7 @@ public sealed partial class ToolsPage
         int downloaded = 0;
         try
         {
-            downloaded = OfflineDrivers.ReadManifest(folder)?.Packages.Count ?? 0;
+            downloaded = OfflineDrivers.ReadManifest(folder)?.Count ?? 0;
         }
         catch (InvalidDataException)
         {
@@ -120,9 +121,28 @@ public sealed partial class ToolsPage
             await RunStepAsync(OfflineStatus, Strings.Format("Offline_Checking", PcName(list)), stoppable: true, async ct =>
             {
                 var progress = new Progress<CheckEvent>(OnOfflineCheckEvent);
-                var run = await Task.Run(() => UpdateChecker.CheckAsync(list, platform, fromDump: true, history: null, progress, LogTo(runLog), ct), ct);
+
+                // WHY side by side: they ask different sites, and neither needs the other's answer.
+                var checkingCards = Task.Run(() => CheckListCardsAsync(list, runLog, ct), CancellationToken.None);
+                CheckRun run;
+                try
+                {
+                    run = await Task.Run(() => UpdateChecker.CheckAsync(list, platform, fromDump: true, history: null, progress, LogTo(runLog), ct), ct);
+                }
+                finally
+                {
+                    await ((Task)checkingCards).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+                }
+
+                var cards = await checkingCards;
+                foreach (var card in cards)
+                {
+                    runLog.Line(card.HasUpdate ? $"Update: {LogLines.Planned(card)}"
+                        : $"{card.Gpu.Device.DisplayName}: {card.Error ?? (card.NotChecked ? "not checked, the list was saved with an older DYDUŚ" : card.State?.ToString() ?? "no driver found")}");
+                }
+
                 SaveCheckLog(runLog, run);
-                _offline = new SavedList(folder, list, platform, run);
+                _offline = new SavedList(folder, list, platform, run, cards);
                 ShowOfflineRows(keepSelection: false);
             });
         }
@@ -134,6 +154,19 @@ public sealed partial class ToolsPage
         {
             AppLogs.SaveFailure(runLog, ex.Message);
             ShowOfflineResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Format("Offline_CheckFailed", ex.Message));
+        }
+    }
+
+    /// <summary>The list's graphics cards, each with its maker's newest driver on the usual channel. A failure only costs the cards.</summary>
+    private async Task<IReadOnlyList<GpuCheck>> CheckListCardsAsync(HardwareDump list, RunLog log, CancellationToken ct)
+    {
+        try
+        {
+            return await GpuChecker.CheckListAsync(list, new GpuChannels(), LogTo(log), ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            return [.. GpuDevices.Find(list.Devices).Select(g => new GpuCheck(g, null, null, null, null, ex.Message))];
         }
     }
 
@@ -179,14 +212,18 @@ public sealed partial class ToolsPage
 
         // WHY the default settings: this PC's ignore list names this PC's devices, not the other PC's. Named devices,
         // so a ticked storage controller is included.
-        var plan = UpdatePlanner.Plan(offline.Run, offline.List.Devices, [.. chosen.Select(r => r.Check.Device.InstanceId)], AppSettings.Default);
-        var rows = plan.Items.Select(i => chosen.First(r => r.Check.Device.InstanceId == i.Device.InstanceId)).ToList();
+        var plan = UpdatePlanner.Plan(offline.Run, offline.List.Devices, [.. chosen.Where(r => r.Card is null).Select(r => r.Device.InstanceId)], AppSettings.Default);
+        var cardRows = chosen.Where(r => r.Card is not null).ToList();
+        List<GpuCheck> cards = [.. cardRows.Select(r => r.Card!)];
+
+        // The cards come last, as in the download.
+        List<OfflineRow> rows = [.. plan.Items.Select(i => chosen.First(r => r.Device.InstanceId == i.Device.InstanceId)), .. cardRows];
         foreach (var skipped in plan.Skipped)
         {
-            chosen.First(r => r.Check.Device.InstanceId == skipped.Check.Device.InstanceId).SetStatus(Strings.Format("Offline_RowSkipped", skipped.Reason), problem: true);
+            chosen.First(r => r.Device.InstanceId == skipped.Check.Device.InstanceId).SetStatus(Strings.Format("Offline_RowSkipped", skipped.Reason), problem: true);
         }
 
-        if (plan.Items.Count == 0)
+        if (rows.Count == 0)
         {
             return;
         }
@@ -198,6 +235,11 @@ public sealed partial class ToolsPage
         foreach (var item in plan.Items)
         {
             runLog.Line($"Planned: {LogLines.Planned(item)}");
+        }
+
+        foreach (var card in cards)
+        {
+            runLog.Line($"Planned: {LogLines.Planned(card)}");
         }
 
         foreach (var row in rows)
@@ -220,7 +262,7 @@ public sealed partial class ToolsPage
                     OnOfflineDownloadEvent(rows, finished, ev);
                 });
                 var outcome = await Task.Run(
-                    () => OfflineDrivers.DownloadAsync(offline.Folder, offline.List, plan.Items, offline.Platform, new UpdateOptions().MaxParallelDownloads, progress, runLog.Line, ct),
+                    () => OfflineDrivers.DownloadAsync(offline.Folder, offline.List, plan.Items, cards, offline.Platform, new UpdateOptions().MaxParallelDownloads, progress, runLog.Line, ct),
                     CancellationToken.None);
                 ShowDownloadOutcome(runLog, rows, outcome, offline.Folder);
             });
@@ -258,6 +300,9 @@ public sealed partial class ToolsPage
             case VerifyStarted v:
                 rows[v.Index].SetStatus(Strings.Get("Item_Verifying"));
                 break;
+            case SaveStarted s:
+                rows[s.Index].SetStatus(Strings.Get("Offline_RowSaving"));
+                break;
             case PackageSaved s:
                 finished.Add(s.Index);
                 rows[s.Index].SetStatus(Strings.Get("Offline_RowSaved"));
@@ -282,7 +327,7 @@ public sealed partial class ToolsPage
         int inFolder = 0;
         for (int i = 0; i < outcome.Entries.Count; i++)
         {
-            runLog.Line($"{outcome.Entries[i].Item.Device.DisplayName}: {(outcome.Entries[i].Result == OfflineSaveResult.Saved ? "saved" : LogLines.NotSaved(outcome.Entries[i]))}");
+            runLog.Line($"{outcome.Entries[i].Device.DisplayName}: {(outcome.Entries[i].Result == OfflineSaveResult.Saved ? "saved" : LogLines.NotSaved(outcome.Entries[i]))}");
             if (outcome.Entries[i].Result is OfflineSaveResult.Saved or OfflineSaveResult.AlreadyInFolder)
             {
                 inFolder++;
@@ -326,7 +371,7 @@ public sealed partial class ToolsPage
 
         try
         {
-            if (OfflineDrivers.ReadManifest(folder) is not { Packages.Count: > 0 })
+            if (OfflineDrivers.ReadManifest(folder) is not { Count: > 0 })
             {
                 ShowOfflineResult(InfoBarSeverity.Warning, Strings.Get("Offline_NoDriversTitle"), Strings.Format("Offline_NoDrivers", folder));
                 return;
@@ -369,7 +414,7 @@ public sealed partial class ToolsPage
             return;
         }
 
-        var before = _offlineRows.ToDictionary(r => r.Check.Device.InstanceId, StringComparer.OrdinalIgnoreCase);
+        var before = _offlineRows.ToDictionary(r => r.Device.InstanceId, StringComparer.OrdinalIgnoreCase);
         var run = offline.Run;
         var devices = offline.List.Devices
             .DistinctBy(d => d.InstanceId, StringComparer.OrdinalIgnoreCase)
@@ -377,13 +422,15 @@ public sealed partial class ToolsPage
         _offlineRows = [.. run.Results
             .Where(r => r.Status == DeviceStatus.UpdateAvailable && r.Check?.Best is not null)
             .Select(r => new OfflineRow(r.Check!, SoftwareComponents.IsComponent(r.Device) ? SoftwareComponents.Owner(r.Device, devices.GetValueOrDefault) : null))
+            .Concat(offline.Cards.Where(c => c.HasUpdate).Select(c => new OfflineRow(c)))
             .OrderBy(r => !r.IsNetwork)
+            .ThenBy(r => r.Card is null)
             .ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase)];
         if (keepSelection)
         {
             foreach (var row in _offlineRows)
             {
-                if (before.TryGetValue(row.Check.Device.InstanceId, out var old))
+                if (before.TryGetValue(row.Device.InstanceId, out var old))
                 {
                     row.Selected = old.Selected;
                     row.CanSelect = old.CanSelect;
@@ -393,7 +440,7 @@ public sealed partial class ToolsPage
 
         if (FolderManifest(offline) is { } manifest)
         {
-            foreach (var row in _offlineRows.Where(r => OfflineDrivers.HasPackage(manifest, r.Check.Best!.Candidate)))
+            foreach (var row in _offlineRows.Where(r => r.IsIn(manifest)))
             {
                 row.MarkInFolder();
             }
@@ -414,6 +461,11 @@ public sealed partial class ToolsPage
             .ToList();
         OfflineNetworkBar.Message = Strings.Format("Offline_NoNetworkDriver", string.Join(", ", noDriver));
         OfflineNetworkBar.IsOpen = noDriver.Count > 0;
+
+        // WHY said: without the row nobody would know that the card's driver is missing in the folder.
+        bool oldList = GpuChecker.NeedsNewList(offline.List);
+        OfflineCardBar.Message = Strings.Get(oldList ? "Offline_CardOldList" : "Offline_CardFailed");
+        OfflineCardBar.IsOpen = oldList || offline.Cards.Any(c => c.Error is not null);
 
         if (_offlineRows.Count == 0)
         {
@@ -453,6 +505,7 @@ public sealed partial class ToolsPage
         OfflineList.ItemsSource = null;
         OfflineRestBar.IsOpen = false;
         OfflineNetworkBar.IsOpen = false;
+        OfflineCardBar.IsOpen = false;
         OfflineStatus.CloseResult();
         OfflineStatus.HideLog();
         UpdateOfflineTotal();
@@ -479,8 +532,11 @@ public sealed partial class ToolsPage
         OfflineFolderText.Text = list ? Strings.Format("Offline_Folder", _offline!.Folder) : "";
 
         var chosen = _offlineRows.Where(r => r.Selected == true && r.CanSelect).ToList();
-        long known = chosen.Sum(r => r.Check.Best!.Candidate.SizeBytes ?? 0);
-        bool someUnknown = chosen.Any(r => r.Check.Best!.Candidate.SizeBytes is null);
+
+        // WHY 0 for a card that shares its installer with one before it: it is downloaded once.
+        List<long?> sizes = [.. chosen.Select((r, i) => r.Card?.Offer!.DownloadUrl is { } url && chosen.Take(i).Any(o => o.Card?.Offer!.DownloadUrl == url) ? 0 : r.Bytes)];
+        long known = sizes.Sum(s => s ?? 0);
+        bool someUnknown = sizes.Contains(null);
         string size = StoreCleanup.FormatSize(known, CultureInfo.CurrentCulture);
         OfflineTotalText.Text = !any ? "" : Strings.Format(someUnknown ? "Offline_TotalAtLeast" : "Offline_Total", chosen.Count, size);
         OfflineDownloadButton.IsEnabled = !FolderBusy && chosen.Count > 0;
