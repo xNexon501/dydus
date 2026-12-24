@@ -210,10 +210,10 @@ To make sure a file is the one GitHub built from this repository:
 
 ```powershell
 # Compare with the file's line in SHA256SUMS from the same release
-Get-FileHash .\Dydus-0.9.1-setup.exe -Algorithm SHA256
+Get-FileHash .\Dydus-0.9.2-setup.exe -Algorithm SHA256
 
 # Or check GitHub's build attestation (needs the GitHub CLI)
-gh attestation verify .\Dydus-0.9.1-setup.exe -R xNexon501/dydus
+gh attestation verify .\Dydus-0.9.2-setup.exe -R xNexon501/dydus
 ```
 
 Every release also includes an SBOM (`.spdx.json`) that lists the components inside.
