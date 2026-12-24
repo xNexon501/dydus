@@ -28,7 +28,7 @@ DYDUŚ asks Windows Update, the Microsoft Update Catalog, your PC maker and your
 
 It also does for NVIDIA **and AMD** cards what people use NVCleanstall for: a graphics driver without the maker's apps, with the parts you don't want left out or switched off. It's open source, and the driver keeps its original signature the whole time. [How that works](#a-clean-graphics-driver-nvidia-and-amd).
 
-![DYDUŚ Drivers tab after a check: driver updates from the Microsoft Update Catalog with installed and new versions](.github/readme/drivers.png)
+![DYDUŚ Drivers tab after a check of a real PC: twelve updates, each with what the device is, who made the driver, and the installed and the new version with their dates](.github/readme/drivers.png)
 
 ## How to install
 
@@ -141,22 +141,25 @@ After that, every few months, or whenever a device acts up or a new game wants a
 
 ## What it does
 
-- Checks every device in one go, in about 10 to 25 seconds on the PCs I tried. Updates that are safe to install are ticked for you, anything else you can tick yourself.
+- Checks every device in one go, in about 10 to 25 seconds on the PCs I tried, and shows how many are done. Updates that are safe to install are ticked for you, anything else you can tick yourself.
+- Shows for every driver what the device is, who made the driver, and both versions with their dates. A click opens the details, down to the hardware ID.
 - Installs everything you ticked with one click and in one run, the graphics card too. Small drivers go in while the big ones still download, and you see how much, how fast and how long.
 - Finishes the job after a restart: click it in DYDUŚ, and the app opens once afterwards, installs what had to wait and shows you the result.
 - Finds the newest NVIDIA, AMD or Intel graphics driver for your card and installs it silently. For NVIDIA you can choose Game Ready or Studio.
 - Leaves out or switches off the parts of the NVIDIA or AMD driver you don't want, without touching its signature ([more](#a-clean-graphics-driver-nvidia-and-amd)).
-- Keeps a history of every install. Rollback puts back the driver an update replaced.
+- Keeps a history of every install, with who signed the driver. Rollback puts back the driver an update replaced.
 - Fixes devices that report a problem (restart, reinstall, enable) and removes old driver packages no device uses any more.
 - Saves the drivers you have before you reinstall Windows and puts them back afterwards, without internet too.
 - Gets drivers onto a PC that has no internet yet, with a USB stick and a second PC.
 - Saves a report of the last check as a text or CSV file, for example for a forum post.
 - Can check in the background once in a while and show a notification. It's off until you turn it on, and it never installs anything by itself.
-- Shows a log of every check and install, so you can see exactly what it did.
+- Shows a log of every check and install, also while it runs, so you can see exactly what it does.
 - Has a command line version, `dydus.exe`.
 - Speaks English and Polish.
 
-![DYDUŚ installing seven drivers in one run, while the graphics driver still downloads](.github/releases/0.7.0/run.png)
+![DYDUŚ during a check: a ring with 25 of 99 devices checked, and under it the sources it asks](.github/readme/check.png)
+
+![DYDUŚ installing ten drivers in one run, each with its state: installed, installing, waiting](.github/readme/run.png)
 
 ![DYDUŚ Tools tab: four tiles, devices with problems, PC without internet, driver backup and old driver packages](.github/readme/tools.png)
 
@@ -204,10 +207,10 @@ To make sure a file is the one GitHub built from this repository:
 
 ```powershell
 # Compare with the file's line in SHA256SUMS from the same release
-Get-FileHash .\Dydus-0.8.2-setup.exe -Algorithm SHA256
+Get-FileHash .\Dydus-0.9.0-setup.exe -Algorithm SHA256
 
 # Or check GitHub's build attestation (needs the GitHub CLI)
-gh attestation verify .\Dydus-0.8.2-setup.exe -R xNexon501/dydus
+gh attestation verify .\Dydus-0.9.0-setup.exe -R xNexon501/dydus
 ```
 
 Every release also includes an SBOM (`.spdx.json`) that lists the components inside.
@@ -247,7 +250,7 @@ Not for drivers. DYDUŚ reads your PC maker's own driver catalog for your model 
 <details>
 <summary><b>Why didn't DYDUŚ find a driver for my device?</b></summary>
 
-Most often the installed driver is already the newest one. DYDUŚ only offers a driver when an official source has one that matches the device and is newer (or takes the place of [Windows' general driver](#what-dyduś-wont-do)). Some makers don't publish their drivers to Windows Update or the Microsoft Update Catalog, and PC maker catalogs are only read for Dell, HP, Lenovo and Acer. "Check details" in the "..." menu of the results opens the check's log: which sources answered, which offers were skipped and why, and which devices weren't checked.
+Most often the installed driver is already the newest one. DYDUŚ only offers a driver when an official source has one that matches the device and is newer (or takes the place of [Windows' general driver](#what-dyduś-wont-do)). Some makers don't publish their drivers to Windows Update or the Microsoft Update Catalog, and PC maker catalogs are only read for Dell, HP, Lenovo and Acer. "Show how it was checked" in the "..." menu of the results opens the check's log: which sources answered, which offers were skipped and why, and which devices weren't checked.
 
 </details>
 
