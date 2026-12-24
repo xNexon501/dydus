@@ -320,10 +320,11 @@ public sealed partial class ToolsPage
                     {
                         OfflineSaveResult.AlreadyInFolder => Strings.Get("Offline_RowAlreadyInFolder"),
                         OfflineSaveResult.NotAnUpdate => Strings.Format("Offline_RowNotAnUpdate", n.Entry.Message ?? ""),
+                        OfflineSaveResult.BadDrive => Strings.Get("Offline_RowBadDrive"),
                         OfflineSaveResult.Cancelled => Strings.Get("Offline_RowCancelled"),
                         _ => Strings.Format("Offline_RowFailed", n.Entry.Message ?? ""),
                     },
-                    problem: n.Entry.Result is OfflineSaveResult.Failed or OfflineSaveResult.NotAnUpdate);
+                    problem: n.Entry.Result is OfflineSaveResult.Failed or OfflineSaveResult.NotAnUpdate or OfflineSaveResult.BadDrive);
                 break;
         }
     }
@@ -351,7 +352,12 @@ public sealed partial class ToolsPage
             MarkDone(OfflineStep2);
         }
 
-        if (outcome.Cancelled)
+        // WHY before everything else: what did get through may be bad tomorrow, so the next step is another drive.
+        if (outcome.Entries.Any(e => e.Result == OfflineSaveResult.BadDrive))
+        {
+            ShowOfflineResult(InfoBarSeverity.Error, Strings.Get("Drive_BadTitle"), Strings.Get("Drive_Bad"));
+        }
+        else if (outcome.Cancelled)
         {
             ShowOfflineResult(InfoBarSeverity.Informational, Strings.Get("Offline_DownloadStoppedTitle"), Strings.Format("Offline_DownloadStopped", inFolder, outcome.Entries.Count, folder));
         }

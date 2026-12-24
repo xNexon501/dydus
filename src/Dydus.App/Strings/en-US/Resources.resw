@@ -1569,6 +1569,15 @@ Before anything is removed, a restore point is created, and right before each re
   <data name="Offline_RowFailed" xml:space="preserve">
     <value>Not saved: {0}</value>
   </data>
+  <data name="Offline_RowBadDrive" xml:space="preserve">
+    <value>Not saved: the drive gave back other data than it got</value>
+  </data>
+  <data name="Drive_BadTitle" xml:space="preserve">
+    <value>This drive damages files</value>
+  </data>
+  <data name="Drive_Bad" xml:space="preserve">
+    <value>DYDUŚ wrote the drivers, read them back, and they were not the same any more. Use another USB stick, and copy what you still need from this one.</value>
+  </data>
   <data name="Offline_DownloadStoppedTitle" xml:space="preserve">
     <value>Download stopped</value>
   </data>

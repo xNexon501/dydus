@@ -149,7 +149,7 @@ public sealed class ReinstallBackupTests : IDisposable
         string source = Path.Combine(_root, "a.sys");
         File.WriteAllText(source, "driver");
 
-        var error = Assert.Throws<IOException>(() => PackageFolder.Write(
+        var error = Assert.Throws<DriveReadBackException>(() => PackageFolder.Write(
             Picked, "packages/1", [(source, "a.sys")], TestContext.Current.CancellationToken, readBack: _ => (new string('0', 64), 6)));
 
         Assert.Contains("a.sys", error.Message, StringComparison.Ordinal);
@@ -168,7 +168,7 @@ public sealed class ReinstallBackupTests : IDisposable
             return (Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)), bytes.Length);
         }
 
-        Assert.Throws<IOException>(() => ReinstallBackup.Save(Picked, [LanItem(), CodecItem()], "", null, _win11, _today, ReadUnsigned, null, TestContext.Current.CancellationToken, ReadBack));
+        Assert.Throws<DriveReadBackException>(() => ReinstallBackup.Save(Picked, [LanItem(), CodecItem()], "", null, _win11, _today, ReadUnsigned, null, TestContext.Current.CancellationToken, ReadBack));
 
         Assert.Equal(2, written);
         Assert.False(Directory.Exists(Path.Combine(Picked, "DYDUS-backup-2026-12-11")));

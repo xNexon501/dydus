@@ -1568,6 +1568,15 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
   <data name="Offline_RowFailed" xml:space="preserve">
     <value>Nie zapisany: {0}</value>
   </data>
+  <data name="Offline_RowBadDrive" xml:space="preserve">
+    <value>Nie zapisany: nośnik oddał inne dane, niż dostał</value>
+  </data>
+  <data name="Drive_BadTitle" xml:space="preserve">
+    <value>Ten nośnik psuje pliki</value>
+  </data>
+  <data name="Drive_Bad" xml:space="preserve">
+    <value>DYDUŚ zapisał sterowniki, odczytał je z powrotem i nie były już takie same. Użyj innego pendrive'a, a z tego skopiuj to, co jest Ci jeszcze potrzebne.</value>
+  </data>
   <data name="Offline_DownloadStoppedTitle" xml:space="preserve">
     <value>Pobieranie zatrzymane</value>
   </data>

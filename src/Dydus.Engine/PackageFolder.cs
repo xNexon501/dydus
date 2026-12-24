@@ -7,6 +7,13 @@ using Dydus.Windows.Trust;
 namespace Dydus.Engine;
 
 /// <summary>
+/// The drive gave back other data than it got (<see cref="PackageFolder.ReadBack"/>). WHY its own type: it is no reason to try again,
+/// but to use another drive, and the app says so in the user's language.
+/// </summary>
+public sealed class DriveReadBackException(string file)
+    : IOException($"{file} reads back differently than it was written; the drive may be damaged, use another one");
+
+/// <summary>
 /// Driver packages in a folder the user picked (a USB stick, another drive): copied into it with their hashes, and back
 /// out of it into the admin-only work folder with the hashes checked.
 /// <para>
@@ -142,7 +149,8 @@ internal static class PackageFolder
     /// everything and gives something else back, and the user would find out after the reinstall, when the drivers are gone from the PC.
     /// </summary>
     /// <param name="readBack">For tests; null = <see cref="UncachedFile"/>.</param>
-    /// <exception cref="IOException">A file reads back differently, or not at all.</exception>
+    /// <exception cref="DriveReadBackException">A file reads back differently.</exception>
+    /// <exception cref="IOException">A file can't be read.</exception>
     internal static void ReadBack(
         string folder,
         string relativeFolder,
@@ -159,7 +167,7 @@ internal static class PackageFolder
             ct.ThrowIfCancellationRequested();
             if (readBack(PathIn(PathIn(folder, relativeFolder), file.Path)) != (file.Sha256, file.Bytes))
             {
-                throw new IOException($"{file.Path} reads back differently than it was written; the drive may be damaged, use another one");
+                throw new DriveReadBackException(file.Path);
             }
 
             before += file.Bytes;

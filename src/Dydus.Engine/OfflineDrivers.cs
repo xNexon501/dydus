@@ -50,6 +50,9 @@ public enum OfflineSaveResult
 
     Failed,
 
+    /// <summary>The folder's drive gave back other data than it got, so the package was removed again.</summary>
+    BadDrive,
+
     Cancelled,
 }
 
@@ -352,7 +355,7 @@ public static class OfflineDrivers
                     {
                         // WHY every exception: one bad package must not lose the ones already saved; it is reported
                         // and the rest go on.
-                        entry = new OfflineSaveEntry(item.Device, OfflineSaveResult.Failed, ex.Message, null);
+                        entry = new OfflineSaveEntry(item.Device, ex is DriveReadBackException ? OfflineSaveResult.BadDrive : OfflineSaveResult.Failed, ex.Message, null);
                     }
                 }
 
@@ -382,7 +385,7 @@ public static class OfflineDrivers
                 catch (Exception ex)
                 {
                     // WHY every exception: as above.
-                    problem = (OfflineSaveResult.Failed, ex.Message);
+                    problem = (ex is DriveReadBackException ? OfflineSaveResult.BadDrive : OfflineSaveResult.Failed, ex.Message);
                 }
 
                 foreach (var (index, card) in wanted.Cards)

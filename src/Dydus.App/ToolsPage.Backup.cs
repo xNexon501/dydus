@@ -142,7 +142,8 @@ public sealed partial class ToolsPage
             // WHY every exception: an async void handler (a full or read-only stick, or one pulled out).
             AppLogs.SaveFailure(runLog, ex.Message);
             ClearBackupStatus();
-            ShowBackupResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Format("Backup_SaveFailed", ex.Message));
+            bool badDrive = ex is DriveReadBackException;
+            ShowBackupResult(InfoBarSeverity.Error, Strings.Get(badDrive ? "Drive_BadTitle" : "Error_Title"), badDrive ? Strings.Get("Drive_Bad") : Strings.Format("Backup_SaveFailed", ex.Message));
         }
     }
 
