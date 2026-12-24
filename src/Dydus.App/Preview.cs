@@ -118,6 +118,7 @@ internal static partial class Preview
                 return updateIds;
             },
             Restart = () => "this is a preview, Windows is not restarted",
+            ShutDown = () => "this is a preview, the PC stays on",
             TakeRestart = () => rest.Contains("--restarted") || rest.Contains("--continue") ? Restarted(rest.Contains("--continue")) : null,
             RememberForRestart = (leftOut, _) => leftOut is not null,
             FindOldPackages = () => (12, 1_430_000_000),

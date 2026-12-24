@@ -108,8 +108,17 @@
   <data name="Confirm_StorageWarning" xml:space="preserve">
     <value>Zaznaczono sterownik kontrolera dysków. Jeśli nie będzie działał z Twoim komputerem, Windows może się nie uruchomić. Punkt przywracania pozwala to cofnąć.</value>
   </data>
-  <data name="Confirm_AutoRestart" xml:space="preserve">
-    <value>Uruchom ponownie Windows na końcu, jeśli będzie trzeba (z odliczaniem 60 s)</value>
+  <data name="Confirm_After" xml:space="preserve">
+    <value>Po zakończeniu</value>
+  </data>
+  <data name="Confirm_After_Nothing" xml:space="preserve">
+    <value>Nic nie rób</value>
+  </data>
+  <data name="Confirm_After_Restart" xml:space="preserve">
+    <value>Uruchom ponownie, jeśli trzeba</value>
+  </data>
+  <data name="Confirm_After_ShutDown" xml:space="preserve">
+    <value>Wyłącz komputer</value>
   </data>
   <data name="Confirm_Install" xml:space="preserve">
     <value>Zainstaluj</value>
@@ -288,6 +297,15 @@
   <data name="Restart_Now" xml:space="preserve">
     <value>Uruchom ponownie teraz</value>
   </data>
+  <data name="ShutDown_Title" xml:space="preserve">
+    <value>Wyłączanie komputera</value>
+  </data>
+  <data name="ShutDown_Countdown" xml:space="preserve">
+    <value>Komputer wyłączy się za {0} s. Zapisz pracę w innych aplikacjach.</value>
+  </data>
+  <data name="ShutDown_Now" xml:space="preserve">
+    <value>Wyłącz teraz</value>
+  </data>
   <data name="Error_LockHeld" xml:space="preserve">
     <value>Trwa inna aktualizacja lub przywracanie DYDUŚ.</value>
   </data>
@@ -299,6 +317,12 @@
   </data>
   <data name="Error_RestartBusy" xml:space="preserve">
     <value>Nie uruchomiono ponownie Windows: nadal trwa aktualizacja sterownika, przywracanie, naprawa urządzenia albo praca na folderze ze sterownikami. Uruchom ponownie, gdy się skończy.</value>
+  </data>
+  <data name="Error_ShutDown" xml:space="preserve">
+    <value>Nie udało się wyłączyć komputera: {0}. Zrób to z menu Start.</value>
+  </data>
+  <data name="Error_ShutDownBusy" xml:space="preserve">
+    <value>Nie wyłączono komputera: nadal trwa praca nad sterownikami. Wyłącz go, gdy się skończy.</value>
   </data>
   <data name="Result_Cancelled" xml:space="preserve">
     <value>Anulowano, nie zainstalowano</value>

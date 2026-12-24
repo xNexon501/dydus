@@ -109,8 +109,17 @@
   <data name="Confirm_StorageWarning" xml:space="preserve">
     <value>A storage controller driver is selected. If it does not work with your PC, Windows may not start. The restore point can undo it.</value>
   </data>
-  <data name="Confirm_AutoRestart" xml:space="preserve">
-    <value>Restart Windows afterwards if it is needed (with a 60 s countdown)</value>
+  <data name="Confirm_After" xml:space="preserve">
+    <value>When it is done</value>
+  </data>
+  <data name="Confirm_After_Nothing" xml:space="preserve">
+    <value>Do nothing</value>
+  </data>
+  <data name="Confirm_After_Restart" xml:space="preserve">
+    <value>Restart if needed</value>
+  </data>
+  <data name="Confirm_After_ShutDown" xml:space="preserve">
+    <value>Shut down</value>
   </data>
   <data name="Confirm_Install" xml:space="preserve">
     <value>Install</value>
@@ -289,6 +298,15 @@
   <data name="Restart_Now" xml:space="preserve">
     <value>Restart now</value>
   </data>
+  <data name="ShutDown_Title" xml:space="preserve">
+    <value>Shutting down</value>
+  </data>
+  <data name="ShutDown_Countdown" xml:space="preserve">
+    <value>The PC shuts down in {0} seconds. Save your work in other apps.</value>
+  </data>
+  <data name="ShutDown_Now" xml:space="preserve">
+    <value>Shut down now</value>
+  </data>
   <data name="Error_LockHeld" xml:space="preserve">
     <value>Another DYDUŚ update or rollback is running.</value>
   </data>
@@ -300,6 +318,12 @@
   </data>
   <data name="Error_RestartBusy" xml:space="preserve">
     <value>Windows was not restarted: a driver update, rollback, device fix or work on a driver folder is still running. Restart when it ends.</value>
+  </data>
+  <data name="Error_ShutDown" xml:space="preserve">
+    <value>The PC could not be shut down: {0}. Use the Start menu instead.</value>
+  </data>
+  <data name="Error_ShutDownBusy" xml:space="preserve">
+    <value>The PC was not shut down: a driver is still being installed or fixed. Shut it down when that is done.</value>
   </data>
   <data name="Result_Cancelled" xml:space="preserve">
     <value>Cancelled, not installed</value>

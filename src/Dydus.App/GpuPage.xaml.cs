@@ -428,7 +428,7 @@ public sealed partial class GpuPage : Page
         // WHY read once: what the question shows is what gets installed.
         var chosen = AppConfig.Settings.OptionsFor(check.Gpu.Vendor);
         var card = new CardPlan(check, chosen);
-        if (await ConfirmAsync(check, chosen) is not { } autoRestart)
+        if (await ConfirmAsync(check, chosen) is not { } atTheEnd)
         {
             return;
         }
@@ -454,11 +454,11 @@ public sealed partial class GpuPage : Page
         _restartFirst = RestartFirst(history.Current);
         await UpdateChecksAsync([check], outcome, history.Current);
         ShowSummary(check, outcome);
-        if (autoRestart && outcome.RebootRequired && !Activity.CloseWhenDone)
+        if (RunDialogs.IsDue(atTheEnd, outcome))
         {
-            // WHY released here: the restart is refused while a run holds the lock, and this run has ended.
+            // WHY released here: a restart is refused while a run holds the lock, and this run has ended.
             runLock.Dispose();
-            await RunDialogs.CountdownRestartAsync(this, ShowError);
+            await RunDialogs.CountdownAsync(this, atTheEnd, ShowError);
         }
     }
 
@@ -629,8 +629,8 @@ public sealed partial class GpuPage : Page
         return outcome;
     }
 
-    /// <summary>The confirm dialog. Null when the user cancelled, otherwise whether to restart automatically.</summary>
-    private async Task<bool?> ConfirmAsync(GpuCheck check, IReadOnlyList<GpuOption> chosen)
+    /// <summary>The confirm dialog. Null when the user cancelled, otherwise what to do after the run.</summary>
+    private async Task<AfterRun?> ConfirmAsync(GpuCheck check, IReadOnlyList<GpuOption> chosen)
     {
         var offer = check.Offer!;
         var content = new StackPanel { Spacing = 12, MaxWidth = 520 };
@@ -662,13 +662,13 @@ public sealed partial class GpuPage : Page
             content.Children.Add(Dialogs.Text(Strings.Get("Gpu_ConfirmLaptop")));
         }
 
-        var restart = new CheckBox { Content = Strings.Get("Confirm_AutoRestart"), IsChecked = false };
-        content.Children.Add(restart);
+        var (choice, after) = RunDialogs.AfterRunChoice();
+        content.Children.Add(choice);
 
         var dialog = Dialogs.Create(XamlRoot, Strings.Get("Gpu_ConfirmTitle"), content, primary: Strings.Get("Confirm_Install"), secondary: null, close: Strings.Get("Dialog_Cancel"));
         dialog.DefaultButton = ContentDialogButton.Primary;
         Dialogs.AddBattery(dialog);
-        return await Dialogs.ShowAsync(dialog) == ContentDialogResult.Primary ? restart.IsChecked == true : null;
+        return await Dialogs.ShowAsync(dialog) == ContentDialogResult.Primary ? after() : null;
     }
 
     private void StartRunView(string title, string status, IReadOnlyList<UpdateItem> items)

@@ -126,6 +126,12 @@ internal sealed record EngineCalls
         return error;
     };
 
+    /// <summary>
+    /// Shuts the PC down; an error text when Windows refused. WHY the app does not open by itself after it, as after a restart: the
+    /// next start can be days later, and then nobody waits for it.
+    /// </summary>
+    public Func<string?> ShutDown { get; init; } = SystemRestart.ShutDown;
+
     /// <inheritdoc cref="AfterRestart.Remember"/>
     public Func<IReadOnlyCollection<string>?, bool, bool> RememberForRestart { get; init; } = AfterRestart.Remember;
 

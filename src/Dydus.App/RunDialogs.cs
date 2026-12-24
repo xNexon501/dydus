@@ -2,9 +2,22 @@ using Dydus.Core.History;
 using Dydus.Engine;
 using Dydus.Windows;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Dydus.App;
+
+/// <summary>What happens after an update run that the user may not be there for.</summary>
+internal enum AfterRun
+{
+    Nothing,
+
+    /// <summary>Only when a driver needs it.</summary>
+    Restart,
+
+    /// <summary>Always, also when no driver needs a restart. Not after a run that was stopped.</summary>
+    ShutDown,
+}
 
 /// <summary>Questions an update run asks, the same on the Drivers and the Graphics card tab.</summary>
 internal static class RunDialogs
@@ -99,12 +112,49 @@ internal static class RunDialogs
     }
 
     /// <summary>
-    /// Never restarts without a visible countdown the user can cancel. The countdown waits until a question that is open
-    /// (on another tab) is answered and whatever else runs has ended (a driver backup, another install): the user
-    /// ticked the restart and may have walked away, so it must not be dropped.
+    /// The choice of what happens after the run. WHY it starts with "nothing" each time: a shutdown that was wanted once must not
+    /// surprise anybody the next time.
     /// </summary>
-    public static async Task CountdownRestartAsync(FrameworkElement page, Action<string> showError)
+    public static (FrameworkElement View, Func<AfterRun> Chosen) AfterRunChoice()
     {
+        AfterRun[] all = [AfterRun.Nothing, AfterRun.Restart, AfterRun.ShutDown];
+        var list = new SteadyComboBox
+        {
+            Style = (Style)Application.Current.Resources["DefaultComboBoxStyle"],
+            MinWidth = 240,
+            IsTextSearchEnabled = false,
+            VerticalAlignment = VerticalAlignment.Center,
+            ItemsSource = all.Select(a => Strings.Get($"Confirm_After_{a}")).ToList(),
+            SelectedIndex = 0,
+        };
+        AutomationProperties.SetName(list, Strings.Get("Confirm_After"));
+        var label = Dialogs.Text(Strings.Get("Confirm_After"));
+        label.VerticalAlignment = VerticalAlignment.Center;
+        return (new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { label, list } }, () => all[Math.Max(0, list.SelectedIndex)]);
+    }
+
+    /// <summary>Whether the run's end calls for what the user chose.</summary>
+    public static bool IsDue(AfterRun after, UpdateOutcome outcome)
+    {
+        ArgumentNullException.ThrowIfNull(outcome);
+        return !Activity.CloseWhenDone && after switch
+        {
+            AfterRun.Restart => outcome.RebootRequired,
+
+            // WHY not after a stopped run: whoever stopped it is at the PC.
+            AfterRun.ShutDown => outcome.Stop == UpdateStop.Completed,
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// Never restarts or shuts down without a visible countdown the user can cancel. The countdown waits until a question that is
+    /// open (on another tab) is answered and whatever else runs has ended (a driver backup, another install): the user
+    /// chose it and may have walked away, so it must not be dropped.
+    /// </summary>
+    public static async Task CountdownAsync(FrameworkElement page, AfterRun after, Action<string> showError)
+    {
+        string texts = after == AfterRun.ShutDown ? "ShutDown" : "Restart";
         while (Dialogs.AnyOpen || !Activity.CanExit)
         {
             await Task.Delay(200);
@@ -116,8 +166,8 @@ internal static class RunDialogs
         }
 
         int left = RestartCountdownSeconds;
-        var text = Dialogs.Text(Strings.Format("Restart_Countdown", left));
-        var dialog = Dialogs.Create(page.XamlRoot, Strings.Get("Restart_Title"), text, primary: Strings.Get("Restart_Now"), secondary: null, close: Strings.Get("Dialog_Cancel"));
+        var text = Dialogs.Text(Strings.Format($"{texts}_Countdown", left));
+        var dialog = Dialogs.Create(page.XamlRoot, Strings.Get($"{texts}_Title"), text, primary: Strings.Get($"{texts}_Now"), secondary: null, close: Strings.Get("Dialog_Cancel"));
         dialog.DefaultButton = ContentDialogButton.Close;
         bool expired = false;
         var timer = page.DispatcherQueue.CreateTimer();
@@ -125,7 +175,7 @@ internal static class RunDialogs
         timer.Tick += (_, _) =>
         {
             left--;
-            text.Text = Strings.Format("Restart_Countdown", left);
+            text.Text = Strings.Format($"{texts}_Countdown", left);
             if (left <= 0)
             {
                 expired = true;
@@ -138,7 +188,7 @@ internal static class RunDialogs
         timer.Stop();
         if (result == ContentDialogResult.Primary || expired)
         {
-            Restart(showError);
+            End(texts, after == AfterRun.ShutDown ? EngineCalls.Current.ShutDown : EngineCalls.Current.Restart, showError);
         }
     }
 
@@ -148,17 +198,18 @@ internal static class RunDialogs
     /// restart button and the countdown come through here, and a restart in the middle of an install can leave a
     /// device half updated.
     /// </summary>
-    public static void Restart(Action<string> showError)
+    public static void Restart(Action<string> showError) => End("Restart", EngineCalls.Current.Restart, showError);
+
+    /// <param name="texts">Whose error texts: "Restart" or "ShutDown".</param>
+    private static void End(string texts, Func<string?> end, Action<string> showError)
     {
         if (!Activity.CanExit || !RunLockFree())
         {
-            showError(Strings.Get("Error_RestartBusy"));
-            return;
+            showError(Strings.Get($"Error_{texts}Busy"));
         }
-
-        if (EngineCalls.Current.Restart() is { } error)
+        else if (end() is { } error)
         {
-            showError(Strings.Format("Error_Restart", error));
+            showError(Strings.Format($"Error_{texts}", error));
         }
     }
 

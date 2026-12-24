@@ -6,7 +6,7 @@ using Windows.Win32.System.Shutdown;
 
 namespace Dydus.Windows;
 
-/// <summary>Restarts Windows after driver installs, only when the user asked for it.</summary>
+/// <summary>Restarts or shuts down Windows after driver installs, only when the user asked for it.</summary>
 public static unsafe class SystemRestart
 {
     /// <summary>
@@ -16,7 +16,17 @@ public static unsafe class SystemRestart
     /// refused). The call only starts the restart; Windows may still not restart.
     /// </summary>
     /// <returns>Null when Windows accepted the request, otherwise why not.</returns>
-    public static string? Restart()
+    public static string? Restart() => Initiate(SHUTDOWN_FLAGS.SHUTDOWN_RESTART) is { } error ? $"Windows refused to restart ({error})" : null;
+
+    /// <summary>
+    /// Asks Windows to shut the PC down now. WHY without SHUTDOWN_HYBRID: Microsoft Learn says that it is always a full shutdown
+    /// then. One with fast startup keeps the running drivers in the hibernation file, so an install that waits for a restart
+    /// would not be finished by the next start.
+    /// </summary>
+    /// <inheritdoc cref="Restart" path="/returns"/>
+    public static string? ShutDown() => Initiate(SHUTDOWN_FLAGS.SHUTDOWN_POWEROFF) is { } error ? $"Windows refused to shut down ({error})" : null;
+
+    private static string? Initiate(SHUTDOWN_FLAGS how)
     {
         if (EnableShutdownPrivilege() is { } error)
         {
@@ -29,9 +39,9 @@ public static unsafe class SystemRestart
             null,
             null,
             0,
-            SHUTDOWN_FLAGS.SHUTDOWN_RESTART,
+            how,
             SHUTDOWN_REASON.SHTDN_REASON_MAJOR_HARDWARE | SHUTDOWN_REASON.SHTDN_REASON_MINOR_INSTALLATION | SHUTDOWN_REASON.SHTDN_REASON_FLAG_PLANNED);
-        return result == (uint)WIN32_ERROR.ERROR_SUCCESS ? null : $"Windows refused to restart (error {result})";
+        return result == (uint)WIN32_ERROR.ERROR_SUCCESS ? null : $"error {result}";
     }
 
     /// <summary>

@@ -78,7 +78,7 @@ public sealed partial class DriversPage
             return false;
         }
 
-        if ((after is null ? await ConfirmAsync(plan.Items, cards) : false) is not { } autoRestart)
+        if ((after is null ? await ConfirmAsync(plan.Items, cards) : AfterRun.Nothing) is not { } atTheEnd)
         {
             return false;
         }
@@ -214,18 +214,18 @@ public sealed partial class DriversPage
             UpdateStatus.Text = string.Join(" ", new[] { Strings.Format("Restarted_Before", before), UpdateStatus.Text }.Where(t => t.Length > 0));
         }
 
-        if (autoRestart && outcome.RebootRequired && !Activity.CloseWhenDone)
+        if (RunDialogs.IsDue(atTheEnd, outcome))
         {
-            // WHY released here: the restart is refused while a run holds the lock, and this run has ended.
+            // WHY released here: a restart is refused while a run holds the lock, and this run has ended.
             runLock.Dispose();
-            await RunDialogs.CountdownRestartAsync(this, ShowRunError);
+            await RunDialogs.CountdownAsync(this, atTheEnd, ShowRunError);
         }
 
         return true;
     }
 
-    /// <summary>The confirm dialog. Null when the user cancelled, otherwise whether to restart automatically.</summary>
-    private async Task<bool?> ConfirmAsync(IReadOnlyList<DeviceUpdateCheck> items, IReadOnlyList<CardPlan> cards)
+    /// <summary>The confirm dialog. Null when the user cancelled, otherwise what to do after the run.</summary>
+    private async Task<AfterRun?> ConfirmAsync(IReadOnlyList<DeviceUpdateCheck> items, IReadOnlyList<CardPlan> cards)
     {
         var content = new StackPanel { Spacing = 12, MaxWidth = 520 };
 
@@ -281,8 +281,8 @@ public sealed partial class DriversPage
             });
         }
 
-        var restart = new CheckBox { Content = Strings.Get("Confirm_AutoRestart"), IsChecked = false };
-        content.Children.Add(restart);
+        var (choice, chosen) = RunDialogs.AfterRunChoice();
+        content.Children.Add(choice);
 
         var dialog = Dialog(
             Strings.Count("Confirm_Title", items.Count + cards.Count),
@@ -292,7 +292,7 @@ public sealed partial class DriversPage
             close: Strings.Get("Dialog_Cancel"));
         dialog.DefaultButton = ContentDialogButton.Primary;
         Dialogs.AddBattery(dialog);
-        return await Dialogs.ShowAsync(dialog) == ContentDialogResult.Primary ? restart.IsChecked == true : null;
+        return await Dialogs.ShowAsync(dialog) == ContentDialogResult.Primary ? chosen() : null;
     }
 
     /// <summary>Called by the engine from a worker thread when System Restore is off.</summary>
