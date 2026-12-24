@@ -101,7 +101,8 @@ internal static class FixCommand
 
         return outcome.Result switch
         {
-            DeviceFixResult.Works or DeviceFixResult.RestartWindows => 0,
+            DeviceFixResult.Works => 0,
+            DeviceFixResult.RestartWindows => ExitCodes.RestartNeeded,
             DeviceFixResult.NotAllowed => 1,
             _ => 3,
         };

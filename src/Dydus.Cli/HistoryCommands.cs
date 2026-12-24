@@ -166,7 +166,7 @@ internal static class HistoryCommands
             Console.Error.WriteLine($"Warning: {warning}");
         }
 
-        return outcome.Succeeded ? 0 : 3;
+        return ExitCodes.With(outcome.Succeeded ? 0 : 3, outcome.RebootRequired);
     }
 
     private static int UndoOption(HistoryFile history, HistoryEntry entry, bool yes)
@@ -182,7 +182,7 @@ internal static class HistoryCommands
         Console.WriteLine(outcome.Succeeded
             ? "Undone." + (outcome.RebootRequired ? " Restart Windows to finish." : "") + " An option still ticked in the app is applied again with the next driver."
             : $"Undo FAILED: {outcome.Entry.Message}");
-        return outcome.Succeeded ? 0 : 3;
+        return ExitCodes.With(outcome.Succeeded ? 0 : 3, outcome.RebootRequired);
     }
 
     internal static bool Confirm()

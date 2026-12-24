@@ -139,7 +139,7 @@ internal static class CleanupCommand
             return 130;
         }
 
-        return outcome.Removals.All(r => r.Result == PackageRemovalResult.Removed) ? 0 : 3;
+        return ExitCodes.With(outcome.Removals.All(r => r.Result == PackageRemovalResult.Removed) ? 0 : 3, outcome.RestartWindows);
     }
 
     private static void Print(CleanupList list, List<CleanupCandidate> shown, int hiddenNotConnected, int hiddenExtensions, int hiddenThisPc)

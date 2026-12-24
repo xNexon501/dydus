@@ -44,7 +44,7 @@ When there's a newer DYDUŚ, a scan says so in one line, and "About" has "Check 
 
 To remove it, go to Windows Settings, Apps, Installed apps, DYDUŚ, Uninstall. Restore points, driver backups and logs stay on the PC (the last two in `C:\ProgramData\Dydus`).
 
-There's also a portable version, `Dydus-<version>-portable.exe`. It's a single file that runs without installing. Keep it in a folder of its own, not in Downloads: Windows also loads libraries that lie next to a program, and DYDUŚ runs as administrator. It can do everything except the background check and the command line, and Settings offers to install the full version.
+There's also a portable version, `Dydus-<version>-portable.exe`. It's a single file that runs without installing. Keep it in a folder of its own, not in Downloads: Windows also loads libraries that lie next to a program, and DYDUŚ runs as administrator. It can do everything except the background check and the command line, and Settings offers to install the full version. The [command line](#command-line) is a file of its own too.
 
 ## A clean graphics driver, NVIDIA and AMD
 
@@ -284,7 +284,7 @@ DYDUŚ has no telemetry and no account, and it doesn't collect anything about yo
 
 ## Command line
 
-The installer puts the CLI in `C:\Program Files\Dydus\cli\dydus.exe`.
+The installer puts the CLI in `C:\Program Files\Dydus\cli\dydus.exe`. For a USB stick or a script there's `Dydus-<version>-cli.exe` in the release: one file, nothing to install. Keep it in a folder of its own, like the portable version.
 
 <details>
 <summary><b>All commands</b></summary>
@@ -305,6 +305,23 @@ dydus background on|off     the optional background check
 ```
 
 `dydus --help` lists every option.
+
+</details>
+
+<details>
+<summary><b>Exit codes, for scripts</b></summary>
+
+| Code | Meaning |
+|---:|---|
+| 0 | Done, or nothing to do |
+| 1 | Wrong option, or the named device has nothing to install |
+| 2 | Could not start, e.g. a file can't be read or another DYDUŚ is changing drivers |
+| 3 | Something failed or could not be checked; the output says what |
+| 4 | Needs an administrator terminal |
+| 130 | Cancelled |
+| 3010 | Done, restart Windows to finish |
+
+Add `--yes` to run without questions, and `--json` to `update` for a result a script can read.
 
 </details>
 

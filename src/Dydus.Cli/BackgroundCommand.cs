@@ -124,7 +124,13 @@ internal static class BackgroundCommand
         if (settingsError is not null)
         {
             Console.Error.WriteLine($"Error: the settings could not be read ({settingsError}).");
-            return 1;
+            return 2;
+        }
+
+        if (!File.Exists(BackgroundSchedule.NotifierPath))
+        {
+            Console.Error.WriteLine("Error: the background check needs the installed DYDUŚ (the setup): the program that notifies is not next to this command line.");
+            return 2;
         }
 
         BackgroundSchedule.TurnOn(frequency, () => settings);

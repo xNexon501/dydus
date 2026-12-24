@@ -102,7 +102,7 @@ internal static class GpuCommand
         Console.WriteLine(updates == 0
             ? "No graphics driver updates."
             : $"{updates} graphics driver update(s). Install with 'dydus gpu update' (administrator terminal).");
-        return checks.Any(c => c.Error is not null) ? 1 : 0;
+        return checks.Any(c => c.Error is not null) ? 3 : 0;
     }
 
     private static async Task<int> UpdateAsync(GpuChannels channels, string? deviceId, bool yes, bool skipRestorePoint, Action<string>? log, CancellationToken ct)

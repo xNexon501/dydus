@@ -439,6 +439,8 @@ internal static class UpdateCommand
 
     internal static int Finish(IReadOnlyList<HistoryEntry> entries, bool json, int exitCode, bool restart = false)
     {
+        restart |= entries.Any(e => e.Result == InstallResult.RebootRequired);
+        exitCode = ExitCodes.With(exitCode, restart);
         if (json)
         {
             Console.WriteLine(new InstallHistory(InstallHistory.CurrentSchemaVersion, entries).Serialize());
@@ -455,7 +457,7 @@ internal static class UpdateCommand
             }
         }
 
-        if (restart || entries.Any(e => e.Result == InstallResult.RebootRequired))
+        if (restart)
         {
             Console.WriteLine();
             Console.WriteLine("Restart Windows to finish the update. DYDUŚ never restarts on its own.");

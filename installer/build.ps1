@@ -1,4 +1,5 @@
-# Builds the release files into <Out>\release: the installer, the portable exe and SHA256SUMS over both.
+# Builds the release files into <Out>\release: the installer, the portable exe, the command line on its own and SHA256SUMS
+# over them.
 # Used by the release workflow and runnable locally:
 #   ./installer/build.ps1 -Iscc "<path to ISCC.exe>" [-Out artifacts] [-Tag v<version>]
 # The version comes from Directory.Build.props; -Tag (the release workflow's tag) must name the same version.
@@ -144,6 +145,9 @@ if ($loose.Count -lt 30 -or ($loose.Name -join '|') -cne ($again.Name -join '|')
 Set-EmbeddedExeName "$publish/portable/Dydus.exe"
 Assert-FindsWinUI "$publish/portable/Dydus.exe"
 Copy-Item "$publish/portable/Dydus.exe" (Join-Path $release "Dydus-$version-portable.exe")
+
+# The command line on its own, the same file as in the installed form: it is one exe that needs nothing next to it.
+Copy-Item $cliFiles[0].FullName (Join-Path $release "Dydus-$version-cli.exe")
 
 Invoke-Checked $Iscc @('/Q', "/DAppVersion=$version", "/DAppNumericVersion=$numeric", "/DSourceDir=$installed", "/O$release",
     (Join-Path $root 'installer/Dydus.iss'))

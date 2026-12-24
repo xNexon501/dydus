@@ -134,5 +134,14 @@ static int PrintUsage(TextWriter writer, int exitCode)
     writer.WriteLine("      Turn it off: removes the task, its notification registration and its files.");
     writer.WriteLine("      --uninstall (used by the uninstaller) also removes a task another account turned on.");
     writer.WriteLine("  dydus --version");
+    writer.WriteLine();
+    writer.WriteLine("Exit codes:");
+    writer.WriteLine("  0     done, or nothing to do");
+    writer.WriteLine("  1     wrong option, or the named device has nothing to install");
+    writer.WriteLine("  2     could not start, e.g. a file can't be read or another DYDUŚ is changing drivers");
+    writer.WriteLine("  3     something failed or could not be checked; the output says what");
+    writer.WriteLine("  4     needs an administrator terminal");
+    writer.WriteLine("  130   cancelled");
+    writer.WriteLine("  3010  done, restart Windows to finish");
     return exitCode;
 }
