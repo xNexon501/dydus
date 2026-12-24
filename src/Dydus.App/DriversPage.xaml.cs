@@ -85,6 +85,9 @@ public sealed partial class DriversPage : Page
     /// <summary>The user asked for "Old driver packages" on the Tools tab.</summary>
     internal event EventHandler? OpenCleanupRequested;
 
+    /// <summary>The user asked for the setting that keeps Windows Update away from drivers.</summary>
+    internal event EventHandler? OpenSettingsRequested;
+
     /// <summary>The user asked to put back the driver a history entry (by ID) replaced.</summary>
     internal event EventHandler<string>? RestoreRequested;
 

@@ -25,6 +25,12 @@ public sealed partial class DriversPage
     private CheckResults? _results;
     private bool _updatingSelection;
 
+    /// <summary>Devices whose driver from DYDUŚ is gone again, by instance ID, with the entry that installed it.</summary>
+    private Dictionary<string, HistoryEntry> _older = [];
+
+    /// <summary>The line about them was closed; the next scan shows it again if they are still there.</summary>
+    private bool _olderClosed;
+
     /// <summary>Where the shown results come from.</summary>
     private enum ResultSource
     {
@@ -112,6 +118,7 @@ public sealed partial class DriversPage
     private void ShowResults(CheckResults results, IReadOnlyDictionary<string, bool>? ticks = null)
     {
         _results = results;
+        _olderClosed = false;
 
         // WHY: new results are always shown anew, with their default ticks, also when they list the same drivers.
         _shownList = null;
@@ -173,12 +180,15 @@ public sealed partial class DriversPage
         var settings = AppConfig.Settings;
         var present = results.Dump.Devices;
         var blocked = ResultGroups.Blocked(results.Run.Results, present, settings);
+        var windows = RunningWindows.Now;
+        _older = present.Select(d => (d.InstanceId, Entry: DriverBack.Find(results.History, d, windows))).Where(d => d.Entry is not null)
+            .ToDictionary(d => d.InstanceId, d => d.Entry!, StringComparer.OrdinalIgnoreCase);
         var rows = Enum.GetValues<ResultGroup>().ToDictionary(g => g, _ => new List<ResultRow>());
         foreach (var result in results.Run.Results)
         {
             if (ResultGroups.Of(result, blocked, settings) is { } group)
             {
-                rows[group].Add(DriverRow.Create(result, group, blocked, settings, results.Failed.GetValueOrDefault(result.Device.InstanceId), keepSelection));
+                rows[group].Add(DriverRow.Create(result, group, blocked, settings, results.Failed.GetValueOrDefault(result.Device.InstanceId), OlderBack(result.Device), keepSelection));
             }
         }
 
@@ -249,7 +259,28 @@ public sealed partial class DriversPage
         ActionBar.Visibility = Rows.Any(r => r.IsSelectable) || CardRows.Any() ? Visibility.Visible : Visibility.Collapsed;
         UpdateStatusLine();
         UpdateSelection();
+        ShowOlderBar();
     }
+
+    /// <summary>See <see cref="DeviceText.OlderBack"/>.</summary>
+    private string OlderBack(Device device) => DeviceText.OlderBack(_older.GetValueOrDefault(device.InstanceId));
+
+    /// <summary>
+    /// The line about older drivers that are back. WHY gone once Windows Update is kept away: its button leads there, and the
+    /// rows still say which devices it is about.
+    /// </summary>
+    internal void ShowOlderBar()
+    {
+        var settings = AppConfig.Settings;
+        int count = _older.Keys.Count(id => !settings.Ignored.Any(r => r.Version is null && string.Equals(r.DeviceInstanceId, id, StringComparison.OrdinalIgnoreCase)));
+        bool show = count > 0 && !_olderClosed && _results is { Source: ResultSource.Scan, Run.Offline: false } && EngineCalls.Current.KeepsDriversOut() == false;
+        OlderBar.Message = show ? Strings.Format("Results_OlderBack", count) : "";
+        OlderBar.IsOpen = show;
+    }
+
+    private void OnOlderCloseClick(InfoBar sender, object args) => _olderClosed = true;
+
+    private void OnOlderSettingsClick(object sender, RoutedEventArgs e) => OpenSettingsRequested?.Invoke(this, EventArgs.Empty);
 
     private static string Headline(CheckResults results, int missing, int updates, int addons, int unsolved)
     {
@@ -391,7 +422,7 @@ public sealed partial class DriversPage
             {
                 Name = GpuRow.CardName(check?.Gpu ?? gpu),
                 Glyph = KindIcons.Of(DeviceKind.Graphics),
-                Text = fine ? "" : Strings.Get(check switch
+                Text = fine ? OlderBack(device) : Strings.Get(check switch
                 {
                     null or { NotChecked: true } => "Card_NotChecked",
                     { Error: not null } => "Card_CheckFailed",
@@ -411,14 +442,14 @@ public sealed partial class DriversPage
     }
 
     /// <summary>The row of a graphics card that is installed together with the ticked drivers.</summary>
-    private static DriverRow CardToTick(GpuCheck check, string? parts, CheckResults results, IReadOnlyDictionary<string, bool>? keepSelection)
+    private DriverRow CardToTick(GpuCheck check, string? parts, CheckResults results, IReadOnlyDictionary<string, bool>? keepSelection)
     {
         bool undone = results.History is { } history && GpuUpdater.WasRolledBack(history, check);
         var failed = results.Failed.GetValueOrDefault(check.Gpu.Device.InstanceId);
         return DriverRow.Create(
             check,
             text: undone ? Strings.Get("Card_RolledBack") : check.State == GpuUpdateState.NotInstalled ? Strings.Get("Card_Missing") : "",
-            note: failed is null || undone ? "" : Strings.Format("Row_LastTime", DeviceText.Reason(failed) ?? ""),
+            note: undone ? "" : failed is null ? OlderBack(check.Gpu.Device) : Strings.Format("Row_LastTime", DeviceText.Reason(failed) ?? ""),
             parts,
             ticked: keepSelection?.TryGetValue(check.Gpu.Device.InstanceId, out bool kept) == true ? kept : !undone && failed is null);
     }

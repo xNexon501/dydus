@@ -218,6 +218,7 @@ public sealed partial class DriverRow : ResultRow, INotifyPropertyChanged
 
     /// <param name="blocked">See <see cref="ResultGroups.Blocked"/>.</param>
     /// <param name="failed">The device's entry of the last run when its driver could not be installed then.</param>
+    /// <param name="older">See <see cref="DeviceText.OlderBack"/>.</param>
     /// <param name="keepSelection">Instance ID to ticked, for rows that were listed before.</param>
     internal static DriverRow Create(
         DeviceResult result,
@@ -225,6 +226,7 @@ public sealed partial class DriverRow : ResultRow, INotifyPropertyChanged
         IReadOnlyDictionary<DeviceUpdateCheck, int> blocked,
         AppSettings settings,
         HistoryEntry? failed,
+        string older,
         IReadOnlyDictionary<string, bool>? keepSelection)
     {
         var device = result.Device;
@@ -272,6 +274,12 @@ public sealed partial class DriverRow : ResultRow, INotifyPropertyChanged
         if (selectable && failed is not null)
         {
             note = Strings.Format("Row_LastTime", DeviceText.Reason(failed) ?? "");
+        }
+
+        // WHY only without another one: a device that doesn't work says more than how it got its driver.
+        if (note.Length == 0 && ignoreRule is null)
+        {
+            note = older;
         }
 
         // WHY the source only when it is not Microsoft's: nearly every row has that one, and the details name it. WHY not that a

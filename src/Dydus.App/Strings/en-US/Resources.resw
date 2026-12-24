@@ -2190,6 +2190,15 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   <data name="Row_LastTime" xml:space="preserve">
     <value>Not installed last time. {0}</value>
   </data>
+  <data name="Row_OlderBack" xml:space="preserve">
+    <value>An older driver is back. DYDUŚ installed {0} here on {1}</value>
+  </data>
+  <data name="Results_OlderBack" xml:space="preserve">
+    <value>Older drivers are back: {0}. Windows Update may have put them there.</value>
+  </data>
+  <data name="Results_OlderBackButton.Content" xml:space="preserve">
+    <value>Open Settings</value>
+  </data>
   <data name="Row_CopyId.Content" xml:space="preserve">
     <value>Copy ID</value>
   </data>

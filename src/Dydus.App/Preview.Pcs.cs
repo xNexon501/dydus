@@ -237,6 +237,7 @@ internal static partial class Preview
         var dock = Dev("USB Audio Device", "MEDIA", @"USB\VID_0BDA&PID_4014&MI_00", "6.3.9600.2352", "2023-02-07", "Realtek Semiconductor Corp.");
         var headset = Dev("USB Audio Device (Dock)", "MEDIA", @"USB\VID_0BDA&PID_4014&REV_0001", "6.3.9600.2352", "2023-02-07", "Realtek Semiconductor Corp.") with { CompatibleIds = [@"USB\VID_0BDA&PID_4014&MI_00"] };
         var fingerprint = Dev("Goodix MOC Fingerprint", "Biometric", @"USB\VID_27C6&PID_639C", "3.12804.0.230", "2023-04-20", "Goodix");
+        var touchpad = Dev("Synaptics HID TouchPad", "Mouse", @"ACPI\SYNA30A1", "19.5.31.35", "2021-06-30", "Synaptics");
         var nvidia = Gpu("NVIDIA GeForce RTX 3050 Laptop GPU", @"PCI\VEN_10DE&DEV_25A2&SUBSYS_15741025&REV_A1", "30.0.15.1169", "2022-03-07", "Acer Incorporated");
         var intel = Gpu("Intel(R) Iris(R) Xe Graphics", @"PCI\VEN_8086&DEV_46A6&SUBSYS_15741025&REV_0C", "31.0.101.5186", "2024-01-19", "Intel Corporation");
         return new Pc(
@@ -247,7 +248,7 @@ internal static partial class Preview
                 new(dock) { Newer = New("6.4.0.2430", "2025-06-18", "Realtek Semiconductor Corp.", Catalog, 8.8), SharedId = @"USB\VID_0BDA&PID_4014&MI_00" },
                 new(headset),
                 new(fingerprint) { Newer = New("3.12804.0.260", "2025-01-09", "Goodix", Catalog, 2.2) },
-                new(Dev("Synaptics HID TouchPad", "Mouse", @"ACPI\SYNA30A1", "19.5.31.35", "2021-06-30", "Synaptics")) { Newer = New("19.5.35.53", "2023-10-12", "Synaptics", Catalog, 31.0), Ending = new Ending(InstallResult.RebootRequired, Updater.RestartReason) },
+                new(touchpad) { Newer = New("19.5.35.53", "2023-10-12", "Synaptics", Catalog, 31.0), Ending = new Ending(InstallResult.RebootRequired, Updater.RestartReason) },
                 new(Dev("Intel RST VMD Controller 467F", "SCSIAdapter", @"PCI\VEN_8086&DEV_467F", "19.5.0.1037", "2022-06-22", "Intel Corporation")) { Newer = New("20.2.6.1025", "2026-06-30", "Intel Corporation", Catalog, 2.1), Storage = true },
                 new(Dev("Realtek PCIe GbE Family Controller", "Net", @"PCI\VEN_10EC&DEV_8168&SUBSYS_15741025", "10.57.107.2022", "2022-01-07", "Realtek")) { Current = true },
                 new(Dev("Intel(R) Smart Sound Technology BUS", "System", @"PCI\VEN_8086&DEV_51C8")) { Error = "the catalog answered with an error page (HTTP 503)" },
@@ -276,6 +277,9 @@ internal static partial class Preview
                 Past("20261120-202100-1", "2026-11-20 20:21", intel, "31.0.101.5186", "32.0.101.6881", InstallResult.Installed),
                 Past("20261120-204500-1", "2026-11-20 20:45", intel, "32.0.101.6881", "31.0.101.5186", InstallResult.RolledBack) with { Source = Rollback.SourcePrefix + "20261120-202100-1", BackupFolder = null },
                 .. LongRun(),
+
+                // Windows put the older one back since.
+                Past("20261128-193000-1", "2026-11-28 19:30", touchpad, "19.5.31.35", "19.5.35.53", InstallResult.Installed),
                 Past("20261201-094000-1", "2026-12-01 09:40", dock, "6.3.9600.2352", "6.4.0.2430", InstallResult.Failed, "the download timed out"),
                 Past("20261201-094000-2", "2026-12-01 09:41", wifi, "3.3.0.633", "3.4.1.1002", InstallResult.Failed, Updater.CancelledReason),
             ],

@@ -305,6 +305,14 @@
                             <ProgressBar x:Name="AppUpdateProgress" Visibility="Collapsed" Maximum="1" Margin="0,0,16,16" />
                         </InfoBar>
 
+                        <!-- A driver DYDUŚ installed is gone again; the way to the setting that keeps Windows Update away. -->
+                        <InfoBar x:Name="OlderBar" Visibility="{x:Bind OlderBar.IsOpen, Mode=OneWay}" Margin="0,0,0,12" Severity="Warning" IsOpen="False" IsClosable="True"
+                                 CloseButtonClick="OnOlderCloseClick">
+                            <InfoBar.ActionButton>
+                                <Button x:Uid="Results_OlderBackButton" Click="OnOlderSettingsClick" />
+                            </InfoBar.ActionButton>
+                        </InfoBar>
+
                         <StackPanel x:Name="OfflinePanel" Visibility="Collapsed" Spacing="12" MaxWidth="520" Margin="0,48,0,24">
                             <FontIcon Glyph="&#xEB5E;" FontSize="48" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <TextBlock x:Uid="Results_OfflineTitle" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" TextAlignment="Center" />

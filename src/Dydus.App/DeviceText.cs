@@ -87,6 +87,10 @@ internal static class DeviceText
         }
     }
 
+    /// <summary>That a device has an older driver again than the one <paramref name="entry"/> installed. Empty for none.</summary>
+    public static string OlderBack(HistoryEntry? entry) =>
+        entry is null ? "" : Strings.Format("Row_OlderBack", GpuRow.VersionOf(entry.New.Release ?? entry.New.Version, entry.New.Provider), entry.Time.ToLocalTime().ToString("d", CultureInfo.CurrentCulture));
+
     public static string Date(DateOnly? date) =>
         date is { Year: >= FirstRealYear } real ? real.ToString("d", CultureInfo.CurrentCulture) : Strings.Get("Row_NoDate");
 

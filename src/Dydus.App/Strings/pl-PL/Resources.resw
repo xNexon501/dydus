@@ -2192,6 +2192,15 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   <data name="Row_LastTime" xml:space="preserve">
     <value>Ostatnio nie zainstalowano. {0}</value>
   </data>
+  <data name="Row_OlderBack" xml:space="preserve">
+    <value>Wrócił starszy sterownik. DYDUŚ wgrał tu {0} ({1})</value>
+  </data>
+  <data name="Results_OlderBack" xml:space="preserve">
+    <value>Wróciły starsze sterowniki: {0}. Mógł to zrobić Windows Update.</value>
+  </data>
+  <data name="Results_OlderBackButton.Content" xml:space="preserve">
+    <value>Otwórz ustawienia</value>
+  </data>
   <data name="Row_CopyId.Content" xml:space="preserve">
     <value>Kopiuj identyfikator</value>
   </data>

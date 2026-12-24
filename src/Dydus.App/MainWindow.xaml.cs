@@ -63,6 +63,8 @@ public sealed partial class MainWindow : Window
             Navigation.SelectedItem = ToolsItem;
             ToolsView.OpenCleanup();
         };
+        DriversView.OpenSettingsRequested += (_, _) => Navigation.SelectedItem = Navigation.SettingsItem;
+        SettingsView.KeepOutChanged += (_, _) => DriversView.ShowOlderBar();
         DriversView.RestoreRequested += (_, entryId) =>
         {
             Navigation.SelectedItem = HistoryItem;
