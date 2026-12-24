@@ -82,6 +82,20 @@ public sealed partial class GpuRow : INotifyPropertyChanged
 
     public Visibility IntelPageVisibility => Show(IntelPage is not null);
 
+    /// <summary>The link that hides the card's drivers in Windows Update, or shows them there again; empty before a scan of the whole PC.</summary>
+    public string WindowsUpdateText => WindowsUpdateList.ButtonText(Check.Gpu.Device.InstanceId);
+
+    public string WindowsUpdateTip => WindowsUpdateList.ButtonTip(Check.Gpu.Device.InstanceId);
+
+    /// <summary>The mark in Windows Update changed.</summary>
+    internal void WindowsUpdateChanged()
+    {
+        foreach (string name in (string[])[nameof(WindowsUpdateText), nameof(WindowsUpdateTip), nameof(FooterVisibility)])
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        }
+    }
+
     /// <summary>"Advanced options", in groups; empty for Intel.</summary>
     public IReadOnlyList<GpuOptionGroup> OptionGroups { get; }
 
@@ -113,7 +127,7 @@ public sealed partial class GpuRow : INotifyPropertyChanged
 
     public string OptionsLeftOut => OptionGroups.Count > 0 ? Strings.Get($"Options_LeftOut_{Check.Gpu.Vendor}") : "";
 
-    public Visibility FooterVisibility => Show(HasChannelChoice(Check) || ReleaseNotes is not null || IntelPage is not null);
+    public Visibility FooterVisibility => Show(HasChannelChoice(Check) || ReleaseNotes is not null || IntelPage is not null || WindowsUpdateText.Length > 0);
 
     internal static GpuRow From(GpuCheck check)
     {

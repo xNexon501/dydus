@@ -18,4 +18,7 @@ internal sealed record WuaDriverUpdate
     public string? Manufacturer { get; init; }
 
     public string? Class { get; init; }
+
+    /// <summary>Somebody hid it, so Windows Update does not install it by itself.</summary>
+    public bool IsHidden { get; init; }
 }

@@ -409,6 +409,21 @@
   <data name="Row_IgnoreVersion" xml:space="preserve">
     <value>Ignore version {0}</value>
   </data>
+  <data name="Row_HideInWindowsUpdate" xml:space="preserve">
+    <value>Hide in Windows Update</value>
+  </data>
+  <data name="Row_ShowInWindowsUpdate" xml:space="preserve">
+    <value>Show in Windows Update again</value>
+  </data>
+  <data name="Row_WindowsUpdateHas" xml:space="preserve">
+    <value>Windows Update has: {0}</value>
+  </data>
+  <data name="Error_HideInWindowsUpdate" xml:space="preserve">
+    <value>Windows Update did not take the change: {0}</value>
+  </data>
+  <data name="Error_NotInWindowsUpdate" xml:space="preserve">
+    <value>Windows Update does not have this driver any more. Scan again.</value>
+  </data>
   <data name="Row_StopIgnoring.Content" xml:space="preserve">
     <value>Stop ignoring</value>
   </data>
@@ -423,6 +438,9 @@
   </data>
   <data name="Error_SaveSettings" xml:space="preserve">
     <value>The settings could not be saved: {0}</value>
+  </data>
+  <data name="Error_KeepOut" xml:space="preserve">
+    <value>Windows did not take the change: {0}</value>
   </data>
   <data name="Close_Title" xml:space="preserve">
     <value>Drivers are being installed</value>
@@ -462,6 +480,15 @@
   </data>
   <data name="Settings_UpdatesHeader.Text" xml:space="preserve">
     <value>Updates</value>
+  </data>
+  <data name="Settings_KeepOutTitle.Text" xml:space="preserve">
+    <value>Keep Windows Update away from drivers</value>
+  </data>
+  <data name="Settings_KeepOutBody.Text" xml:space="preserve">
+    <value>Windows stops installing drivers through Windows Update. DYDUŚ still finds them.</value>
+  </data>
+  <data name="Settings_KeepOutSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Keep Windows Update away from drivers</value>
   </data>
   <data name="Settings_StorageBody.Text" xml:space="preserve">
     <value>A wrong one can stop Windows from starting, so by default you select them yourself.</value>

@@ -408,6 +408,21 @@
   <data name="Row_IgnoreVersion" xml:space="preserve">
     <value>Ignoruj wersję {0}</value>
   </data>
+  <data name="Row_HideInWindowsUpdate" xml:space="preserve">
+    <value>Ukryj w Windows Update</value>
+  </data>
+  <data name="Row_ShowInWindowsUpdate" xml:space="preserve">
+    <value>Pokaż znów w Windows Update</value>
+  </data>
+  <data name="Row_WindowsUpdateHas" xml:space="preserve">
+    <value>Windows Update ma: {0}</value>
+  </data>
+  <data name="Error_HideInWindowsUpdate" xml:space="preserve">
+    <value>Windows Update nie przyjął tej zmiany: {0}</value>
+  </data>
+  <data name="Error_NotInWindowsUpdate" xml:space="preserve">
+    <value>Windows Update nie ma już tego sterownika. Przeskanuj ponownie.</value>
+  </data>
   <data name="Row_StopIgnoring.Content" xml:space="preserve">
     <value>Przestań ignorować</value>
   </data>
@@ -422,6 +437,9 @@
   </data>
   <data name="Error_SaveSettings" xml:space="preserve">
     <value>Nie udało się zapisać ustawień: {0}</value>
+  </data>
+  <data name="Error_KeepOut" xml:space="preserve">
+    <value>Windows nie przyjął tej zmiany: {0}</value>
   </data>
   <data name="Close_Title" xml:space="preserve">
     <value>Trwa instalacja sterowników</value>
@@ -461,6 +479,15 @@
   </data>
   <data name="Settings_UpdatesHeader.Text" xml:space="preserve">
     <value>Aktualizacje</value>
+  </data>
+  <data name="Settings_KeepOutTitle.Text" xml:space="preserve">
+    <value>Windows Update bez sterowników</value>
+  </data>
+  <data name="Settings_KeepOutBody.Text" xml:space="preserve">
+    <value>Windows przestaje sam wgrywać sterowniki przez Windows Update. DYDUŚ dalej je znajduje.</value>
+  </data>
+  <data name="Settings_KeepOutSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Windows Update bez sterowników</value>
   </data>
   <data name="Settings_StorageBody.Text" xml:space="preserve">
     <value>Zły sterownik może uniemożliwić start Windows, dlatego domyślnie wybierasz je ręcznie.</value>

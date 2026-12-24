@@ -5,22 +5,54 @@ using Windows.Win32.System.UpdateAgent;
 namespace Dydus.Sources.WindowsUpdate;
 
 /// <summary>
-/// Thin COM glue over the Windows Update Agent API: one read-only search for driver updates that
-/// Windows Update offers this PC. Nothing is downloaded or installed here.
+/// Thin COM glue over the Windows Update Agent API: one search for driver updates that Windows Update offers this PC, and
+/// the mark that hides one of them there. Nothing is downloaded or installed here.
 /// </summary>
 internal static class WuaSearcher
 {
-    /// <summary>WHY no device filter: WUA has no hardware ID criterion, it matches the PC's devices itself.</summary>
+    /// <summary>
+    /// WHY no device filter: WUA has no hardware ID criterion, it matches the PC's devices itself. WHY hidden ones too (no
+    /// "IsHidden=0"): hiding keeps Windows Update from installing a driver by itself, and it must be possible to show it again.
+    /// </summary>
     private const string Criteria = "IsInstalled=0 and Type='Driver'";
 
     /// <summary>A search took 14 s on the dev PC; a stalled Windows Update service must not hang the check.</summary>
     public static readonly TimeSpan Timeout = TimeSpan.FromMinutes(5);
 
-    public static async Task<IReadOnlyList<WuaDriverUpdate>> SearchAsync(CancellationToken cancellationToken)
+    public static Task<IReadOnlyList<WuaDriverUpdate>> SearchAsync(CancellationToken cancellationToken) =>
+        RunAsync(() => Search(Criteria, online: true, Read), cancellationToken);
+
+    /// <summary>Hides these updates in Windows Update, or shows them there again. Needs an elevated process.</summary>
+    /// <returns>The IDs of the updates that have the mark now as asked; one that Windows Update no longer has is missing.</returns>
+    public static async Task<IReadOnlyList<string>> SetHiddenAsync(IReadOnlyList<string> updateIds, bool hidden, CancellationToken cancellationToken)
+    {
+        string criteria = CriteriaOf(updateIds);
+        string Mark(IWindowsDriverUpdate4 update)
+        {
+            update.IsHidden = hidden;
+            return Take(update.Identity.UpdateID) ?? "";
+        }
+
+        // WHY offline first: the check has just asked Windows Update, and its answer is still on the PC; asking again takes
+        // up to half a minute.
+        var done = await RunAsync(() => Search(criteria, online: false, Mark), cancellationToken).ConfigureAwait(false);
+        return done.Count >= updateIds.Count ? done : await RunAsync(() => Search(criteria, online: true, Mark), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>WHY only GUIDs: the text becomes part of a search expression.</summary>
+    internal static string CriteriaOf(IReadOnlyList<string> updateIds)
+    {
+        ArgumentNullException.ThrowIfNull(updateIds);
+        return updateIds.Count > 0
+            ? string.Join(" or ", updateIds.Select(id => $"UpdateID='{Guid.Parse(id):D}'"))
+            : throw new ArgumentException("No update named.", nameof(updateIds));
+    }
+
+    private static async Task<IReadOnlyList<T>> RunAsync<T>(Func<List<T>> work, CancellationToken cancellationToken)
     {
         // WHY a dedicated task: IUpdateSearcher.Search is synchronous and can't be cancelled. On cancel or
         // timeout the search is abandoned and its result dropped.
-        var search = Task.Run(Search, CancellationToken.None);
+        var search = Task.Run(work, CancellationToken.None);
         try
         {
             return await search.WaitAsync(Timeout, cancellationToken).ConfigureAwait(false);
@@ -31,7 +63,7 @@ internal static class WuaSearcher
         }
     }
 
-    private static List<WuaDriverUpdate> Search()
+    private static List<T> Search<T>(string criteriaText, bool online, Func<IWindowsDriverUpdate4, T> each)
     {
         try
         {
@@ -41,10 +73,10 @@ internal static class WuaSearcher
             // WHY Windows Update explicitly: the default follows group policy, which on managed PCs points
             // at a WSUS server that usually carries no drivers.
             searcher.ServerSelection = ServerSelection.ssWindowsUpdate;
-            searcher.Online = true;
+            searcher.Online = online;
 
             ISearchResult result;
-            var criteria = new BSTR(Marshal.StringToBSTR(Criteria));
+            var criteria = new BSTR(Marshal.StringToBSTR(criteriaText));
             try
             {
                 result = searcher.Search(criteria);
@@ -60,12 +92,12 @@ internal static class WuaSearcher
             }
 
             var updates = result.Updates;
-            var list = new List<WuaDriverUpdate>(updates.Count);
+            var list = new List<T>(updates.Count);
             for (int i = 0; i < updates.Count; i++)
             {
                 if (updates.get_Item(i) is IWindowsDriverUpdate4 driver)
                 {
-                    list.Add(Read(driver));
+                    list.Add(each(driver));
                 }
             }
 
@@ -105,6 +137,7 @@ internal static class WuaSearcher
             Provider = Take(driver.DriverProvider),
             Manufacturer = Take(driver.DriverManufacturer),
             Class = Take(driver.DriverClass),
+            IsHidden = driver.IsHidden,
         };
     }
 

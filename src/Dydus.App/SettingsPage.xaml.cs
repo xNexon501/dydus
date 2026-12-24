@@ -6,12 +6,15 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Dydus.App;
 
-/// <summary>The Settings tab: background check, storage controller drivers, skipped updates, language. Every change is saved at once.</summary>
+/// <summary>The Settings tab: background check, Windows Update and drivers, storage controller drivers, skipped updates, language. Every change is saved at once.</summary>
 public sealed partial class SettingsPage : Page
 {
     private static readonly UiLanguage[] _languages = [UiLanguage.Windows, UiLanguage.English, UiLanguage.Polish];
 
     private bool _loading;
+
+    /// <summary>Windows Update was told to leave drivers out, or to have them again.</summary>
+    internal event EventHandler? KeepOutChanged;
 
     public SettingsPage()
     {
@@ -81,6 +84,11 @@ public sealed partial class SettingsPage : Page
             var settings = AppConfig.Settings;
             LanguageChoice.SelectedIndex = Array.IndexOf(_languages, settings.Language);
             StorageSwitch.IsOn = settings.SelectStorageDrivers;
+
+            // WHY read from Windows each time: it is Windows' own setting, and somebody else may have changed it.
+            bool? keptOut = EngineCalls.Current.KeepsDriversOut();
+            KeepOutSwitch.IsOn = keptOut == true;
+            KeepOutSwitch.IsEnabled = keptOut is not null;
             ShowSkipped();
 
             // Only the language read at startup is in use; a different saved choice needs a restart.
@@ -111,6 +119,25 @@ public sealed partial class SettingsPage : Page
         if (!_loading && StorageSwitch.IsOn != AppConfig.Settings.SelectStorageDrivers)
         {
             Save(AppConfig.Settings with { SelectStorageDrivers = StorageSwitch.IsOn });
+        }
+    }
+
+    private void OnKeepOutToggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading || KeepOutSwitch.IsOn == EngineCalls.Current.KeepsDriversOut())
+        {
+            return;
+        }
+
+        if (EngineCalls.Current.KeepDriversOut(KeepOutSwitch.IsOn) is { } error)
+        {
+            ShowError(Strings.Format("Error_KeepOut", error));
+            Refresh();
+        }
+        else
+        {
+            ErrorBar.IsOpen = false;
+            KeepOutChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 

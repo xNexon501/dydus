@@ -107,6 +107,20 @@
 
                 <StackPanel Spacing="4">
                     <TextBlock x:Uid="Settings_UpdatesHeader" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,16,0,4" AutomationProperties.HeadingLevel="Level2" />
+                    <Grid x:Name="KeepOutCard" Style="{StaticResource SettingCard}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock x:Uid="Settings_KeepOutTitle" TextWrapping="Wrap" />
+                            <TextBlock x:Uid="Settings_KeepOutBody" Style="{StaticResource SettingNote}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                            <TextBlock Text="{x:Bind local:SettingsPage.OnOff(KeepOutSwitch.IsOn), Mode=OneWay}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+                            <ToggleSwitch x:Name="KeepOutSwitch" x:Uid="Settings_KeepOutSwitch" OnContent="" OffContent="" MinWidth="0" Toggled="OnKeepOutToggled" />
+                        </StackPanel>
+                    </Grid>
                     <Grid Style="{StaticResource SettingCard}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />

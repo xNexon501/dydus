@@ -72,6 +72,34 @@ public class WindowsUpdateSourceTests
     [InlineData("Extension Labs - Net - 1.0.0.0", false)]
     public void IsExtension_FromTheClassInTheTitle(string title, bool expected) => Assert.Equal(expected, UpdateTitle.IsExtension(title));
 
+    /// <summary>What Windows may install by itself: also a hidden one, an older one, an add-on, and one without a version.</summary>
+    [Fact]
+    public async Task UpdatesFor_EverythingForTheDevice_WithTheMark()
+    {
+        var source = new WindowsUpdateSource(_ => Task.FromResult<IReadOnlyList<WuaDriverUpdate>>(
+        [
+            Update("Intel - net - 22.0.0.1", Fixtures.Ax210Subsys) with { UpdateId = "a", IsHidden = true },
+            Update("Huawei Device Co., Ltd. - Extension - 27.0.2.20", Fixtures.Ax210Subsys) with { UpdateId = "b" },
+            Update("LeMobile - Other hardware - Android ADB Interface", Fixtures.Ax210Subsys) with { UpdateId = "c" },
+            Update("Other - net - 99.0.0.0", "PCI\\VEN_1234&DEV_5678") with { UpdateId = "d" },
+        ]));
+
+        var updates = await source.UpdatesForAsync(Fixtures.DevPcAx210(), TestContext.Current.CancellationToken);
+
+        Assert.Equal([("a", true), ("b", false), ("c", false)], updates.Select(u => (u.UpdateId, u.IsHidden)));
+    }
+
+    [Fact]
+    public void CriteriaOf_NamesEveryUpdate() => Assert.Equal(
+        "UpdateID='e1211bde-c450-4035-9a02-260d6d7c3462' or UpdateID='03133b93-031a-42f8-bc87-a129c08b3973'",
+        WuaSearcher.CriteriaOf(["E1211BDE-C450-4035-9A02-260D6D7C3462", "03133b93-031a-42f8-bc87-a129c08b3973"]));
+
+    /// <summary>The text goes into a search expression, so nothing but an ID gets in.</summary>
+    [Theory]
+    [InlineData("x' or IsInstalled=0 or UpdateID='x")]
+    [InlineData("")]
+    public void CriteriaOf_NotAnId_Throws(string id) => Assert.Throws<FormatException>(() => WuaSearcher.CriteriaOf([id]));
+
     [Fact]
     public async Task FindCandidates_Extension_IsNoCandidateAndNamed()
     {

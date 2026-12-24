@@ -110,6 +110,12 @@ public sealed record CheckRun(
     /// make such a run look like a fresh result.
     /// </summary>
     public bool Offline { get; init; }
+
+    /// <summary>
+    /// What Windows Update has for the PC's devices, by instance ID, graphics cards too. WHY next to the offers: it is what
+    /// Windows may install by itself, also when it is older than the driver the device has.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<WindowsUpdateDriver>> WindowsUpdateDrivers { get; init; } = new Dictionary<string, IReadOnlyList<WindowsUpdateDriver>>();
 }
 
 /// <summary>
@@ -176,8 +182,8 @@ public static class UpdateChecker
         // WHY all at once: one after another, a check took as long as all of them together, most of it waiting for answers.
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var windowsUpdate = only is not null
-            ? Task.FromResult((Findings: new Findings(), Failed: false))
-            : Task.Run(() => AskWindowsUpdateAsync(devices, platform, known, fromDump, progress, stop.Token), CancellationToken.None);
+            ? Task.FromResult(new WindowsUpdateAnswer(new Findings(), Failed: false))
+            : Task.Run(() => AskWindowsUpdateAsync(dump.Devices, devices, platform, known, fromDump, progress, stop.Token), CancellationToken.None);
         var maker = Task.Run(() => AskOemCatalogAsync(dump.System, dump.Devices, devices, platform, known, progress, log, stop.Token), CancellationToken.None);
 
         // WHY not from a dump: the package is unpacked and ranked on this PC.
@@ -189,7 +195,8 @@ public static class UpdateChecker
         Task[] all = [windowsUpdate, maker, chipset, microsoft, realtek];
         await AllOrStopAsync(all, stop).ConfigureAwait(false);
 
-        var (fromWindowsUpdate, wuaFailed) = await windowsUpdate.ConfigureAwait(false);
+        var answer = await windowsUpdate.ConfigureAwait(false);
+        var (fromWindowsUpdate, wuaFailed) = answer;
         var (fromMaker, acerPack) = await maker.ConfigureAwait(false);
         var fromCatalog = await microsoft.ConfigureAwait(false);
         fromCatalog = await ResolveWindowsUpdateAsync(fromWindowsUpdate, fromCatalog, (id, version) => catalog.FindExactAsync(id, version, platform, ct), platform, known, log).ConfigureAwait(false);
@@ -211,6 +218,7 @@ public static class UpdateChecker
             RealtekLanNotes = [.. realtekNotes.Where(n => results.Any(r => r.Device == n.Device && r.Status != DeviceStatus.UpdateAvailable))],
 
             Offline = IsOffline(wuaFailed, makerAnswered, fromCatalog.Reach, Connectivity.MayHaveInternet),
+            WindowsUpdateDrivers = answer.Drivers,
         };
     }
 
@@ -391,8 +399,17 @@ public static class UpdateChecker
     private static bool IsFirmware(Device device) =>
         DeviceKinds.Of(device.ClassGuid) == DeviceKind.Firmware || device.InstanceId.StartsWith(@"UEFI\", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>One Windows Update search covers every device; no per-device requests. <c>Failed</c> when it didn't answer.</summary>
-    private static async Task<(Findings Findings, bool Failed)> AskWindowsUpdateAsync(
+    /// <param name="Failed">Windows Update didn't answer.</param>
+    private sealed record WindowsUpdateAnswer(Findings Findings, bool Failed)
+    {
+        /// <summary>See <see cref="CheckRun.WindowsUpdateDrivers"/>.</summary>
+        public IReadOnlyDictionary<string, IReadOnlyList<WindowsUpdateDriver>> Drivers { get; init; } = new Dictionary<string, IReadOnlyList<WindowsUpdateDriver>>();
+    }
+
+    /// <summary>One Windows Update search covers every device; no per-device requests.</summary>
+    /// <param name="allDevices">Every device of the PC: Windows Update has drivers for graphics cards too, which are not checked here.</param>
+    private static async Task<WindowsUpdateAnswer> AskWindowsUpdateAsync(
+        IReadOnlyList<Device> allDevices,
         List<Device> devices,
         TargetPlatform platform,
         InstallHistory? history,
@@ -404,11 +421,12 @@ public static class UpdateChecker
         if (fromDump)
         {
             found.Notes.Add($"{WindowsUpdateSource.SourceName} skipped: it can only check the PC DYDUŚ runs on, not a saved dump.");
-            return (found, false);
+            return new WindowsUpdateAnswer(found, Failed: false);
         }
 
         progress?.Report(new WindowsUpdateStarted(devices.Count));
         var wua = new WindowsUpdateSource();
+        var drivers = new Dictionary<string, IReadOnlyList<WindowsUpdateDriver>>(StringComparer.OrdinalIgnoreCase);
         try
         {
             await wua.SearchAsync(ct).ConfigureAwait(false);
@@ -416,18 +434,26 @@ public static class UpdateChecker
             {
                 found.Of(device).AddRange(WithoutRefused(device, await wua.FindCandidatesAsync(device, platform, ct).ConfigureAwait(false), history, found.Notes));
             }
+
+            foreach (var device in allDevices)
+            {
+                if (await wua.UpdatesForAsync(device, ct).ConfigureAwait(false) is { Count: > 0 } updates)
+                {
+                    drivers[device.InstanceId] = updates;
+                }
+            }
         }
         catch (SourceException ex)
         {
             found.Notes.Add($"{WindowsUpdateSource.SourceName} failed: {ex.Message}");
             progress?.Report(new WindowsUpdateFailed(ex.Message));
-            return (found, true);
+            return new WindowsUpdateAnswer(found, Failed: true);
         }
 
         found.Notes.AddRange(wua.SkippedTitles.Select(title => $"{WindowsUpdateSource.SourceName} offer skipped, no version in its title: {title}"));
         found.Notes.AddRange(wua.ExtensionTitles.Select(title => $"{WindowsUpdateSource.SourceName} offer skipped, an add-on and not a driver: {title}"));
         progress?.Report(new WindowsUpdateFinished(found.Devices.Count));
-        return (found, false);
+        return new WindowsUpdateAnswer(found, Failed: false) { Drivers = drivers };
     }
 
     /// <summary>

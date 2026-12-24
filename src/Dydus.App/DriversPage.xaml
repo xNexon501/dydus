@@ -68,11 +68,13 @@
                     </Expander.Header>
                     <StackPanel Spacing="14">
                         <local:DetailsTable Details="{x:Bind Details}" />
-                        <StackPanel Orientation="Horizontal" Spacing="8">
+                        <local:WrapRow>
                             <Button x:Uid="Details_CopyAll" Click="OnCopyDetailsClick" AutomationProperties.HelpText="{x:Bind Name}" />
                             <Button x:Uid="Row_IgnoreDevice" Visibility="{x:Bind IgnoreVisibility}" Click="OnIgnoreDeviceClick" AutomationProperties.HelpText="{x:Bind Name}" />
                             <Button Content="{x:Bind IgnoreVersionText}" Visibility="{x:Bind IgnoreVersionVisibility}" Click="OnIgnoreVersionClick" AutomationProperties.HelpText="{x:Bind Name}" />
-                        </StackPanel>
+                            <Button Content="{x:Bind WindowsUpdateText, Mode=OneWay}" Visibility="{x:Bind local:ScreenText.WhenAny(WindowsUpdateText), Mode=OneWay}" Click="OnWindowsUpdateClick"
+                                    AutomationProperties.HelpText="{x:Bind Name}" ToolTipService.ToolTip="{x:Bind WindowsUpdateTip, Mode=OneWay}" />
+                        </local:WrapRow>
                     </StackPanel>
                 </Expander>
             </Border>

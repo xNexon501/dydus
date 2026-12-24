@@ -143,6 +143,20 @@ public sealed partial class DriverRow : ResultRow, INotifyPropertyChanged
 
     public string IgnoreVersionText => Check?.Best is { } offer ? Strings.Format("Row_IgnoreVersion", offer.Candidate.Version) : "";
 
+    public required string InstanceId { get; init; }
+
+    /// <summary>The button that hides the device's drivers in Windows Update, or shows them there again.</summary>
+    public string WindowsUpdateText => WindowsUpdateList.ButtonText(InstanceId);
+
+    public string WindowsUpdateTip => WindowsUpdateList.ButtonTip(InstanceId);
+
+    /// <summary>The mark in Windows Update changed.</summary>
+    internal void WindowsUpdateChanged()
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(WindowsUpdateText)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(WindowsUpdateTip)));
+    }
+
     /// <summary>The ID to look a driver up with; only for a device no source has a driver for.</summary>
     internal string? HardwareId { get; init; }
 
@@ -268,6 +282,7 @@ public sealed partial class DriverRow : ResultRow, INotifyPropertyChanged
         var row = new DriverRow
         {
             Name = name,
+            InstanceId = device.InstanceId,
             Glyph = KindIcons.Of(kind),
 
             // WHY its own name instead of the kind when it is named by its kind: the same words would stand there twice.
@@ -310,6 +325,7 @@ public sealed partial class DriverRow : ResultRow, INotifyPropertyChanged
         var row = new DriverRow
         {
             Name = GpuRow.NameInList(check.Gpu),
+            InstanceId = device.InstanceId,
             Glyph = KindIcons.Of(DeviceKind.Graphics),
             Line = GpuUpdateRule.HasNoVendorDriver(device) ? KindLine.Of(device.DisplayName) : KindLine.Of(DeviceKind.Graphics, maker),
             Old = old,

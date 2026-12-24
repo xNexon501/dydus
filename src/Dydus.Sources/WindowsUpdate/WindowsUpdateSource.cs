@@ -62,6 +62,32 @@ public sealed class WindowsUpdateSource : IDriverSource
     /// <summary>Runs the single search. <see cref="FindCandidatesAsync"/> starts it too; awaiting this first just front-loads the wait.</summary>
     public Task SearchAsync(CancellationToken cancellationToken) => UpdatesAsync(cancellationToken);
 
+    /// <summary>
+    /// Everything Windows Update has for the device: also what is not newer than its driver, what has no version, and add-ons.
+    /// WHY more than <see cref="FindCandidatesAsync"/>: here it is about what Windows Update may install by itself.
+    /// </summary>
+    public async Task<IReadOnlyList<WindowsUpdateDriver>> UpdatesForAsync(Device device, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        var updates = await UpdatesAsync(cancellationToken).ConfigureAwait(false);
+        return [.. Matching(updates, device).Select(u => new WindowsUpdateDriver(u.UpdateId, u.Title, u.IsHidden))];
+    }
+
+    /// <summary>
+    /// Hides updates in Windows Update itself, so that it does not install them on its own, or shows them there again.
+    /// Needs an elevated process.
+    /// </summary>
+    /// <returns>The IDs of the updates that are now as asked.</returns>
+    /// <exception cref="SourceException">Windows Update refused, or did not answer.</exception>
+    public static Task<IReadOnlyList<string>> SetHiddenAsync(IReadOnlyList<string> updateIds, bool hidden, CancellationToken cancellationToken) =>
+        WuaSearcher.SetHiddenAsync(updateIds, hidden, cancellationToken);
+
+    private static IEnumerable<WuaDriverUpdate> Matching(IReadOnlyList<WuaDriverUpdate> updates, Device device)
+    {
+        var ids = DriverRanker.UsableIds(device);
+        return updates.Where(u => u.HardwareIds.Any(h => ids.Contains(h, StringComparer.OrdinalIgnoreCase)));
+    }
+
     private Task<IReadOnlyList<WuaDriverUpdate>> UpdatesAsync(CancellationToken cancellationToken)
     {
         lock (_lock)
@@ -76,12 +102,11 @@ public sealed class WindowsUpdateSource : IDriverSource
         ArgumentNullException.ThrowIfNull(platform);
 
         var updates = await UpdatesAsync(cancellationToken).ConfigureAwait(false);
-        var ids = DriverRanker.UsableIds(device);
         var candidates = new List<DriverCandidate>();
 
         // WHY match here: WUA also offers drivers for devices that are not plugged in right now (phantoms),
         // and those are not part of the check.
-        foreach (var update in updates.Where(u => u.HardwareIds.Any(h => ids.Contains(h, StringComparer.OrdinalIgnoreCase))))
+        foreach (var update in Matching(updates, device))
         {
             bool extension = UpdateTitle.IsExtension(update.Title);
             if (!extension && ToCandidate(update, platform) is { } candidate)

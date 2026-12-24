@@ -11,6 +11,7 @@ using Dydus.Sources.AppUpdate;
 using Dydus.Sources.Download;
 using Dydus.Sources.MicrosoftCatalog;
 using Dydus.Sources.Oem;
+using Dydus.Sources.WindowsUpdate;
 using Dydus.Windows;
 
 namespace Dydus.App;
@@ -101,6 +102,16 @@ internal sealed record EngineCalls
 
     public Action<Func<NotificationState, NotificationState>> ChangeNotifications { get; init; } =
         change => NotificationFile.Update(change, resetUnreadable: false);
+
+    /// <inheritdoc cref="WindowsUpdatePolicy.KeepsDriversOut"/>
+    public Func<bool?> KeepsDriversOut { get; init; } = WindowsUpdatePolicy.KeepsDriversOut;
+
+    /// <inheritdoc cref="WindowsUpdatePolicy.KeepDriversOut"/>
+    public Func<bool, string?> KeepDriversOut { get; init; } = WindowsUpdatePolicy.KeepDriversOut;
+
+    /// <inheritdoc cref="WindowsUpdateSource.SetHiddenAsync"/>
+    public Func<IReadOnlyList<string>, bool, Task<IReadOnlyList<string>>> HideInWindowsUpdate { get; init; } =
+        (updateIds, hidden) => WindowsUpdateSource.SetHiddenAsync(updateIds, hidden, CancellationToken.None);
 
     /// <summary>Restarts Windows, after which the app opens once by itself; an error text when Windows refused.</summary>
     public Func<string?> Restart { get; init; } = () =>

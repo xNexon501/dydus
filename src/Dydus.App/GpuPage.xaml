@@ -121,6 +121,8 @@
                                              Click="OnReleaseNotesClick" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" />
                             <HyperlinkButton x:Uid="Gpu_IntelPage" FontSize="12" Padding="8,4" Margin="0,0,-8,0" Visibility="{x:Bind IntelPageVisibility, Mode=OneWay}"
                                              Click="OnIntelPageClick" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" />
+                            <HyperlinkButton Content="{x:Bind WindowsUpdateText, Mode=OneWay}" FontSize="12" Padding="8,4" Margin="0,0,-8,0" Visibility="{x:Bind local:ScreenText.WhenAny(WindowsUpdateText), Mode=OneWay}"
+                                             Click="OnWindowsUpdateClick" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind WindowsUpdateTip, Mode=OneWay}" />
                         </StackPanel>
                     </Grid>
                     <!-- A part of the card and not a box in it, so the Expander's own frame and background are off. -->

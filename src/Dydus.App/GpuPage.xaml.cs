@@ -53,6 +53,13 @@ public sealed partial class GpuPage : Page
 
         // An option ticked on one card can belong to the others too, and an undo in the history takes a tick away.
         AppConfig.Changed += (_, _) => ShowOptions();
+        WindowsUpdateList.Changed += (_, _) =>
+        {
+            foreach (var row in _rows)
+            {
+                row.WindowsUpdateChanged();
+            }
+        };
     }
 
     /// <summary>The cards of the last check, as they are now; null before the first one.</summary>
@@ -904,6 +911,22 @@ public sealed partial class GpuPage : Page
         {
             OpenPage(notes);
         }
+    }
+
+    private async void OnWindowsUpdateClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not HyperlinkButton { DataContext: GpuRow row } link)
+        {
+            return;
+        }
+
+        link.IsEnabled = false;
+        if (await WindowsUpdateList.ToggleAsync(row.Check.Gpu.Device.InstanceId) is { } problem)
+        {
+            ShowError(problem);
+        }
+
+        link.IsEnabled = true;
     }
 
     private void OnIntelPageClick(object sender, RoutedEventArgs e)

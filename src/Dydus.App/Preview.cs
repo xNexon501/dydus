@@ -13,6 +13,7 @@ using Dydus.Engine;
 using Dydus.Sources.AppUpdate;
 using Dydus.Sources.Download;
 using Dydus.Sources.Oem;
+using Dydus.Sources.WindowsUpdate;
 using Dydus.Windows;
 
 namespace Dydus.App;
@@ -105,6 +106,17 @@ internal static partial class Preview
             SyncBackground = _ => _background is not null,
             ReadNotifications = () => _notifications,
             ChangeNotifications = change => _notifications = change(_notifications),
+            KeepsDriversOut = () => _driversKeptOut,
+            KeepDriversOut = keepOut =>
+            {
+                _driversKeptOut = keepOut;
+                return null;
+            },
+            HideInWindowsUpdate = async (updateIds, _) =>
+            {
+                await Wait(1, CancellationToken.None);
+                return updateIds;
+            },
             Restart = () => "this is a preview, Windows is not restarted",
             TakeRestart = () => rest.Contains("--restarted") || rest.Contains("--continue") ? Restarted(rest.Contains("--continue")) : null,
             RememberForRestart = (leftOut, _) => leftOut is not null,
@@ -164,6 +176,7 @@ internal static partial class Preview
         return new RestartSummary(entries, new RestartNote("before", goOn, [], WithoutRestorePoint: false));
     }
 
+    private static bool _driversKeptOut;
     private static BackgroundStatus? _background;
     private static NotificationState _notifications = NotificationState.Default;
 
@@ -273,6 +286,10 @@ internal static partial class Preview
         {
             AcerPack = _pc.AcerPack,
             Offline = _pc.Offline,
+            WindowsUpdateDrivers = _pc.WindowsUpdateError is not null ? new Dictionary<string, IReadOnlyList<WindowsUpdateDriver>>()
+                : _pc.Rows.Where(r => r.Newer?.Source == DriverCandidate.WindowsUpdateSourceName).Select(r => (r.Device, r.Newer!.Title))
+                    .Concat(_pc.Cards.Select(c => (c.Device, Title: "NVIDIA - Display - 32.0.15.9186")))
+                    .ToDictionary(r => r.Device.InstanceId, r => (IReadOnlyList<WindowsUpdateDriver>)[new($"preview {r.Device.InstanceId}", r.Title, IsHidden: false)]),
             RealtekLanNotes = _pc.Realtek is { } release
                 ? [.. dump.Devices.Where(RealtekLan.IsRealtekLan).Select(d => new RealtekLanNote(d, d.Driver!.Version!, release))]
                 : [],

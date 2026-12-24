@@ -67,6 +67,13 @@ public sealed partial class DriversPage : Page
             RebuildList();
             CloseAnsweredOffer();
         };
+        WindowsUpdateList.Changed += (_, _) =>
+        {
+            foreach (var row in _groups.SelectMany(g => g.Rows).OfType<DriverRow>())
+            {
+                row.WindowsUpdateChanged();
+            }
+        };
     }
 
     /// <summary>The user asked for the Graphics card tab.</summary>
@@ -182,6 +189,7 @@ public sealed partial class DriversPage : Page
             // WHY only now: until then Cancel goes back to the earlier results, which may be the pack's or a folder's.
             DiscardAcerPack();
             _folder = null;
+            WindowsUpdateList.Show(run);
             ShowResults(new CheckResults(dump, platform, run, steps.View, ResultSource.Scan, DateTimeOffset.Now) { History = history, CardFailed = cardFailed }, ticks);
             return true;
         }

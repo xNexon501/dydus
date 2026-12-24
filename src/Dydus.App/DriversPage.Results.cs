@@ -567,6 +567,22 @@ public sealed partial class DriversPage
         }
     }
 
+    private async void OnWindowsUpdateClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: DriverRow row } button)
+        {
+            return;
+        }
+
+        button.IsEnabled = false;
+        if (await WindowsUpdateList.ToggleAsync(row.InstanceId) is { } problem)
+        {
+            ShowRunError(problem);
+        }
+
+        button.IsEnabled = true;
+    }
+
     private void SaveSettings(AppSettings next)
     {
         if (!AppConfig.TrySave(next, out string? error))
