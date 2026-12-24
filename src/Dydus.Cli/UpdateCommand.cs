@@ -387,7 +387,7 @@ internal static class UpdateCommand
             case CatalogBusyWait q:
                 Console.Error.WriteLine($"[{q.Index + 1}] {CatalogWaitText(q.Wait)}");
                 break;
-            case DownloadStarted or DownloadFinished or CopyStarted or CopyFinished or PackageVerified or NotGoingIn or RestorePointStarted or RestorePointReused or RestorePointNotClosed or WaitingForDownloads or WaitingForDevices or AddonStaged or InstallStarted or LookingForMore or LookingFailed or MoreFound or WorkFolderNotDeleted:
+            case DownloadStarted or DownloadFinished or CopyStarted or CopyFinished or PackageVerified or NotGoingIn or RestorePointStarted or RestorePointReused or RestorePointNotClosed or WaitingForDownloads or WaitingForDevices or AddonStaged or InstallStarted or LookingForMore or LookingFailed or MoreFound or WindowsLogged or WorkFolderNotDeleted:
                 Console.Error.WriteLine(LogLines.Event(e));
                 break;
         }

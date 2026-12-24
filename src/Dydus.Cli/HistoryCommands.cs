@@ -151,6 +151,11 @@ internal static class HistoryCommands
         Console.WriteLine(outcome.Succeeded
             ? $"Rolled back to {entry.Old.Version}." + (outcome.RebootRequired ? " Restart Windows to finish." : "")
             : $"Rollback FAILED: {outcome.Entry.Message}");
+        if (outcome.WindowsLog is { } said)
+        {
+            Console.Error.WriteLine(LogLines.WindowsSaid(said));
+        }
+
         foreach (var other in outcome.Others)
         {
             Console.WriteLine($"Rolled back with it: {other.DeviceName}, {other.Old.Version ?? "(new driver)"} -> {other.New.Version}.");

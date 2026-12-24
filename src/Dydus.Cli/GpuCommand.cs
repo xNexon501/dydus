@@ -267,7 +267,7 @@ internal static class GpuCommand
             case VerifyStarted:
                 Console.Error.WriteLine("Checking the signature...");
                 break;
-            case DownloadFinished or PackageVerified or GpuPackageExtracting or GpuPartSkipped or NvidiaPcfDecided or GpuOptionNote or GpuAppInstallStarted or VisualCppInstalled or RestorePointStarted or RestorePointReused or RestorePointNotClosed or WorkFolderNotDeleted:
+            case DownloadFinished or PackageVerified or GpuPackageExtracting or GpuPartSkipped or NvidiaPcfDecided or GpuOptionNote or GpuAppInstallStarted or VisualCppInstalled or RestorePointStarted or RestorePointReused or RestorePointNotClosed or WindowsLogged or WorkFolderNotDeleted:
                 Console.Error.WriteLine(LogLines.Event(e));
                 break;
             case GpuInstallStarted s:
