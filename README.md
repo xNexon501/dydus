@@ -174,7 +174,7 @@ After that, every few months, or whenever a device acts up or a new game wants a
 | NVIDIA | Graphics drivers |
 | Intel | Graphics drivers from the Microsoft Update Catalog |
 
-Nothing else. No driver packs, no mirrors, no "driver database" of my own. Realtek is a special case: when realtek.com has a newer LAN driver than yours, DYDUŚ tells you and opens the page for you, but doesn't download it, because the downloads there sit behind a captcha. BIOS and firmware updates are never offered.
+Nothing else. No driver packs, no mirrors, no "driver database" of my own. Realtek's LAN driver comes from Microsoft's catalog too. When realtek.com has a newer one than the catalog, DYDUŚ tells you and opens the page for you, but doesn't download it, because the downloads there sit behind a captcha. BIOS and firmware updates are never offered.
 
 ## What DYDUŚ won't do
 
