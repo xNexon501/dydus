@@ -23,6 +23,27 @@ public class ResponseCacheTests
         }
     }
 
+    /// <summary>A published hash is of the bytes: no byte order mark is added, and none is taken away.</summary>
+    [Fact]
+    public void SetBytesThenGetBytes_IsByteForByte()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "dydus-tests-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var cache = new ResponseCache(dir, TimeSpan.FromHours(1));
+            byte[] value = [0xEF, 0xBB, 0xBF, (byte)'<', 0x00, 0xFF];
+            Assert.Null(cache.GetBytes("a"));
+
+            cache.SetBytes("a", value);
+
+            Assert.Equal(value, cache.GetBytes("a"));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     [Fact]
     public void TryGet_EntryLargerThanTheLimit_IsMissing()
     {

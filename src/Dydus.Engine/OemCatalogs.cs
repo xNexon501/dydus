@@ -188,7 +188,7 @@ public static class OemCatalogs
         deadline.CancelAfter(_catalogTimeout);
         try
         {
-            var load = await LenovoSource.LoadAsync(machineType, platform, system.BiosVersion, deviceIds, log, deadline.Token).ConfigureAwait(false);
+            var load = await LenovoSource.LoadAsync(machineType, platform, system.BiosVersion, deviceIds, ResponseCache.Default("lenovo", LenovoSource.DescriptorTtl), log, deadline.Token).ConfigureAwait(false);
             if (load is null)
             {
                 Log($"no catalog for machine type {machineType} on this Windows version");

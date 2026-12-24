@@ -101,6 +101,13 @@ public static class LenovoCatalog
         return result;
     }
 
+    /// <summary>Whether the bytes are the descriptor the catalog lists, by its SHA-256.</summary>
+    public static bool IsDescriptorOf(LenovoPackageRef package, byte[] descriptor)
+    {
+        ArgumentNullException.ThrowIfNull(package);
+        return SHA256.HashData(descriptor).AsSpan().SequenceEqual(package.Sha256);
+    }
+
     /// <summary>
     /// The driver candidates of one package: one per <c>DetectInstall/_Driver</c> whose own conditions aren't false, for
     /// a driver package (type 2) whose <c>Dependencies</c> aren't false on this PC. Empty for any other package.
@@ -121,7 +128,7 @@ public static class LenovoCatalog
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(platform);
         ArgumentNullException.ThrowIfNull(deviceIds);
-        if (!SHA256.HashData(descriptor).AsSpan().SequenceEqual(package.Sha256))
+        if (!IsDescriptorOf(package, descriptor))
         {
             throw new SourceException($"The Lenovo descriptor {package.Descriptor} doesn't match the catalog's SHA-256.");
         }

@@ -31,35 +31,49 @@ public sealed class ResponseCache
 
     public TimeSpan Ttl { get; }
 
-    /// <summary><c>%LOCALAPPDATA%\DYDUŚ\cache\&lt;name&gt;</c> with a 24 h TTL.</summary>
-    public static ResponseCache Default(string name) => new(
+    /// <summary><c>%LOCALAPPDATA%\Dydus\cache\&lt;name&gt;</c>.</summary>
+    /// <param name="ttl">24 hours when not given.</param>
+    public static ResponseCache Default(string name, TimeSpan? ttl = null) => new(
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Dydus", "cache", name),
-        TimeSpan.FromHours(24));
+        ttl ?? TimeSpan.FromHours(24));
 
     public bool TryGet(string key, out string value)
+    {
+        string? text = Read(key, path => File.ReadAllText(path, Encoding.UTF8));
+        value = text ?? "";
+        return text is not null;
+    }
+
+    /// <summary>An entry of <see cref="SetBytes"/>, byte for byte; null when there is none.</summary>
+    public byte[]? GetBytes(string key) => Read(key, File.ReadAllBytes);
+
+    public void Set(string key, string value) => Write(key, path => File.WriteAllText(path, value, Encoding.UTF8));
+
+    /// <summary>Keeps a response as it was received. WHY not as text: a published hash is of the bytes.</summary>
+    public void SetBytes(string key, byte[] value) => Write(key, path => File.WriteAllBytes(path, value));
+
+    private T? Read<T>(string key, Func<string, T> read)
+        where T : class
     {
         string path = PathFor(key);
         try
         {
             // Through UserProfile: the cache is in the user's profile, see there.
-            string? text = UserProfile.Run(() =>
+            return UserProfile.Run(() =>
             {
                 var info = new FileInfo(path);
                 return !info.Exists || info.Length > MaxEntryBytes || DateTime.UtcNow - info.LastWriteTimeUtc > Ttl
                     ? null
-                    : File.ReadAllText(path, Encoding.UTF8);
+                    : read(path);
             });
-            value = text ?? "";
-            return text is not null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            value = "";
-            return false;
+            return null;
         }
     }
 
-    public void Set(string key, string value)
+    private void Write(string key, Action<string> write)
     {
         string path = PathFor(key);
         try
@@ -70,7 +84,7 @@ public sealed class ResponseCache
 
                 // Write then rename, so a parallel reader or a crash never sees a half-written entry.
                 string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                File.WriteAllText(temp, value, Encoding.UTF8);
+                write(temp);
                 File.Move(temp, path, overwrite: true);
                 RemoveExpiredOnce();
             });

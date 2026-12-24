@@ -15,6 +15,13 @@ public static class LenovoSource
     public const int MaxParallel = 4;
 
     /// <summary>
+    /// How long a descriptor is kept. WHY so much longer than other answers: it is kept under the SHA-256 the catalog lists for
+    /// it, and the catalog is asked at every check, so a changed descriptor is another entry and this one can't get old. The
+    /// limit only clears out descriptors no catalog names any more.
+    /// </summary>
+    public static readonly TimeSpan DescriptorTtl = TimeSpan.FromDays(60);
+
+    /// <summary>
     /// The driver candidates of the model's catalog, or null when Lenovo has no catalog for the machine type on this
     /// Windows version (404). A descriptor that can't be fetched or doesn't match the catalog's SHA-256 (Lenovo's guide
     /// notes the catalog and the files can be briefly out of step while the catalog is refreshed) is skipped and
@@ -22,6 +29,7 @@ public static class LenovoSource
     /// </summary>
     /// <param name="biosVersion">The SMBIOS BIOS version, for the descriptors' BIOS conditions; null when unknown.</param>
     /// <param name="deviceIds">The hardware IDs of the scanned devices.</param>
+    /// <param name="descriptors">Descriptors of earlier checks; null to fetch every one.</param>
     /// <param name="handler">For tests; null = a real HTTPS connection.</param>
     /// <exception cref="SourceException">The catalog couldn't be fetched or read, or no descriptor could.</exception>
     public static async Task<LenovoLoad?> LoadAsync(
@@ -29,6 +37,7 @@ public static class LenovoSource
         TargetPlatform platform,
         string? biosVersion,
         IReadOnlyCollection<string> deviceIds,
+        ResponseCache? descriptors,
         Action<string>? log,
         CancellationToken ct,
         HttpMessageHandler? handler = null)
@@ -51,15 +60,31 @@ public static class LenovoSource
             return null;
         }
 
+        int kept = 0;
         using var gate = new SemaphoreSlim(MaxParallel);
         var results = await Task.WhenAll(packages.Select(async package =>
         {
             await gate.WaitAsync(ct).ConfigureAwait(false);
             try
             {
+                string key = Convert.ToHexStringLower(package.Sha256);
+
+                // WHY the hash of what was kept too: anything running as the user can write there. An entry that is not the
+                // descriptor is fetched again.
+                if (descriptors?.GetBytes(key) is { } known && LenovoCatalog.IsDescriptorOf(package, known))
+                {
+                    Interlocked.Increment(ref kept);
+                    return LenovoCatalog.Candidates(known, package, platform, biosVersion, deviceIds);
+                }
+
                 return await http.GetBytesAsync(
                     package.Descriptor,
-                    (_, body) => LenovoCatalog.Candidates(body, package, platform, biosVersion, deviceIds),
+                    (_, body) =>
+                    {
+                        var candidates = LenovoCatalog.Candidates(body, package, platform, biosVersion, deviceIds);
+                        descriptors?.SetBytes(key, body);
+                        return candidates;
+                    },
                     ct).ConfigureAwait(false);
             }
             catch (SourceException ex)
@@ -72,6 +97,11 @@ public static class LenovoSource
                 gate.Release();
             }
         })).ConfigureAwait(false);
+
+        if (kept > 0)
+        {
+            log?.Invoke($"{LenovoCatalog.SourceName}: {kept} of {packages.Count} package descriptions known from an earlier check");
+        }
 
         if (packages.Count > 0 && results.All(r => r is null))
         {
