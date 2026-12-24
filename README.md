@@ -44,7 +44,7 @@ When there's a newer DYDUŚ, a scan says so in one line, and "About" has "Check 
 
 To remove it, go to Windows Settings, Apps, Installed apps, DYDUŚ, Uninstall. Restore points, driver backups and logs stay on the PC (the last two in `C:\ProgramData\Dydus`).
 
-There's also a portable version, `Dydus-<version>-portable.exe`. It's a single file that runs without installing. Keep it in a folder of its own, not in Downloads: Windows also loads libraries that lie next to a program, and DYDUŚ runs as administrator. It can do everything except the background check, and Settings offers to install the full version.
+There's also a portable version, `Dydus-<version>-portable.exe`. It's a single file that runs without installing. Keep it in a folder of its own, not in Downloads: Windows also loads libraries that lie next to a program, and DYDUŚ runs as administrator. It can do everything except the background check and the command line, and Settings offers to install the full version.
 
 ## A clean graphics driver, NVIDIA and AMD
 
@@ -97,7 +97,7 @@ How that compares with the best-known tools for this:
 | AMD cards | Yes | No | No | Yes |
 | Finds and downloads the driver for you | Yes | Yes | Yes | No, you download AMD's installer yourself |
 | Choose the parts of the driver | A short list, each with what it's for | Every component | Every component | Every component |
-| Change them later | Any time, without a driver install, each with its own undo | With a new driver install | With a new driver install | Yes, without a driver install |
+| Change them later | Any time, without a driver install, each with its own undo (except PhysX) | With a new driver install | With a new driver install | Yes, without a driver install |
 | Driver signature | Always the original one | Some tweaks edit the driver, which then has to be signed again with a certificate made on your PC | The original one | The original one |
 | Older driver versions | No | Yes | Yes | Yes, with any AMD installer you download |
 | Updates your other drivers too | Yes | No | No | No |
@@ -193,7 +193,7 @@ Nothing else. No driver packs, no mirrors, no "driver database" of my own. Realt
 | Third-party driver packs | No | No | Its own database | Yes |
 | Ads, upsell, bundled offers | None | None | Pro upgrade offers and sale pop-ups | None |
 | Price | Free | Free, part of Windows | Free version, paid Pro subscription | Free |
-| Backup and rollback | Restore point, backup of every replaced driver, one-click rollback | Device Manager's "Roll Back Driver" (one version back) | Rollback in the free version, driver backup in Pro | Restore point, driver backup |
+| Backup and rollback | Restore point, backup of every replaced driver, one-click rollback | Device Manager's "Roll Back Driver" (one version back) | Restore point and rollback in the free version, driver backup in Pro | Restore point, driver backup |
 | Open source | Yes, GPL-3.0 | No | No | Yes, GPL-3.0 |
 
 Based on each product's own website and documentation, December 2026. If something here is out of date, open an issue and I'll fix it.
