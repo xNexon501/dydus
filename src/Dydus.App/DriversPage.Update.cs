@@ -62,7 +62,6 @@ public sealed partial class DriversPage
         }
 
         var ids = Rows.Where(r => r.IsSelected && r.Check is not null).Select(r => r.Check!.Device.InstanceId).ToList();
-        bool onlyMissing = WantsOnlyMissing();
         List<GpuCheck> chosenCards = [.. CardRows.Where(r => r.IsSelected).Select(r => r.Card!)];
         if (ids.Count + chosenCards.Count == 0 || Dialogs.AnyOpen)
         {
@@ -72,6 +71,7 @@ public sealed partial class DriversPage
         // Named devices: storage controllers the user ticked one by one are included. Offers that would change another
         // device too are left out again here; their rows have no checkbox, so this only matters if the list changes in between.
         var plan = UpdatePlanner.Plan(results.Run, results.Dump.Devices, ids);
+        bool onlyMissing = _onlyMissing;
         IReadOnlyList<CardPlan> cards = [.. chosenCards.Select(c => new CardPlan(c, AppConfig.Settings.OptionsFor(c.Gpu.Vendor)))];
         if (plan.Items.Count + cards.Count == 0)
         {
@@ -205,9 +205,9 @@ public sealed partial class DriversPage
         }
 
         // WHY not after a stopped run or one from a folder: the user did not want the rest, or not from the internet.
-        var leftOut = outcome.Stop == UpdateStop.Completed && results.Source == ResultSource.Scan ? LeftOut(onlyMissing) : null;
+        var leftOut = outcome.Stop == UpdateStop.Completed && results.Source == ResultSource.Scan ? LeftOut() : null;
         bool withoutPoint = _withoutRestorePoint || after?.Note.WithoutRestorePoint == true;
-        bool goesOn = await Task.Run(() => EngineCalls.Current.RememberForRestart(leftOut, withoutPoint));
+        bool goesOn = await Task.Run(() => EngineCalls.Current.RememberForRestart(leftOut, withoutPoint, onlyMissing));
         ShowSummary(outcome, history.Current, runLog.Path, goesOn);
         if (after is not null && DoneCount(after) is > 0 and var before)
         {

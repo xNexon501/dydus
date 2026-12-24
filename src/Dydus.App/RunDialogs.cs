@@ -209,7 +209,7 @@ internal static class RunDialogs
         }
         else if (end() is { } error)
         {
-            showError(Strings.Format($"Error_{texts}", error));
+            showError(error == SystemRestart.OthersSignedIn ? Strings.Get("Error_OthersSignedIn") : Strings.Format($"Error_{texts}", error));
         }
     }
 

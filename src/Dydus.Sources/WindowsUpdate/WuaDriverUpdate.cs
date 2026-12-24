@@ -21,4 +21,7 @@ internal sealed record WuaDriverUpdate
 
     /// <summary>Somebody hid it, so Windows Update does not install it by itself.</summary>
     public bool IsHidden { get; init; }
+
+    /// <summary>Update IDs of the older drivers this one takes the place of.</summary>
+    public IReadOnlyList<string> Replaces { get; init; } = [];
 }

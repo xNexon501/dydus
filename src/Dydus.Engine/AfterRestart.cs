@@ -27,15 +27,16 @@ public static class AfterRestart
     /// Hardware IDs of devices with an update the user did not tick; null when nothing may go on by itself (the run was
     /// stopped, or its drivers came from a folder and not from a scan).
     /// </param>
+    /// <param name="onlyMissing">See <see cref="RestartNote.OnlyMissing"/>.</param>
     /// <returns>The rest goes in by itself after a restart clicked in DYDUŚ.</returns>
-    public static bool Remember(IReadOnlyCollection<string>? leftOut, bool withoutRestorePoint)
+    public static bool Remember(IReadOnlyCollection<string>? leftOut, bool withoutRestorePoint, bool onlyMissing)
     {
         bool goesOn = false;
         Quietly(() =>
         {
             if (Pending() is { } note)
             {
-                (note with { LeftOut = leftOut?.ToList(), WithoutRestorePoint = withoutRestorePoint }).Save(NotePath);
+                (note with { LeftOut = leftOut?.ToList(), WithoutRestorePoint = withoutRestorePoint, OnlyMissing = onlyMissing }).Save(NotePath);
                 goesOn = leftOut is not null;
             }
         });

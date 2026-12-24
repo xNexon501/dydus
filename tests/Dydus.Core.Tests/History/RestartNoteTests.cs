@@ -20,6 +20,16 @@ public sealed class RestartNoteTests : IDisposable
         Assert.Equal(["PCI\\X"], note.LeftOut);
     }
 
+    [Fact]
+    public void OnlyMissing_IsKept_AndOffInAnOlderNote()
+    {
+        new RestartNote("s", Continue: true, [], WithoutRestorePoint: false, OnlyMissing: true).Save(FilePath);
+        Assert.True(RestartNote.Load(FilePath)!.OnlyMissing);
+
+        File.WriteAllText(FilePath, "{ \"session\": \"s\", \"continue\": true, \"leftOut\": [], \"withoutRestorePoint\": false }");
+        Assert.False(RestartNote.Load(FilePath)!.OnlyMissing);
+    }
+
     /// <summary>Without a click the rest goes in only right after the restart, for the user who clicked it, after a run that allowed it.</summary>
     [Fact]
     public void MayContinue_OnlySoonForTheSameUserAndWhenTheTicksAreKnown()

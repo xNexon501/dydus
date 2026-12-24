@@ -107,6 +107,7 @@ internal static partial class Preview
             ReadNotifications = () => _notifications,
             ChangeNotifications = change => _notifications = change(_notifications),
             KeepsDriversOut = () => _driversKeptOut,
+            CanKeepDriversOut = () => name != "new-pc",
             KeepDriversOut = keepOut =>
             {
                 _driversKeptOut = keepOut;
@@ -120,7 +121,7 @@ internal static partial class Preview
             Restart = () => "this is a preview, Windows is not restarted",
             ShutDown = () => "this is a preview, the PC stays on",
             TakeRestart = () => rest.Contains("--restarted") || rest.Contains("--continue") ? Restarted(rest.Contains("--continue")) : null,
-            RememberForRestart = (leftOut, _) => leftOut is not null,
+            RememberForRestart = (leftOut, _, _) => leftOut is not null,
             FindOldPackages = () => (12, 1_430_000_000),
             LatestRelease = ct => LatestReleaseAsync(rest.Contains("--new-version"), ct),
             DownloadUpdate = (release, progress, _) => DownloadUpdateAsync(progress, rest.Contains("--download-fails")),

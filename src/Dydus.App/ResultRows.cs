@@ -198,6 +198,9 @@ public sealed partial class DriverRow : ResultRow, INotifyPropertyChanged
         }
     }
 
+    /// <summary>A ticked row that is installed together with this one, and is <paramref name="which"/>.</summary>
+    internal bool GoesInWith(Func<DriverRow, bool> which) => _partners.Any(p => p != this && p.IsSelected && which(p));
+
     internal override string Signature => string.Join('|', Name, Line, Text, Note, Versions, OldDate, NewDate, Details.Copy, IsSelectable, Card is not null);
 
     /// <summary>For the rows with a checkbox.</summary>

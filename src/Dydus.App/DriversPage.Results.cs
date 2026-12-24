@@ -26,6 +26,12 @@ public sealed partial class DriversPage
     private CheckResults? _results;
     private bool _updatingSelection;
 
+    /// <summary>
+    /// "Only missing" was clicked and no update was ticked since. WHY kept: a background round adds rows to the list, the run
+    /// looks for more at its end, and both would bring updates in that the user did not want.
+    /// </summary>
+    private bool _onlyMissing;
+
     /// <summary>Devices whose driver from DYDUŚ is gone again, by instance ID, with the entry that installed it.</summary>
     private Dictionary<string, HistoryEntry> _older = [];
 
@@ -118,6 +124,8 @@ public sealed partial class DriversPage
     /// <param name="ticks">Instance ID to ticked for every row, or null for the default ticks.</param>
     private void ShowResults(CheckResults results, IReadOnlyDictionary<string, bool>? ticks = null)
     {
+        // WHY not for the same ones: after a run they are shown again, and the choice still stands.
+        _onlyMissing &= ReferenceEquals(_results, results);
         _results = results;
         _olderClosed = false;
 
@@ -182,7 +190,11 @@ public sealed partial class DriversPage
         var present = results.Dump.Devices;
         var blocked = ResultGroups.Blocked(results.Run.Results, present, settings);
         var windows = RunningWindows.Now;
-        _older = present.Select(d => (d.InstanceId, Entry: DriverBack.Find(results.History, d, windows))).Where(d => d.Entry is not null)
+
+        // WHY the Graphics card tab's own state: a driver installed there is neither in this check nor in its history. The
+        // history only grows, so the longer one is the newer one.
+        var history = new[] { results.History, Graphics?.History }.MaxBy(h => h?.Entries.Count ?? -1);
+        _older = present.Select(d => (d.InstanceId, Entry: DriverBack.Find(history, Graphics?.CheckOf(d)?.Gpu.Device ?? d, windows))).Where(d => d.Entry is not null)
             .ToDictionary(d => d.InstanceId, d => d.Entry!, StringComparer.OrdinalIgnoreCase);
         var rows = Enum.GetValues<ResultGroup>().ToDictionary(g => g, _ => new List<ResultRow>());
         foreach (var result in results.Run.Results)
@@ -236,6 +248,11 @@ public sealed partial class DriversPage
             _shownList = shown;
             _groups = groups;
             DriverRow.LinkPartners([.. Rows.Where(r => r.IsSelectable), .. CardRows]);
+            if (_onlyMissing)
+            {
+                TickOnlyMissing(tick: false);
+            }
+
             foreach (var row in Rows.Concat(CardRows))
             {
                 row.SelectionChanged += (_, _) => UpdateSelection();
@@ -268,13 +285,14 @@ public sealed partial class DriversPage
 
     /// <summary>
     /// The line about older drivers that are back. WHY gone once Windows Update is kept away: its button leads there, and the
-    /// rows still say which devices it is about.
+    /// rows still say which devices it is about. Not on Windows Home, where the setting may do nothing.
     /// </summary>
     internal void ShowOlderBar()
     {
         var settings = AppConfig.Settings;
         int count = _older.Keys.Count(id => !settings.Ignored.Any(r => r.Version is null && string.Equals(r.DeviceInstanceId, id, StringComparison.OrdinalIgnoreCase)));
-        bool show = count > 0 && !_olderClosed && _results is { Source: ResultSource.Scan, Run.Offline: false } && EngineCalls.Current.KeepsDriversOut() == false;
+        bool show = count > 0 && !_olderClosed && _results is { Source: ResultSource.Scan, Run.Offline: false }
+            && (EngineCalls.Current.KeepsDriversOut() == false || !EngineCalls.Current.CanKeepDriversOut());
         OlderBar.Message = show ? Strings.Format("Results_OlderBack", count) : "";
         OlderBar.IsOpen = show;
     }
@@ -646,6 +664,7 @@ public sealed partial class DriversPage
             return;
         }
 
+        _onlyMissing &= !Tickable().Any(IsUnwantedUpdate);
         var selected = Rows.Where(r => r.IsSelected).ToList();
         var defaults = Rows.Where(r => r.IsSelectable && ResultSections.SelectedByDefault(r.Section, AppConfig.Settings)).ToList();
         var cards = CardRows.ToList();
@@ -658,7 +677,7 @@ public sealed partial class DriversPage
         UpdateButton.Content = count == 0 ? Strings.Get("Results_UpdateSelected") : Strings.Count(onlyMissing ? "Results_InstallCount" : "Results_UpdateDrivers", count);
         UpdateButton.IsEnabled = count > 0;
         SelectAllBox.IsEnabled = defaults.Count + cards.Count > 0;
-        var tickable = Rows.Where(r => r.IsSelectable).Concat(cards).ToList();
+        var tickable = Tickable();
         OnlyMissingButton.Visibility = tickable.Any(IsMissing) && !tickable.All(IsMissing) ? Visibility.Visible : Visibility.Collapsed;
         SelectAllBox.IsChecked = defaults.Count + cards.Count > 0 && defaults.All(r => r.IsSelected) && chosen.Count == cards.Count;
     }
@@ -713,36 +732,41 @@ public sealed partial class DriversPage
     private static bool IsMissing(DriverRow row) =>
         row.Card is { } card ? GpuUpdateRule.HasNoVendorDriver(card.Gpu.Device) : UpdatePlanner.IsMissing(row.Check!.Device);
 
-    /// <summary>
-    /// Every update was left unticked, and only missing drivers go in. WHY from the ticks and not from a click on "Only missing":
-    /// what is ticked when the run starts is what the user wants.
-    /// </summary>
-    private bool WantsOnlyMissing()
+    private List<DriverRow> Tickable() => [.. Rows.Where(r => r.IsSelectable), .. CardRows];
+
+    /// <summary>A ticked update for a device that works. WHY not one that goes in with a missing driver: Windows can't install one without the other.</summary>
+    private static bool IsUnwantedUpdate(DriverRow row) => row.IsSelected && !IsMissing(row) && !row.GoesInWith(IsMissing);
+
+    private void OnOnlyMissingClick(object sender, RoutedEventArgs e)
     {
-        var rows = Rows.Where(r => r.IsSelectable).Concat(CardRows).ToList();
-        return rows.Any(r => !IsMissing(r)) && rows.Where(r => r.IsSelected).All(IsMissing);
+        TickOnlyMissing(tick: true);
+        _onlyMissing = true;
+        UpdateSelection();
     }
 
-    /// <summary>"Only missing": what has no driver is ticked, everything else is not.</summary>
-    private void OnOnlyMissingClick(object sender, RoutedEventArgs e)
+    /// <summary>What has a working driver is unticked.</summary>
+    /// <param name="tick">Also ticks what is missing, as far as it is ticked by default.</param>
+    private void TickOnlyMissing(bool tick)
     {
         _updatingSelection = true;
         try
         {
-            var rows = Rows.Where(r => r.IsSelectable).Concat(CardRows).ToList();
-
-            // WHY unticked first: rows that go in together follow each other, and a missing one must win.
-            foreach (var row in rows.OrderBy(IsMissing))
+            var rows = Tickable();
+            foreach (var row in rows.Where(r => tick && IsMissing(r) && (r.Card is not null || ResultSections.SelectedByDefault(r.Section, AppConfig.Settings))))
             {
-                row.IsSelected = IsMissing(row) && (row.Card is not null || ResultSections.SelectedByDefault(row.Section, AppConfig.Settings));
+                row.IsSelected = true;
+            }
+
+            // WHY after the ticks: only then it is known what goes in together with a missing driver.
+            foreach (var row in rows.Where(IsUnwantedUpdate).ToList())
+            {
+                row.IsSelected = false;
             }
         }
         finally
         {
             _updatingSelection = false;
         }
-
-        UpdateSelection();
     }
 
     private void OnOfflineToolClick(object sender, RoutedEventArgs e) => OpenOfflineToolRequested?.Invoke(this, EventArgs.Empty);

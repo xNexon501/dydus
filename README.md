@@ -142,12 +142,15 @@ After that, every few months, or whenever a device acts up or a new game wants a
 ## What it does
 
 - Checks every device in one go, in about 10 to 25 seconds on the PCs I tried, and shows how many are done. Updates that are safe to install are ticked for you, anything else you can tick yourself.
-- Shows for every driver what the device is, who made the driver, and both versions with their dates. A click opens the details, down to the hardware ID.
+- Shows for every driver what the device is, who made the driver, and both versions with their dates. A click opens the details, down to the hardware ID, and for Dell, HP and Lenovo drivers the maker's page about what changed.
+- Tells you what an "Unknown device" probably is and who made it, as far as its IDs say, and looks it up in Microsoft's catalog when you click.
 - Installs everything you ticked with one click and in one run, the graphics card too. Small drivers go in while the big ones still download, and you see how much, how fast and how long.
+- Installs only what's missing, if you'd rather leave working drivers alone. And if you don't want to wait for it, it shuts the PC down when it's done.
 - Finishes the job after a restart: click it in DYDUŚ, and the app opens once afterwards, installs what had to wait and shows you the result.
 - Finds the newest NVIDIA, AMD or Intel graphics driver for your card and installs it silently. For NVIDIA you can choose Game Ready or Studio.
 - Leaves out or switches off the parts of the NVIDIA or AMD driver you don't want, without touching its signature ([more](#a-clean-graphics-driver-nvidia-and-amd)).
 - Keeps a history of every install, with who signed the driver. Rollback puts back the driver an update replaced.
+- Keeps Windows Update away from your drivers, if you want: one switch in Settings, or hide a single driver there. And it tells you when an older driver is back on a device it had updated.
 - Fixes devices that report a problem (restart, reinstall, enable) and removes old driver packages no device uses any more.
 - Saves the drivers you have before you reinstall Windows and puts them back afterwards, without internet too.
 - Gets drivers onto a PC that has no internet yet, with a USB stick and a second PC.

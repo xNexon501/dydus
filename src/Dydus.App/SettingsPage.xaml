@@ -115,6 +115,7 @@
                         <StackPanel Spacing="2" VerticalAlignment="Center">
                             <TextBlock x:Uid="Settings_KeepOutTitle" TextWrapping="Wrap" />
                             <TextBlock x:Uid="Settings_KeepOutBody" Style="{StaticResource SettingNote}" />
+                            <TextBlock x:Name="KeepOutHome" x:Uid="Settings_KeepOutHome" Style="{StaticResource SettingNote}" Visibility="Collapsed" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                             <TextBlock Text="{x:Bind local:SettingsPage.OnOff(KeepOutSwitch.IsOn), Mode=OneWay}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />

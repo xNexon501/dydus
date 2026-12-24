@@ -140,7 +140,16 @@ public static partial class DeviceIdNames
     {
         ArgumentNullException.ThrowIfNull(device);
         string? id = device.HardwareIds.Count > 0 ? device.HardwareIds[0] : null;
-        return id is null ? null : Chip().Match(id) is { Success: true } chip ? chip.Value : id;
+        if (id is null)
+        {
+            return null;
+        }
+
+        // WHY put together: the packages list ACPI\INT34C6. For Windows' longer form of the same ID the catalog finds nothing
+        // (tried 2026-12-24).
+        return AcpiLong().Match(id) is { Success: true } acpi ? $@"ACPI\{acpi.Groups[1].Value}{acpi.Groups[2].Value}"
+            : Chip().Match(id) is { Success: true } chip ? chip.Value
+            : id;
     }
 
     /// <summary>Base class and subclass, e.g. 0280.</summary>
@@ -200,6 +209,9 @@ public static partial class DeviceIdNames
     [GeneratedRegex(@"^ACPI\\(?:VEN_)?([0-9A-Z]{3,4}?)(?:&DEV_)?[0-9A-F]{4}(?:&|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AcpiVendor();
 
-    [GeneratedRegex(@"VEN_[0-9A-Z]{3,4}&DEV_[0-9A-F]{4}|VID_[0-9A-F]{4}&PID_[0-9A-F]{4}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^ACPI\\VEN_([0-9A-Z]{3,4})&DEV_([0-9A-F]{4})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AcpiLong();
+
+    [GeneratedRegex(@"VEN_[0-9A-F]{4}&DEV_[0-9A-F]{4}|VID_[0-9A-F]{4}&PID_[0-9A-F]{4}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Chip();
 }

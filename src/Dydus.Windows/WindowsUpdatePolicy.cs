@@ -15,6 +15,12 @@ public static class WindowsUpdatePolicy
     private const string Key = @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate";
     private const string Value = "ExcludeWUDriversInQualityUpdate";
 
+    /// <summary>
+    /// Whether Microsoft names this edition for the policy (Learn, "Policy CSP - Update": Pro and up). WHY not refused on Home:
+    /// people report both, that it works there and that it does nothing, so the user is told.
+    /// </summary>
+    public static bool IsSupported() => SystemInfoReader.Read().OsEdition?.StartsWith("Core", StringComparison.OrdinalIgnoreCase) != true;
+
     /// <summary>Whether Windows Update leaves drivers out; null when that can't be read.</summary>
     public static bool? KeepsDriversOut()
     {

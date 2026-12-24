@@ -106,6 +106,9 @@ internal sealed record EngineCalls
     /// <inheritdoc cref="WindowsUpdatePolicy.KeepsDriversOut"/>
     public Func<bool?> KeepsDriversOut { get; init; } = WindowsUpdatePolicy.KeepsDriversOut;
 
+    /// <inheritdoc cref="WindowsUpdatePolicy.IsSupported"/>
+    public Func<bool> CanKeepDriversOut { get; init; } = WindowsUpdatePolicy.IsSupported;
+
     /// <inheritdoc cref="WindowsUpdatePolicy.KeepDriversOut"/>
     public Func<bool, string?> KeepDriversOut { get; init; } = WindowsUpdatePolicy.KeepDriversOut;
 
@@ -133,7 +136,7 @@ internal sealed record EngineCalls
     public Func<string?> ShutDown { get; init; } = SystemRestart.ShutDown;
 
     /// <inheritdoc cref="AfterRestart.Remember"/>
-    public Func<IReadOnlyCollection<string>?, bool, bool> RememberForRestart { get; init; } = AfterRestart.Remember;
+    public Func<IReadOnlyCollection<string>?, bool, bool, bool> RememberForRestart { get; init; } = AfterRestart.Remember;
 
     /// <summary>What was done before Windows was restarted; null when there is nothing to say.</summary>
     public Func<RestartSummary?> TakeRestart { get; init; } = AfterRestart.Take;

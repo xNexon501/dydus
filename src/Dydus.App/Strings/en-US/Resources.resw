@@ -325,6 +325,9 @@
   <data name="Error_ShutDownBusy" xml:space="preserve">
     <value>The PC was not shut down: a driver is still being installed or fixed. Shut it down when that is done.</value>
   </data>
+  <data name="Error_OthersSignedIn" xml:space="preserve">
+    <value>Windows did not do it, because somebody else is still signed in to this PC. Their open work would be lost.</value>
+  </data>
   <data name="Result_Cancelled" xml:space="preserve">
     <value>Cancelled, not installed</value>
   </data>
@@ -516,6 +519,9 @@
   </data>
   <data name="Settings_KeepOutBody.Text" xml:space="preserve">
     <value>Windows stops installing drivers through Windows Update. DYDUŚ still finds them.</value>
+  </data>
+  <data name="Settings_KeepOutHome.Text" xml:space="preserve">
+    <value>Microsoft supports this from Windows Pro up. On Home it may do nothing: hide the driver in its row then.</value>
   </data>
   <data name="Settings_KeepOutSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Keep Windows Update away from drivers</value>

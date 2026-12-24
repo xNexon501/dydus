@@ -37,18 +37,29 @@ public static class UpdatePlanner
     /// those devices, ignored or not (the user named them). Offers that would also change a device outside the plan
     /// (<see cref="SharedIds"/>) are moved to <see cref="UpdatePlan.Skipped"/>.
     /// </summary>
-    /// <param name="onlyMissing">Leaves out every device that has a working driver (<see cref="IsMissing"/>).</param>
+    /// <param name="onlyMissing">
+    /// Leaves out every device that has a working driver (<see cref="IsMissing"/>), unless its update goes in together with a missing one.
+    /// </param>
     public static UpdatePlan Plan(CheckRun check, IEnumerable<Device> present, IReadOnlyCollection<string>? deviceIds, AppSettings? settings = null, bool onlyMissing = false)
     {
         ArgumentNullException.ThrowIfNull(check);
         settings ??= AppSettings.Default;
         var presentList = present.ToList();
-        var checks = check.Results.Select(r => r.Check).OfType<DeviceUpdateCheck>().Where(c => !onlyMissing || IsMissing(c.Device)).ToList();
+        var checks = check.Results.Select(r => r.Check).OfType<DeviceUpdateCheck>().ToList();
         int ignored = 0;
         if (deviceIds is null)
         {
             ignored = checks.Count(c => settings.IgnoreRuleFor(c) is not null);
             checks = [.. checks.Where(c => settings.IgnoreRuleFor(c) is null)];
+        }
+
+        if (onlyMissing)
+        {
+            // WHY also what goes in together with a missing one: Windows installs a package on every device it fits, so without
+            // the working twin the missing driver would be blocked.
+            var missing = checks.Where(c => IsMissing(c.Device)).ToList();
+            var twins = missing.Where(c => c.Best is not null).SelectMany(c => SharedIds.Together(c, c.Best!.MatchedId, checks));
+            checks = [.. missing.Union(twins)];
         }
 
         var selected = InstallPlan.Select(checks, deviceIds, out var unknown, settings.SelectStorageDrivers);

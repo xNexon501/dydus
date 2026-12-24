@@ -56,6 +56,23 @@ public class UpdatePlannerTests
         Assert.Equal(1, plan.ManualOnlyAvailable);
     }
 
+    /// <summary>Windows installs a package on every device it fits, so a missing driver can't go in without the twin's update.</summary>
+    [Fact]
+    public void Plan_OnlyMissing_TakesTheWorkingTwinAlong()
+    {
+        var none = Dev("A", "Net", "USB\\VID_1&PID_1");
+        var works = Dev("B", "Net", "USB\\VID_1&PID_1") with { Driver = new InstalledDriver { Version = "1.0.0.0" } };
+        var other = Dev("C", "Net", "USB\\VID_2&PID_2") with { Driver = new InstalledDriver { Version = "1.0.0.0" } };
+
+        // The same package for both: one ID in the source.
+        var (forA, forB) = (Result(none), Result(works));
+        forB = forB with { Check = forB.Check! with { Best = forA.Check!.Best } };
+        var plan = UpdatePlanner.Plan(Run(forA, forB, Result(other)), [none, works, other], null, onlyMissing: true);
+
+        Assert.Equal(["A", "B"], plan.Items.Select(c => c.Device.InstanceId).Order(StringComparer.Ordinal));
+        Assert.Empty(plan.Skipped);
+    }
+
     [Fact]
     public void Plan_All_StorageSetting_IncludesManualOnly()
     {

@@ -89,6 +89,19 @@ public class WindowsUpdateSourceTests
         Assert.Equal([("a", true), ("b", false), ("c", false)], updates.Select(u => (u.UpdateId, u.IsHidden)));
     }
 
+    /// <summary>Windows Update turns to the older one once the newer is hidden: it has to be hidden too, but it is no offer.</summary>
+    [Fact]
+    public async Task ReplacedByANewerOne_IsNoCandidate_ButCanBeHidden()
+    {
+        var older = Update("Intel - net - 24.50.0.1", Fixtures.Ax210Subsys);
+        var newer = Update("Intel - net - 24.60.0.5", Fixtures.Ax210Subsys) with { Replaces = [older.UpdateId.ToUpperInvariant()] };
+        var source = new WindowsUpdateSource(_ => Task.FromResult<IReadOnlyList<WuaDriverUpdate>>([older, newer]));
+        var ct = TestContext.Current.CancellationToken;
+
+        Assert.Equal(newer.UpdateId, Assert.Single(await source.FindCandidatesAsync(Fixtures.DevPcAx210(), _win11, ct)).Id);
+        Assert.Equal([older.UpdateId, newer.UpdateId], (await source.UpdatesForAsync(Fixtures.DevPcAx210(), ct)).Select(u => u.UpdateId));
+    }
+
     [Fact]
     public void CriteriaOf_NamesEveryUpdate() => Assert.Equal(
         "UpdateID='e1211bde-c450-4035-9a02-260d6d7c3462' or UpdateID='03133b93-031a-42f8-bc87-a129c08b3973'",

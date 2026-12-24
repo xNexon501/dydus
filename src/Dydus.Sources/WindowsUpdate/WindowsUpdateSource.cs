@@ -106,7 +106,9 @@ public sealed class WindowsUpdateSource : IDriverSource
 
         // WHY match here: WUA also offers drivers for devices that are not plugged in right now (phantoms),
         // and those are not part of the check.
-        foreach (var update in Matching(updates, device))
+        // WHY without the replaced ones: Windows Update itself would only offer the newer one.
+        var replaced = updates.SelectMany(u => u.Replaces).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var update in Matching(updates, device).Where(u => !replaced.Contains(u.UpdateId)))
         {
             bool extension = UpdateTitle.IsExtension(update.Title);
             if (!extension && ToCandidate(update, platform) is { } candidate)

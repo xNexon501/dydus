@@ -324,6 +324,9 @@
   <data name="Error_ShutDownBusy" xml:space="preserve">
     <value>Nie wyłączono komputera: nadal trwa praca nad sterownikami. Wyłącz go, gdy się skończy.</value>
   </data>
+  <data name="Error_OthersSignedIn" xml:space="preserve">
+    <value>Windows tego nie zrobił, bo na tym komputerze jest jeszcze zalogowany ktoś inny. Straciłby otwartą pracę.</value>
+  </data>
   <data name="Result_Cancelled" xml:space="preserve">
     <value>Anulowano, nie zainstalowano</value>
   </data>
@@ -515,6 +518,9 @@
   </data>
   <data name="Settings_KeepOutBody.Text" xml:space="preserve">
     <value>Windows przestaje sam wgrywać sterowniki przez Windows Update. DYDUŚ dalej je znajduje.</value>
+  </data>
+  <data name="Settings_KeepOutHome.Text" xml:space="preserve">
+    <value>Microsoft wspiera to dopiero od Windows Pro. W wersji Home może nie zadziałać: wtedy ukryj sterownik w jego wierszu.</value>
   </data>
   <data name="Settings_KeepOutSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Windows Update bez sterowników</value>

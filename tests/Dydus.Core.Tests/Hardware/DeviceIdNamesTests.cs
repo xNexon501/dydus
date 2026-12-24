@@ -53,6 +53,8 @@ public class DeviceIdNamesTests
     [InlineData(@"USB\VID_0BDA&PID_8153&REV_3100", "VID_0BDA&PID_8153")]
     [InlineData(@"HDAUDIO\FUNC_01&VEN_10EC&DEV_0897&SUBSYS_1458A194", "VEN_10EC&DEV_0897")]
     [InlineData(@"ACPI\ACER0001", @"ACPI\ACER0001")]
+    [InlineData(@"ACPI\VEN_INT&DEV_34C6", @"ACPI\INT34C6")]
+    [InlineData(@"ACPI\VEN_INTC&DEV_1056&SUBSYS_1", @"ACPI\INTC1056")]
     public void SearchTerm_IsTheChip(string id, string term) => Assert.Equal(term, DeviceIdNames.SearchTerm(Dev(id)));
 
     [Fact]

@@ -69,6 +69,13 @@ public sealed partial class DriversPage
             card.IsSelected = false;
         }
 
+        if (summary.Note.OnlyMissing)
+        {
+            TickOnlyMissing(tick: false);
+            _onlyMissing = true;
+            UpdateSelection();
+        }
+
         if (Rows.Any(r => r.IsSelected) || CardRows.Any(r => r.IsSelected))
         {
             if (!await InstallTickedAsync(summary))
@@ -84,15 +91,12 @@ public sealed partial class DriversPage
     }
 
     /// <summary>Hardware IDs of what is offered but not ticked: it stays out after a restart too.</summary>
-    /// <param name="onlyMissing">Also every update the run found at its end, which is not in the list yet.</param>
-    private List<string> LeftOut(bool onlyMissing) =>
+    private List<string> LeftOut() =>
     [
         .. Rows.Where(r => r is { IsSelectable: true, IsSelected: false }).Select(r => r.Check!.Device)
             .Concat(CardRows.Where(r => !r.IsSelected).Select(r => r.Card!.Gpu.Device))
-            .Concat(_results!.Run.Results.Where(r => onlyMissing && r.Status == DeviceStatus.UpdateAvailable && !UpdatePlanner.IsMissing(r.Device)).Select(r => r.Device))
             .Where(d => d.HardwareIds.Count > 0)
-            .Select(d => d.HardwareIds[0])
-            .Distinct(StringComparer.OrdinalIgnoreCase),
+            .Select(d => d.HardwareIds[0]),
     ];
 
     private static int DoneCount(RestartSummary summary) =>

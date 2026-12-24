@@ -65,6 +65,9 @@ public sealed partial class GpuPage : Page
     /// <summary>The cards of the last check, as they are now; null before the first one.</summary>
     internal IReadOnlyList<GpuCheck>? Checks { get; private set; }
 
+    /// <summary>The history right after the last install on this tab; null before one.</summary>
+    internal InstallHistory? History { get; private set; }
+
     /// <summary>Raised when <see cref="Checks"/> changed, or an install started or ended.</summary>
     internal event EventHandler? Changed;
 
@@ -722,6 +725,7 @@ public sealed partial class GpuPage : Page
     /// <param name="installed">The checks the run went by.</param>
     private async Task UpdateChecksAsync(IReadOnlyList<GpuCheck> installed, UpdateOutcome outcome, InstallHistory history)
     {
+        History = history;
         IReadOnlyList<Device>? now = null;
         try
         {

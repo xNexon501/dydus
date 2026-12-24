@@ -10,13 +10,18 @@ namespace Dydus.Windows;
 public static unsafe class SystemRestart
 {
     /// <summary>
+    /// The answer when another user is signed in. WHY not forced: Windows would end their programs, with whatever is not saved.
+    /// </summary>
+    public const string OthersSignedIn = "somebody else is signed in to this PC";
+
+    /// <summary>
     /// Asks Windows to restart now (<c>InitiateShutdownW</c>, local computer). WHY no grace period and no force
     /// flags: the countdown happens in the app, where the user can cancel it; without force flags applications
     /// may still ask to save their work (documented: a non-zero grace period without SHUTDOWN_FORCE_SELF is
     /// refused). The call only starts the restart; Windows may still not restart.
     /// </summary>
     /// <returns>Null when Windows accepted the request, otherwise why not.</returns>
-    public static string? Restart() => Initiate(SHUTDOWN_FLAGS.SHUTDOWN_RESTART) is { } error ? $"Windows refused to restart ({error})" : null;
+    public static string? Restart() => Initiate(SHUTDOWN_FLAGS.SHUTDOWN_RESTART);
 
     /// <summary>
     /// Asks Windows to shut the PC down now. WHY without SHUTDOWN_HYBRID: Microsoft Learn says that it is always a full shutdown
@@ -24,7 +29,7 @@ public static unsafe class SystemRestart
     /// would not be finished by the next start.
     /// </summary>
     /// <inheritdoc cref="Restart" path="/returns"/>
-    public static string? ShutDown() => Initiate(SHUTDOWN_FLAGS.SHUTDOWN_POWEROFF) is { } error ? $"Windows refused to shut down ({error})" : null;
+    public static string? ShutDown() => Initiate(SHUTDOWN_FLAGS.SHUTDOWN_POWEROFF);
 
     private static string? Initiate(SHUTDOWN_FLAGS how)
     {
@@ -41,7 +46,12 @@ public static unsafe class SystemRestart
             0,
             how,
             SHUTDOWN_REASON.SHTDN_REASON_MAJOR_HARDWARE | SHUTDOWN_REASON.SHTDN_REASON_MINOR_INSTALLATION | SHUTDOWN_REASON.SHTDN_REASON_FLAG_PLANNED);
-        return result == (uint)WIN32_ERROR.ERROR_SUCCESS ? null : $"error {result}";
+        return (WIN32_ERROR)result switch
+        {
+            WIN32_ERROR.ERROR_SUCCESS => null,
+            WIN32_ERROR.ERROR_SHUTDOWN_USERS_LOGGED_ON => OthersSignedIn,
+            _ => $"Windows refused (error {result})",
+        };
     }
 
     /// <summary>

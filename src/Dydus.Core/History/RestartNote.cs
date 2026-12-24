@@ -16,7 +16,11 @@ namespace Dydus.Core.History;
 /// <param name="WithoutRestorePoint">The user chose to install without a restore point; the rest goes the same way.</param>
 /// <param name="Clicked">When the restart was clicked.</param>
 /// <param name="User">The SID of the user who was logged on then.</param>
-public sealed record RestartNote(string Session, bool Continue, IReadOnlyList<string>? LeftOut, bool WithoutRestorePoint, DateTimeOffset? Clicked = null, string? User = null)
+/// <param name="OnlyMissing">
+/// The user wanted missing drivers only, so no update goes in after the restart either, also not one that was not found before.
+/// Missing in files written before it existed.
+/// </param>
+public sealed record RestartNote(string Session, bool Continue, IReadOnlyList<string>? LeftOut, bool WithoutRestorePoint, DateTimeOffset? Clicked = null, string? User = null, bool OnlyMissing = false)
 {
     /// <summary>
     /// Whether the rest may be installed without a click now. WHY only for a while and only for that user: whoever opens

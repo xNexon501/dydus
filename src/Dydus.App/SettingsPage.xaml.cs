@@ -21,6 +21,7 @@ public sealed partial class SettingsPage : Page
         InitializeComponent();
         string windowsLanguage = AppConfig.LanguageTag(UiLanguage.Windows) == "pl-PL" ? "Polski" : "English";
         LanguageWindows.Content = Strings.Format("Settings_LanguageWindows", windowsLanguage);
+        KeepOutHome.Visibility = EngineCalls.Current.CanKeepDriversOut() ? Visibility.Collapsed : Visibility.Visible;
         AppConfig.Changed += (_, _) =>
         {
             Refresh();

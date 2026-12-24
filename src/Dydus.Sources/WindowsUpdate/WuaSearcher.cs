@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using Windows.Win32.Foundation;
 using Windows.Win32.System.UpdateAgent;
@@ -27,16 +28,30 @@ internal static class WuaSearcher
     public static async Task<IReadOnlyList<string>> SetHiddenAsync(IReadOnlyList<string> updateIds, bool hidden, CancellationToken cancellationToken)
     {
         string criteria = CriteriaOf(updateIds);
-        string Mark(IWindowsDriverUpdate4 update)
+
+        // WHY collected here: a search that breaks off after some of them has changed those, and the caller must know.
+        var done = new ConcurrentDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        bool Mark(IWindowsDriverUpdate4 update)
         {
             update.IsHidden = hidden;
-            return Take(update.Identity.UpdateID) ?? "";
+            return done.TryAdd(Take(update.Identity.UpdateID) ?? "", true);
         }
 
-        // WHY offline first: the check has just asked Windows Update, and its answer is still on the PC; asking again takes
-        // up to half a minute.
-        var done = await RunAsync(() => Search(criteria, online: false, Mark), cancellationToken).ConfigureAwait(false);
-        return done.Count >= updateIds.Count ? done : await RunAsync(() => Search(criteria, online: true, Mark), cancellationToken).ConfigureAwait(false);
+        try
+        {
+            // WHY offline first: the check has just asked Windows Update, and its answer is still on the PC; asking again takes
+            // up to half a minute.
+            await RunAsync(() => Search(criteria, online: false, Mark), cancellationToken).ConfigureAwait(false);
+            if (done.Count < updateIds.Count)
+            {
+                await RunAsync(() => Search(criteria, online: true, Mark), cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (SourceException) when (!done.IsEmpty)
+        {
+        }
+
+        return [.. done.Keys];
     }
 
     /// <summary>WHY only GUIDs: the text becomes part of a search expression.</summary>
@@ -74,6 +89,10 @@ internal static class WuaSearcher
             // at a WSUS server that usually carries no drivers.
             searcher.ServerSelection = ServerSelection.ssWindowsUpdate;
             searcher.Online = online;
+
+            // WHY superseded ones too: once a newer driver is hidden, Windows Update offers the older one it had replaced
+            // (Microsoft Learn, IUpdateSearcher.Search), so hiding only the newest would not keep it away.
+            searcher.IncludePotentiallySupersededUpdates = true;
 
             ISearchResult result;
             var criteria = new BSTR(Marshal.StringToBSTR(criteriaText));
@@ -138,7 +157,19 @@ internal static class WuaSearcher
             Manufacturer = Take(driver.DriverManufacturer),
             Class = Take(driver.DriverClass),
             IsHidden = driver.IsHidden,
+            Replaces = Read(driver.SupersededUpdateIDs),
         };
+    }
+
+    private static List<string> Read(IStringCollection texts)
+    {
+        var list = new List<string>();
+        for (int i = 0; i < texts.Count; i++)
+        {
+            AddId(list, Take(texts.get_Item(i)));
+        }
+
+        return list;
     }
 
     private static void AddId(List<string> ids, string? id)
