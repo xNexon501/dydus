@@ -119,6 +119,14 @@ public static class DeviceScanner
 
     private static Device ReadDevice(SafeHandle set, SP_DEVINFO_DATA data, Dictionary<Guid, ClassInfo> classes)
     {
+        bool driverUnread = false;
+        byte[]? AboutDriver(DEVPROPKEY key, DEVPROPTYPE type)
+        {
+            byte[]? raw = ReadDeviceProperty(set, data, key, type, out bool failed);
+            driverUnread |= failed;
+            return raw;
+        }
+
         string? Text(DEVPROPKEY key) =>
             ReadDeviceProperty(set, data, key, DEVPROPTYPE.DEVPROP_TYPE_STRING) is { } raw ? PropertyDecoder.DecodeString(raw) : null;
 
@@ -150,27 +158,33 @@ public static class DeviceScanner
             StatusFlags = statusFlags,
             ProblemCode = problemCode,
             IsHidden = hiddenByStatus || classInfo?.NoDisplayClass == true,
-            Driver = ReadDriver(set, data, Text),
+            Driver = ReadDriver(AboutDriver),
 
             // WHY: the only record of which extension INFs Windows applied (Windows 11; in the SDK's devpkey.h, no
             // Microsoft Learn page). pnputil /enum-devices /properties shows it as "Extension Driver Names".
-            ExtensionConfigurations = List(PInvoke.DEVPKEY_Device_ExtendedConfigurationIds),
+            ExtensionConfigurations = AboutDriver(PInvoke.DEVPKEY_Device_ExtendedConfigurationIds, DEVPROPTYPE.DEVPROP_TYPE_STRING_LIST) is { } extensions
+                ? PropertyDecoder.DecodeStringList(extensions)
+                : [],
+
+            // Last: the two above set it.
+            DriverUnread = driverUnread,
         };
     }
 
-    private static InstalledDriver? ReadDriver(SafeHandle set, SP_DEVINFO_DATA data, Func<DEVPROPKEY, string?> text)
+    private static InstalledDriver? ReadDriver(Func<DEVPROPKEY, DEVPROPTYPE, byte[]?> read)
     {
+        string? text(DEVPROPKEY key) => read(key, DEVPROPTYPE.DEVPROP_TYPE_STRING) is { } raw ? PropertyDecoder.DecodeString(raw) : null;
         var driver = new InstalledDriver
         {
             Version = text(PInvoke.DEVPKEY_Device_DriverVersion),
-            Date = ReadDeviceProperty(set, data, PInvoke.DEVPKEY_Device_DriverDate, DEVPROPTYPE.DEVPROP_TYPE_FILETIME) is { } date
+            Date = read(PInvoke.DEVPKEY_Device_DriverDate, DEVPROPTYPE.DEVPROP_TYPE_FILETIME) is { } date
                 ? PropertyDecoder.DecodeFileTimeDate(date)
                 : null,
             Provider = text(PInvoke.DEVPKEY_Device_DriverProvider),
             InfPath = text(PInvoke.DEVPKEY_Device_DriverInfPath),
             InfSection = text(PInvoke.DEVPKEY_Device_DriverInfSection),
             MatchingDeviceId = text(PInvoke.DEVPKEY_Device_MatchingDeviceId),
-            Rank = ReadDeviceProperty(set, data, PInvoke.DEVPKEY_Device_DriverRank, DEVPROPTYPE.DEVPROP_TYPE_UINT32) is { } rank
+            Rank = read(PInvoke.DEVPKEY_Device_DriverRank, DEVPROPTYPE.DEVPROP_TYPE_UINT32) is { } rank
                 ? PropertyDecoder.DecodeUInt32(rank)
                 : null,
         };
@@ -235,42 +249,55 @@ public static class DeviceScanner
     }
 
     private static byte[]? ReadDeviceProperty(SafeHandle set, SP_DEVINFO_DATA data, DEVPROPKEY key, DEVPROPTYPE expected) =>
+        ReadDeviceProperty(set, data, key, expected, out _);
+
+    private static byte[]? ReadDeviceProperty(SafeHandle set, SP_DEVINFO_DATA data, DEVPROPKEY key, DEVPROPTYPE expected, out bool failed) =>
         ReadProperty(
             (Span<byte> buffer, out DEVPROPTYPE type, out uint required) =>
                 PInvoke.SetupDiGetDeviceProperty(set, data, key, out type, buffer, out required, 0),
-            expected);
+            expected,
+            out failed);
 
     private static byte[]? ReadClassProperty(Guid classGuid, DEVPROPKEY key, DEVPROPTYPE expected) =>
         ReadProperty(
             (Span<byte> buffer, out DEVPROPTYPE type, out uint required) =>
                 PInvoke.SetupDiGetClassProperty(classGuid, key, out type, buffer, out required, PInvoke.DICLASSPROP_INSTALLER),
-            expected);
+            expected,
+            out _);
 
     /// <summary>
     /// Two-pass read: a stack buffer first, then exactly <c>RequiredSize</c> bytes on ERROR_INSUFFICIENT_BUFFER.
-    /// Returns null when the property is missing (ERROR_NOT_FOUND), has an unexpected type, or is over the size limit.
+    /// Returns null when the property is missing (ERROR_NOT_FOUND), can't be read, has an unexpected type, or is over the size limit.
     /// </summary>
-    private static byte[]? ReadProperty(PropertyGetter get, DEVPROPTYPE expected)
+    /// <param name="failed">False when the null means that the device has no such property.</param>
+    private static byte[]? ReadProperty(PropertyGetter get, DEVPROPTYPE expected, out bool failed)
     {
+        failed = false;
         Span<byte> stack = stackalloc byte[512];
         if (get(stack, out var type, out var required))
         {
+            failed = IsOther(type);
             return type == expected ? stack[..(int)Math.Min(required, (uint)stack.Length)].ToArray() : null;
         }
 
         var error = (WIN32_ERROR)Marshal.GetLastPInvokeError();
         if (error != WIN32_ERROR.ERROR_INSUFFICIENT_BUFFER || required == 0 || required > MaxPropertyBytes)
         {
+            failed = error != WIN32_ERROR.ERROR_NOT_FOUND;
             return null;
         }
 
         var heap = new byte[required];
         if (!get(heap, out type, out required) || type != expected)
         {
+            failed = true;
             return null;
         }
 
         return required < heap.Length ? heap[..(int)required] : heap;
+
+        // A property without a value has the type "empty" or "null": that is an answer.
+        bool IsOther(DEVPROPTYPE got) => got != expected && got is not (DEVPROPTYPE.DEVPROP_TYPE_EMPTY or DEVPROPTYPE.DEVPROP_TYPE_NULL);
     }
 
     private static string TrimAtNul(ReadOnlySpan<char> buffer)

@@ -55,6 +55,16 @@ public class DriverRankerTests
         Assert.False(result.ManualOnly);
     }
 
+    /// <summary>Windows did not say which driver the device has, so nothing can be called newer.</summary>
+    [Fact]
+    public void AnUnreadDriver_IsNotNoDriver()
+    {
+        var result = DriverRanker.Check(Ax210() with { Driver = null, DriverUnread = true }, _win11, [Candidate("24.70.0.3", "2026-09-01")]);
+
+        Assert.Null(result.Best);
+        Assert.Equal(RejectReason.NotNewerVersion, Assert.Single(result.Rejected).Reason);
+    }
+
     private static DriverCandidate FromSource(string source, string version = "24.70.0.3", bool makerPackage = false) =>
         Candidate(version, "2026-09-01", id: source) with
         {

@@ -119,10 +119,16 @@ public static partial class StoreCleanup
             .Where(d => d.Driver?.InfPath is not null)
             .ToLookup(d => WindowsPath.FileName(d.Driver!.InfPath!), StringComparer.OrdinalIgnoreCase);
         var allDevices = present.Concat(notPresent).ToList();
+        var unread = allDevices.Where(d => d.DriverUnread).ToList();
         var removable = packages.Where(MayRemove).ToList();
         var result = new List<CleanupCandidate>();
         foreach (var package in removable)
         {
+            if (unread.Any(d => MayUse(d, package)))
+            {
+                continue;
+            }
+
             if (usedByPresent.Contains(package.PublishedName) || appliedExtensions.Contains(package.PublishedName))
             {
                 continue;
@@ -146,6 +152,18 @@ public static partial class StoreCleanup
         return [.. result
             .OrderBy(c => c.Package.OriginalName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(c => c.Package.Inf.DriverVersion)];
+    }
+
+    /// <summary>
+    /// Whether the device uses the package, or could: when Windows did not say what the device has, every package that knows
+    /// it counts, and any package at all when its IDs could not be read either.
+    /// </summary>
+    public static bool MayUse(Device device, StorePackage package)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(package);
+        return device.UsesInf(package.PublishedName)
+            || (device.DriverUnread && (device.HardwareIds.Count == 0 || package.Inf.AllDeviceIds().Overlaps(device.HardwareIds.Concat(device.CompatibleIds))));
     }
 
     /// <summary>Bytes of the given candidates' store folders (unknown sizes count as 0).</summary>

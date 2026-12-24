@@ -29,6 +29,18 @@ public class ScanSmokeTests
         Assert.All(devices, d => Assert.NotNull(d.StatusFlags));
     }
 
+    /// <summary>
+    /// Windows answers "not found" for a property a device does not have. If it said something else, every device without a
+    /// driver would count as one with an unknown driver, and the cleanup would keep its packages for good.
+    /// </summary>
+    [Fact]
+    public void Scan_NoDriver_IsNotTheSameAsAnUnreadOne()
+    {
+        var (present, notPresent) = DeviceScanner.ScanWithNotPresent();
+
+        Assert.DoesNotContain(present.Concat(notPresent), d => d.DriverUnread);
+    }
+
     [Fact]
     public void SystemInfo_ReportsWindowsBuild()
     {

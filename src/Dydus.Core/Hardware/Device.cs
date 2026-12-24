@@ -54,6 +54,14 @@ public sealed record Device
     public InstalledDriver? Driver { get; init; }
 
     /// <summary>
+    /// Windows did not say which driver or extension INFs the device has, so what <see cref="Driver"/> and
+    /// <see cref="ExtensionConfigurations"/> lack may be there. WHY kept apart from "none": a package this device uses must not
+    /// be deleted as unused, and a driver must not be offered as if there were none. Not in dumps: it is about one read.
+    /// </summary>
+    [JsonIgnore]
+    public bool DriverUnread { get; init; }
+
+    /// <summary>
     /// <c>DEVPKEY_Device_ExtendedConfigurationIds</c>: the extension INFs Windows applied to the device, one entry
     /// each, as <c>oem29.inf:USB\VID_1038&amp;PID_1722,DeviceExtension_Install,11/18/2025,1.0.17.0</c> (published INF
     /// name, the ID it matched, install section, date, version). Empty when none were applied, on Windows versions

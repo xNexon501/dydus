@@ -54,7 +54,7 @@ public static class DriverRanker
         int? installedIndex = InstalledMatchIndex(device);
         var installedVersion = DriverVersion.ParseOrNull(device.Driver?.Version);
         var installedDate = device.Driver?.Date;
-        bool hasDriver = device.Driver is not null;
+        bool hasDriver = device.Driver is not null || device.DriverUnread;
 
         var offers = new List<DriverOffer>();
         var rejected = new List<RejectedCandidate>();

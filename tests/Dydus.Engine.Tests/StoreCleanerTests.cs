@@ -101,6 +101,17 @@ public class StoreCleanerTests
     }
 
     [Fact]
+    public void ADeviceWhoseDriverWindowsDoesNotTell_KeepsThePackage()
+    {
+        var windows = new FakeWindows { Present = [new Device { InstanceId = "USB\\silent", FriendlyName = "USB\\silent", DriverUnread = true }] };
+
+        var (removal, _) = StoreCleaner.RemoveOne(new CleanupCandidate(_package, CleanupReason.OlderVersion, null, []), windows.Calls);
+
+        Assert.Equal(PackageRemovalResult.InUse, removal.Result);
+        Assert.Equal(["scan"], windows.Log);
+    }
+
+    [Fact]
     public void ExtensionInfAppliedToAConnectedDevice_Kept()
     {
         var extended = Using("USB\\ext", inf: "oem1.inf") with { ExtensionConfigurations = ["oem8.inf:USB\\VID_1038&PID_1722,DeviceExtension_Install,11/18/2025,1.0.17.0"] };

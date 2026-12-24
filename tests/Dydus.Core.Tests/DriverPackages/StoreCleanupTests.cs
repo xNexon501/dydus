@@ -61,6 +61,27 @@ public class StoreCleanupTests
     private static IReadOnlyList<CleanupCandidate> Find(StorePackage[] packages, Device[]? present = null, Device[]? notPresent = null) =>
         StoreCleanup.Find(packages, present ?? [], notPresent ?? [], _win11);
 
+    /// <summary>Windows did not say what the device runs: it could be the old package.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnOlderVersionADeviceWithAnUnreadDriverMayUse_IsKept(bool connected)
+    {
+        var device = DeviceUsing(null) with { DriverUnread = true };
+
+        Assert.Empty(Find([Package("oem1.inf", "1.0.0.0"), Package("oem2.inf", "2.0.0.0")], connected ? [device] : [], connected ? [] : [device]));
+    }
+
+    [Fact]
+    public void AnUnreadDriver_KeepsOnlyPackagesForThatDevice_UnlessItsIdsAreMissingToo()
+    {
+        StorePackage[] packages = [Package("oem1.inf", "1.0.0.0"), Package("oem2.inf", "2.0.0.0")];
+        var other = DeviceUsing(null, id: @"PCI\VEN_9999&DEV_0001") with { DriverUnread = true };
+
+        Assert.Equal("oem1.inf", Assert.Single(Find(packages, [other])).Package.PublishedName);
+        Assert.Empty(Find(packages, [other with { HardwareIds = [] }]));
+    }
+
     [Fact]
     public void OlderUnusedVersion_IsCandidate_WithTheNewestNamed()
     {

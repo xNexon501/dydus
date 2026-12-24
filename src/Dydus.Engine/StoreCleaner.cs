@@ -157,7 +157,7 @@ public static class StoreCleaner
             // WHY before uninstalling anything: uninstalling a device can't be undone, so a package that is kept
             // after all must not cost the user its devices that are not connected (e.g. the same model was plugged
             // into another port while the restore point was being made, or one of the listed devices is back).
-            if (DeviceUsing(calls, name, listed) is { } user)
+            if (DeviceUsing(calls, candidate.Package, listed) is { } user)
             {
                 return (new PackageRemoval(candidate, PackageRemovalResult.InUse, user.DisplayName), restart);
             }
@@ -183,7 +183,7 @@ public static class StoreCleaner
             // device used it, and uninstalled that device too. So nothing may rely on Windows refusing: a device that
             // appeared or changed since the list was read keeps its package. The devices just uninstalled are left
             // out: when Windows needs a restart to finish, they can still be listed until then.
-            if (DeviceUsing(calls, name, listed) is { } lateUser)
+            if (DeviceUsing(calls, candidate.Package, listed) is { } lateUser)
             {
                 return (new PackageRemoval(candidate, PackageRemovalResult.InUse, lateUser.DisplayName), restart);
             }
@@ -194,7 +194,7 @@ public static class StoreCleaner
                 return (new PackageRemoval(candidate, PackageRemovalResult.Removed, null), restart);
             }
 
-            return DeviceUsing(calls, name, listed) is { } stillUser
+            return DeviceUsing(calls, candidate.Package, listed) is { } stillUser
                 ? (new PackageRemoval(candidate, PackageRemovalResult.InUse, stillUser.DisplayName), restart)
                 : (new PackageRemoval(candidate, PackageRemovalResult.Failed, error ?? "Windows kept the package."), restart);
         }
@@ -205,16 +205,16 @@ public static class StoreCleaner
     }
 
     /// <summary>
-    /// A device whose driver was installed from this published INF, or that has it applied as an extension INF, or
-    /// null: any connected one, and any that is not connected except <paramref name="uninstalledWithIt"/> (a listed
+    /// A device whose driver was installed from this package, or that has it applied as an extension INF, or could
+    /// (<see cref="StoreCleanup.MayUse"/>), or null: any connected one, and any that is not connected except <paramref name="uninstalledWithIt"/> (a listed
     /// device that is connected again counts).
     /// </summary>
-    private static Device? DeviceUsing(CleanupCalls calls, string publishedName, HashSet<string> uninstalledWithIt)
+    private static Device? DeviceUsing(CleanupCalls calls, StorePackage package, HashSet<string> uninstalledWithIt)
     {
         var (present, notPresent) = calls.ScanWithNotPresent();
         return present
             .Concat(notPresent.Where(d => !uninstalledWithIt.Contains(d.InstanceId)))
-            .FirstOrDefault(d => d.UsesInf(publishedName));
+            .FirstOrDefault(d => StoreCleanup.MayUse(d, package));
     }
 }
 
