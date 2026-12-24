@@ -263,10 +263,10 @@ public static class ReinstallBackup
             {
                 progress?.Report(new BackupReadingBack(i, written.Count, written[i].Item));
                 var saved = written[i].Saved!;
-                PackageFolder.ReadBack(folder, saved.Folder, saved.Files, ct, readBack);
+                PackageFolder.ReadBack(folder, saved.Folder, saved.Files, ct, readBack: readBack);
                 foreach (var addon in saved.Addons)
                 {
-                    PackageFolder.ReadBack(folder, addon.Folder, addon.Files, ct, readBack);
+                    PackageFolder.ReadBack(folder, addon.Folder, addon.Files, ct, readBack: readBack);
                 }
             }
 
@@ -632,7 +632,7 @@ public static class ReinstallBackup
             else
             {
                 var package = backup.Packages[item.Offer.Candidate];
-                total = PackageFolder.Read(backup.Folder, package.Folder, package.Files, copy, Mismatch, ct);
+                total = PackageFolder.Read(backup.Folder, package.Folder, package.Files, copy, Mismatch, ct, OfflineDrivers.CopyReport(item.Index, item.Progress));
                 addons = package.Addons;
             }
 

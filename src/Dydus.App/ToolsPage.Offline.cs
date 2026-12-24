@@ -303,6 +303,12 @@ public sealed partial class ToolsPage
             case SaveStarted s:
                 rows[s.Index].SetStatus(Strings.Get("Offline_RowSaving"));
                 break;
+            case SaveProgressed s:
+                rows[s.Index].SetStatus(Strings.Format(s.ReadingBack ? "Offline_RowReadingBack" : "Offline_RowSavingPercent", s.Percent));
+                break;
+            case DownloadFinished f:
+                rows[f.Index].SetStatus(Strings.Get("Offline_RowDownloaded"));
+                break;
             case PackageSaved s:
                 finished.Add(s.Index);
                 rows[s.Index].SetStatus(Strings.Get("Offline_RowSaved"));

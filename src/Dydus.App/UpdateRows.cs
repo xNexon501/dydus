@@ -139,6 +139,10 @@ public sealed partial class UpdateItem : INotifyPropertyChanged
         Say(Strings.Get("State_Downloading"), detail, busy: true, percent);
     }
 
+    /// <summary>It is copied from a folder, usually on a slow stick.</summary>
+    internal void Copying(long bytes, long total) =>
+        Say(Strings.Get("State_Copying"), Strings.Format("Detail_DownloadOf", Megabytes(bytes), Megabytes(total)), busy: true, total > 0 ? 100.0 * bytes / total : null);
+
     internal void Done(HistoryEntry entry)
     {
         var (state, detail, note) = ResultOf(entry);

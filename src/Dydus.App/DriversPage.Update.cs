@@ -154,7 +154,7 @@ public sealed partial class DriversPage
                 OnUpdateEvent(e);
 
                 // WHY not for bytes: they come many times a second, and the timer shows them.
-                if (e is not DownloadProgressed)
+                if (e is not (DownloadProgressed or CopyProgressed))
                 {
                     ShowRun();
                 }
@@ -378,6 +378,9 @@ public sealed partial class DriversPage
                 break;
             case CopyStarted c:
                 _items[c.Index].Busy("Copying", "FromFolder");
+                break;
+            case CopyProgressed c:
+                _items[c.Index].Copying(c.Bytes, c.Total);
                 break;
             case CopyFinished c:
                 _items[c.Index].Wait("Copied");

@@ -19,11 +19,17 @@ namespace Dydus.Engine;
 /// <summary>A package is being copied from the offline folder into the admin-only work folder.</summary>
 public sealed record CopyStarted(int Index, int Count, Device Device) : UpdateEvent;
 
+/// <summary>How much of the package is copied; sent for every new percent.</summary>
+public sealed record CopyProgressed(int Index, long Bytes, long Total) : UpdateEvent;
+
 /// <summary>The package's files are in the work folder and match the folder's manifest.</summary>
 public sealed record CopyFinished(int Index, long Bytes) : UpdateEvent;
 
 /// <summary>A verified package is being written into the offline folder and read back.</summary>
 public sealed record SaveStarted(int Index) : UpdateEvent;
+
+/// <summary>How much of the package is written, or read back; sent for every new percent.</summary>
+public sealed record SaveProgressed(int Index, int Percent, bool ReadingBack) : UpdateEvent;
 
 /// <summary>A verified package was written into the offline folder.</summary>
 /// <param name="Folder">The package's folder in it.</param>
@@ -504,7 +510,7 @@ public static class OfflineDrivers
         Report(i => new PackageVerified(i, Path.GetFileName(installer), GpuUpdater.InstallerSigner(wanted.Offer.Vendor).CommonName));
         Report(i => new SaveStarted(i));
         var first = wanted.Cards[0].Card;
-        var (folder, files) = WriteFiles(contents.Folder, contents.Packages, contents.Cards, [(installer, Path.GetFileName(installer))], PackageFolder.GraphicsLabel, OfflineCards.NameOf(first), ct);
+        var (folder, files) = WriteFiles(contents.Folder, contents.Packages, contents.Cards, [(installer, Path.GetFileName(installer))], PackageFolder.GraphicsLabel, OfflineCards.NameOf(first), (percent, back) => Report(i => new SaveProgressed(i, percent, back)), ct);
         var card = OfflineCard.From(wanted.Offer, first, folder, files);
         contents.Add(OfflineCards.WithCards(card, wanted.Cards.Select(c => c.Card)) ?? card);
         return (folder, null);
@@ -546,7 +552,7 @@ public static class OfflineDrivers
 
         progress?.Report(new PackageVerified(index, infName, ExpectedSigner.MicrosoftWhql.CommonName));
         progress?.Report(new SaveStarted(index));
-        var saved = WritePackage(contents.Folder, contents.Packages, kind, files, item, ct, contents.Cards);
+        var saved = WritePackage(contents.Folder, contents.Packages, kind, files, item, ct, contents.Cards, (percent, back) => progress?.Report(new SaveProgressed(index, percent, back)));
         contents.Add(saved);
         progress?.Report(new PackageSaved(index, saved.Folder, saved.Files.Sum(f => f.Bytes)));
         return new OfflineSaveEntry(item.Device, OfflineSaveResult.Saved, null, saved.Folder);
@@ -563,7 +569,8 @@ public static class OfflineDrivers
         IReadOnlyList<(string Source, string Relative)> files,
         DeviceUpdateCheck item,
         CancellationToken ct,
-        IReadOnlyCollection<OfflineCard>? cards = null)
+        IReadOnlyCollection<OfflineCard>? cards = null,
+        Action<int, bool>? progress = null)
     {
         bool network = NetworkAdapters.IsNetworkAdapter(item.Device);
         var card = GpuDevices.From(item.Device);
@@ -574,6 +581,7 @@ public static class OfflineDrivers
             files,
             network ? PackageFolder.NetworkLabel : card is not null ? PackageFolder.GraphicsLabel : null,
             card is null ? item.Device.DisplayName : OfflineCards.NameOf(card),
+            progress,
             ct);
         return new OfflinePackage
         {
@@ -588,6 +596,7 @@ public static class OfflineDrivers
 
     /// <summary>Copies files into the next package folder.</summary>
     /// <param name="label">Put before the name, see <see cref="PackageFolderName.For"/>.</param>
+    /// <param name="progress">Gets every new percent, and whether the files are being read back already.</param>
     private static (string Folder, List<OfflineFile> Files) WriteFiles(
         string folder,
         List<OfflinePackage> packages,
@@ -595,6 +604,7 @@ public static class OfflineDrivers
         IReadOnlyList<(string Source, string Relative)> files,
         string? label,
         string name,
+        Action<int, bool>? progress,
         CancellationToken ct)
     {
         if (packages.Count + cards.Count is var count && count >= OfflineManifestSerializer.MaxPackages)
@@ -607,7 +617,16 @@ public static class OfflineDrivers
         // WHY the folders on the drive too: an earlier run that stopped before its manifest was written left one.
         int number = packages.Select(p => p.Folder).Concat(cards.Select(c => c.Folder)).Concat(ExistingPackageFolders(folder)).Select(PackageFolderName.NumberOf).DefaultIfEmpty(0).Max() + 1;
         string relativeFolder = PackageFolderName.For(OfflineFolder.PackagesFolder, number, label, name, files.Select(f => f.Relative));
-        return (relativeFolder, PackageFolder.Write(folder, relativeFolder, files, ct));
+        (int, bool) last = (-1, false);
+        return (relativeFolder, PackageFolder.Write(folder, relativeFolder, files, ct, p =>
+        {
+            (int Percent, bool ReadingBack) now = (p.All > 0 ? (int)(p.Done * 100 / p.All) : 100, p.ReadingBack);
+            if (now != last)
+            {
+                last = now;
+                progress?.Invoke(now.Percent, now.ReadingBack);
+            }
+        }));
     }
 
     private static string[] ExistingPackageFolders(string folder) => ShellUser.RunForChosenFile(() =>
@@ -698,7 +717,7 @@ public static class OfflineDrivers
             string dir = Directory.CreateDirectory(Path.Combine(runDir, (index + 1).ToString(CultureInfo.InvariantCulture))).FullName;
             string copy = Path.Combine(dir, "copy");
             long total = PackageFolder.Read(
-                offline.Folder, package.Folder, package.Files, copy, NotTheDownloadedFile, ct);
+                offline.Folder, package.Folder, package.Files, copy, NotTheDownloadedFile, ct, CopyReport(index, progress));
             progress?.Report(new CopyFinished(index, total));
 
             // A CAB is the file itself; an unpacked package is its folder.
@@ -706,6 +725,10 @@ public static class OfflineDrivers
             return new Updater.Fetched(offer, path, source) { Folder = dir };
         },
         ct);
+
+    /// <summary>Reports a copy from a folder as <see cref="CopyProgressed"/>.</summary>
+    internal static Action<long, long> CopyReport(int index, IProgress<UpdateEvent>? progress) =>
+        PackageFolder.ByPercent((done, all) => progress?.Report(new CopyProgressed(index, done, all)));
 
     /// <summary>The verified package of a copied offline package for the device as it is now; see <see cref="Updater"/>.</summary>
     internal static VerifiedPackage? Prepare(OfflineCheck offline, Updater.Fetched fetched, Device device, TargetPlatform platform, CancellationToken ct, out string? notAnUpdate)

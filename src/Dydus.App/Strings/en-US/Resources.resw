@@ -1545,6 +1545,15 @@ Before anything is removed, a restore point is created, and right before each re
   <data name="Offline_RowSaving" xml:space="preserve">
     <value>Writing to the folder...</value>
   </data>
+  <data name="Offline_RowDownloaded" xml:space="preserve">
+    <value>Downloaded, waiting for its turn</value>
+  </data>
+  <data name="Offline_RowSavingPercent" xml:space="preserve">
+    <value>Writing to the folder... {0}%</value>
+  </data>
+  <data name="Offline_RowReadingBack" xml:space="preserve">
+    <value>Reading it back to be sure... {0}%</value>
+  </data>
   <data name="Offline_RowSaved" xml:space="preserve">
     <value>Saved to the folder</value>
   </data>

@@ -271,7 +271,7 @@ public static class Updater
         Func<Fetched, Device, CancellationToken, (VerifiedPackage? Package, string? NotAnUpdate)> Prepare)
     {
         /// <summary>Copies NVIDIA's or AMD's installer into an admin-only folder and returns its path there; null for a folder without any.</summary>
-        public Func<GpuDriverOffer, string, CancellationToken, string>? CopyInstaller { get; init; }
+        public Func<GpuDriverOffer, string, Action<long, long>, CancellationToken, string>? CopyInstaller { get; init; }
     }
 
     /// <summary>A planned item to copy; <paramref name="Source"/> is what the history names as its source.</summary>
@@ -374,7 +374,7 @@ public static class Updater
             (f, token) => OfflineDrivers.CopyToWorkAsync(offline, f.Item, f.Index, f.Count, f.Offer, f.Source, f.RunDir, f.Progress, token),
             (fetched, device, token) => (OfflineDrivers.Prepare(offline, fetched, device, platform, token, out string? notAnUpdate), notAnUpdate))
         {
-            CopyInstaller = (offer, work, token) => OfflineCards.CopyToWork(offline.Folder, offline.Installers[offer], work, token),
+            CopyInstaller = (offer, work, copied, token) => OfflineCards.CopyToWork(offline.Folder, offline.Installers[offer], work, token, copied),
         };
         return RunAsync(plan!, platform, history, options, progress, log, pack: null, ct, folder, cards);
     }
@@ -540,8 +540,8 @@ public static class Updater
                 }
                 else
                 {
-                    Func<string, CancellationToken, Task<string>>? copy = folder is null ? null
-                        : (work, token) => InTurnAsync(() => Task.Run(() => (folder.CopyInstaller ?? throw new InvalidOperationException("This folder has no graphics drivers."))(card.Check.Offer!, work, token), token), token);
+                    GpuCardInstall.CopyInstaller? copy = folder is null ? null
+                        : (work, copied, token) => InTurnAsync(() => Task.Run(() => (folder.CopyInstaller ?? throw new InvalidOperationException("This folder has no graphics drivers."))(card.Check.Offer!, work, copied, token), token), token);
                     var install = new GpuCardInstall(card, history, loop.Next, count, firstVerified, progress, copy, stop.Token);
                     cardInstalls.Add(install);
                     loop.Add(install);

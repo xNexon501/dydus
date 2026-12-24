@@ -35,7 +35,8 @@ public static class UncachedFile
     }
 
     /// <summary>The SHA-256 (lowercase hex) and the size of the whole file; closes it.</summary>
-    public static unsafe (string Sha256, long Bytes) Hash(SafeFileHandle file, CancellationToken ct)
+    /// <param name="done">Gets the bytes read so far.</param>
+    public static unsafe (string Sha256, long Bytes) Hash(SafeFileHandle file, CancellationToken ct, Action<long>? done = null)
     {
         ArgumentNullException.ThrowIfNull(file);
         using var open = file;
@@ -52,6 +53,7 @@ public static class UncachedFile
                 read = RandomAccess.Read(open, buffer, total);
                 sha.AppendData(buffer[..read]);
                 total += read;
+                done?.Invoke(total);
             }
             while (read == BufferSize); // Less is the end of the file, and a read from there would not be aligned.
 

@@ -21,6 +21,10 @@ namespace Dydus.Engine;
 /// </summary>
 internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
 {
+    /// <summary>Copies the installer into the admin-only folder <paramref name="work"/> and returns its path there.</summary>
+    /// <param name="copied">See <see cref="PackageFolder.Read"/>.</param>
+    internal delegate Task<string> CopyInstaller(string work, Action<long, long> copied, CancellationToken ct);
+
     private readonly GpuCheck _check;
     private readonly GpuDriverOffer _offer;
     private readonly HistoryFile _history;
@@ -29,7 +33,7 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
     private readonly DirectoryInfo _run;
 
     /// <summary>Copies the installer out of a folder the user picked; null when it is downloaded.</summary>
-    private readonly Func<string, CancellationToken, Task<string>>? _copy;
+    private readonly CopyInstaller? _copy;
     private readonly int _index;
     private readonly int _count;
 
@@ -59,7 +63,7 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
     /// <param name="index">The card's row in the run.</param>
     /// <param name="firstVerified">Completed when the package passed every check.</param>
     /// <param name="copy">
-    /// Instead of the download: copies the installer into the admin-only folder it is given and returns its path there. The PC may
+    /// Instead of the download. The PC may
     /// have no internet then, so a signature also counts when nobody can say whether its certificate was revoked.
     /// </param>
     /// <param name="ct">Stops them; an install that has started finishes.</param>
@@ -70,7 +74,7 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
         int count,
         TaskCompletionSource firstVerified,
         IProgress<UpdateEvent>? progress,
-        Func<string, CancellationToken, Task<string>>? copy,
+        CopyInstaller? copy,
         CancellationToken ct)
     {
         _copy = copy;
@@ -226,10 +230,10 @@ internal sealed class GpuCardInstall : ICardInstall, IAsyncDisposable
         return installer;
     }
 
-    private async Task<string> CopyAsync(Func<string, CancellationToken, Task<string>> copy, CancellationToken ct)
+    private async Task<string> CopyAsync(CopyInstaller copy, CancellationToken ct)
     {
         _progress?.Report(new CopyStarted(_index, _count, _device));
-        string installer = await copy(_run.FullName, ct).ConfigureAwait(false);
+        string installer = await copy(_run.FullName, OfflineDrivers.CopyReport(_index, _progress), ct).ConfigureAwait(false);
         _progress?.Report(new CopyFinished(_index, new FileInfo(installer).Length));
         return installer;
     }

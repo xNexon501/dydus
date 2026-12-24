@@ -17,6 +17,9 @@ namespace Dydus.Engine;
 /// </summary>
 internal static class PackageFolder
 {
+    /// <summary>How far a package is written, or, after that, read back.</summary>
+    internal readonly record struct WriteProgress(long Done, long All, bool ReadingBack);
+
     /// <summary>Starts the folder name of a network adapter's driver, the one Windows' setup may ask for.</summary>
     internal const string NetworkLabel = "Network";
 
@@ -81,6 +84,7 @@ internal static class PackageFolder
     /// Copies a package's files into the new folder <paramref name="relativeFolder"/> under <paramref name="folder"/>,
     /// hashing each as it goes, and reads the copy back once. A copy that fails halfway is removed again.
     /// </summary>
+    /// <param name="progress">Gets the bytes done of all, first for the copy and then for the read back; see <see cref="WriteProgress"/>.</param>
     /// <param name="readBackNow">False when the caller calls <see cref="ReadBack"/> itself, once everything is written.</param>
     /// <param name="readBack">For tests; null = <see cref="UncachedFile"/>.</param>
     /// <exception cref="IOException">A file could not be written, or reads back differently.</exception>
@@ -89,12 +93,15 @@ internal static class PackageFolder
         string relativeFolder,
         IReadOnlyList<(string Source, string Relative)> files,
         CancellationToken ct,
+        Action<WriteProgress>? progress = null,
         bool readBackNow = true,
         Func<string, (string Sha256, long Bytes)>? readBack = null)
     {
         RequireSafeNames(relativeFolder, files);
         string target = PathIn(folder, relativeFolder);
         var written = new List<OfflineFile>(files.Count);
+        long all = progress is null ? 0 : files.Sum(f => new FileInfo(f.Source).Length);
+        long before = 0;
         try
         {
             ShellUser.RunForChosenFile(() => Directory.CreateDirectory(target));
@@ -108,7 +115,8 @@ internal static class PackageFolder
                     Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                     return new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                 });
-                var (hash, bytes) = CopyHashing(input, output, long.MaxValue, ct);
+                var (hash, bytes) = CopyHashing(input, output, long.MaxValue, done => progress?.Invoke(new(before + done, all, ReadingBack: false)), ct);
+                before += bytes;
 
                 // WHY: what Windows still holds in memory is not on the stick yet, and the stick is what gets read back.
                 output.Flush(flushToDisk: true);
@@ -117,7 +125,7 @@ internal static class PackageFolder
 
             if (readBackNow)
             {
-                ReadBack(folder, relativeFolder, written, ct, readBack);
+                ReadBack(folder, relativeFolder, written, ct, progress, readBack);
             }
         }
         catch
@@ -135,9 +143,17 @@ internal static class PackageFolder
     /// </summary>
     /// <param name="readBack">For tests; null = <see cref="UncachedFile"/>.</param>
     /// <exception cref="IOException">A file reads back differently, or not at all.</exception>
-    internal static void ReadBack(string folder, string relativeFolder, IReadOnlyList<OfflineFile> files, CancellationToken ct, Func<string, (string Sha256, long Bytes)>? readBack = null)
+    internal static void ReadBack(
+        string folder,
+        string relativeFolder,
+        IReadOnlyList<OfflineFile> files,
+        CancellationToken ct,
+        Action<WriteProgress>? progress = null,
+        Func<string, (string Sha256, long Bytes)>? readBack = null)
     {
-        readBack ??= path => UncachedFile.Hash(ShellUser.RunForChosenFile(() => UncachedFile.Open(path)), ct);
+        long all = files.Sum(f => f.Bytes);
+        long before = 0;
+        readBack ??= path => UncachedFile.Hash(ShellUser.RunForChosenFile(() => UncachedFile.Open(path)), ct, done => progress?.Invoke(new(before + done, all, ReadingBack: true)));
         foreach (var file in files)
         {
             ct.ThrowIfCancellationRequested();
@@ -145,6 +161,8 @@ internal static class PackageFolder
             {
                 throw new IOException($"{file.Path} reads back differently than it was written; the drive may be damaged, use another one");
             }
+
+            before += file.Bytes;
         }
     }
 
@@ -154,11 +172,13 @@ internal static class PackageFolder
     /// verified and installed; the copy can't.
     /// </summary>
     /// <param name="mismatch">What a file that differs is not, and what to do, for the error message.</param>
+    /// <param name="copied">Gets the bytes copied so far, of all.</param>
     /// <returns>The bytes copied.</returns>
     /// <exception cref="PackageVerificationException">A file differs from the manifest.</exception>
-    internal static long Read(string folder, string relativeFolder, IReadOnlyList<OfflineFile> files, string target, string mismatch, CancellationToken ct)
+    internal static long Read(string folder, string relativeFolder, IReadOnlyList<OfflineFile> files, string target, string mismatch, CancellationToken ct, Action<long, long>? copied = null)
     {
         Directory.CreateDirectory(target);
+        long all = files.Sum(f => f.Bytes);
         long total = 0;
         foreach (var file in files)
         {
@@ -170,7 +190,7 @@ internal static class PackageFolder
             using (var output = new FileStream(to, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 // WHY a limit of the listed size + 1: a bigger file is wrong anyway, and copying stops there.
-                var (hash, bytes) = CopyHashing(input, output, file.Bytes + 1, ct);
+                var (hash, bytes) = CopyHashing(input, output, file.Bytes + 1, done => copied?.Invoke(total + done, all), ct);
                 if (bytes != file.Bytes || hash != file.Sha256)
                 {
                     throw new PackageVerificationException($"{relativeFolder}/{file.Path} {mismatch}");
@@ -225,7 +245,22 @@ internal static class PackageFolder
         }
     }
 
-    private static (string Sha256, long Bytes) CopyHashing(Stream input, Stream output, long limit, CancellationToken ct)
+    /// <summary>Passes on only every new percent. WHY: a file of 1 GB has a thousand steps, and nobody sees them.</summary>
+    internal static Action<long, long> ByPercent(Action<long, long> report)
+    {
+        long last = -1;
+        return (done, all) =>
+        {
+            long percent = all > 0 ? done * 100 / all : 100;
+            if (percent != last)
+            {
+                last = percent;
+                report(done, all);
+            }
+        };
+    }
+
+    private static (string Sha256, long Bytes) CopyHashing(Stream input, Stream output, long limit, Action<long> copied, CancellationToken ct)
     {
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         byte[] buffer = new byte[1024 * 1024];
@@ -242,6 +277,7 @@ internal static class PackageFolder
 
             sha.AppendData(buffer, 0, read);
             output.Write(buffer, 0, read);
+            copied(total);
         }
 
         return (Convert.ToHexStringLower(sha.GetHashAndReset()), total);

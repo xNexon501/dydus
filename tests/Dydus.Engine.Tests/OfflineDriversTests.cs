@@ -380,6 +380,30 @@ public sealed class OfflineDriversTests : IDisposable
             () => Updater.RunAsync([], [new CardPlan(foreign, [])], check, _win11, null!, new UpdateOptions(), null, null, TestContext.Current.CancellationToken));
     }
 
+    /// <summary>A stick takes minutes for 1 GB: the row has to move all the time, first while writing, then while reading back.</summary>
+    [Fact]
+    public void WritingAndCopying_TellHowFarTheyAre()
+    {
+        string folder = Folder();
+        byte[] content = new byte[5 * 1024 * 1024 / 2];
+        string first = SourceFile("a.cab", "");
+        string second = SourceFile("b.cab", "");
+        File.WriteAllBytes(first, content);
+        File.WriteAllBytes(second, content);
+        var steps = new List<(int Percent, bool ReadingBack)>();
+
+        var package = OfflineDrivers.WritePackage(
+            folder, [], OfflinePackageKind.Folder, [(first, "a.cab"), (second, "b.cab")], PlanItem(Wifi(), WifiCandidate()), TestContext.Current.CancellationToken, progress: (percent, back) => steps.Add((percent, back)));
+
+        Assert.Equal([20, 40, 50, 70, 90, 100], steps.Where(s => !s.ReadingBack).Select(s => s.Percent));
+        Assert.Equal([20, 40, 50, 70, 90, 100], steps.Where(s => s.ReadingBack).Select(s => s.Percent));
+        Assert.Equal(steps.OrderBy(s => s.ReadingBack).ThenBy(s => s.Percent), steps);
+
+        var copied = new List<long>();
+        PackageFolder.Read(folder, package.Folder, package.Files, Path.Combine(_root, "work"), "differs", TestContext.Current.CancellationToken, PackageFolder.ByPercent((done, all) => copied.Add(done * 100 / all)));
+        Assert.Equal([20, 40, 50, 70, 90, 100], copied);
+    }
+
     /// <summary>NVIDIA took 622.10 back: the row must not say "already in the folder" while the other PC would get 622.10.</summary>
     [Fact]
     public void HasCard_LooksAtTheOneThatWouldBeInstalled()

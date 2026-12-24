@@ -1544,6 +1544,15 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
   <data name="Offline_RowSaving" xml:space="preserve">
     <value>Zapisywanie w folderze...</value>
   </data>
+  <data name="Offline_RowDownloaded" xml:space="preserve">
+    <value>Pobrany, czeka na swoją kolej</value>
+  </data>
+  <data name="Offline_RowSavingPercent" xml:space="preserve">
+    <value>Zapisywanie w folderze... {0}%</value>
+  </data>
+  <data name="Offline_RowReadingBack" xml:space="preserve">
+    <value>Sprawdzanie, czy zapisał się dobrze... {0}%</value>
+  </data>
   <data name="Offline_RowSaved" xml:space="preserve">
     <value>Zapisany w folderze</value>
   </data>

@@ -109,11 +109,12 @@ internal static class OfflineCards
     /// <returns>The path of the copy.</returns>
     /// <exception cref="PackageVerificationException">The file is not the one the manifest lists.</exception>
     /// <exception cref="IOException">It can't be read, or there is no room for it.</exception>
-    internal static string CopyToWork(string folder, OfflineCard card, string work, CancellationToken ct)
+    /// <param name="copied">See <see cref="PackageFolder.Read"/>.</param>
+    internal static string CopyToWork(string folder, OfflineCard card, string work, CancellationToken ct, Action<long, long>? copied = null)
     {
         PackageFolder.RequireFreeSpace(work, card.Files[0].Bytes + GpuInstallerDownload.ReserveBytes);
         string copy = Path.Combine(work, "copy");
-        PackageFolder.Read(folder, card.Folder, card.Files, copy, OfflineDrivers.NotTheDownloadedFile, ct);
+        PackageFolder.Read(folder, card.Folder, card.Files, copy, OfflineDrivers.NotTheDownloadedFile, ct, copied);
         return PackageFolder.PathIn(copy, card.Files[0].Path);
     }
 }
