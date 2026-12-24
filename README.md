@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="src/Dydus.App/Assets/dydus.svg" alt="DYDUŚ logo" width="96" height="96">
+  <img src="src/Dydus.App/Assets/dydus.svg" alt="DYDUŚ logo" width="160" height="160">
 </p>
 
 <h1 align="center">DYDUŚ</h1>
