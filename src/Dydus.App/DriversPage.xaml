@@ -32,13 +32,19 @@
                             <FontIcon Grid.Column="1" Glyph="{x:Bind Glyph}" Style="{StaticResource KindIcon}" AutomationProperties.AccessibilityView="Raw" />
                             <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2" Margin="0,0,14,0">
                                 <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}" />
-                                <StackPanel Orientation="Horizontal">
+                                <!-- WHY a grid: in a horizontal stack the line would be cut off without "...". -->
+                                <Grid HorizontalAlignment="Left">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
                                     <local:KindText Line="{x:Bind Line}" Visibility="{x:Bind Line.Visibility}" />
-                                    <TextBlock Text="|" Visibility="{x:Bind CardOptionsVisibility}" Style="{StaticResource CaptionTextBlockStyle}" Margin="10,0" Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                    <TextBlock Grid.Column="1" Text="|" Visibility="{x:Bind CardOptionsVisibility}" Style="{StaticResource CaptionTextBlockStyle}" Margin="10,0" Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                                AutomationProperties.AccessibilityView="Raw" />
-                                    <HyperlinkButton x:Uid="Row_CardOptions" Visibility="{x:Bind CardOptionsVisibility}" Padding="0" MinHeight="0" FontSize="12"
+                                    <HyperlinkButton Grid.Column="2" x:Uid="Row_CardOptions" Visibility="{x:Bind CardOptionsVisibility}" Padding="0" MinHeight="0" FontSize="12"
                                                      Click="OnCardOptionsClick" AutomationProperties.HelpText="{x:Bind Name}" />
-                                </StackPanel>
+                                </Grid>
                                 <TextBlock Text="{x:Bind Versions}" Style="{StaticResource QuietText}" TextTrimming="CharacterEllipsis"
                                            Visibility="{x:Bind local:RowLayout.OnNarrow(local:RowLayout.Current.IsNarrow, HasVersions), Mode=OneWay}" />
                                 <TextBlock Text="{x:Bind Text}" Visibility="{x:Bind TextVisibility}" Style="{StaticResource QuietText}" TextWrapping="Wrap" />

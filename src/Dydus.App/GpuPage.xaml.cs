@@ -289,7 +289,7 @@ public sealed partial class GpuPage : Page
         int updates = checks.Count(c => c.HasUpdate);
         string summary = checks.Count == 0
             ? "no graphics card from NVIDIA, AMD or Intel found"
-            : $"graphics cards: {checks.Count}, with an update: {updates}, failed: {checks.Count(c => c.Error is not null)}";
+            : $"graphics cards: {checks.Count}, with an update: {updates}, {checks.Count(c => c.Error is not null)} failed";
         if (!save)
         {
             log.Line($"Graphics cards done: {summary}");
@@ -865,6 +865,8 @@ public sealed partial class GpuPage : Page
             RestorePointText.Text = Strings.Get("RestorePoint_None");
         }
 
+        // WHY: the list now says how each part ended, and it stands where the log does.
+        ShowRunLog(open: false);
         ShowSummaryButtons(outcome.RebootRequired, ended: true);
     }
 

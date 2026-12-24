@@ -39,11 +39,20 @@ public sealed record LogLine(string? Time, string Text, LogTone Tone)
         return new LogLine(stamped ? line[..TimeLength] : null, text, ToneOf(text));
     }
 
-    private static LogTone ToneOf(string text) =>
-        text.StartsWith("GET ", StringComparison.Ordinal) ? LogTone.Quiet
-        : text.StartsWith("Update: ", StringComparison.Ordinal) ? LogTone.Found
-        : text.StartsWith("Failed: ", StringComparison.Ordinal)
-            || text.StartsWith("Warning: ", StringComparison.Ordinal)
-            || text.Contains(" failed: ", StringComparison.Ordinal) ? LogTone.Problem
-        : LogTone.Normal;
+    private static LogTone ToneOf(string text)
+    {
+        // A run numbers its lines by driver: "[2] Warning: ...", "[2/4] Installing ...".
+        if (text.StartsWith('[') && text.IndexOf("] ", StringComparison.Ordinal) is > 0 and var end)
+        {
+            text = text[(end + 2)..];
+        }
+
+        return text.StartsWith("GET ", StringComparison.Ordinal) ? LogTone.Quiet
+            : text.StartsWith("Update: ", StringComparison.Ordinal) ? LogTone.Found
+            : text.StartsWith("Failed: ", StringComparison.Ordinal)
+                || text.StartsWith("Warning: ", StringComparison.Ordinal)
+                || text.Contains(" failed: ", StringComparison.Ordinal)
+                || text.Contains(" FAILED", StringComparison.Ordinal) ? LogTone.Problem
+            : LogTone.Normal;
+    }
 }

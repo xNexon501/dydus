@@ -482,6 +482,9 @@ public sealed partial class DriversPage
         FillSummary();
         UpdateList.Visibility = Visibility.Collapsed;
         SummaryList.Visibility = Visibility.Visible;
+
+        // WHY: the summary says what failed and what to do about it, and it stands where the log does.
+        ShowUpdateLog(false);
         UpdateScroll.ChangeView(null, 0, null, disableAnimation: true);
         ShowSummaryButtons(outcome.RebootRequired, ended: true);
     }

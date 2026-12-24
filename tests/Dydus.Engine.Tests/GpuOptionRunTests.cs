@@ -522,7 +522,7 @@ public sealed class GpuOptionRunTests : IDisposable
         Assert.True(Rollback.CanRollBack(_history.Current, _history.Current.Entries[0]));
         Assert.All(_history.Current.Entries.Skip(1), e => Assert.False(Rollback.CanRollBack(_history.Current, e)));
         var run = Assert.Single(HistoryRuns.From(_history.Current));
-        Assert.Equal((1, 1, 6, 0), (run.Planned, run.Installed, run.Shown.Count, run.Folded.Count));
+        Assert.Equal((1, 1, 6), (run.Planned, run.Installed, run.Entries.Count));
         Assert.Equal("1 installed, 0 kept the current driver, 0 not installed, options: 5 changed, 0 failed, restart needed", LogLines.Outcome(new UpdateOutcome(_history.Current.Entries, UpdateStop.Completed)).Summary);
     }
 
@@ -586,7 +586,7 @@ public sealed class GpuOptionRunTests : IDisposable
         Assert.Equal(0u, _values[$"{AudioId}|ConservationIdleTime"]);
         Assert.Equal(3u, _values["PC|OverlayTestMode"]);
         var runs = HistoryRuns.From(_history.Current);
-        Assert.Equal([1, 3], runs.Select(r => r.Shown.Count));
+        Assert.Equal([1, 3], runs.Select(r => r.Entries.Count));
         Assert.True(runs[0].IsRollback);
     }
 

@@ -22,7 +22,7 @@ public sealed partial class HistoryRunPanel : INotifyPropertyChanged
 
     private HistoryRunPanel(HistoryRun run, bool isNewest, Dictionary<string, bool> opened, Func<HistoryEntry, HistoryRow> makeRow)
     {
-        List<HistoryEntry> entries = [.. run.Shown, .. run.Folded];
+        var entries = run.Entries;
         int failed = entries.Count(e => RunMarks.Of(e) == RunMark.Failed);
         _id = run.Id;
         _opened = opened;
@@ -31,6 +31,12 @@ public sealed partial class HistoryRunPanel : INotifyPropertyChanged
         Text = TextOf(run, entries);
         Errors = failed > 0 ? Strings.Count("History_Errors", failed) : "";
         _isOpen = opened.TryGetValue(_id, out bool open) ? open : isNewest;
+        if (_isOpen)
+        {
+            // WHY kept: a "Restore" in this run makes a newer one, and this one must not fold under the user's hands.
+            opened[_id] = true;
+        }
+
         _rows = _isOpen ? _makeRows() : null;
     }
 
@@ -86,7 +92,7 @@ public sealed partial class HistoryRunPanel : INotifyPropertyChanged
             RunMarks.Of(e) == RunMark.Failed ? LogFiles.OfRun(logs.Value, e.Time)?.Path : null);
     }
 
-    private static string TextOf(HistoryRun run, List<HistoryEntry> entries) => run switch
+    private static string TextOf(HistoryRun run, IReadOnlyList<HistoryEntry> entries) => run switch
     {
         { IsRollback: true } => Strings.Get(entries.All(e => e.Option is not null) ? "History_RunUndo" : "History_RunRollback"),
         _ when entries.All(e => e.Option is not null) => Strings.Get("History_RunOptions"),

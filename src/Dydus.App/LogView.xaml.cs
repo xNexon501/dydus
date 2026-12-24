@@ -69,9 +69,19 @@ public sealed partial class LogView : UserControl
     private int _first;
     private int _next;
 
+    /// <summary>
+    /// New lines pull the view down. WHY kept and not measured when lines come: the scrolling of the lines before may not have
+    /// happened yet, and the view would then stop following for good.
+    /// </summary>
+    private bool _follow = true;
+
+    private readonly string _title;
+
     public LogView()
     {
         InitializeComponent();
+        _title = TitleText.Text;
+        LogScroll.ViewChanged += (_, _) => _follow = LogScroll.VerticalOffset >= LogScroll.ScrollableHeight - 40;
         ActualThemeChanged += (_, _) =>
         {
             Clear();
@@ -85,6 +95,7 @@ public sealed partial class LogView : UserControl
     internal void Open()
     {
         Visibility = Visibility.Visible;
+        _follow = true;
         Refresh();
         ScrollToEnd();
     }
@@ -100,6 +111,8 @@ public sealed partial class LogView : UserControl
         log.Changed += OnChanged;
         log.Saved += OnSaved;
         ShowLogButton.Visibility = log.Path is null ? Visibility.Collapsed : Visibility.Visible;
+        TitleText.Text = _title;
+        _follow = true;
         Clear();
         Refresh();
     }
@@ -154,8 +167,6 @@ public sealed partial class LogView : UserControl
             return;
         }
 
-        // WHY asked before the lines are added: somebody who scrolled up to read must not be pulled down again.
-        bool atEnd = LogScroll.VerticalOffset >= LogScroll.ScrollableHeight - 40;
         var (lines, first, next) = log.Since(_next);
         for (; _first < first && LogText.Blocks.Count > 0; _first++)
         {
@@ -164,21 +175,26 @@ public sealed partial class LogView : UserControl
 
         (_first, _next) = (first, next);
         LogParagraphs.Add(LogText, lines);
-        if (atEnd && lines.Count > 0)
+
+        // WHY not always: somebody who scrolled up to read must not be pulled down again.
+        if (_follow && lines.Count > 0)
         {
             ScrollToEnd();
         }
     }
 
-    /// <summary>WHY deferred: the new text's height is known only after the next layout pass.</summary>
-    private void ScrollToEnd() =>
-        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => LogScroll.ChangeView(null, LogScroll.ScrollableHeight, null, disableAnimation: true));
+    /// <summary>WHY the layout first: until then the height is the one without the new lines.</summary>
+    private void ScrollToEnd() => DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+    {
+        LogScroll.UpdateLayout();
+        LogScroll.ChangeView(null, LogScroll.ScrollableHeight, null, disableAnimation: true);
+    });
 
     private void OnCopyClick(object sender, RoutedEventArgs e)
     {
-        if (_log?.Text is { } text && ClipboardText.TryCopy(text) is { } error)
+        if (_log?.Text is { } text)
         {
-            TitleText.Text = Strings.Format("Copy_Failed", error);
+            TitleText.Text = ClipboardText.TryCopy(text) is { } error ? Strings.Format("Copy_Failed", error) : _title;
         }
     }
 

@@ -292,7 +292,6 @@ public sealed partial class DriversPage
                 s.View.Log("AMD chipset package: reading AMD's support page");
                 break;
             case AmdChipsetDownloadProgressed { Progress: { TotalBytes: > 0 and { } total } p } when s.Amd is { } amd:
-                amd.Progress(p.Bytes, total);
                 amd.Detail = Strings.Format("Step_AmdChipsetDownload", p.Bytes >> 20, total >> 20);
                 break;
             case AmdChipsetUnpacking when s.Amd is { } amd:
@@ -341,7 +340,7 @@ public sealed partial class DriversPage
         switch (e)
         {
             case AcerPackDownloadProgressed { Progress: { TotalBytes: > 0 and { } total } p }:
-                s.Download.Progress(p.Bytes, total);
+                s.Download.Progress(p.Bytes >> 20, total >> 20);
                 s.Download.Detail = Strings.Format("Step_AcerDownloadDetail", p.Bytes >> 20, total >> 20);
                 break;
             case AcerPackReading:

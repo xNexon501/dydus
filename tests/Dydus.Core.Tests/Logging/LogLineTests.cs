@@ -28,6 +28,10 @@ public class LogLineTests
     [InlineData("02:31:25  Warning: could not close the restore point.", LogTone.Problem)]
     [InlineData("02:31:25  Done: 111 devices, 6 with an update, 0 failed", LogTone.Normal)]
     [InlineData("02:31:25  [1/111] MediaTek Wi-Fi 6E", LogTone.Normal)]
+    [InlineData("02:31:25  [2] Realtek Audio: 6.0.1 -> 6.0.2  FAILED (the download timed out)", LogTone.Problem)]
+    [InlineData("02:31:25  [2] Realtek Audio: 6.0.1 -> 6.0.2  installed", LogTone.Normal)]
+    [InlineData("02:31:25  [1] Warning: the add-on ext.inf was not added to the driver store: 5", LogTone.Problem)]
+    [InlineData("02:31:25  Done: graphics cards: 1, with an update: 0, 0 failed", LogTone.Normal)]
     public void Parse_KnowsWhatMatters(string line, LogTone tone) => Assert.Equal(tone, LogLine.Parse(line).Tone);
 
     [Fact]
