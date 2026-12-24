@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="src/Dydus.App/Assets/dydus.svg" alt="DYDUŚ logo" width="160" height="160">
+  <img src="src/Dydus.App/Assets/dydus.svg" alt="DYDUŚ logo" width="128" height="128">
 </p>
 
 <h1 align="center">DYDUŚ</h1>
@@ -17,7 +17,7 @@
   <a href="https://github.com/xNexon501/dydus/actions/workflows/ci.yml"><img src="https://github.com/xNexon501/dydus/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/xNexon501/dydus/releases/latest"><img src="https://img.shields.io/github/v/release/xNexon501/dydus" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later"></a>
-  <a href="https://www.virustotal.com/gui/file/ed104d49eb1538142ae73e732dc8ebcaeac8b98abb744b6473c5987794e4a6d5/detection"><img src="https://img.shields.io/badge/VirusTotal-0.8.2%20scan%20report-blue?logo=virustotal&logoColor=white" alt="VirusTotal scan report for the 0.8.2 installer"></a>
+  <a href="https://www.virustotal.com/gui/file/0f8f2f89c1202a64b56d738cf037e4f4f336dbbae131ae3978d4ebe8de1bbc2a/detection"><img src="https://img.shields.io/badge/VirusTotal-0.9.0%20scan%20report-blue?logo=virustotal&logoColor=white" alt="VirusTotal scan report for the 0.9.0 installer"></a>
 </p>
 
 **DYDUŚ** (say *DIH-doosh*, [ˈdɨduɕ]) is my nickname. It also stands for Definitely Yours Driver Updater Software: a free, open-source driver updater that only uses trusted sources.
