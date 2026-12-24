@@ -217,6 +217,11 @@ public sealed partial class HistoryPage : Page
                 runLog.Line($"Windows took along: {LogLines.Entry(other)}");
             }
 
+            if (outcome.WindowsLog is { } said)
+            {
+                runLog.Line(LogLines.WindowsSaid(said));
+            }
+
             string? log = AppLogs.Save(runLog, outcome.Succeeded ? LogResult.Succeeded : LogResult.Failed, LogLines.Entry(outcome.Entry));
             string? ignoring = outcome.Succeeded && rules.Count > 0 ? StopOffering(rules) : null;
             ShowOutcome(outcome, name, plan.RevocationChecked, ignoring, log);

@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Dydus.Core.Drivers;
 using Dydus.Core.Hardware;
 using Dydus.Core.History;
+using Dydus.Sources;
 using Dydus.Windows;
 using Dydus.Windows.Trust;
 
@@ -75,6 +76,9 @@ public sealed class UpdaterRunTests : IDisposable
 
         /// <summary>Windows' answer instead of installing the driver.</summary>
         public InstallAttempt? UpdateAnswer { get; init; }
+
+        /// <summary>What Windows' own log has about each install.</summary>
+        public string WindowsLog { get; init; } = "";
 
         /// <summary>Whether this Windows always records add-ons.</summary>
         public bool RecordsAddons { get; init; }
@@ -152,6 +156,7 @@ public sealed class UpdaterRunTests : IDisposable
             // WHY one: then the packages are ready in plan order, and a test can say what goes in first.
             ParallelChecks = 1,
             MissingWait = TimeSpan.Zero,
+            WatchWindowsLog = () => () => WindowsLog,
         };
     }
 
@@ -219,6 +224,37 @@ public sealed class UpdaterRunTests : IDisposable
         Assert.Equal(UpdateStop.Completed, outcome.Stop);
         Assert.Single(_history.Current.Entries);
         Assert.Single(HistoryFile.OpenUnchecked(_history.Path).Current.Entries);
+    }
+
+    /// <summary>Windows' own log goes with the driver it is about, not with a later one that was never handed to Windows.</summary>
+    [Fact]
+    public async Task ADriverThatDidNotGoIn_BringsWhatWindowsLogged()
+    {
+        var refused = Item(Device(1));
+        var notDownloaded = Item(Device(2));
+        var windows = new FakeWindows(refused.Device, notDownloaded.Device)
+        {
+            UpdateAnswer = new InstallAttempt(InstallOutcome.NotBetter, RebootRequired: false, Error: null),
+            WindowsLog = "!    dvs: No better matching drivers found",
+        };
+        var events = new Events();
+
+        await Run([refused, notDownloaded], Downloads(Task.FromResult(Fetched(refused)), Task.FromException<Updater.Fetched>(new SourceException("Download failed"))), windows, events: events);
+
+        var logged = Assert.Single(events.All.OfType<WindowsLogged>());
+        Assert.Equal(new WindowsLogged(0, "!    dvs: No better matching drivers found"), logged);
+        Assert.EndsWith("shortened:\n!    dvs: No better matching drivers found", LogLines.Event(logged), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ADriverThatWentIn_BringsNoLogOfWindows()
+    {
+        var item = Item(Device(1));
+        var events = new Events();
+
+        await Run([item], Downloads(Task.FromResult(Fetched(item))), new FakeWindows(item.Device) { WindowsLog = "!    a warning" }, events: events);
+
+        Assert.Empty(events.All.OfType<WindowsLogged>());
     }
 
     /// <summary>A PC maker's catalog can list another version than the package's INF; the rule after a rollback needs both.</summary>

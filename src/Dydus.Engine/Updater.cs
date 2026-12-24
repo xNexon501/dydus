@@ -111,6 +111,9 @@ public sealed record MoreFound(int FirstIndex, IReadOnlyList<DeviceUpdateCheck> 
 /// </summary>
 public sealed record EntryRecorded(int Index, HistoryEntry Entry) : UpdateEvent;
 
+/// <summary>What Windows wrote in its own install log about a driver that did not go in (<see cref="Dydus.Core.Logging.WindowsInstallLog"/>).</summary>
+public sealed record WindowsLogged(int Index, string Text) : UpdateEvent;
+
 /// <summary>Nothing more goes in. The restore point is closed and the downloads are deleted, which takes a moment.</summary>
 public sealed record RunEnding : UpdateEvent;
 
@@ -239,6 +242,9 @@ public static class Updater
         /// <summary>How long a device that is gone at the end of the run may take to come back.</summary>
         public TimeSpan MissingWait { get; init; } = TimeSpan.FromSeconds(10);
 
+        /// <summary>See <see cref="WindowsInstallLogFile.Watch()"/>.</summary>
+        public Func<Func<string>> WatchWindowsLog { get; init; } = () => () => "";
+
         public static InstallCalls Windows(TargetPlatform platform, AcerPackCheck? pack, FolderPackages? folder = null) => new(
             DeviceScanner.Scan,
             DeviceScanner.Find,
@@ -248,7 +254,10 @@ public static class Updater
             DriverInstaller.Stage,
             DriverInstaller.Update,
             DriverInstaller.InstallExtension,
-            devices => MissingAddons.AreRecorded(devices, platform));
+            devices => MissingAddons.AreRecorded(devices, platform))
+        {
+            WatchWindowsLog = WindowsInstallLogFile.Watch,
+        };
     }
 
     /// <summary>

@@ -31,6 +31,9 @@ public sealed record RollbackOutcome(HistoryEntry Entry, bool RebootRequired)
     /// <summary>The old driver is back, but something else went wrong (a disabled device is enabled now).</summary>
     public string? Warning { get; init; }
 
+    /// <summary>What Windows wrote in its own install log when the old driver did not go in, see <see cref="WindowsLogged"/>.</summary>
+    public string? WindowsLog { get; init; }
+
     /// <summary>The entries of other devices that Windows put the old driver on as well, see <see cref="Rollback.AlsoPutBack"/>.</summary>
     public IReadOnlyList<HistoryEntry> Others { get; init; } = [];
 }
@@ -251,6 +254,7 @@ public static class Rollback
         ArgumentNullException.ThrowIfNull(history);
         var entry = plan.Entry;
         var before = DeviceScanner.Scan();
+        var windowsLog = WindowsInstallLogFile.Watch();
         var attempt = DriverInstaller.InstallOnDevice(entry.DeviceInstanceId, plan.InfPath, plan.OldVersion);
         var now = DeviceScanner.Scan();
         var after = now.FirstOrDefault(d => string.Equals(d.InstanceId, entry.DeviceInstanceId, StringComparison.OrdinalIgnoreCase));
@@ -266,7 +270,12 @@ public static class Rollback
         }
 
         OldBackups.Delete(history.Current);
-        return new RollbackOutcome(rollback, attempt.RebootRequired) { Warning = result == InstallResult.RolledBack ? attempt.Error : null, Others = others };
+        return new RollbackOutcome(rollback, attempt.RebootRequired) 
+        {
+            Warning = result == InstallResult.RolledBack ? attempt.Error : null,
+            WindowsLog = result != InstallResult.RolledBack && windowsLog() is { Length: > 0 } said ? said : null,
+            Others = others,
+        };
     }
 
     /// <summary>

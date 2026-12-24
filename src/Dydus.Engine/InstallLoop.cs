@@ -88,6 +88,12 @@ internal sealed class InstallLoop : IAsyncDisposable
     /// <summary>An add-on of the driver being installed asked for a restart; its entry takes it over.</summary>
     private bool _addonRestart;
 
+    /// <summary>
+    /// Reads what Windows logged since the install that runs now began. Null between installs. WHY: a failed download must not
+    /// come with what Windows wrote about the driver before it.
+    /// </summary>
+    private Func<string>? _windowsLog;
+
     /// <summary>Nothing else needs the connection any more.</summary>
     private bool _networkTurn;
     private bool _networkAnnounced;
@@ -381,6 +387,12 @@ internal sealed class InstallLoop : IAsyncDisposable
         _history.Add(entry);
         _entries[index] = entry;
         _progress?.Report(new EntryRecorded(index, entry));
+        if (entry.Result is InstallResult.Failed or InstallResult.KeptCurrent && _windowsLog?.Invoke() is { Length: > 0 } said)
+        {
+            // Once: a second device of the same install failed for what is in there too.
+            _windowsLog = null;
+            _progress?.Report(new WindowsLogged(index, said));
+        }
     }
 
     private void Record(Slot slot, HistoryEntry entry)
@@ -404,11 +416,13 @@ internal sealed class InstallLoop : IAsyncDisposable
 
         // The card's own row first, then a row for each part and option.
         bool first = true;
+        _windowsLog = card.Card.WillInstall ? _calls.WatchWindowsLog() : null;
         await card.Card.InstallAsync(_point, entry =>
         {
             Record(first ? card.Index : _next++, entry);
             first = false;
         }).ConfigureAwait(false);
+        _windowsLog = null;
         _progress?.Report(new CardFinished(card.Index));
 
         // WHY at once: their drivers are in too, and the next install replaces the note that still names them (HistoryFile.BeginInstall).
@@ -677,6 +691,7 @@ internal sealed class InstallLoop : IAsyncDisposable
 
         // WHY before the driver: Windows applies the extension INFs and components it finds in the driver store while it
         // installs the device. WHY a failure here doesn't stop the install: the driver works without its add-ons.
+        _windowsLog = _calls.WatchWindowsLog();
         var notStaged = StageAddons(slots[0].Index, package);
         var attempt = _calls.Update(package.Offer.MatchedId, package.InfPath, now);
         bool waited = false;
@@ -720,6 +735,8 @@ internal sealed class InstallLoop : IAsyncDisposable
                 OfferedVersion = offered == version.ToString() ? null : offered,
             });
         }
+
+        _windowsLog = null;
     }
 
     /// <summary>
@@ -799,6 +816,7 @@ internal sealed class InstallLoop : IAsyncDisposable
         var check = slot.Item;
 
         // WHY the components first: an extension INF can create them, and Windows then looks for their drivers.
+        _windowsLog = _calls.WatchWindowsLog();
         var problems = StageAddons(slot.Index, package);
         var results = new List<InstallResult>();
         foreach (var (inf, offer) in package.Extensions)
@@ -822,6 +840,7 @@ internal sealed class InstallLoop : IAsyncDisposable
         }
 
         Record(slot, Updater.Entry(_history, check.Device, package.Offer, source, null, worst, WithNotes(null, problems), _point, addon: check.AddonNames));
+        _windowsLog = null;
     }
 
     /// <summary>One extension INF, also onto other devices it fits: Windows offers no call for a single device.</summary>

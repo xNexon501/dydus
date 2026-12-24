@@ -43,6 +43,7 @@ public static class LogLines
         RunEnding => "Cleaning up...",
         MoreFound m => $"Found {m.Items.Count} more: {string.Join("; ", m.Items.Select(Planned))}",
         EntryRecorded r => $"[{r.Index + 1}] {Entry(r.Entry)}",
+        WindowsLogged w => $"[{w.Index + 1}] {WindowsSaid(w.Text)}",
         WorkFolderNotDeleted w => $"Warning: could not delete {w.Path}: {w.Error}",
         GpuPackageExtracting => "Unpacking and checking the drivers...",
         GpuPartSkipped p => $"{p.Device.DisplayName} is left as it is: {p.Reason}",
@@ -65,6 +66,9 @@ public static class LogLines
         BackupEntryDone d => $"[{d.Index + 1}] {Saved(d.Entry)}",
         _ => null,
     };
+
+    /// <summary>The part of Windows' own install log about a driver that did not go in.</summary>
+    public static string WindowsSaid(string text) => $"Windows' own log of it (setupapi.dev.log), shortened:\n{text}";
 
     /// <summary>Why a package a device uses is not in the backup.</summary>
     public static string LeftOut(BackupOmission omission)

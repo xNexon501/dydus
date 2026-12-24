@@ -22,7 +22,7 @@ public static partial class SetupLog
         ArgumentNullException.ThrowIfNull(text);
 
         // WHY: Setup unpacks itself into the user's temporary folder, and this text is made to be posted.
-        string[] lines = UserFolder().Replace(text.ReplaceLineEndings("\n").Trim('\n', '\uFEFF'), "%USERPROFILE%").Split('\n');
+        string[] lines = WithoutUserFolder(text.ReplaceLineEndings("\n").Trim('\n', '\uFEFF')).Split('\n');
         var seen = new Dictionary<string, int>(StringComparer.Ordinal);
         var kept = new List<string>();
         bool gap = false;
@@ -48,6 +48,9 @@ public static partial class SetupLog
 
         return string.Join('\n', kept);
     }
+
+    /// <summary>The text with every user's own folder as <c>%USERPROFILE%</c>: its name is often the user's.</summary>
+    internal static string WithoutUserFolder(string text) => UserFolder().Replace(text, "%USERPROFILE%");
 
     /// <summary>What a line says without its time and without what it says it about: "Dest filename", "Installing the file.".</summary>
     private static string KindOf(string line)
