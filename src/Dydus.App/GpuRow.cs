@@ -205,6 +205,10 @@ public sealed partial class GpuRow : INotifyPropertyChanged
             ? Strings.Format("Card_Nameless", VendorName(gpu.Vendor))
             : Strings.Format("Card_Name", gpu.Device.DisplayName);
 
+    /// <summary>The same for a row that says under the name that it is a graphics card.</summary>
+    internal static string NameInList(GpuDevice gpu) =>
+        GpuUpdateRule.HasNoVendorDriver(gpu.Device) ? CardName(gpu) : gpu.Device.DisplayName;
+
     /// <summary>
     /// The installed driver's version as the card's maker writes it (NVIDIA 621.47, AMD 26.11.2), "none" for Windows'
     /// basic driver. WHY: next to the offered version, Windows' own number (32.0.x) looks like the newer one.
@@ -227,9 +231,11 @@ public sealed partial class GpuRow : INotifyPropertyChanged
 
     /// <summary>"621.40 -> 621.47", or only the installed version when there is nothing to install.</summary>
     internal static string VersionsOf(GpuCheck check) =>
-        check is { HasUpdate: true, Offer: { } offer }
-            ? $"{VersionOf(check)} -> {(IsSameAmdVersion(check) ? AmdRelease.WithBuild(offer.Version, offer.InternalBuild) : offer.Version)}"
-            : VersionOf(check);
+        VersionPair(check) is var (old, @new) && @new.Length > 0 ? $"{old} -> {@new}" : old;
+
+    /// <summary>The installed version, and the offered one when there is something to install (else empty).</summary>
+    internal static (string Old, string New) VersionPair(GpuCheck check) =>
+        (VersionOf(check), check is { HasUpdate: true, Offer: { } offer } ? IsSameAmdVersion(check) ? AmdRelease.WithBuild(offer.Version, offer.InternalBuild) : offer.Version : "");
 
     /// <summary>A newer AMD build under the version that is installed already: without the builds it would read "26.11.2 -> 26.11.2".</summary>
     private static bool IsSameAmdVersion(GpuCheck check) => check.HasUpdate && check.AmdVersion == check.Offer!.Version;
@@ -246,9 +252,6 @@ public sealed partial class GpuRow : INotifyPropertyChanged
             ? Join(MakerOf(driver), DeviceText.Date(driver.Date))
             : "";
     }
-
-    /// <summary>For a card that waits in the list of the other drivers. WHY not on its own tab: that says the new driver's date in a sentence.</summary>
-    internal static string DatesAndSourceOf(GpuCheck check) => Join(DeviceText.Dates(check.Gpu.Device.Driver?.Date, check.Offer?.Date), SourceOf(check));
 
     /// <summary>Windows reports that the card does not work.</summary>
     internal static bool HasProblem(Device device) => ProblemCodes.MeansNotWorking(device.ProblemCode);

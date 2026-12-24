@@ -47,6 +47,9 @@ public sealed partial class SummaryRow
 
     internal RunMark Mark { get; }
 
+    /// <summary>The line above the row; none for the first one in a panel without a title.</summary>
+    public Thickness Line { get; internal set; } = new(0, 1, 0, 0);
+
     public Style Icon => Mark.Icon();
 
     public string Name { get; }

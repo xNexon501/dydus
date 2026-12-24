@@ -532,7 +532,8 @@ internal static partial class Preview
             id, DateTimeOffset.Now, device.InstanceId, device.DisplayName, matchedId,
             new HistoryDriver(old?.Version, old?.Date, old?.Provider, old?.InfPath),
             new HistoryDriver(offer.Version.ToString(), offer.Date, offer.Provider, "oem99.inf"),
-            changed && old is not null ? id : null, $"{offer.Source} {offer.Id}", result, message, changed ? 42 : null);
+            changed && old is not null ? id : null, $"{offer.Source} {offer.Id}", result, message, changed ? 42 : null,
+            Kind: PackageNames.KindOf(device, offer).ToString(), Signer: "Microsoft Windows Hardware Compatibility Publisher");
     }
 
     private static async Task<(IReadOnlyList<GpuCheck> Checks, bool Laptop)> CheckGraphicsAsync(

@@ -44,6 +44,12 @@ internal static class DeviceText
         return maker is null ? name : Strings.Format("Name_WithMaker", name, maker);
     }
 
+    /// <summary>What the device of a history entry is. Older entries only say it for a graphics card.</summary>
+    public static DeviceKind KindOf(HistoryEntry entry) =>
+        Enum.TryParse<DeviceKind>(entry.Kind, out var kind) && Enum.IsDefined(kind) ? kind
+        : HistoryRuns.CardVendor(entry) is not null ? DeviceKind.Graphics
+        : DeviceKind.Other;
+
     /// <summary>e.g. "The device cannot start (code 10)". Null when the device has no problem.</summary>
     public static string? Problem(Device device) => device.ProblemCode is { } code ? Problem(code) : null;
 
@@ -84,13 +90,8 @@ internal static class DeviceText
     public static string Date(DateOnly? date) =>
         date is { Year: >= FirstRealYear } real ? real.ToString("d", CultureInfo.CurrentCulture) : Strings.Get("Row_NoDate");
 
-    /// <summary>
-    /// The dates of the driver a device has and of the one offered for it, as "old -> new"; only one of them when the other is
-    /// missing or says nothing. Empty for neither.
-    /// </summary>
-    public static string Dates(DateOnly? installed, DateOnly? offered) => string.Join(" -> ", new[] { installed, offered }
-        .Where(d => d is { Year: >= FirstRealYear } && d != _windowsOwnDate)
-        .Select(Date));
+    /// <summary>The date for a row. Empty when it is missing or says nothing.</summary>
+    public static string RowDate(DateOnly? date) => date is { Year: >= FirstRealYear } && date != _windowsOwnDate ? Date(date) : "";
 
     /// <summary>In MB, with one decimal below 10. Empty when the source doesn't say.</summary>
     public static string Size(long? bytes) =>

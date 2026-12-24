@@ -1,7 +1,9 @@
+using System.Globalization;
 using Dydus.Core.Logging;
 using Dydus.Engine;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
@@ -37,37 +39,44 @@ public sealed partial class DriversPage
 
     private ScanSteps ShowScanSteps()
     {
+        var catalog = CheckSteps.Step("Step_Catalog", "Microsoft Update Catalog");
         var view = ShowSteps(
             "Check_Title",
+            main: catalog,
             CheckSteps.Step("Step_Scan", "device scan"),
             CheckSteps.Step("Step_WindowsUpdate", "Windows Update"),
-            CheckSteps.Step("Step_Catalog", "Microsoft Update Catalog"),
+            catalog,
             CheckSteps.Step("Step_Graphics", "graphics cards"));
         return new ScanSteps(view, view.Items[0], view.Items[1], view.Items[2], view.Items[3]);
     }
 
     private AcerSteps ShowAcerSteps()
     {
+        var download = CheckSteps.Step("Step_AcerDownload", "download", "Ring_Megabytes");
         var view = ShowSteps(
             "Check_AcerTitle",
-            CheckSteps.Step("Step_AcerDownload", "download"),
+            main: download,
+            download,
             CheckSteps.Step("Step_AcerRead", "reading"),
             CheckSteps.Step("Step_AcerUnpack", "unpacking"));
         return new AcerSteps(view, view.Items[0], view.Items[1], view.Items[2]);
     }
 
-    /// <summary>Shows the checking panel with these steps and an empty details log.</summary>
-    private CheckSteps ShowSteps(string titleKey, params CheckStep[] steps)
+    /// <summary>Shows the checking panel with these steps and an empty log.</summary>
+    /// <param name="main">See <see cref="CheckSteps.Main"/>.</param>
+    private CheckSteps ShowSteps(string titleKey, CheckStep? main, params CheckStep[] steps)
     {
-        var view = new CheckSteps(steps);
+        var view = new CheckSteps(steps) { Main = main };
         _steps = view;
+        _lastChecked = "";
+        ShowCheckLog(false);
         CheckTitle.Text = Strings.Get(titleKey);
         StepsList.ItemsSource = view.Items;
 
         // WHY a check's late lines can't reach the next one: each check has its own log, and this shows only the newest.
         CheckLog.Attach(view.RunLog);
-        CheckStatus.Visibility = Visibility.Collapsed;
-        CancelCheckButton.IsEnabled = true;
+        CancelCheckButton.IsEnabled = CancelCheckButton2.IsEnabled = true;
+        ShowRing();
         Show(CheckingPanel);
         FocusOn(CancelCheckButton);
         _stepTimer.Start();
@@ -171,12 +180,75 @@ public sealed partial class DriversPage
 
     private void ShowCancelling()
     {
-        CancelCheckButton.IsEnabled = false;
-        CheckStatus.Text = Strings.Get("Check_Cancelling");
-        CheckStatus.Visibility = Visibility.Visible;
+        CancelCheckButton.IsEnabled = CancelCheckButton2.IsEnabled = false;
+        CheckNow.Text = CheckLogLine.Text = Strings.Get("Check_Cancelling");
     }
 
-    private static void OnCheckEvent(ScanSteps s, CheckEvent e)
+    /// <summary>The device that was looked up last.</summary>
+    private string _lastChecked = "";
+
+    /// <summary>
+    /// The ring and the line under it. The ring is as full as the main step really is. WHY it stays full while another step
+    /// still runs: that one can't be measured, so the line says what is waited for, and for how long.
+    /// </summary>
+    private void ShowRing()
+    {
+        if (_steps is not { } view)
+        {
+            return;
+        }
+
+        var main = view.Main;
+        var measured = main?.Measured;
+        var waiting = view.Items.Where(s => s.State == StepState.Running && s != main).ToList();
+        CheckRing.IsIndeterminate = main is null;
+        (CheckRing.Value, CheckRing.Maximum) = measured is var (value, maximum) ? (value, maximum) : (0, 1);
+        CheckCount.Text = measured is null ? "" : measured.Value.Value.ToString("0", CultureInfo.CurrentCulture);
+        CheckTotal.Text = measured is null ? "" : Strings.Format(main!.Unit, measured.Value.Maximum.ToString("0", CultureInfo.CurrentCulture));
+        if (!CancelCheckButton.IsEnabled)
+        {
+            // "Cancelling..." stays until the check has ended.
+            return;
+        }
+
+        CheckNow.Text = main is { State: StepState.Running } ? _lastChecked
+            : waiting is [.., var last] ? Strings.Format(main is { State: not StepState.Waiting } ? "Check_StillWaiting" : "Check_Step", last.Title, CheckSteps.TimeText(last))
+            : "";
+        CheckLogLine.Text = string.Join(". ", new[] { measured is null ? "" : $"{CheckCount.Text} {CheckTotal.Text}", CheckNow.Text }.Where(t => t.Length > 0));
+        AutomationProperties.SetName(CheckRing, CheckLogLine.Text);
+    }
+
+    private void OnShowCheckLogClick(object sender, RoutedEventArgs e)
+    {
+        ShowCheckLog(true);
+        FocusOn(HideCheckLogButton);
+    }
+
+    private void OnHideCheckLogClick(object sender, RoutedEventArgs e)
+    {
+        ShowCheckLog(false);
+        FocusOn(ShowCheckLogButton);
+    }
+
+    private void ShowCheckLog(bool show)
+    {
+        CheckRingView.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+        CheckLogView.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (show)
+        {
+            CheckLog.Open();
+        }
+        else
+        {
+            CheckLog.Close();
+        }
+    }
+
+    /// <summary>WHY the ring gives way: title, steps and buttons need about 330 pixels, and "Cancel" should be seen without scrolling.</summary>
+    private void OnCheckingSizeChanged(object sender, SizeChangedEventArgs e) =>
+        CheckRingBox.Width = CheckRingBox.Height = Math.Clamp(e.NewSize.Height - 370, 132, 212);
+
+    private void OnCheckEvent(ScanSteps s, CheckEvent e)
     {
         switch (e)
         {
@@ -195,7 +267,7 @@ public sealed partial class DriversPage
                 s.View.Log($"Windows Update failed: {f.Message}");
                 break;
             case OemCatalogStarted o:
-                s.Oem = new CheckStep { Title = Strings.Format("Step_OemCatalog", o.Source), LogName = $"{o.Source} catalog", Detail = Strings.Get("Step_OemCatalog_What") };
+                s.Oem = new CheckStep { Title = Strings.Format("Step_OemCatalog", o.Source), LogName = $"{o.Source} catalog", What = Strings.Get("Step_OemCatalog_What") };
                 s.View.Items.Insert(s.View.Items.IndexOf(s.Catalog), s.Oem);
                 s.View.Start(s.Oem);
                 s.View.Log($"{o.Source}: reading the driver catalog for this PC model");
@@ -238,6 +310,9 @@ public sealed partial class DriversPage
             case CatalogProgressed p:
                 s.Catalog.Progress(p.Done, p.Total);
                 s.Catalog.Detail = Strings.Format("Step_CatalogProgress", p.Done, p.Total);
+
+                // WHY "checked" and not "now": several are looked up at the same time, and this one has just been answered.
+                _lastChecked = Strings.Format("Check_Last", p.DeviceName);
                 s.View.Log($"[{p.Done}/{p.Total}] {p.DeviceName}");
                 break;
             case CatalogFinished f:
@@ -252,9 +327,11 @@ public sealed partial class DriversPage
 
                 break;
         }
+
+        ShowRing();
     }
 
-    private static void OnAcerPackEvent(AcerSteps s, AcerPackEvent e)
+    private void OnAcerPackEvent(AcerSteps s, AcerPackEvent e)
     {
         switch (e)
         {
@@ -271,5 +348,7 @@ public sealed partial class DriversPage
                 s.View.Log("Acer: unpacking the folders of the drivers that are newer");
                 break;
         }
+
+        ShowRing();
     }
 }

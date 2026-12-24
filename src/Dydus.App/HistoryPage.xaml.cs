@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using Dydus.Core.Gpu;
 using Dydus.Core.Hardware;
 using Dydus.Core.History;
@@ -9,14 +8,14 @@ using Dydus.Engine;
 using Dydus.Windows;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
 
 namespace Dydus.App;
 
 /// <summary>The History tab: every driver change, run by run, and "Restore previous driver" for the newest one on each device.</summary>
 public sealed partial class HistoryPage : Page
 {
-    private readonly HashSet<string> _opened = [];
+    /// <summary>The runs the user unfolded or folded, by ID, so that a list that is read again looks as before.</summary>
+    private readonly Dictionary<string, bool> _opened = new(StringComparer.Ordinal);
     private InstallHistory _history = InstallHistory.Empty;
     private string? _resultLog;
     private bool _busy;
@@ -107,33 +106,11 @@ public sealed partial class HistoryPage : Page
         }
     }
 
-    /// <summary>"and 5 more drivers": their rows take its place.</summary>
-    private void OnMoreClick(object sender, RoutedEventArgs e)
+    private void OnCopyDetailsClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: HistoryMore more }
-            || HistoryList.ItemsSource is not ObservableCollection<HistoryItem> items)
+        if (sender is FrameworkElement { DataContext: HistoryRow row } && ClipboardText.TryCopy(row.Details.Copy) is { } error)
         {
-            return;
-        }
-
-        int at = items.IndexOf(more);
-        if (at < 0)
-        {
-            return;
-        }
-
-        _opened.Add(more.RunId);
-        items.RemoveAt(at);
-        for (int i = 0; i < more.Rows.Count; i++)
-        {
-            items.Insert(at + i, more.Rows[i]);
-        }
-
-        // WHY: the clicked button is gone, and the focus would fall back to the top of the window.
-        HistoryList.UpdateLayout();
-        if (HistoryList.ContainerFromIndex(at) is { } first && FocusManager.FindFirstFocusableElement(first) is Control control)
-        {
-            control.Focus(FocusState.Programmatic);
+            ShowResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Format("Copy_Failed", error));
         }
     }
 
@@ -464,9 +441,9 @@ public sealed partial class HistoryPage : Page
     private void ShowList(InstallHistory history)
     {
         _history = history;
-        var items = HistoryRow.From(history, _opened);
-        HistoryList.ItemsSource = new ObservableCollection<HistoryItem>(items);
-        EmptyText.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var runs = HistoryRunPanel.From(history, _opened);
+        HistoryList.ItemsSource = runs;
+        EmptyText.Visibility = runs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>The window was closed during a restore: say it will close when the restore ends.</summary>

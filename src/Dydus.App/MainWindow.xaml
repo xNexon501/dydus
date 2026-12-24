@@ -8,7 +8,7 @@
     <Window.SystemBackdrop>
         <MicaBackdrop />
     </Window.SystemBackdrop>
-    <Grid>
+    <Grid Background="{ThemeResource WindowShadeBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -27,6 +27,11 @@
 
         <NavigationView x:Name="Navigation" Grid.Row="1" PaneDisplayMode="Left" IsBackButtonVisible="Collapsed" IsPaneToggleButtonVisible="False"
                         IsSettingsVisible="True" OpenPaneLength="220" SelectionChanged="OnNavigationSelectionChanged" ItemInvoked="OnNavigationItemInvoked">
+            <!-- WHY here: a page of its own colour next to the menu would be one more thing to look at besides the list. -->
+            <NavigationView.Resources>
+                <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
+                <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="Transparent" />
+            </NavigationView.Resources>
             <NavigationView.MenuItems>
                 <NavigationViewItem x:Name="DriversItem" IsSelected="True">
                     <NavigationViewItem.Icon>
@@ -82,7 +87,7 @@
             </NavigationView.FooterMenuItems>
 
             <!-- All pages stay alive: switching tabs must not drop a scan result or a running update. -->
-            <Grid>
+            <Grid SizeChanged="OnPagesSizeChanged">
                 <local:DriversPage x:Name="DriversView" />
                 <local:GpuPage x:Name="GpuView" Visibility="Collapsed" />
                 <local:HistoryPage x:Name="HistoryView" Visibility="Collapsed" />

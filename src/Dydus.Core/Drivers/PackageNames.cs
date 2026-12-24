@@ -96,6 +96,18 @@ public static partial class PackageNames
         return candidate.Class is { } c && _kinds.TryGetValue(c.Trim(), out var kind) ? kind : DeviceKind.Other;
     }
 
+    /// <summary>
+    /// What a device is, from its class, or from the driver offered for it when the class doesn't say. WHY the offer first for
+    /// a device without a driver: Windows has not given it a class yet, or only a general one.
+    /// </summary>
+    public static DeviceKind KindOf(Device device, DriverCandidate? offer)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        var (own, offered) = (DeviceKinds.Of(device.ClassGuid), offer is null ? DeviceKind.Other : KindOf(offer));
+        var (first, second) = device.Driver is null ? (offered, own) : (own, offered);
+        return first == DeviceKind.Other ? second : first;
+    }
+
     [GeneratedRegex(@"\s(\w+) Driver Update \([\d.]+\)\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 1000)]
     private static partial Regex DriverUpdateTitle();
 

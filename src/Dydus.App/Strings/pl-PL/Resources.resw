@@ -45,9 +45,6 @@
   <data name="Results_SelectAll.Content" xml:space="preserve">
     <value>Zaznacz zalecane</value>
   </data>
-  <data name="Results_UpdateSelected.Content" xml:space="preserve">
-    <value>Aktualizuj zaznaczone</value>
-  </data>
   <data name="Results_Failed" xml:space="preserve">
     <value>Niesprawdzone z powodu błędu: {0}.</value>
   </data>
@@ -61,7 +58,7 @@
     <value>Nie można zainstalować: inne urządzenia ({0}) mają ten sam identyfikator sprzętu i Windows zmieniłby też ich sterownik, bez kopii zapasowej.</value>
   </data>
   <data name="Row_ManualOnly" xml:space="preserve">
-    <value>Tylko w razie potrzeby, dlatego niezaznaczony</value>
+    <value>Tylko w razie potrzeby</value>
   </data>
   <data name="Row_CheckFailed" xml:space="preserve">
     <value>Nie udało się sprawdzić tego urządzenia.</value>
@@ -82,10 +79,10 @@
     <value>Pakiet</value>
   </data>
   <data name="Details_MatchedId" xml:space="preserve">
-    <value>Dopasowany ID</value>
+    <value>Dopasowany identyfikator</value>
   </data>
   <data name="Details_Update" xml:space="preserve">
-    <value>Aktualizacja</value>
+    <value>ID aktualizacji</value>
   </data>
   <data name="Update_Stop.Content" xml:space="preserve">
     <value>Zatrzymaj</value>
@@ -141,47 +138,11 @@
   <data name="Update_Stopping" xml:space="preserve">
     <value>Zatrzymywanie po bieżącej instalacji...</value>
   </data>
-  <data name="Item_Queued" xml:space="preserve">
-    <value>Oczekuje</value>
-  </data>
-  <data name="Item_Downloading" xml:space="preserve">
-    <value>Pobieranie...</value>
-  </data>
-  <data name="Item_DownloadingOf" xml:space="preserve">
-    <value>Pobieranie {0} z {1} MB</value>
-  </data>
-  <data name="Item_DownloadingBytes" xml:space="preserve">
-    <value>Pobieranie {0} MB</value>
-  </data>
-  <data name="Item_Downloaded" xml:space="preserve">
-    <value>Pobrano, czeka na swoją kolej</value>
-  </data>
-  <data name="Item_Verifying" xml:space="preserve">
-    <value>Sprawdzanie skrótu, podpisów i INF...</value>
-  </data>
   <data name="Item_WaitingForDownloads" xml:space="preserve">
     <value>Czeka na pozostałe pobierania (sieć może się rozłączyć podczas tej instalacji)</value>
   </data>
   <data name="Item_WaitingForCatalog" xml:space="preserve">
     <value>Microsoft Update Catalog jest zajęty, dalej o {0}</value>
-  </data>
-  <data name="Card_Options" xml:space="preserve">
-    <value>Opcje</value>
-  </data>
-  <data name="Item_Ready" xml:space="preserve">
-    <value>Sprawdzony, czeka na swoją kolej</value>
-  </data>
-  <data name="Item_SameFile" xml:space="preserve">
-    <value>Pobiera się razem z innym sterownikiem</value>
-  </data>
-  <data name="Item_NotGoingIn" xml:space="preserve">
-    <value>Nie zostanie zainstalowany</value>
-  </data>
-  <data name="Item_WaitingForDevice" xml:space="preserve">
-    <value>Czeka, aż Windows znowu znajdzie urządzenie</value>
-  </data>
-  <data name="Item_InstallingTime" xml:space="preserve">
-    <value>Instalowanie ({0})</value>
   </data>
   <data name="Update_WaitingForRestorePoint" xml:space="preserve">
     <value>Pakiety są gotowe, czekam na punkt przywracania...</value>
@@ -191,9 +152,6 @@
   </data>
   <data name="Update_AmdSoftware" xml:space="preserve">
     <value>Instaluję AMD Software. To potrwa minutę lub dłużej i nie da się tego przerwać...</value>
-  </data>
-  <data name="Item_InstallingApp" xml:space="preserve">
-    <value>Instalowanie...</value>
   </data>
   <data name="Update_WaitingForDevices" xml:space="preserve">
     <value>Czekam, aż Windows znowu znajdzie urządzenie...</value>
@@ -621,9 +579,6 @@
   <data name="Gpu_RunTitle" xml:space="preserve">
     <value>Instalacja: {0}</value>
   </data>
-  <data name="Gpu_Extracting" xml:space="preserve">
-    <value>Rozpakowuję i sprawdzam sterowniki...</value>
-  </data>
   <data name="Gpu_PartSkipped" xml:space="preserve">
     <value>{0} zostaje bez zmian: {1}</value>
   </data>
@@ -676,7 +631,7 @@
     <value>Urządzenia w komputerze</value>
   </data>
   <data name="Step_ScanDone" xml:space="preserve">
-    <value>Znalezione urządzenia: {0}</value>
+    <value>urządzenia: {0}</value>
   </data>
   <data name="Step_WindowsUpdate" xml:space="preserve">
     <value>Windows Update</value>
@@ -685,25 +640,25 @@
     <value>Katalog sterowników {0}</value>
   </data>
   <data name="Step_OemNoCatalog" xml:space="preserve">
-    <value>Brak katalogu dla tego modelu komputera</value>
+    <value>brak dla tego modelu komputera</value>
   </data>
   <data name="Step_AmdChipset" xml:space="preserve">
     <value>Pakiet chipsetu AMD</value>
   </data>
   <data name="Step_AmdChipsetDownload" xml:space="preserve">
-    <value>Pobieranie: {0} z {1} MB</value>
+    <value>{0} z {1} MB</value>
   </data>
   <data name="Step_AmdChipsetUnpacking" xml:space="preserve">
-    <value>Rozpakowywanie (około minuty)</value>
+    <value>rozpakowywanie, około minuty</value>
   </data>
   <data name="Step_AmdChipsetDone" xml:space="preserve">
-    <value>Wersja {0}, aktualizacje: {1}</value>
+    <value>wersja {0}, aktualizacje: {1}</value>
   </data>
   <data name="Step_Catalog" xml:space="preserve">
     <value>Microsoft Update Catalog</value>
   </data>
   <data name="Step_CatalogProgress" xml:space="preserve">
-    <value>Urządzenia: {0} z {1}</value>
+    <value>{0} z {1}</value>
   </data>
   <data name="Step_AcerDownload" xml:space="preserve">
     <value>Pobieranie pakietu sterowników</value>
@@ -1565,12 +1520,6 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
   <data name="Log_OfflineDownload" xml:space="preserve">
     <value>Pobieranie dla komputera bez internetu</value>
   </data>
-  <data name="Item_Copying" xml:space="preserve">
-    <value>Kopiowanie z folderu...</value>
-  </data>
-  <data name="Item_Copied" xml:space="preserve">
-    <value>Skopiowano, czeka na swoją kolej</value>
-  </data>
   <data name="Check_OfflineTitle" xml:space="preserve">
     <value>Odczytywanie sterowników z folderu</value>
   </data>
@@ -1578,7 +1527,7 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
     <value>Porównywanie sterowników z folderu z tym komputerem</value>
   </data>
   <data name="Step_OfflineReadDone" xml:space="preserve">
-    <value>Pakiety w folderze: {0}</value>
+    <value>pakiety: {0}</value>
   </data>
   <data name="Error_OfflineFolder" xml:space="preserve">
     <value>Tego folderu nie można użyć: {0}</value>
@@ -1878,7 +1827,7 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
     <value>Bluetooth</value>
   </data>
   <data name="KindName_Graphics" xml:space="preserve">
-    <value>Grafika</value>
+    <value>Karta graficzna</value>
   </data>
   <data name="KindName_Audio" xml:space="preserve">
     <value>Dźwięk</value>
@@ -2150,12 +2099,6 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   <data name="Results_NewDevices" xml:space="preserve">
     <value>Nowe urządzenia bez sterownika: {0}. Skanuj ponownie, żeby znaleźć dla nich sterowniki.</value>
   </data>
-  <data name="Results_SelectedSize" xml:space="preserve">
-    <value>Zaznaczone: {0}, {1}</value>
-  </data>
-  <data name="Results_SelectedAtLeast" xml:space="preserve">
-    <value>Zaznaczone: {0}, co najmniej {1}</value>
-  </data>
   <data name="Results_More.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Więcej</value>
   </data>
@@ -2223,7 +2166,7 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
     <value>Ostatnio nie zainstalowano. {0}</value>
   </data>
   <data name="Row_CopyId.Content" xml:space="preserve">
-    <value>Kopiuj identyfikator sprzętu</value>
+    <value>Kopiuj identyfikator</value>
   </data>
   <data name="Row_NoDate" xml:space="preserve">
     <value>brak daty</value>
@@ -2268,7 +2211,7 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
     <value>Nie udało się skopiować: {0}</value>
   </data>
   <data name="Step_Failed" xml:space="preserve">
-    <value>Brak odpowiedzi. Powód jest w szczegółach poniżej.</value>
+    <value>brak odpowiedzi, powód jest w przebiegu</value>
   </data>
   <data name="Step_Scan_What" xml:space="preserve">
     <value>Odczytuję listę urządzeń i ich sterowniki.</value>
@@ -2277,16 +2220,16 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
     <value>Sterowniki, które Microsoft poleca dla tego komputera.</value>
   </data>
   <data name="Step_WindowsUpdateRunning" xml:space="preserve">
-    <value>Czekam na odpowiedź, zwykle do minuty ({0}).</value>
+    <value>czekam {0}, zwykle do minuty</value>
   </data>
   <data name="Step_Catalog_What" xml:space="preserve">
     <value>Zbiór podpisanych sterowników Microsoftu.</value>
   </data>
   <data name="Step_CatalogDone" xml:space="preserve">
-    <value>Sprawdzone urządzenia: {0}</value>
+    <value>sprawdzone: {0}</value>
   </data>
   <data name="Step_CatalogPartly" xml:space="preserve">
-    <value>Sprawdzone urządzenia: {0}. Jeszcze {1} za kilka minut.</value>
+    <value>sprawdzone: {0}, jeszcze {1} za kilka minut</value>
   </data>
   <data name="Step_Graphics" xml:space="preserve">
     <value>Karta graficzna</value>
@@ -2295,7 +2238,7 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
     <value>Sterownik prosto od producenta karty.</value>
   </data>
   <data name="Step_GraphicsRunning" xml:space="preserve">
-    <value>Pytam: {0}...</value>
+    <value>pytam: {0}</value>
   </data>
   <data name="Step_OemCatalog_What" xml:space="preserve">
     <value>Sterowniki producenta dla tego modelu.</value>
@@ -2384,9 +2327,6 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   <data name="Gpu_ChannelOptional_What" xml:space="preserve">
     <value>Nowsza, ale mniej przetestowana</value>
   </data>
-  <data name="Gpu_InstallTime" xml:space="preserve">
-    <value>Instalowanie, zwykle 3-6 minut ({0})</value>
-  </data>
   <data name="Gpu_Installed" xml:space="preserve">
     <value>Sterownik karty graficznej zainstalowany</value>
   </data>
@@ -2415,7 +2355,7 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
     <value>Karta graficzna</value>
   </data>
   <data name="Step_Answered" xml:space="preserve">
-    <value>Odpowiedź po {0}</value>
+    <value>odpowiedź po {0}</value>
   </data>
   <data name="Results_RestartNeeded" xml:space="preserve">
     <value>Uruchom ponownie Windows, żeby dokończyć ostatnią aktualizację.</value>
@@ -2486,24 +2426,6 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   <data name="History_RunRollback" xml:space="preserve">
     <value>przywracanie sterownika</value>
   </data>
-  <data name="History_More_One" xml:space="preserve">
-    <value>i jeszcze 1 sterownik</value>
-  </data>
-  <data name="History_More_Few" xml:space="preserve">
-    <value>i jeszcze {0} sterowniki</value>
-  </data>
-  <data name="History_More_Many" xml:space="preserve">
-    <value>i jeszcze {0} sterowników</value>
-  </data>
-  <data name="History_Kept_One" xml:space="preserve">
-    <value>1 sterownik został bez zmian</value>
-  </data>
-  <data name="History_Kept_Few" xml:space="preserve">
-    <value>{0} sterowniki zostały bez zmian</value>
-  </data>
-  <data name="History_Kept_Many" xml:space="preserve">
-    <value>{0} sterowników zostało bez zmian</value>
-  </data>
   <data name="About_OpenLink.Content" xml:space="preserve">
     <value>Otwórz w przeglądarce</value>
   </data>
@@ -2535,7 +2457,7 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
     <value>zainstalowano {0} sterowników</value>
   </data>
   <data name="History_Restore" xml:space="preserve">
-    <value>Przywróć poprzedni</value>
+    <value>Przywróć</value>
   </data>
   <data name="History_Undo" xml:space="preserve">
     <value>Cofnij</value>
@@ -2869,5 +2791,239 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   </data>
   <data name="Store_NotOpened" xml:space="preserve">
     <value>Nie udało się otworzyć Microsoft Store. Adres strony: {0}</value>
+  </data>
+  <data name="Column_Now.Text" xml:space="preserve">
+    <value>Masz teraz</value>
+  </data>
+  <data name="Column_New.Text" xml:space="preserve">
+    <value>Nowy</value>
+  </data>
+  <data name="Column_Size.Text" xml:space="preserve">
+    <value>Rozmiar</value>
+  </data>
+  <data name="Column_Was.Text" xml:space="preserve">
+    <value>Było</value>
+  </data>
+  <data name="Column_Is.Text" xml:space="preserve">
+    <value>Jest</value>
+  </data>
+  <data name="Column_State.Text" xml:space="preserve">
+    <value>Stan</value>
+  </data>
+  <data name="Details_Version" xml:space="preserve">
+    <value>Wersja</value>
+  </data>
+  <data name="Details_Date" xml:space="preserve">
+    <value>Data</value>
+  </data>
+  <data name="Details_Maker" xml:space="preserve">
+    <value>Producent</value>
+  </data>
+  <data name="Details_From" xml:space="preserve">
+    <value>Skąd</value>
+  </data>
+  <data name="Details_Now" xml:space="preserve">
+    <value>Masz teraz</value>
+  </data>
+  <data name="Details_New" xml:space="preserve">
+    <value>Nowy</value>
+  </data>
+  <data name="Details_Was" xml:space="preserve">
+    <value>Było</value>
+  </data>
+  <data name="Details_Is" xml:space="preserve">
+    <value>Jest</value>
+  </data>
+  <data name="Details_Tech" xml:space="preserve">
+    <value>Dla techników</value>
+  </data>
+  <data name="Details_Inf" xml:space="preserve">
+    <value>Plik INF</value>
+  </data>
+  <data name="Details_CopyAll.Content" xml:space="preserve">
+    <value>Kopiuj wszystko</value>
+  </data>
+  <data name="Log_LiveTitle.Text" xml:space="preserve">
+    <value>Przebieg</value>
+  </data>
+  <data name="Log_ShowLive" xml:space="preserve">
+    <value>Pokaż przebieg</value>
+  </data>
+  <data name="Log_HideLive" xml:space="preserve">
+    <value>Ukryj przebieg</value>
+  </data>
+  <data name="Log_ShowLiveButton.Content" xml:space="preserve">
+    <value>Pokaż przebieg</value>
+  </data>
+  <data name="Log_HideLiveButton.Content" xml:space="preserve">
+    <value>Ukryj przebieg</value>
+  </data>
+  <data name="Run_Drivers.Text" xml:space="preserve">
+    <value>Sterowniki</value>
+  </data>
+  <data name="Ring_Devices" xml:space="preserve">
+    <value>z {0} urządzeń</value>
+  </data>
+  <data name="Ring_Megabytes" xml:space="preserve">
+    <value>z {0} MB</value>
+  </data>
+  <data name="Check_Last" xml:space="preserve">
+    <value>Sprawdzono: {0}</value>
+  </data>
+  <data name="Check_StillWaiting" xml:space="preserve">
+    <value>Jeszcze {0}, {1}</value>
+  </data>
+  <data name="Check_Step" xml:space="preserve">
+    <value>{0}, {1}</value>
+  </data>
+  <data name="Step_GraphicsDone" xml:space="preserve">
+    <value>sprawdzona</value>
+  </data>
+  <data name="Results_Download" xml:space="preserve">
+    <value>Do pobrania: {0}</value>
+  </data>
+  <data name="Results_DownloadAtLeast" xml:space="preserve">
+    <value>Do pobrania: co najmniej {0}</value>
+  </data>
+  <data name="Results_NothingSelected" xml:space="preserve">
+    <value>Nic nie zaznaczono</value>
+  </data>
+  <data name="Results_Signatures.Text" xml:space="preserve">
+    <value>Podpis każdego sterownika jest sprawdzany przed instalacją</value>
+  </data>
+  <data name="Results_UpdateSelected" xml:space="preserve">
+    <value>Zaktualizuj zaznaczone</value>
+  </data>
+  <data name="Results_UpdateDrivers_One" xml:space="preserve">
+    <value>Zaktualizuj 1 sterownik</value>
+  </data>
+  <data name="Results_UpdateDrivers_Few" xml:space="preserve">
+    <value>Zaktualizuj {0} sterowniki</value>
+  </data>
+  <data name="Results_UpdateDrivers_Many" xml:space="preserve">
+    <value>Zaktualizuj {0} sterowników</value>
+  </data>
+  <data name="Results_InstallCount_One" xml:space="preserve">
+    <value>Zainstaluj 1 sterownik</value>
+  </data>
+  <data name="Results_InstallCount_Few" xml:space="preserve">
+    <value>Zainstaluj {0} sterowniki</value>
+  </data>
+  <data name="Results_InstallCount_Many" xml:space="preserve">
+    <value>Zainstaluj {0} sterowników</value>
+  </data>
+  <data name="Row_From" xml:space="preserve">
+    <value>źródło: {0}</value>
+  </data>
+  <data name="Row_CardOptions.Content" xml:space="preserve">
+    <value>Opcje karty</value>
+  </data>
+  <data name="State_Waiting" xml:space="preserve">
+    <value>Czeka</value>
+  </data>
+  <data name="State_Downloading" xml:space="preserve">
+    <value>Pobieranie</value>
+  </data>
+  <data name="State_Checking" xml:space="preserve">
+    <value>Sprawdzanie</value>
+  </data>
+  <data name="State_Copying" xml:space="preserve">
+    <value>Kopiowanie</value>
+  </data>
+  <data name="State_Unpacking" xml:space="preserve">
+    <value>Rozpakowywanie</value>
+  </data>
+  <data name="State_Installing" xml:space="preserve">
+    <value>Instalowanie</value>
+  </data>
+  <data name="State_Skipped" xml:space="preserve">
+    <value>Pominięty</value>
+  </data>
+  <data name="State_Cancelled" xml:space="preserve">
+    <value>Anulowano</value>
+  </data>
+  <data name="State_Failed" xml:space="preserve">
+    <value>Nie udało się</value>
+  </data>
+  <data name="Detail_Downloaded" xml:space="preserve">
+    <value>już pobrany</value>
+  </data>
+  <data name="Detail_DownloadOf" xml:space="preserve">
+    <value>{0} z {1} MB</value>
+  </data>
+  <data name="Detail_Download" xml:space="preserve">
+    <value>{0} MB</value>
+  </data>
+  <data name="Detail_Signature" xml:space="preserve">
+    <value>podpis i zawartość</value>
+  </data>
+  <data name="Detail_Ready" xml:space="preserve">
+    <value>podpis sprawdzony</value>
+  </data>
+  <data name="Detail_SameFile" xml:space="preserve">
+    <value>ten sam plik co inny</value>
+  </data>
+  <data name="Detail_OtherDownloads" xml:space="preserve">
+    <value>na inne pobierania</value>
+  </data>
+  <data name="Detail_Catalog" xml:space="preserve">
+    <value>katalog zajęty do {0}</value>
+  </data>
+  <data name="Detail_Copied" xml:space="preserve">
+    <value>już skopiowany</value>
+  </data>
+  <data name="Detail_FromFolder" xml:space="preserve">
+    <value>z folderu</value>
+  </data>
+  <data name="Detail_Device" xml:space="preserve">
+    <value>na powrót urządzenia</value>
+  </data>
+  <data name="Detail_CardTime" xml:space="preserve">
+    <value>{0}, zwykle 3-6 min</value>
+  </data>
+  <data name="Detail_Restart" xml:space="preserve">
+    <value>wymagany restart</value>
+  </data>
+  <data name="Detail_Kept" xml:space="preserve">
+    <value>obecny zostaje</value>
+  </data>
+  <data name="Detail_AddonKept" xml:space="preserve">
+    <value>już jest</value>
+  </data>
+  <data name="Detail_NoRestorePoint" xml:space="preserve">
+    <value>brak punktu przywracania</value>
+  </data>
+  <data name="History_Errors_One" xml:space="preserve">
+    <value>1 błąd</value>
+  </data>
+  <data name="History_Errors_Few" xml:space="preserve">
+    <value>{0} błędy</value>
+  </data>
+  <data name="History_Errors_Many" xml:space="preserve">
+    <value>{0} błędów</value>
+  </data>
+  <data name="History_RestoreTip" xml:space="preserve">
+    <value>Przywraca poprzedni sterownik</value>
+  </data>
+  <data name="History_UndoTip" xml:space="preserve">
+    <value>Cofa tę opcję</value>
+  </data>
+  <data name="Details_Signature" xml:space="preserve">
+    <value>Podpis</value>
+  </data>
+  <data name="Details_SignedWhql" xml:space="preserve">
+    <value>Microsoft (WHQL), sprawdzony</value>
+  </data>
+  <data name="Details_SignedBy" xml:space="preserve">
+    <value>{0}, sprawdzony</value>
+  </data>
+  <data name="Details_BackupSaved" xml:space="preserve">
+    <value>zapisana</value>
+  </data>
+  <data name="Details_BackupFolder" xml:space="preserve">
+    <value>Folder kopii</value>
+  </data>
+  <data name="Details_WindowsVersion" xml:space="preserve">
+    <value>Numer wersji w Windows</value>
   </data>
 </root>

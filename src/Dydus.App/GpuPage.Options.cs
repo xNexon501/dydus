@@ -199,7 +199,7 @@ public sealed partial class GpuPage
             : Strings.Format("Options_UndoName", Strings.Get($"Option_{change.Option}"));
 
         // WHY the parts that are downloaded first: the download shows in the first row.
-        var items = changes.OrderByDescending(c => parts?.Parts.Contains(c.Option) == true).Select(c => (c.Option, Item: new UpdateItem { Name = NameInRun(c), Versions = "", Status = Strings.Get("Item_Queued") })).ToList();
+        var items = changes.OrderByDescending(c => parts?.Parts.Contains(c.Option) == true).Select(c => (c.Option, Item: UpdateItem.ForOption(NameInRun(c)))).ToList();
         StartRunView(Strings.Get("Options_RunTitle"), "", [.. items.Select(i => i.Item)]);
         foreach (var (option, item) in items)
         {
@@ -223,7 +223,7 @@ public sealed partial class GpuPage
         bool complete = outcome.AllSucceeded && _waitingOptions.Count == 0;
         foreach (var item in _waitingOptions.Values)
         {
-            item.Status = Strings.Get("Option_NotChanged");
+            item.NotChanged();
         }
 
         // WHY not "nothing was changed" when all of them failed: one that stopped halfway has changed something.
@@ -314,7 +314,7 @@ public sealed partial class GpuPage
             return;
         }
 
-        var row = new UpdateItem { Name = OptionText.Name(entry), Versions = "" };
+        var row = UpdateItem.From(entry);
         row.Done(entry);
         _runItems.Add(row);
     }

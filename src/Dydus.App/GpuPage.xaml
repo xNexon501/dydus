@@ -68,109 +68,110 @@
 
         <!-- Laid out like a row of the results on the Drivers tab; under it, quieter, the choice of the driver version. -->
         <DataTemplate x:Key="GpuTemplate" x:DataType="local:GpuRow">
-            <StackPanel Margin="0,0,0,8" CornerRadius="{StaticResource ControlCornerRadius}"
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                <Grid ColumnSpacing="16" Padding="16,12" MinHeight="64">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="20" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <FontIcon Style="{x:Bind Icon, Mode=OneWay}" Visibility="{x:Bind IconVisibility, Mode=OneWay}" />
-                    <ProgressRing Width="20" Height="20" MinWidth="20" MinHeight="20" IsActive="{x:Bind IsChecking, Mode=OneWay}" Visibility="{x:Bind CheckingVisibility, Mode=OneWay}" />
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                        <TextBlock Text="{x:Bind Name, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{x:Bind Text, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </StackPanel>
-                    <!-- WHY one column: without a button the versions end at the edge, the panel leaves no gap for a hidden one. -->
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="16">
-                        <StackPanel VerticalAlignment="Center" Spacing="2">
-                            <TextBlock Text="{x:Bind Versions, Mode=OneWay}" HorizontalAlignment="Right" />
-                            <TextBlock Text="{x:Bind Source, Mode=OneWay}" Visibility="{x:Bind SourceVisibility, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" HorizontalAlignment="Right"
+            <Border Style="{StaticResource Panel}" Margin="0,0,0,8">
+                <StackPanel>
+                    <Grid ColumnSpacing="16" Padding="16,12" MinHeight="64">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="20" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Style="{x:Bind Icon, Mode=OneWay}" Visibility="{x:Bind IconVisibility, Mode=OneWay}" />
+                        <ProgressRing Width="20" Height="20" MinWidth="20" MinHeight="20" IsActive="{x:Bind IsChecking, Mode=OneWay}" Visibility="{x:Bind CheckingVisibility, Mode=OneWay}" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                            <TextBlock Text="{x:Bind Name, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{x:Bind Text, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
-                        <Button x:Uid="Gpu_Install" Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Center" Visibility="{x:Bind InstallVisibility, Mode=OneWay}"
-                                Click="OnInstallClick" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" />
-                        <Button x:Uid="Gpu_OpenHistory" VerticalAlignment="Center" Visibility="{x:Bind HistoryVisibility, Mode=OneWay}"
-                                Click="OnOpenHistoryClick" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" />
-                    </StackPanel>
-                </Grid>
-                <!-- The last child (the link) goes to a row of its own when the card is narrow, see OnFooterSizeChanged. -->
-                <Grid Padding="52,4,16,4" MinHeight="40" ColumnSpacing="10" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0"
-                      Visibility="{x:Bind FooterVisibility, Mode=OneWay}" SizeChanged="OnFooterSizeChanged">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <TextBlock x:Uid="Gpu_Channel" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" Visibility="{x:Bind ChannelVisibility, Mode=OneWay}"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <local:SteadyComboBox Style="{StaticResource DefaultComboBoxStyle}" Grid.Column="1" x:Uid="Gpu_ChannelList" ItemsSource="{x:Bind ChannelNames}" SelectedIndex="{x:Bind ChannelIndex, Mode=OneWay}"
-                              Visibility="{x:Bind ChannelVisibility, Mode=OneWay}" SelectionChanged="OnChannelChanged" IsTextSearchEnabled="False"
-                              FontSize="12" MinHeight="28" Padding="10,2,0,4" VerticalAlignment="Center" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" />
-                    <TextBlock Grid.Column="2" Text="{x:Bind ChannelNote, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" VerticalAlignment="Center"
-                               Visibility="{x:Bind ChannelVisibility, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <StackPanel Grid.Column="3" VerticalAlignment="Center">
-                        <HyperlinkButton x:Uid="Gpu_ReleaseNotes" FontSize="12" Padding="8,4" Margin="0,0,-8,0" Visibility="{x:Bind ReleaseNotesVisibility, Mode=OneWay}"
-                                         Click="OnReleaseNotesClick" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" />
-                        <HyperlinkButton x:Uid="Gpu_IntelPage" FontSize="12" Padding="8,4" Margin="0,0,-8,0" Visibility="{x:Bind IntelPageVisibility, Mode=OneWay}"
-                                         Click="OnIntelPageClick" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" />
-                    </StackPanel>
-                </Grid>
-                <!-- A part of the card and not a box in it, so the Expander's own frame and background are off. -->
-                <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" MinHeight="40" Padding="52,0,16,14"
-                          Visibility="{x:Bind OptionsVisibility, Mode=OneWay}" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}">
-                    <Expander.Resources>
-                        <ResourceDictionary>
-                            <ResourceDictionary.ThemeDictionaries>
-                                <ResourceDictionary x:Key="Default">
-                                    <StaticResource x:Key="ExpanderHeaderBackground" ResourceKey="SubtleFillColorTransparentBrush" />
-                                    <StaticResource x:Key="ExpanderContentBackground" ResourceKey="SubtleFillColorTransparentBrush" />
-                                </ResourceDictionary>
-                                <ResourceDictionary x:Key="Light">
-                                    <StaticResource x:Key="ExpanderHeaderBackground" ResourceKey="SubtleFillColorTransparentBrush" />
-                                    <StaticResource x:Key="ExpanderContentBackground" ResourceKey="SubtleFillColorTransparentBrush" />
-                                </ResourceDictionary>
-                                <ResourceDictionary x:Key="HighContrast" />
-                            </ResourceDictionary.ThemeDictionaries>
-                            <Thickness x:Key="ExpanderHeaderBorderThickness">0,1,0,0</Thickness>
-                            <Thickness x:Key="ExpanderContentDownBorderThickness">0</Thickness>
-                        </ResourceDictionary>
-                    </Expander.Resources>
-                    <Expander.Header>
-                        <TextBlock x:Uid="Options_Title" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="36,0,0,0" />
-                    </Expander.Header>
-                    <StackPanel>
-                        <StackPanel Style="{StaticResource OptionBox}" Margin="0,0,0,8" Visibility="{x:Bind InstallPartsVisibility, Mode=OneWay}">
-                            <TextBlock x:Uid="Options_Always" Style="{StaticResource OptionHeading}" />
-                            <TextBlock x:Uid="Options_AlwaysWhat" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <!-- WHY one column: without a button the versions end at the edge, the panel leaves no gap for a hidden one. -->
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="16">
+                            <StackPanel VerticalAlignment="Center" Spacing="2">
+                                <TextBlock Text="{x:Bind Versions, Mode=OneWay}" HorizontalAlignment="Right" />
+                                <TextBlock Text="{x:Bind Source, Mode=OneWay}" Visibility="{x:Bind SourceVisibility, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" HorizontalAlignment="Right"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <Button x:Uid="Gpu_Install" Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Center" Visibility="{x:Bind InstallVisibility, Mode=OneWay}"
+                                    Click="OnInstallClick" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" />
+                            <Button x:Uid="Gpu_OpenHistory" VerticalAlignment="Center" Visibility="{x:Bind HistoryVisibility, Mode=OneWay}"
+                                    Click="OnOpenHistoryClick" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" />
                         </StackPanel>
-                        <ItemsControl ItemsSource="{x:Bind OptionGroups}" IsEnabled="{x:Bind CanTick, Mode=OneWay}" ItemTemplate="{StaticResource OptionGroupTemplate}" IsTabStop="False" />
-                        <Border BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}" BorderThickness="2,0,0,0" Padding="10,2,0,2" Margin="0,0,0,8"
-                                Visibility="{x:Bind InstallPartsVisibility, Mode=OneWay}">
-                            <TextBlock Text="{x:Bind OptionsLeftOut}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </Border>
-                        <TextBlock x:Uid="Options_Remembered" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <Grid ColumnSpacing="12" Margin="0,10,0,0" Visibility="{x:Bind ApplyVisibility, Mode=OneWay}">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="{x:Bind ApplyNote, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                            <ProgressRing Grid.Column="1" Width="16" Height="16" MinWidth="16" MinHeight="16" IsActive="{x:Bind IsReadingOptions, Mode=OneWay}" />
-                            <Button x:Uid="Options_Apply" Grid.Column="2" VerticalAlignment="Center" IsEnabled="{x:Bind CanApply, Mode=OneWay}"
-                                    Click="OnApplyClick" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" />
-                        </Grid>
-                    </StackPanel>
-                </Expander>
-            </StackPanel>
+                    </Grid>
+                    <!-- The last child (the link) goes to a row of its own when the card is narrow, see OnFooterSizeChanged. -->
+                    <Grid Padding="52,4,16,4" MinHeight="40" ColumnSpacing="10" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0"
+                          Visibility="{x:Bind FooterVisibility, Mode=OneWay}" SizeChanged="OnFooterSizeChanged">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock x:Uid="Gpu_Channel" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" Visibility="{x:Bind ChannelVisibility, Mode=OneWay}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <local:SteadyComboBox Style="{StaticResource DefaultComboBoxStyle}" Grid.Column="1" x:Uid="Gpu_ChannelList" ItemsSource="{x:Bind ChannelNames}" SelectedIndex="{x:Bind ChannelIndex, Mode=OneWay}"
+                                  Visibility="{x:Bind ChannelVisibility, Mode=OneWay}" SelectionChanged="OnChannelChanged" IsTextSearchEnabled="False"
+                                  FontSize="12" MinHeight="28" Padding="10,2,0,4" VerticalAlignment="Center" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" />
+                        <TextBlock Grid.Column="2" Text="{x:Bind ChannelNote, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" VerticalAlignment="Center"
+                                   Visibility="{x:Bind ChannelVisibility, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                            <HyperlinkButton x:Uid="Gpu_ReleaseNotes" FontSize="12" Padding="8,4" Margin="0,0,-8,0" Visibility="{x:Bind ReleaseNotesVisibility, Mode=OneWay}"
+                                             Click="OnReleaseNotesClick" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" />
+                            <HyperlinkButton x:Uid="Gpu_IntelPage" FontSize="12" Padding="8,4" Margin="0,0,-8,0" Visibility="{x:Bind IntelPageVisibility, Mode=OneWay}"
+                                             Click="OnIntelPageClick" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" />
+                        </StackPanel>
+                    </Grid>
+                    <!-- A part of the card and not a box in it, so the Expander's own frame and background are off. -->
+                    <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" MinHeight="40" Padding="52,0,16,14"
+                              Visibility="{x:Bind OptionsVisibility, Mode=OneWay}" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}">
+                        <Expander.Resources>
+                            <ResourceDictionary>
+                                <ResourceDictionary.ThemeDictionaries>
+                                    <ResourceDictionary x:Key="Default">
+                                        <StaticResource x:Key="ExpanderHeaderBackground" ResourceKey="SubtleFillColorTransparentBrush" />
+                                        <StaticResource x:Key="ExpanderContentBackground" ResourceKey="SubtleFillColorTransparentBrush" />
+                                    </ResourceDictionary>
+                                    <ResourceDictionary x:Key="Light">
+                                        <StaticResource x:Key="ExpanderHeaderBackground" ResourceKey="SubtleFillColorTransparentBrush" />
+                                        <StaticResource x:Key="ExpanderContentBackground" ResourceKey="SubtleFillColorTransparentBrush" />
+                                    </ResourceDictionary>
+                                    <ResourceDictionary x:Key="HighContrast" />
+                                </ResourceDictionary.ThemeDictionaries>
+                                <Thickness x:Key="ExpanderHeaderBorderThickness">0,1,0,0</Thickness>
+                                <Thickness x:Key="ExpanderContentDownBorderThickness">0</Thickness>
+                            </ResourceDictionary>
+                        </Expander.Resources>
+                        <Expander.Header>
+                            <TextBlock x:Uid="Options_Title" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="36,0,0,0" />
+                        </Expander.Header>
+                        <StackPanel>
+                            <StackPanel Style="{StaticResource OptionBox}" Margin="0,0,0,8" Visibility="{x:Bind InstallPartsVisibility, Mode=OneWay}">
+                                <TextBlock x:Uid="Options_Always" Style="{StaticResource OptionHeading}" />
+                                <TextBlock x:Uid="Options_AlwaysWhat" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <ItemsControl ItemsSource="{x:Bind OptionGroups}" IsEnabled="{x:Bind CanTick, Mode=OneWay}" ItemTemplate="{StaticResource OptionGroupTemplate}" IsTabStop="False" />
+                            <Border BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}" BorderThickness="2,0,0,0" Padding="10,2,0,2" Margin="0,0,0,8"
+                                    Visibility="{x:Bind InstallPartsVisibility, Mode=OneWay}">
+                                <TextBlock Text="{x:Bind OptionsLeftOut}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </Border>
+                            <TextBlock x:Uid="Options_Remembered" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <Grid ColumnSpacing="12" Margin="0,10,0,0" Visibility="{x:Bind ApplyVisibility, Mode=OneWay}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{x:Bind ApplyNote, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                <ProgressRing Grid.Column="1" Width="16" Height="16" MinWidth="16" MinHeight="16" IsActive="{x:Bind IsReadingOptions, Mode=OneWay}" />
+                                <Button x:Uid="Options_Apply" Grid.Column="2" VerticalAlignment="Center" IsEnabled="{x:Bind CanApply, Mode=OneWay}"
+                                        Click="OnApplyClick" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" />
+                            </Grid>
+                        </StackPanel>
+                    </Expander>
+                </StackPanel>
+            </Border>
         </DataTemplate>
     </Page.Resources>
 
@@ -193,16 +194,39 @@
                     Padding="32,12" FontSize="18" Click="OnCheckClick" Margin="0,8,0,0" />
         </StackPanel>
 
-        <!-- Checking: device scan and the vendor lookups. Laid out like the scan on the Drivers tab. -->
-        <StackPanel x:Name="CheckingPanel" Grid.Row="1" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Width="520" Spacing="12">
-            <TextBlock x:Uid="Gpu_CheckTitle" Style="{StaticResource TitleTextBlockStyle}" />
-            <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,4,0,8">
-                <ProgressRing IsActive="True" Width="16" Height="16" />
-                <TextBlock x:Uid="Gpu_Checking" Style="{StaticResource BodyTextBlockStyle}" />
-            </StackPanel>
-            <local:LiveLog x:Name="CheckLog" />
-            <Button x:Name="CancelCheckButton" x:Uid="Common_Cancel" HorizontalAlignment="Center" Click="OnCancelCheckClick" />
-        </StackPanel>
+        <!-- Checking: device scan and the vendor lookups. In the middle of the page; with the log open, above it. -->
+        <Grid x:Name="CheckingPanel" Grid.Row="1" Visibility="Collapsed" RowSpacing="12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <!-- WHY moved in code and not there twice: the button that was clicked keeps the focus. See ShowCheckLog. -->
+            <Grid x:Name="CheckHead" Grid.Row="1" VerticalAlignment="Center" Margin="{StaticResource PageSideMargin}" ColumnSpacing="16" RowSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock x:Name="CheckTitle" x:Uid="Gpu_CheckTitle" Style="{StaticResource TitleTextBlockStyle}" />
+                <Grid x:Name="CheckStatus" Grid.Row="1" Grid.ColumnSpan="2" ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ProgressRing IsActive="True" Width="16" Height="16" />
+                    <TextBlock Grid.Column="1" x:Uid="Gpu_Checking" Style="{StaticResource BodyTextBlockStyle}" />
+                </Grid>
+                <StackPanel x:Name="CheckButtons" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                    <Button x:Name="CheckLogButton" Click="OnCheckLogClick" />
+                    <Button x:Name="CancelCheckButton" x:Uid="Common_Cancel" Click="OnCancelCheckClick" />
+                </StackPanel>
+            </Grid>
+            <local:LogView x:Name="CheckLog" Grid.Row="1" Visibility="Collapsed" Margin="32,0,32,24" MaxWidth="{StaticResource PageMaxWidth}" />
+        </Grid>
 
         <!-- Results: one card per graphics card, filled in by code. The title stays above the scroll area, like on the Drivers tab. -->
         <Grid x:Name="ResultsPanel" Grid.Row="1" Visibility="Collapsed" RowSpacing="16">
@@ -227,22 +251,31 @@
                     <StackPanel Spacing="8" MaxWidth="{StaticResource PageMaxWidth}">
                         <ItemsControl x:Name="CardsList" ItemTemplate="{StaticResource GpuTemplate}" />
 
-                        <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                            <Expander.Header>
-                                <TextBlock x:Uid="Gpu_TroubleHeader" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                            </Expander.Header>
-                            <StackPanel Spacing="8">
-                                <TextBlock x:Uid="Gpu_TroubleBody" TextWrapping="Wrap" />
-                                <TextBlock x:Uid="Gpu_TroubleSteps" TextWrapping="Wrap" />
-                                <StackPanel Orientation="Horizontal" Spacing="12">
-                                    <TextBlock x:Name="DduUrl" Text="https://www.wagnardsoft.com/display-driver-uninstaller-ddu" IsTextSelectionEnabled="True"
-                                               VerticalAlignment="Center" />
-                                    <Button x:Uid="About_OpenLink" Click="OnDduClick" />
+                        <Border Style="{StaticResource Panel}">
+                            <Expander Style="{StaticResource PanelExpander}">
+                                <Expander.Resources>
+                                    <ResourceDictionary>
+                                        <ResourceDictionary.MergedDictionaries>
+                                            <ResourceDictionary Source="PanelExpanders.xaml" />
+                                        </ResourceDictionary.MergedDictionaries>
+                                    </ResourceDictionary>
+                                </Expander.Resources>
+                                <Expander.Header>
+                                    <TextBlock x:Uid="Gpu_TroubleHeader" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                </Expander.Header>
+                                <StackPanel Spacing="8">
+                                    <TextBlock x:Uid="Gpu_TroubleBody" TextWrapping="Wrap" />
+                                    <TextBlock x:Uid="Gpu_TroubleSteps" TextWrapping="Wrap" />
+                                    <StackPanel Orientation="Horizontal" Spacing="12">
+                                        <TextBlock x:Name="DduUrl" Text="https://www.wagnardsoft.com/display-driver-uninstaller-ddu" IsTextSelectionEnabled="True"
+                                                   VerticalAlignment="Center" />
+                                        <Button x:Uid="About_OpenLink" Click="OnDduClick" />
+                                    </StackPanel>
+                                    <TextBlock x:Uid="Gpu_TroubleNote" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
-                                <TextBlock x:Uid="Gpu_TroubleNote" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </StackPanel>
-                        </Expander>
+                            </Expander>
+                        </Border>
                     </StackPanel>
                 </Grid>
             </ScrollViewer>
@@ -255,50 +288,32 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <StackPanel Spacing="4" Margin="{StaticResource PageSideMargin}" MaxWidth="{StaticResource PageMaxWidth}">
-                <TextBlock x:Name="RunTitle" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap" />
-                <TextBlock x:Name="RunStatus" Style="{StaticResource BodyTextBlockStyle}" TextWrapping="Wrap" Visibility="{x:Bind local:ScreenText.WhenAny(RunStatus.Text), Mode=OneWay}" />
-                <TextBlock x:Name="RestorePointText" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <TextBlock x:Name="RunNotes" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
-            </StackPanel>
+            <Grid ColumnSpacing="16" Margin="{StaticResource PageSideMargin}" MaxWidth="{StaticResource PageMaxWidth}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="4">
+                    <TextBlock x:Name="RunTitle" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="RunStatus" Style="{StaticResource BodyTextBlockStyle}" TextWrapping="Wrap" Visibility="{x:Bind local:ScreenText.WhenAny(RunStatus.Text), Mode=OneWay}" />
+                    <TextBlock x:Name="RestorePointText" Style="{StaticResource QuietText}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="RunNotes" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
+                </StackPanel>
+                <Button x:Name="RunLogButton" Grid.Column="1" VerticalAlignment="Top" Margin="0,4,0,0" Click="OnRunLogClick" />
+            </Grid>
             <local:RunBar x:Name="RunNumbersBar" Grid.Row="1" Margin="{StaticResource PageSideMargin}" MaxWidth="{StaticResource PageMaxWidth}" />
 
-            <ScrollViewer Grid.Row="2" IsTabStop="False">
+            <ScrollViewer x:Name="RunScroll" Grid.Row="2" IsTabStop="False">
                 <Grid Padding="{StaticResource PageSideMargin}">
-                    <ItemsControl x:Name="RunList" MaxWidth="{StaticResource PageMaxWidth}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="local:UpdateItem">
-                                <Grid ColumnSpacing="16" Padding="16,10,16,8" MinHeight="68" Margin="0,0,0,4" CornerRadius="{StaticResource ControlCornerRadius}"
-                                      Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
-                                      AutomationProperties.Name="{x:Bind Name}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="20" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <FontIcon Style="{x:Bind Icon, Mode=OneWay}" />
-                                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                        <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="{x:Bind Status, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
-                                                   AutomationProperties.Name="{x:Bind Status, Mode=OneWay}" />
-                                        <ProgressBar Opacity="{x:Bind BarOpacity, Mode=OneWay}" IsIndeterminate="{x:Bind IsIndeterminate, Mode=OneWay}"
-                                                     Value="{x:Bind Percent, Mode=OneWay}" Maximum="100" Margin="0,4,0,0" />
-                                    </StackPanel>
-                                    <TextBlock Grid.Column="2" Text="{x:Bind Versions}" VerticalAlignment="Center" />
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <local:RunRows x:Name="RunList" MaxWidth="{StaticResource PageMaxWidth}" VerticalAlignment="Top" />
                 </Grid>
             </ScrollViewer>
 
-            <!-- What the run downloads, checks and installs, line by line, as it happens. -->
-            <local:LiveLog x:Name="RunLogView" Grid.Row="3" Margin="{StaticResource PageSideMargin}" MaxWidth="{StaticResource PageMaxWidth}" />
+            <!-- What the run downloads, checks and installs, line by line, as it happens: in the place of the list. -->
+            <local:LogView x:Name="RunLogView" Grid.Row="2" Visibility="Collapsed" Margin="{StaticResource PageSideMargin}" MaxWidth="{StaticResource PageMaxWidth}" />
 
-            <Border Grid.Row="4" Style="{StaticResource PageBar}">
+            <Border Grid.Row="3" Style="{StaticResource PageBar}">
                 <Grid MaxWidth="{StaticResource PageMaxWidth}">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
                         <Button x:Name="StopButton" x:Uid="Update_Stop" Click="OnStopClick" />

@@ -46,9 +46,6 @@
   <data name="Results_SelectAll.Content" xml:space="preserve">
     <value>Select recommended</value>
   </data>
-  <data name="Results_UpdateSelected.Content" xml:space="preserve">
-    <value>Update selected</value>
-  </data>
   <data name="Results_Failed" xml:space="preserve">
     <value>Not checked because of an error: {0}.</value>
   </data>
@@ -62,7 +59,7 @@
     <value>Can't be installed here: {0} other device(s) share this hardware ID and Windows would change their driver too, without a backup.</value>
   </data>
   <data name="Row_ManualOnly" xml:space="preserve">
-    <value>Only if you need it, so it is not ticked</value>
+    <value>Only if you need it</value>
   </data>
   <data name="Row_CheckFailed" xml:space="preserve">
     <value>This device could not be checked.</value>
@@ -86,7 +83,7 @@
     <value>Matched ID</value>
   </data>
   <data name="Details_Update" xml:space="preserve">
-    <value>Update</value>
+    <value>Update ID</value>
   </data>
   <data name="Update_Stop.Content" xml:space="preserve">
     <value>Stop</value>
@@ -142,47 +139,11 @@
   <data name="Update_Stopping" xml:space="preserve">
     <value>Stopping after the current install...</value>
   </data>
-  <data name="Item_Queued" xml:space="preserve">
-    <value>Waiting</value>
-  </data>
-  <data name="Item_Downloading" xml:space="preserve">
-    <value>Downloading...</value>
-  </data>
-  <data name="Item_DownloadingOf" xml:space="preserve">
-    <value>Downloading {0} of {1} MB</value>
-  </data>
-  <data name="Item_DownloadingBytes" xml:space="preserve">
-    <value>Downloading {0} MB</value>
-  </data>
-  <data name="Item_Downloaded" xml:space="preserve">
-    <value>Downloaded, waiting for its turn</value>
-  </data>
-  <data name="Item_Verifying" xml:space="preserve">
-    <value>Checking hash, signatures and INF...</value>
-  </data>
   <data name="Item_WaitingForDownloads" xml:space="preserve">
     <value>Waiting for the other downloads (the network may drop during this install)</value>
   </data>
   <data name="Item_WaitingForCatalog" xml:space="preserve">
     <value>The Microsoft Update Catalog is busy, continues at {0}</value>
-  </data>
-  <data name="Card_Options" xml:space="preserve">
-    <value>Options</value>
-  </data>
-  <data name="Item_Ready" xml:space="preserve">
-    <value>Checked, waiting for its turn</value>
-  </data>
-  <data name="Item_SameFile" xml:space="preserve">
-    <value>Downloading together with another driver</value>
-  </data>
-  <data name="Item_NotGoingIn" xml:space="preserve">
-    <value>Will not be installed</value>
-  </data>
-  <data name="Item_WaitingForDevice" xml:space="preserve">
-    <value>Waiting for Windows to find the device again</value>
-  </data>
-  <data name="Item_InstallingTime" xml:space="preserve">
-    <value>Installing ({0})</value>
   </data>
   <data name="Update_WaitingForRestorePoint" xml:space="preserve">
     <value>Packages are ready, waiting for the restore point...</value>
@@ -192,9 +153,6 @@
   </data>
   <data name="Update_AmdSoftware" xml:space="preserve">
     <value>Installing AMD Software. This takes a minute or more and can't be stopped...</value>
-  </data>
-  <data name="Item_InstallingApp" xml:space="preserve">
-    <value>Installing...</value>
   </data>
   <data name="Update_WaitingForDevices" xml:space="preserve">
     <value>Waiting for Windows to find a device again...</value>
@@ -622,9 +580,6 @@
   <data name="Gpu_RunTitle" xml:space="preserve">
     <value>Installing {0}</value>
   </data>
-  <data name="Gpu_Extracting" xml:space="preserve">
-    <value>Unpacking and checking the drivers...</value>
-  </data>
   <data name="Gpu_PartSkipped" xml:space="preserve">
     <value>{0} is left as it is: {1}</value>
   </data>
@@ -677,7 +632,7 @@
     <value>Devices in this PC</value>
   </data>
   <data name="Step_ScanDone" xml:space="preserve">
-    <value>Devices found: {0}</value>
+    <value>{0} devices</value>
   </data>
   <data name="Step_WindowsUpdate" xml:space="preserve">
     <value>Windows Update</value>
@@ -686,25 +641,25 @@
     <value>{0} driver catalog</value>
   </data>
   <data name="Step_OemNoCatalog" xml:space="preserve">
-    <value>No catalog for this PC model</value>
+    <value>none for this PC model</value>
   </data>
   <data name="Step_AmdChipset" xml:space="preserve">
     <value>AMD chipset package</value>
   </data>
   <data name="Step_AmdChipsetDownload" xml:space="preserve">
-    <value>Downloading: {0} of {1} MB</value>
+    <value>{0} of {1} MB</value>
   </data>
   <data name="Step_AmdChipsetUnpacking" xml:space="preserve">
-    <value>Unpacking (about a minute)</value>
+    <value>unpacking, about a minute</value>
   </data>
   <data name="Step_AmdChipsetDone" xml:space="preserve">
-    <value>Version {0}, updates: {1}</value>
+    <value>version {0}, updates: {1}</value>
   </data>
   <data name="Step_Catalog" xml:space="preserve">
     <value>Microsoft Update Catalog</value>
   </data>
   <data name="Step_CatalogProgress" xml:space="preserve">
-    <value>{0} of {1} devices</value>
+    <value>{0} of {1}</value>
   </data>
   <data name="Step_AcerDownload" xml:space="preserve">
     <value>Downloading the driver pack</value>
@@ -1566,12 +1521,6 @@ Before anything is removed, a restore point is created, and right before each re
   <data name="Log_OfflineDownload" xml:space="preserve">
     <value>Download for a PC without internet</value>
   </data>
-  <data name="Item_Copying" xml:space="preserve">
-    <value>Copying from the folder...</value>
-  </data>
-  <data name="Item_Copied" xml:space="preserve">
-    <value>Copied, waiting for its turn</value>
-  </data>
   <data name="Check_OfflineTitle" xml:space="preserve">
     <value>Reading the drivers from the folder</value>
   </data>
@@ -1579,7 +1528,7 @@ Before anything is removed, a restore point is created, and right before each re
     <value>Comparing the folder's drivers with this PC</value>
   </data>
   <data name="Step_OfflineReadDone" xml:space="preserve">
-    <value>{0} packages in the folder</value>
+    <value>{0} packages</value>
   </data>
   <data name="Error_OfflineFolder" xml:space="preserve">
     <value>The folder can't be used: {0}</value>
@@ -1876,7 +1825,7 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
     <value>Bluetooth</value>
   </data>
   <data name="KindName_Graphics" xml:space="preserve">
-    <value>Graphics</value>
+    <value>Graphics card</value>
   </data>
   <data name="KindName_Audio" xml:space="preserve">
     <value>Sound</value>
@@ -2148,12 +2097,6 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   <data name="Results_NewDevices" xml:space="preserve">
     <value>New devices without a driver: {0}. Scan again to find drivers for them.</value>
   </data>
-  <data name="Results_SelectedSize" xml:space="preserve">
-    <value>Selected: {0}, {1}</value>
-  </data>
-  <data name="Results_SelectedAtLeast" xml:space="preserve">
-    <value>Selected: {0}, at least {1}</value>
-  </data>
   <data name="Results_More.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>More</value>
   </data>
@@ -2221,7 +2164,7 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
     <value>Not installed last time. {0}</value>
   </data>
   <data name="Row_CopyId.Content" xml:space="preserve">
-    <value>Copy the hardware ID</value>
+    <value>Copy ID</value>
   </data>
   <data name="Row_NoDate" xml:space="preserve">
     <value>no date</value>
@@ -2266,7 +2209,7 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
     <value>Could not copy: {0}</value>
   </data>
   <data name="Step_Failed" xml:space="preserve">
-    <value>No answer. The log below says why.</value>
+    <value>no answer, the log says why</value>
   </data>
   <data name="Step_Scan_What" xml:space="preserve">
     <value>Reading the list of devices and their drivers.</value>
@@ -2275,16 +2218,16 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
     <value>Drivers Microsoft recommends for this PC.</value>
   </data>
   <data name="Step_WindowsUpdateRunning" xml:space="preserve">
-    <value>Waiting for the answer, usually up to a minute ({0}).</value>
+    <value>waiting {0}, usually up to a minute</value>
   </data>
   <data name="Step_Catalog_What" xml:space="preserve">
     <value>Microsoft's library of signed drivers.</value>
   </data>
   <data name="Step_CatalogDone" xml:space="preserve">
-    <value>Devices checked: {0}</value>
+    <value>{0} checked</value>
   </data>
   <data name="Step_CatalogPartly" xml:space="preserve">
-    <value>Devices checked: {0}. {1} more in a few minutes.</value>
+    <value>{0} checked, {1} more in a few minutes</value>
   </data>
   <data name="Step_Graphics" xml:space="preserve">
     <value>Graphics card</value>
@@ -2293,7 +2236,7 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
     <value>The driver straight from the card's maker.</value>
   </data>
   <data name="Step_GraphicsRunning" xml:space="preserve">
-    <value>Asking {0}...</value>
+    <value>asking {0}</value>
   </data>
   <data name="Step_OemCatalog_What" xml:space="preserve">
     <value>The PC maker's drivers for this model.</value>
@@ -2382,9 +2325,6 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   <data name="Gpu_ChannelOptional_What" xml:space="preserve">
     <value>Newer, but less tested</value>
   </data>
-  <data name="Gpu_InstallTime" xml:space="preserve">
-    <value>Installing, usually 3-6 minutes ({0})</value>
-  </data>
   <data name="Gpu_Installed" xml:space="preserve">
     <value>Graphics driver installed</value>
   </data>
@@ -2413,7 +2353,7 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
     <value>Graphics card</value>
   </data>
   <data name="Step_Answered" xml:space="preserve">
-    <value>Answered in {0}</value>
+    <value>answered in {0}</value>
   </data>
   <data name="Results_RestartNeeded" xml:space="preserve">
     <value>Restart Windows to finish the last update.</value>
@@ -2484,24 +2424,6 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   <data name="History_RunRollback" xml:space="preserve">
     <value>driver restore</value>
   </data>
-  <data name="History_More_One" xml:space="preserve">
-    <value>and 1 more driver</value>
-  </data>
-  <data name="History_More_Few" xml:space="preserve">
-    <value>and {0} more drivers</value>
-  </data>
-  <data name="History_More_Many" xml:space="preserve">
-    <value>and {0} more drivers</value>
-  </data>
-  <data name="History_Kept_One" xml:space="preserve">
-    <value>1 driver left as it was</value>
-  </data>
-  <data name="History_Kept_Few" xml:space="preserve">
-    <value>{0} drivers left as they were</value>
-  </data>
-  <data name="History_Kept_Many" xml:space="preserve">
-    <value>{0} drivers left as they were</value>
-  </data>
   <data name="About_OpenLink.Content" xml:space="preserve">
     <value>Open in browser</value>
   </data>
@@ -2533,7 +2455,7 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
     <value>{0} drivers installed</value>
   </data>
   <data name="History_Restore" xml:space="preserve">
-    <value>Restore previous</value>
+    <value>Restore</value>
   </data>
   <data name="History_Undo" xml:space="preserve">
     <value>Undo</value>
@@ -2867,5 +2789,239 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   </data>
   <data name="Store_NotOpened" xml:space="preserve">
     <value>The Microsoft Store could not be opened. The address of the page: {0}</value>
+  </data>
+  <data name="Column_Now.Text" xml:space="preserve">
+    <value>You have</value>
+  </data>
+  <data name="Column_New.Text" xml:space="preserve">
+    <value>New</value>
+  </data>
+  <data name="Column_Size.Text" xml:space="preserve">
+    <value>Size</value>
+  </data>
+  <data name="Column_Was.Text" xml:space="preserve">
+    <value>Before</value>
+  </data>
+  <data name="Column_Is.Text" xml:space="preserve">
+    <value>Now</value>
+  </data>
+  <data name="Column_State.Text" xml:space="preserve">
+    <value>State</value>
+  </data>
+  <data name="Details_Version" xml:space="preserve">
+    <value>Version</value>
+  </data>
+  <data name="Details_Date" xml:space="preserve">
+    <value>Date</value>
+  </data>
+  <data name="Details_Maker" xml:space="preserve">
+    <value>Maker</value>
+  </data>
+  <data name="Details_From" xml:space="preserve">
+    <value>From</value>
+  </data>
+  <data name="Details_Now" xml:space="preserve">
+    <value>You have</value>
+  </data>
+  <data name="Details_New" xml:space="preserve">
+    <value>New</value>
+  </data>
+  <data name="Details_Was" xml:space="preserve">
+    <value>Before</value>
+  </data>
+  <data name="Details_Is" xml:space="preserve">
+    <value>Now</value>
+  </data>
+  <data name="Details_Tech" xml:space="preserve">
+    <value>For technicians</value>
+  </data>
+  <data name="Details_Inf" xml:space="preserve">
+    <value>INF file</value>
+  </data>
+  <data name="Details_CopyAll.Content" xml:space="preserve">
+    <value>Copy all</value>
+  </data>
+  <data name="Log_LiveTitle.Text" xml:space="preserve">
+    <value>What happens</value>
+  </data>
+  <data name="Log_ShowLive" xml:space="preserve">
+    <value>Show what happens</value>
+  </data>
+  <data name="Log_HideLive" xml:space="preserve">
+    <value>Hide what happens</value>
+  </data>
+  <data name="Log_ShowLiveButton.Content" xml:space="preserve">
+    <value>Show what happens</value>
+  </data>
+  <data name="Log_HideLiveButton.Content" xml:space="preserve">
+    <value>Hide what happens</value>
+  </data>
+  <data name="Run_Drivers.Text" xml:space="preserve">
+    <value>Drivers</value>
+  </data>
+  <data name="Ring_Devices" xml:space="preserve">
+    <value>of {0} devices</value>
+  </data>
+  <data name="Ring_Megabytes" xml:space="preserve">
+    <value>of {0} MB</value>
+  </data>
+  <data name="Check_Last" xml:space="preserve">
+    <value>Checked: {0}</value>
+  </data>
+  <data name="Check_StillWaiting" xml:space="preserve">
+    <value>Still waiting for {0}, {1}</value>
+  </data>
+  <data name="Check_Step" xml:space="preserve">
+    <value>{0}, {1}</value>
+  </data>
+  <data name="Step_GraphicsDone" xml:space="preserve">
+    <value>checked</value>
+  </data>
+  <data name="Results_Download" xml:space="preserve">
+    <value>To download: {0}</value>
+  </data>
+  <data name="Results_DownloadAtLeast" xml:space="preserve">
+    <value>To download: at least {0}</value>
+  </data>
+  <data name="Results_NothingSelected" xml:space="preserve">
+    <value>Nothing selected</value>
+  </data>
+  <data name="Results_Signatures.Text" xml:space="preserve">
+    <value>Every driver's signature is checked before it is installed</value>
+  </data>
+  <data name="Results_UpdateSelected" xml:space="preserve">
+    <value>Update selected</value>
+  </data>
+  <data name="Results_UpdateDrivers_One" xml:space="preserve">
+    <value>Update 1 driver</value>
+  </data>
+  <data name="Results_UpdateDrivers_Few" xml:space="preserve">
+    <value>Update {0} drivers</value>
+  </data>
+  <data name="Results_UpdateDrivers_Many" xml:space="preserve">
+    <value>Update {0} drivers</value>
+  </data>
+  <data name="Results_InstallCount_One" xml:space="preserve">
+    <value>Install 1 driver</value>
+  </data>
+  <data name="Results_InstallCount_Few" xml:space="preserve">
+    <value>Install {0} drivers</value>
+  </data>
+  <data name="Results_InstallCount_Many" xml:space="preserve">
+    <value>Install {0} drivers</value>
+  </data>
+  <data name="Row_From" xml:space="preserve">
+    <value>from {0}</value>
+  </data>
+  <data name="Row_CardOptions.Content" xml:space="preserve">
+    <value>Card options</value>
+  </data>
+  <data name="State_Waiting" xml:space="preserve">
+    <value>Waiting</value>
+  </data>
+  <data name="State_Downloading" xml:space="preserve">
+    <value>Downloading</value>
+  </data>
+  <data name="State_Checking" xml:space="preserve">
+    <value>Checking</value>
+  </data>
+  <data name="State_Copying" xml:space="preserve">
+    <value>Copying</value>
+  </data>
+  <data name="State_Unpacking" xml:space="preserve">
+    <value>Unpacking</value>
+  </data>
+  <data name="State_Installing" xml:space="preserve">
+    <value>Installing</value>
+  </data>
+  <data name="State_Skipped" xml:space="preserve">
+    <value>Left out</value>
+  </data>
+  <data name="State_Cancelled" xml:space="preserve">
+    <value>Cancelled</value>
+  </data>
+  <data name="State_Failed" xml:space="preserve">
+    <value>Failed</value>
+  </data>
+  <data name="Detail_Downloaded" xml:space="preserve">
+    <value>downloaded</value>
+  </data>
+  <data name="Detail_DownloadOf" xml:space="preserve">
+    <value>{0} of {1} MB</value>
+  </data>
+  <data name="Detail_Download" xml:space="preserve">
+    <value>{0} MB</value>
+  </data>
+  <data name="Detail_Signature" xml:space="preserve">
+    <value>signature and contents</value>
+  </data>
+  <data name="Detail_Ready" xml:space="preserve">
+    <value>signature checked</value>
+  </data>
+  <data name="Detail_SameFile" xml:space="preserve">
+    <value>same file as another</value>
+  </data>
+  <data name="Detail_OtherDownloads" xml:space="preserve">
+    <value>for the other downloads</value>
+  </data>
+  <data name="Detail_Catalog" xml:space="preserve">
+    <value>catalog busy until {0}</value>
+  </data>
+  <data name="Detail_Copied" xml:space="preserve">
+    <value>copied</value>
+  </data>
+  <data name="Detail_FromFolder" xml:space="preserve">
+    <value>from the folder</value>
+  </data>
+  <data name="Detail_Device" xml:space="preserve">
+    <value>for the device to return</value>
+  </data>
+  <data name="Detail_CardTime" xml:space="preserve">
+    <value>{0}, usually 3-6 min</value>
+  </data>
+  <data name="Detail_Restart" xml:space="preserve">
+    <value>restart needed</value>
+  </data>
+  <data name="Detail_Kept" xml:space="preserve">
+    <value>the current one stays</value>
+  </data>
+  <data name="Detail_AddonKept" xml:space="preserve">
+    <value>already there</value>
+  </data>
+  <data name="Detail_NoRestorePoint" xml:space="preserve">
+    <value>no restore point</value>
+  </data>
+  <data name="History_Errors_One" xml:space="preserve">
+    <value>1 error</value>
+  </data>
+  <data name="History_Errors_Few" xml:space="preserve">
+    <value>{0} errors</value>
+  </data>
+  <data name="History_Errors_Many" xml:space="preserve">
+    <value>{0} errors</value>
+  </data>
+  <data name="History_RestoreTip" xml:space="preserve">
+    <value>Puts the previous driver back</value>
+  </data>
+  <data name="History_UndoTip" xml:space="preserve">
+    <value>Undoes this option</value>
+  </data>
+  <data name="Details_Signature" xml:space="preserve">
+    <value>Signature</value>
+  </data>
+  <data name="Details_SignedWhql" xml:space="preserve">
+    <value>Microsoft (WHQL), checked</value>
+  </data>
+  <data name="Details_SignedBy" xml:space="preserve">
+    <value>{0}, checked</value>
+  </data>
+  <data name="Details_BackupSaved" xml:space="preserve">
+    <value>saved</value>
+  </data>
+  <data name="Details_BackupFolder" xml:space="preserve">
+    <value>Backup folder</value>
+  </data>
+  <data name="Details_WindowsVersion" xml:space="preserve">
+    <value>Windows' version number</value>
   </data>
 </root>

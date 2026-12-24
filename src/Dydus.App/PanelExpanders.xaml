@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- For the pages whose rows unfold inside a panel (style PanelExpander): the header is as clear as the panel, only a hint of
+     colour says that it can be clicked. WHY a file to merge and not in App.xaml: the other expanders are cards of their own. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="ExpanderHeaderBackground" Color="Transparent" />
+    <SolidColorBrush x:Key="ExpanderHeaderBorderBrush" Color="Transparent" />
+    <SolidColorBrush x:Key="ExpanderHeaderBorderPointerOverBrush" Color="Transparent" />
+    <SolidColorBrush x:Key="ExpanderHeaderBorderPressedBrush" Color="Transparent" />
+    <Thickness x:Key="ExpanderHeaderBorderThickness">0</Thickness>
+</ResourceDictionary>

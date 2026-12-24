@@ -233,12 +233,14 @@ internal static class RunText
     }
 
     /// <summary>
-    /// An item's line while it waits for the Microsoft Update Catalog request limit. WHY a clock time and not a live
+    /// Until when an item waits for the Microsoft Update Catalog's request limit. WHY a clock time and not a live
     /// countdown: the wait is fixed when it starts, so the time it ends needs no timer. The 59 s round the minute up,
     /// so the time shown is never already past while the item still waits.
     /// </summary>
-    public static string CatalogWait(TimeSpan wait) =>
-        Strings.Format("Item_WaitingForCatalog", DateTime.Now.Add(wait).AddSeconds(59).ToString("t", System.Globalization.CultureInfo.CurrentCulture));
+    public static string CatalogUntil(TimeSpan wait) => DateTime.Now.Add(wait).AddSeconds(59).ToString("t", System.Globalization.CultureInfo.CurrentCulture);
+
+    /// <summary>The same as a sentence, for the line about the whole run.</summary>
+    public static string CatalogWait(TimeSpan wait) => Strings.Format("Item_WaitingForCatalog", CatalogUntil(wait));
 
     /// <summary>The summary's headline: how many of the planned drivers are in.</summary>
     public static string Headline(UpdateOutcome outcome)

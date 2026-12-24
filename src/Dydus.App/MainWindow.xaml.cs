@@ -116,6 +116,8 @@ public sealed partial class MainWindow : Window
         };
     }
 
+    private void OnPagesSizeChanged(object sender, SizeChangedEventArgs e) => RowLayout.Current.SetWidth(e.NewSize.Width);
+
     /// <summary>
     /// The menu shows an install that runs on another tab (a ring), one that ended there (a dot until the tab is opened),
     /// and a graphics card that waits for its driver (a dot).

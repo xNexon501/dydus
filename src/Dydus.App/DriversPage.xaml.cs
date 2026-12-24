@@ -34,7 +34,11 @@ public sealed partial class DriversPage : Page
         _continueTimer.Tick += (_, _) => OnContinueTick();
         _stepTimer = DispatcherQueue.CreateTimer();
         _stepTimer.Interval = TimeSpan.FromSeconds(1);
-        _stepTimer.Tick += (_, _) => _steps?.Tick();
+        _stepTimer.Tick += (_, _) =>
+        {
+            _steps?.Tick();
+            ShowRing();
+        };
         _runTimer = DispatcherQueue.CreateTimer();
         _runTimer.Interval = RunText.Tick;
         _runTimer.Tick += (_, _) => ShowRun();
@@ -215,7 +219,7 @@ public sealed partial class DriversPage : Page
         bool complete = await graphics.CheckFromScanAsync(devices, steps.View.RunLog, ct);
         if (complete)
         {
-            CheckSteps.Done(steps.Graphics, Strings.Get("Step_Graphics_What"));
+            CheckSteps.Done(steps.Graphics, Strings.Get("Step_GraphicsDone"));
         }
         else
         {

@@ -29,11 +29,15 @@ public sealed partial class ToolStatus : UserControl
     /// <summary>Follows <paramref name="log"/> from now on, in place of the run shown before.</summary>
     internal void ShowLog(RunLog log)
     {
-        LogView.Attach(log);
-        LogView.Visibility = Visibility.Visible;
+        Log.Attach(log);
+        LogFold.Visibility = Visibility.Visible;
     }
 
-    internal void HideLog() => LogView.Visibility = Visibility.Collapsed;
+    internal void HideLog() => LogFold.Visibility = Visibility.Collapsed;
+
+    private void OnLogExpanding(Expander sender, ExpanderExpandingEventArgs args) => Log.Open();
+
+    private void OnLogCollapsed(Expander sender, ExpanderCollapsedEventArgs args) => Log.Close();
 
     internal void ShowBusy(string text, bool stoppable = false)
     {

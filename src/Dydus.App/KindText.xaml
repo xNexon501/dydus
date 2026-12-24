@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Dydus.App.KindText"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- WHY a thin line and not a comma between the parts: some kinds have a comma of their own ("Keyboard, mouse or controller"). -->
+    <TextBlock Style="{StaticResource QuietText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"><Run x:Name="First" /><Run x:Name="SecondGap" Foreground="{ThemeResource TextFillColorTertiaryBrush}" /><Run x:Name="Second" /><Run x:Name="ThirdGap" Foreground="{ThemeResource TextFillColorTertiaryBrush}" /><Run x:Name="Third" /></TextBlock>
+</UserControl>

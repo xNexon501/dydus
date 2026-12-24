@@ -74,10 +74,10 @@ public sealed partial class DriversPage
         public int Unchecked => Source == ResultSource.Scan && !Run.Offline ? Run.Results.Count(r => r.CatalogPending) : 0;
     }
 
-    private IEnumerable<DeviceRow> Rows => _groups.SelectMany(g => g.Rows).OfType<DeviceRow>();
+    private IEnumerable<DriverRow> Rows => _groups.SelectMany(g => g.Rows).OfType<DriverRow>().Where(r => r.Card is null);
 
     /// <summary>The graphics cards that can be ticked.</summary>
-    private IEnumerable<ActionRow> CardRows => _groups.SelectMany(g => g.Rows).OfType<ActionRow>().Where(r => r.Card is not null);
+    private IEnumerable<DriverRow> CardRows => _groups.SelectMany(g => g.Rows).OfType<DriverRow>().Where(r => r.Card is not null);
 
     /// <summary>
     /// Which offered rows to tick from the background check's found list (a file in the user's profile, read as the
@@ -178,7 +178,7 @@ public sealed partial class DriversPage
         {
             if (ResultGroups.Of(result, blocked, settings) is { } group)
             {
-                rows[group].Add(DeviceRow.Create(result, group, blocked, settings, results.Failed.GetValueOrDefault(result.Device.InstanceId), keepSelection));
+                rows[group].Add(DriverRow.Create(result, group, blocked, settings, results.Failed.GetValueOrDefault(result.Device.InstanceId), keepSelection));
             }
         }
 
@@ -186,7 +186,7 @@ public sealed partial class DriversPage
         {
             // WHY the storage controllers last: they are the ones the user least likely wants.
             List<ResultRow> sorted = [.. list
-                .OrderBy(r => r is DeviceRow { Section: ResultSection.Optional })
+                .OrderBy(r => r is DriverRow { Section: ResultSection.Optional })
                 .ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase)];
             list.Clear();
             list.AddRange(sorted);
@@ -202,7 +202,8 @@ public sealed partial class DriversPage
         {
             if (list.Count > 0 && !offline)
             {
-                groups.Add(new ResultListGroup(Strings.Get(title), note, list, folded));
+                bool hasNew = list.Any(r => r is DriverRow { HasNew: true });
+                groups.Add(new ResultListGroup(Strings.Get(title), note, list, folded, hasNew));
             }
         }
 
@@ -223,16 +224,10 @@ public sealed partial class DriversPage
         {
             _shownList = shown;
             _groups = groups;
-            DeviceRow.LinkPartners([.. Rows.Where(r => r.IsSelectable)]);
-            ActionRow.LinkPartners([.. CardRows]);
-            foreach (var row in Rows)
+            DriverRow.LinkPartners([.. Rows.Where(r => r.IsSelectable), .. CardRows]);
+            foreach (var row in Rows.Concat(CardRows))
             {
                 row.SelectionChanged += (_, _) => UpdateSelection();
-            }
-
-            foreach (var card in CardRows)
-            {
-                card.SelectionChanged += (_, _) => UpdateSelection();
             }
 
             SectionsList.ItemsSource = _groups;
@@ -289,8 +284,8 @@ public sealed partial class DriversPage
     }
 
     /// <summary>
-    /// The one quiet line under the headline. WHY everything about the check in one line that is always there: a line
-    /// that comes and goes moves the list under the mouse.
+    /// The quiet line under the headline: how much was checked and what is still being checked. Under it, with a warning sign,
+    /// what is missing from the results or left to do. WHY apart: in one line of four sentences nobody saw the one that matters.
     /// </summary>
     private void UpdateStatusLine()
     {
@@ -303,6 +298,7 @@ public sealed partial class DriversPage
         if (run.Offline)
         {
             ResultsDetail.Text = Strings.Get("Results_OfflineDetail");
+            ResultsWarning.Text = "";
             ToolTipService.SetToolTip(ResultsDetail, null);
             return;
         }
@@ -328,28 +324,30 @@ public sealed partial class DriversPage
             parts.Add(Strings.Format("Results_FoundMore", results.FoundLater));
         }
 
+        var warnings = new List<string>();
         if (run.WuaFailed)
         {
-            parts.Add(Strings.Get("Results_NoWindowsUpdate"));
+            warnings.Add(Strings.Get("Results_NoWindowsUpdate"));
         }
 
         if (failed > 0)
         {
-            parts.Add(Strings.Format("Results_Failed", failed));
+            warnings.Add(Strings.Format("Results_Failed", failed));
         }
 
         // WHY not with the "up to date" panel: it says so itself, in the middle of the screen.
         if (Activity.RestartDue && CurrentPanel.Visibility != Visibility.Visible)
         {
-            parts.Add(Strings.Get("Results_RestartNeeded"));
+            warnings.Add(Strings.Get("Results_RestartNeeded"));
         }
 
         if (results.NewDevices > 0)
         {
-            parts.Add(Strings.Format("Results_NewDevices", results.NewDevices));
+            warnings.Add(Strings.Format("Results_NewDevices", results.NewDevices));
         }
 
         ResultsDetail.Text = string.Join(" ", parts);
+        ResultsWarning.Text = string.Join(" ", warnings);
         ToolTipService.SetToolTip(ResultsDetail, pending > 0 ? Strings.Get("Results_LaterWhy") : null);
     }
 
@@ -392,6 +390,7 @@ public sealed partial class DriversPage
             (fine ? rows[ResultGroup.UpToDate] : elsewhere).Add(new ActionRow
             {
                 Name = GpuRow.CardName(check?.Gpu ?? gpu),
+                Glyph = KindIcons.Of(DeviceKind.Graphics),
                 Text = fine ? "" : Strings.Get(check switch
                 {
                     null or { NotChecked: true } => "Card_NotChecked",
@@ -412,25 +411,16 @@ public sealed partial class DriversPage
     }
 
     /// <summary>The row of a graphics card that is installed together with the ticked drivers.</summary>
-    private ActionRow CardToTick(GpuCheck check, string? tip, CheckResults results, IReadOnlyDictionary<string, bool>? keepSelection)
+    private static DriverRow CardToTick(GpuCheck check, string? parts, CheckResults results, IReadOnlyDictionary<string, bool>? keepSelection)
     {
         bool undone = results.History is { } history && GpuUpdater.WasRolledBack(history, check);
         var failed = results.Failed.GetValueOrDefault(check.Gpu.Device.InstanceId);
-        var row = new ActionRow
-        {
-            Name = GpuRow.CardName(check.Gpu),
-            Text = undone ? Strings.Get("Card_RolledBack")
-                : failed is not null ? Strings.Format("Row_LastTime", DeviceText.Reason(failed) ?? "")
-                : check.State == GpuUpdateState.NotInstalled ? Strings.Get("Card_Missing") : "",
-            Versions = GpuRow.VersionsOf(check),
-            Source = GpuRow.DatesAndSourceOf(check),
-            Button = Strings.Get("Card_Options"),
-            Tip = tip,
-            Card = check,
-            Clicked = OpenGraphics,
-        };
-        row.IsSelected = keepSelection?.TryGetValue(check.Gpu.Device.InstanceId, out bool kept) == true ? kept : !undone && failed is null;
-        return row;
+        return DriverRow.Create(
+            check,
+            text: undone ? Strings.Get("Card_RolledBack") : check.State == GpuUpdateState.NotInstalled ? Strings.Get("Card_Missing") : "",
+            note: failed is null || undone ? "" : Strings.Format("Row_LastTime", DeviceText.Reason(failed) ?? ""),
+            parts,
+            ticked: keepSelection?.TryGetValue(check.Gpu.Device.InstanceId, out bool kept) == true ? kept : !undone && failed is null);
     }
 
     /// <summary>A graphics card with a driver to install and a button that does it, where it can't be ticked; also in the summary of a run.</summary>
@@ -442,9 +432,10 @@ public sealed partial class DriversPage
         return new ActionRow
         {
             Name = GpuRow.CardName(check.Gpu),
+            Glyph = KindIcons.Of(DeviceKind.Graphics),
             Text = Strings.Get(running ? "Card_Running" : nothing ? "Card_Missing" : "Card_Update"),
             Versions = GpuRow.VersionsOf(check),
-            Source = GpuRow.DatesAndSourceOf(check),
+            Source = GpuRow.SourceOf(check),
             Button = Strings.Get(running ? "Card_Open" : "Card_Install"),
             IsMain = !running,
             Tip = tip,
@@ -473,6 +464,7 @@ public sealed partial class DriversPage
             elsewhere.Add(new ActionRow
             {
                 Name = Strings.Format("Results_AcerName", acer.Model),
+                Glyph = KindIcons.Of(DeviceKind.Component),
                 Text = Strings.Format("Results_AcerText", DeviceText.Date(acer.Date)),
                 Button = Strings.Get("Results_AcerButton"),
                 Clicked = CheckAcerPack,
@@ -487,6 +479,7 @@ public sealed partial class DriversPage
             elsewhere.Add(new ActionRow
             {
                 Name = note.Device.DisplayName,
+                Glyph = KindIcons.Of(DeviceKind.Network),
                 Text = Strings.Format("Results_RealtekText", $"\"{RealtekLanPage.RowName(note.Release.Family)}\""),
                 Versions = Strings.Format("Results_RealtekLines", installed, note.Release.Line),
                 Source = $"realtek.com | {DeviceText.Date(note.Release.Date)}",
@@ -517,9 +510,19 @@ public sealed partial class DriversPage
 
     private void OnRowActionClick(object sender, RoutedEventArgs e) => ((sender as FrameworkElement)?.DataContext as ActionRow)?.Clicked?.Invoke();
 
+    private void OnCardOptionsClick(object sender, RoutedEventArgs e) => OpenGraphics();
+
+    private void OnCopyDetailsClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is DriverRow row)
+        {
+            Copy(row.Details.Copy);
+        }
+    }
+
     private void OnCopyIdClick(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is DeviceRow { HardwareId: { } id })
+        if ((sender as FrameworkElement)?.DataContext is DriverRow { HardwareId: { } id })
         {
             Copy(id);
         }
@@ -547,7 +550,7 @@ public sealed partial class DriversPage
 
     private void Ignore(object sender, bool wholeDevice)
     {
-        if ((sender as FrameworkElement)?.DataContext is not DeviceRow { Check: { Best: { } offer } check })
+        if ((sender as FrameworkElement)?.DataContext is not DriverRow { Check: { Best: { } offer } check })
         {
             return;
         }
@@ -558,7 +561,7 @@ public sealed partial class DriversPage
 
     private void OnStopIgnoringClick(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is DeviceRow { IgnoreRule: { } rule })
+        if ((sender as FrameworkElement)?.DataContext is DriverRow { IgnoreRule: { } rule })
         {
             SaveSettings(AppConfig.Settings.StopIgnoring(rule));
         }
@@ -583,21 +586,26 @@ public sealed partial class DriversPage
         var defaults = Rows.Where(r => r.IsSelectable && ResultSections.SelectedByDefault(r.Section, AppConfig.Settings)).ToList();
         var cards = CardRows.ToList();
         var chosen = cards.Where(c => c.IsSelected).Select(c => c.Card!).ToList();
-        SelectionText.Text = SelectedText([.. selected.Select(r => r.Check!)], chosen);
-        UpdateButton.IsEnabled = selected.Count + chosen.Count > 0;
+        int count = selected.Count + chosen.Count;
+        SelectionText.Text = count == 0 ? Strings.Get("Results_NothingSelected") : DownloadText([.. selected.Select(r => r.Check!)], chosen);
+
+        // WHY the number on the button: it says what a click does, before the question that follows.
+        bool onlyMissing = selected.All(r => r.Check!.Device.Driver is null) && chosen.All(c => GpuUpdateRule.HasNoVendorDriver(c.Gpu.Device));
+        UpdateButton.Content = count == 0 ? Strings.Get("Results_UpdateSelected") : Strings.Count(onlyMissing ? "Results_InstallCount" : "Results_UpdateDrivers", count);
+        UpdateButton.IsEnabled = count > 0;
         SelectAllBox.IsEnabled = defaults.Count + cards.Count > 0;
         SelectAllBox.IsChecked = defaults.Count + cards.Count > 0 && defaults.All(r => r.IsSelected) && chosen.Count == cards.Count;
     }
 
-    /// <summary>How many are ticked and how big the download is, as far as the sources say.</summary>
-    private static string SelectedText(IReadOnlyList<DeviceUpdateCheck> items, IReadOnlyList<GpuCheck> cards)
+    /// <summary>How big the download is, as far as the sources say.</summary>
+    private static string DownloadText(IReadOnlyList<DeviceUpdateCheck> items, IReadOnlyList<GpuCheck> cards)
     {
         // WHY 0 for a card that goes in with one before it: they share one download.
         var sizes = items.Select(i => i.Best!.Candidate.SizeBytes)
             .Concat(cards.Select((c, i) => cards.Take(i).Any(o => GpuChecker.GoesInWith(o, c)) ? 0 : c.Offer!.SizeBytes)).ToList();
         long known = sizes.Sum(s => s ?? 0);
         return known == 0 ? Strings.Format("Results_Selected", sizes.Count)
-            : Strings.Format(sizes.Contains(null) ? "Results_SelectedAtLeast" : "Results_SelectedSize", sizes.Count, DeviceText.Size(known));
+            : Strings.Format(sizes.Contains(null) ? "Results_DownloadAtLeast" : "Results_Download", DeviceText.Size(known));
     }
 
     /// <summary>

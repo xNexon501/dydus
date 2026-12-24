@@ -210,6 +210,7 @@ public static class GpuUpdater
             offer.Name,
             result,
             message,
-            point?.SequenceNumber);
+            point?.SequenceNumber,
+            Kind: nameof(DeviceKind.Graphics));
     }
 }

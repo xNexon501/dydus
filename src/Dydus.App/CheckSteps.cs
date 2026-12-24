@@ -24,9 +24,6 @@ public sealed partial class CheckStep : INotifyPropertyChanged
 {
     private StepState _state;
     private string _detail = "";
-    private bool _hasBar;
-    private double _value;
-    private double _maximum = 1;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -40,17 +37,18 @@ public sealed partial class CheckStep : INotifyPropertyChanged
 
     internal TimeSpan Running => TimeSpan.FromMilliseconds(Environment.TickCount64 - StartedAt);
 
-    /// <summary>The line under the title: first what the step is for, then what it does now, then how it ended.</summary>
+    /// <summary>One sentence on what the step is for, shown when the mouse rests on it. Null for none.</summary>
+    public string? What { get; init; }
+
+    /// <summary>Next to the title: what the step does now, then how it ended. Empty before it starts.</summary>
     public string Detail
     {
         get => _detail;
-        set
-        {
-            if (Set(ref _detail, value))
-            {
-            }
-        }
+        set => Set(ref _detail, value);
     }
+
+    /// <summary>What is counted, under the number in the ring: a text with the total as {0}.</summary>
+    internal string Unit { get; init; } = "Ring_Devices";
 
     /// <summary>Makes the line of a step that can't be measured, from the time it has been running. Null for other steps.</summary>
     internal Func<string, string>? TimedDetail { get; set; }
@@ -76,7 +74,6 @@ public sealed partial class CheckStep : INotifyPropertyChanged
                 OnPropertyChanged(nameof(PartlyVisibility));
                 OnPropertyChanged(nameof(FailedVisibility));
                 OnPropertyChanged(nameof(SkippedVisibility));
-                OnPropertyChanged(nameof(BarOpacity));
                 OnPropertyChanged(nameof(TitleOpacity));
             }
         }
@@ -100,33 +97,13 @@ public sealed partial class CheckStep : INotifyPropertyChanged
     /// <summary>Steps that haven't run (yet) are dimmed, like in a Windows setup wizard.</summary>
     public double TitleOpacity => _state is StepState.Waiting or StepState.Skipped ? 0.6 : 1;
 
-    /// <summary>
-    /// A measurable step (catalog devices, a download) shows a bar while it runs. WHY by opacity: the bar keeps its room,
-    /// so the steps below don't move when it comes and goes.
-    /// </summary>
-    public double BarOpacity => _hasBar && _state == StepState.Running ? 1 : 0;
-
-    public double Value
-    {
-        get => _value;
-        private set => Set(ref _value, value);
-    }
-
-    public double Maximum
-    {
-        get => _maximum;
-        private set => Set(ref _maximum, value);
-    }
+    /// <summary>How far a step is that can be measured; null when it can't be, or is not known yet.</summary>
+    internal (double Value, double Maximum)? Measured { get; private set; }
 
     internal void Progress(double value, double maximum)
     {
-        Maximum = Math.Max(maximum, 1);
-        Value = Math.Clamp(value, 0, Maximum);
-        if (!_hasBar)
-        {
-            _hasBar = true;
-            OnPropertyChanged(nameof(BarOpacity));
-        }
+        maximum = Math.Max(maximum, 1);
+        Measured = (Math.Clamp(value, 0, maximum), maximum);
     }
 
     private Visibility Is(StepState state) => _state == state ? Visibility.Visible : Visibility.Collapsed;
@@ -167,11 +144,15 @@ internal sealed class CheckSteps
 
     public string LogText => _log.Text;
 
+    /// <summary>The step the ring shows: the one that takes the longest and can be measured. Null when none can be.</summary>
+    public CheckStep? Main { get; init; }
+
     /// <summary>A step with its title and, under <c>&lt;key&gt;_What</c>, one sentence on what it is for.</summary>
-    public static CheckStep Step(string key, string logName) => new() { Title = Strings.Get(key), LogName = logName, Detail = Strings.Get(key + "_What") };
+    public static CheckStep Step(string key, string logName, string unit = "Ring_Devices") =>
+        new() { Title = Strings.Get(key), LogName = logName, What = Strings.Get(key + "_What"), Unit = unit };
 
     /// <summary>Starts <paramref name="step"/>; a step still running before it is done by now (the check moved on).</summary>
-    /// <param name="detail">What it does now; null leaves the sentence on what the step is for.</param>
+    /// <param name="detail">What it does now. Null for nothing to add to its title.</param>
     public void Run(CheckStep step, string? detail = null)
     {
         foreach (var s in Items.TakeWhile(s => s != step).Where(s => s.State == StepState.Running))
@@ -206,7 +187,7 @@ internal sealed class CheckSteps
     }
 
     /// <summary>How long a step has been running, as minutes and seconds.</summary>
-    private static string TimeText(CheckStep step) => RunText.Time(step.Running);
+    public static string TimeText(CheckStep step) => RunText.Time(step.Running);
 
     /// <summary>Done; a step that can't be measured says how long it took.</summary>
     public static void Answered(CheckStep step) =>

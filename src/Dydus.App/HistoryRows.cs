@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using Dydus.Core.Drivers;
 using Dydus.Core.Gpu;
@@ -5,54 +6,96 @@ using Dydus.Core.Hardware;
 using Dydus.Core.History;
 using Dydus.Core.Logging;
 using Dydus.Engine;
+using Dydus.Windows.Trust;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 
 namespace Dydus.App;
 
-/// <summary>Anything in the History tab's list.</summary>
-public abstract class HistoryItem;
-
-/// <summary>Picks the layout by the item's type.</summary>
-public sealed partial class HistoryTemplates : DataTemplateSelector
+/// <summary>One run in the History tab: when it was, how it ended, and its drivers once it is unfolded.</summary>
+public sealed partial class HistoryRunPanel : INotifyPropertyChanged
 {
-    public DataTemplate? Heading { get; set; }
+    private readonly Dictionary<string, bool> _opened;
+    private readonly string _id;
+    private readonly Func<IReadOnlyList<HistoryRow>> _makeRows;
+    private IReadOnlyList<HistoryRow>? _rows;
+    private bool _isOpen;
 
-    public DataTemplate? Row { get; set; }
-
-    public DataTemplate? More { get; set; }
-
-    protected override DataTemplate? SelectTemplateCore(object item) => item switch
+    private HistoryRunPanel(HistoryRun run, bool isNewest, Dictionary<string, bool> opened, Func<HistoryEntry, HistoryRow> makeRow)
     {
-        HistoryHeading => Heading,
-        HistoryMore => More,
-        _ => Row,
-    };
-
-    protected override DataTemplate? SelectTemplateCore(object item, DependencyObject container) => SelectTemplateCore(item);
-}
-
-/// <summary>The heading of one run: when it was and how it ended.</summary>
-public sealed class HistoryHeading : HistoryItem
-{
-    internal HistoryHeading(HistoryRun run)
-    {
+        List<HistoryEntry> entries = [.. run.Shown, .. run.Folded];
+        int failed = entries.Count(e => RunMarks.Of(e) == RunMark.Failed);
+        _id = run.Id;
+        _opened = opened;
+        _makeRows = () => [.. entries.Select(makeRow)];
         When = WhenOf(run.Time.ToLocalTime());
-        Text = run switch
-        {
-            { IsRollback: true } => Strings.Get(run.Shown.Concat(run.Folded).All(e => e.Option is not null) ? "History_RunUndo" : "History_RunRollback"),
-            _ when run.Shown.Concat(run.Folded).All(e => e.Option is not null) => Strings.Get("History_RunOptions"),
-            _ when run.Shown.Concat(run.Folded).Any(e => HistoryRuns.CardVendor(e) is not null) => Strings.Get("History_RunCard"),
-            { Installed: 0, Stopped: true } => Strings.Get("History_RunNothingStopped"),
-            { Installed: 0 } => Strings.Get("History_RunNothing"),
-            _ when run.Installed == run.Planned => Strings.Count("History_RunAll", run.Planned),
-            _ => Strings.Count("History_RunInstalled", run.Planned, run.Installed) + (run.Stopped ? Strings.Get("History_RunStopped") : ""),
-        };
+        Text = TextOf(run, entries);
+        Errors = failed > 0 ? Strings.Count("History_Errors", failed) : "";
+        _isOpen = opened.TryGetValue(_id, out bool open) ? open : isNewest;
+        _rows = _isOpen ? _makeRows() : null;
     }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
 
     public string When { get; }
 
     public string Text { get; }
+
+    /// <summary>"1 error": in the heading, so that a folded run does not hide it. Empty for none.</summary>
+    public string Errors { get; }
+
+    /// <summary>The heading for a screen reader.</summary>
+    public string Name => string.Join(", ", new[] { When, Text, Errors }.Where(t => t.Length > 0));
+
+    public bool IsOpen
+    {
+        get => _isOpen;
+        set
+        {
+            if (_isOpen == value)
+            {
+                return;
+            }
+
+            _isOpen = value;
+            _opened[_id] = value;
+            if (value && _rows is null)
+            {
+                _rows = _makeRows();
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Rows)));
+            }
+        }
+    }
+
+    /// <summary>
+    /// The run's drivers, none until it is unfolded for the first time. WHY: a history of a year has hundreds of them, each with
+    /// a look for its backup, and mostly only the newest run is read.
+    /// </summary>
+    public IReadOnlyList<HistoryRow> Rows => _rows ?? [];
+
+    /// <summary>The whole list, newest run first.</summary>
+    /// <param name="opened">What is unfolded, by the run's ID; the newest run when it says nothing. The runs keep it up to date.</param>
+    internal static List<HistoryRunPanel> From(InstallHistory history, Dictionary<string, bool> opened)
+    {
+        // WHY only when a row asks: the list of the logs is read from the disk.
+        var logs = new Lazy<IReadOnlyList<LogFile>>(AppLogs.OwnLogs);
+        return [.. HistoryRuns.From(history).Select((run, i) => new HistoryRunPanel(run, isNewest: i == 0, opened, Row))];
+
+        HistoryRow Row(HistoryEntry e) => HistoryRow.From(
+            e,
+            Rollback.CanRollBack(history, e) || GpuOptionRun.CanUndo(history, e),
+            RunMarks.Of(e) == RunMark.Failed ? LogFiles.OfRun(logs.Value, e.Time)?.Path : null);
+    }
+
+    private static string TextOf(HistoryRun run, List<HistoryEntry> entries) => run switch
+    {
+        { IsRollback: true } => Strings.Get(entries.All(e => e.Option is not null) ? "History_RunUndo" : "History_RunRollback"),
+        _ when entries.All(e => e.Option is not null) => Strings.Get("History_RunOptions"),
+        _ when entries.Any(e => HistoryRuns.CardVendor(e) is not null) => Strings.Get("History_RunCard"),
+        { Installed: 0, Stopped: true } => Strings.Get("History_RunNothingStopped"),
+        { Installed: 0 } => Strings.Get("History_RunNothing"),
+        _ when run.Installed == run.Planned => Strings.Count("History_RunAll", run.Planned),
+        _ => Strings.Count("History_RunInstalled", run.Planned, run.Installed) + (run.Stopped ? Strings.Get("History_RunStopped") : ""),
+    };
 
     /// <summary>"Today, 18:12", "3 December, 20:40", and with the year when it is another one.</summary>
     private static string WhenOf(DateTimeOffset time)
@@ -70,39 +113,39 @@ public sealed class HistoryHeading : HistoryItem
     }
 }
 
-/// <summary>"and 5 more drivers": a click puts the rest of the run in its place.</summary>
-public sealed class HistoryMore : HistoryItem
+/// <summary>One entry in the History tab.</summary>
+public sealed partial class HistoryRow
 {
-    internal HistoryMore(string runId, IReadOnlyList<HistoryRow> rows, bool allKept)
+    private HistoryRow(HistoryEntry entry)
     {
-        RunId = runId;
-        Rows = rows;
-        Text = Strings.Count(allKept ? "History_Kept" : "History_More", rows.Count);
+        Entry = entry;
     }
 
-    internal string RunId { get; }
-
-    internal IReadOnlyList<HistoryRow> Rows { get; }
-
-    public string Text { get; }
-}
-
-/// <summary>One entry in the History tab.</summary>
-public sealed partial class HistoryRow : HistoryItem
-{
     public required string Name { get; init; }
 
-    /// <summary>"24.40.0.3 -> 24.80.0.2", only when the driver changed.</summary>
-    public required string Versions { get; init; }
+    /// <summary>What the device is and who made the driver; for an option of a graphics card the card.</summary>
+    public required KindLine Line { get; init; }
 
     /// <summary>What there is to say besides "installed".</summary>
     public required string Text { get; init; }
 
-    public required string Details { get; init; }
+    /// <summary>The driver before and after, only when it changed.</summary>
+    public required string Old { get; init; }
+
+    public required string New { get; init; }
+
+    public bool HasVersions => New.Length > 0;
+
+    /// <summary>Both versions in one line, for a narrow window.</summary>
+    public string Versions => $"{Old} -> {New}";
+
+    public required DriverDetails Details { get; init; }
 
     public bool CanRestore { get; init; }
 
     public string RestoreText => Strings.Get(Entry.Option is null ? "History_Restore" : "History_Undo");
+
+    public string RestoreTip => Strings.Get(Entry.Option is null ? "History_RestoreTip" : "History_UndoTip");
 
     public Visibility RestoreVisibility => CanRestore ? Visibility.Visible : Visibility.Collapsed;
 
@@ -113,52 +156,35 @@ public sealed partial class HistoryRow : HistoryItem
 
     public Style Icon => RunMarks.Of(Entry).Icon();
 
-    private HistoryRow(HistoryEntry entry)
-    {
-        Entry = entry;
-    }
-
     internal HistoryEntry Entry { get; }
 
-    /// <summary>The whole list, newest run first.</summary>
-    /// <param name="opened">Runs whose "and 5 more drivers" was clicked.</param>
-    internal static List<HistoryItem> From(InstallHistory history, IReadOnlyCollection<string> opened)
+    /// <summary>Room for the button. WHY also in a row without one: the versions would not stand under each other.</summary>
+    public static double ButtonRoom(bool isNarrow) => isNarrow ? 0 : 106;
+
+    internal static HistoryRow From(HistoryEntry e, bool canRestore, string? logPath)
     {
-        var items = new List<HistoryItem>();
-        var runs = HistoryRuns.From(history);
-        var logs = runs.Any(r => r.Shown.Concat(r.Folded).Any(e => RunMarks.Of(e) == RunMark.Failed)) ? AppLogs.OwnLogs() : [];
-        foreach (var run in runs)
+        string name = NameOf(e);
+        bool changed = e is { Option: null, Addon: null, Result: not (InstallResult.Failed or InstallResult.KeptCurrent) };
+        return new HistoryRow(e)
         {
-            items.Add(new HistoryHeading(run));
-            items.AddRange(run.Shown.Select(Row));
-            var folded = run.Folded.Select(Row).ToList();
-            if (folded.Count == 0 || opened.Contains(run.Id))
-            {
-                items.AddRange(folded);
-            }
-            else
-            {
-                items.Add(new HistoryMore(run.Id, folded, run.Folded.All(e => e.Result == InstallResult.KeptCurrent)));
-            }
-        }
-
-        return items;
-
-        HistoryRow Row(HistoryEntry e) => From(e, Rollback.CanRollBack(history, e) || GpuOptionRun.CanUndo(history, e), RunMarks.Of(e) == RunMark.Failed ? LogFiles.OfRun(logs, e.Time)?.Path : null);
+            Name = name,
+            Line = LineOf(e, name),
+            Text = TextOf(e),
+            Old = changed ? VersionOf(e, e.Old) ?? Strings.Get("Row_None") : "",
+            New = changed ? VersionOf(e, e.New) ?? "?" : "",
+            Details = DetailsOf(e),
+            CanRestore = canRestore,
+            LogPath = logPath,
+        };
     }
 
-    private static HistoryRow From(HistoryEntry e, bool canRestore, string? logPath) => new(e)
-    {
-        Name = NameOf(e),
-        Versions = e.Option is not null ? Strings.Format("Versions_Option", e.DeviceName)
-            : e.Result is InstallResult.Failed or InstallResult.KeptCurrent ? ""
-            : e.Addon is { } addon ? Strings.Format("Versions_Addon", addon)
-            : VersionsOf(e),
-        Text = TextOf(e),
-        Details = DetailsOf(e),
-        CanRestore = canRestore,
-        LogPath = logPath,
-    };
+    private static KindLine LineOf(HistoryEntry e, string name) =>
+        e.Option is not null ? KindLine.Of(Strings.Format("Versions_Option", e.DeviceName))
+        : e is { Addon: { } addon, Result: not (InstallResult.Failed or InstallResult.KeptCurrent) } ? KindLine.Of(Strings.Format("Versions_Addon", addon))
+
+        // WHY the device's own name: the row is called after the kind and the maker already ("Network adapter (Intel)").
+        : HistoryRuns.CardVendor(e) is null && name != e.DeviceName ? KindLine.Of(e.DeviceName)
+        : KindLine.Of(DeviceText.KindOf(e), e.New.Provider ?? (HistoryRuns.CardVendor(e) is { } vendor ? GpuRow.VendorName(vendor) : null));
 
     private static string TextOf(HistoryEntry e)
     {
@@ -195,8 +221,6 @@ public sealed partial class HistoryRow : HistoryItem
         : e.Old.Version is null && Enum.TryParse<DeviceKind>(e.Kind, out var kind) && Enum.IsDefined(kind) && kind != DeviceKind.Other ? DeviceText.KindName(kind, PackageNames.ShortMaker(e.New.Provider))
         : e.DeviceName;
 
-    private static string VersionsOf(HistoryEntry e) => $"{VersionOf(e, e.Old) ?? Strings.Get("Row_None")} -> {VersionOf(e, e.New) ?? "?"}";
-
     /// <summary>The version as the card's maker writes it, as on the Graphics card tab; the details have Windows' version.</summary>
     internal static string? VersionOf(HistoryEntry e, HistoryDriver driver) =>
         HasReleases(e) && driver.Release is { } release ? release
@@ -213,14 +237,75 @@ public sealed partial class HistoryRow : HistoryItem
         return Known(e.Old) && Known(e.New) && e.Old.Release != e.New.Release;
     }
 
-    private static string DetailsOf(HistoryEntry e) => string.Join('\n',
+    private static DriverDetails DetailsOf(HistoryEntry e)
+    {
+        // WHY other titles for a driver that did not go in: "is" would claim that the device has it.
+        bool wentIn = e.Result is not (InstallResult.Failed or InstallResult.KeptCurrent);
+        return new DriverDetails(
+            Strings.Get(wentIn ? "Details_Was" : "Details_Now"),
+            Strings.Get(wentIn ? "Details_Is" : "Details_New"),
+            e.Option is { } option ? [.. option.Values.Select(v => new DetailRow(v.Name, Number(v.Old), Number(v.New)))] : DriverRows(e, wentIn),
+            Facts(e),
+            Note: "",
+            CopyOf(e));
+    }
+
+    private static List<DetailRow> DriverRows(HistoryEntry e, bool wentIn)
+    {
+        string backup = e.BackupFolder is { } folder ? Strings.Get(EngineCalls.Current.HasBackup(folder) ? "Details_BackupSaved" : "Details_BackupDeleted")
+            : e.Result is InstallResult.Installed or InstallResult.RebootRequired && e.Old.InfName is not null && e.IsDriver ? Strings.Get("Details_NoBackup")
+            : "";
+
+        // WHY only for a driver that went in: nobody asks who signed one that was refused, and the log has the reason.
+        string signer = e.Signer is null || !wentIn ? ""
+            : e.Signer == ExpectedSigner.MicrosoftWhql.CommonName ? Strings.Get("Details_SignedWhql")
+            : Strings.Format("Details_SignedBy", e.Signer);
+        List<DetailRow> rows =
+        [
+            new(Strings.Get("Details_Version"), VersionOf(e, e.Old) ?? Strings.Get("Row_None"), VersionOf(e, e.New) ?? "?"),
+            new(Strings.Get("Details_Date"), DeviceText.RowDate(e.Old.Date), DeviceText.RowDate(e.New.Date)),
+            new(Strings.Get("Details_Maker"), e.Old.Provider ?? "", e.New.Provider ?? ""),
+            new(Strings.Get("Details_Signature"), "", signer),
+            new(Strings.Get("Details_Backup"), backup, ""),
+        ];
+        return [.. rows.Where(r => r.Old.Length + r.New.Length > 0)];
+    }
+
+    private static List<DetailFact> Facts(HistoryEntry e)
+    {
+        // WHY also Windows' versions: the row has the ones of the card's maker, and Device Manager shows Windows'.
+        bool same = VersionOf(e, e.Old) == e.Old.Version && VersionOf(e, e.New) == e.New.Version;
+        (string Key, string? Value)[] facts =
+        [
+            ("Details_Device", e.DeviceInstanceId),
+            ("Details_MatchedId", e.MatchedId),
+            ("Details_WindowsVersion", same || e.Option is not null ? null : Change(e.Old.Version, e.New.Version)),
+            ("Details_Inf", Change(e.Old.InfName, e.New.InfName)),
+            ("Details_Option", e.Option?.Option),
+            ("Details_Source", e.Source),
+            ("Details_BackupFolder", e.BackupFolder is { } folder && EngineCalls.Current.HasBackup(folder) ? folder : null),
+            ("Details_RestorePoint", e.RestorePoint?.ToString(CultureInfo.InvariantCulture)),
+            ("Details_Entry", e.Id),
+            ("Details_Message", e.Message),
+        ];
+        return [.. facts.Where(f => !string.IsNullOrEmpty(f.Value)).Select(f => new DetailFact(Strings.Get(f.Key), f.Value!))];
+    }
+
+    private static string Change(string? old, string? @new) => string.Join(" -> ", new[] { old, @new }.Where(v => !string.IsNullOrEmpty(v)).Distinct());
+
+    private static string Number(uint? value) => value?.ToString(CultureInfo.InvariantCulture) ?? Strings.Get("Details_None");
+
+    /// <summary>The entry as plain text, for "Copy all".</summary>
+    private static string CopyOf(HistoryEntry e) => string.Join('\n',
         $"{Strings.Get("Details_Device")}: {e.DeviceInstanceId}",
         $"{Strings.Get("Details_MatchedId")}: {e.MatchedId}",
         Changes(e),
         $"{Strings.Get("Details_Source")}: {e.Source}",
         $"{Strings.Get("Details_Backup")}: {(e.BackupFolder is not { } folder ? Strings.Get(e.Old.InfName is null ? "Details_None" : "Details_NoBackup") : EngineCalls.Current.HasBackup(folder) ? folder : Strings.Get("Details_BackupDeleted"))}",
         $"{Strings.Get("Details_RestorePoint")}: {e.RestorePoint?.ToString(CultureInfo.InvariantCulture) ?? Strings.Get("Details_None")}",
-        $"{Strings.Get("Details_Entry")}: {e.Id}") + (e.Message is { Length: > 0 } message ? $"\n{Strings.Get("Details_Message")}: {message}" : "");
+        $"{Strings.Get("Details_Entry")}: {e.Id}")
+        + (e.Signer is { } signer ? $"\n{Strings.Get("Details_Signature")}: {signer}" : "")
+        + (e.Message is { Length: > 0 } message ? $"\n{Strings.Get("Details_Message")}: {message}" : "");
 
     private static string Changes(HistoryEntry e)
     {
@@ -229,7 +314,6 @@ public sealed partial class HistoryRow : HistoryItem
             return $"{Strings.Get("Details_OldDriver")}: {Driver(e.Old)}\n{Strings.Get("Details_NewDriver")}: {Driver(e.New)}";
         }
 
-        string Number(uint? value) => value?.ToString(CultureInfo.InvariantCulture) ?? Strings.Get("Details_None");
         return string.Join('\n', option.Values.Select(v => $"{v.Name}: {Number(v.Old)} -> {Number(v.New)}").Prepend($"{Strings.Get("Details_Option")}: {option.Option}"));
     }
 

@@ -199,6 +199,16 @@ public static class Program
     /// A crash file in <c>%ProgramData%\Dydus\logs</c>. WHY that folder: the app runs elevated, and an elevated process
     /// must not write into a folder a standard user can change (a planted link would redirect the write).
     /// </summary>
-    internal static void WriteCrashLog(Exception exception) =>
+    internal static void WriteCrashLog(Exception exception)
+    {
+#if DEBUG
+        // WHY: the preview runs without admin rights, so it can't write to that folder.
+        if (!Environment.IsPrivilegedProcess)
+        {
+            File.WriteAllText(Path.Combine(Path.GetTempPath(), "dydus-preview-crash.txt"), exception.ToString());
+            return;
+        }
+#endif
         CrashLog.Write(() => SecureDirectory.Ensure("logs").FullName, exception, "Dydus");
+    }
 }

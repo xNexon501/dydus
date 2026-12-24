@@ -797,7 +797,7 @@ public static class Updater
         message,
         restorePoint?.SequenceNumber,
         addon,
-        Kind: device.Driver is null && PackageNames.KindOf(offer.Candidate) is not DeviceKind.Other and var kind ? kind.ToString() : null);
+        Kind: PackageNames.KindOf(device, offer.Candidate) is not DeviceKind.Other and var kind ? kind.ToString() : null);
 
     private static HistoryDriver DriverOf(Device device) =>
         new(device.Driver?.Version, device.Driver?.Date, device.Driver?.Provider, device.Driver?.InfPath);

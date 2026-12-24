@@ -77,7 +77,13 @@ public sealed partial class LogsPage : Page
     private string? _text;
     private string? _select;
 
-    public LogsPage() => InitializeComponent();
+    public LogsPage()
+    {
+        InitializeComponent();
+
+        // WHY: the lines' colours are the ones of the theme they were written in.
+        ActualThemeChanged += (_, _) => ShowText();
+    }
 
     /// <summary>The next <see cref="Load"/> selects this log (a run's "Show log").</summary>
     internal void Select(string path) => _select = path;
@@ -143,7 +149,7 @@ public sealed partial class LogsPage : Page
         if (LogsList.SelectedItem is not LogRow row)
         {
             ViewTitle.Text = "";
-            ViewText.Text = "";
+            ShowText();
             return;
         }
 
@@ -158,7 +164,7 @@ public sealed partial class LogsPage : Page
         {
             if (shown == _shown)
             {
-                ViewText.Text = "";
+                ShowText();
                 ShowError(Strings.Format("Log_ReadFailed", ex.Message));
             }
 
@@ -171,8 +177,19 @@ public sealed partial class LogsPage : Page
         }
 
         _text = text;
-        ViewText.Text = text;
+        ShowText();
+        ViewScroll.ChangeView(null, 0, null, disableAnimation: true);
         CopyButton.IsEnabled = true;
+    }
+
+    /// <summary>Lays out the selected log line by line; nothing when there is none.</summary>
+    private void ShowText()
+    {
+        ViewText.Blocks.Clear();
+        if (_text is { } text)
+        {
+            LogParagraphs.Add(ViewText, text.TrimEnd().ReplaceLineEndings("\n").Split('\n'));
+        }
     }
 
     private void OnCopyClick(object sender, RoutedEventArgs e)

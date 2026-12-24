@@ -1,20 +1,26 @@
 using System.ComponentModel;
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using Dydus.Core.Drivers;
+using Dydus.Core.Gpu;
 using Dydus.Core.Hardware;
 using Dydus.Core.History;
 using Dydus.Core.Settings;
 using Dydus.Engine;
+using Dydus.Sources.MicrosoftCatalog;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Dydus.App;
 
-/// <summary>One line of the result list: a device (<see cref="DeviceRow"/>), or something with a button of its own (<see cref="ActionRow"/>).</summary>
+/// <summary>
+/// One line of the result list: a device or a graphics card with its driver (<see cref="DriverRow"/>), or something with a
+/// button of its own (<see cref="ActionRow"/>).
+/// </summary>
 public abstract partial class ResultRow
 {
     public required string Name { get; init; }
+
+    public required string Glyph { get; init; }
 
     /// <summary>What the list shows of this row, to see whether a rebuilt list is any different.</summary>
     internal abstract string Signature { get; }
@@ -25,71 +31,25 @@ public abstract partial class ResultRow
 /// <summary>Picks the row's layout by its type.</summary>
 public sealed partial class ResultRowTemplates : DataTemplateSelector
 {
-    public DataTemplate? Device { get; set; }
+    public DataTemplate? Driver { get; set; }
 
     public DataTemplate? Action { get; set; }
 
-    protected override DataTemplate? SelectTemplateCore(object item) => item is ActionRow ? Action : Device;
+    protected override DataTemplate? SelectTemplateCore(object item) => item is ActionRow ? Action : Driver;
 
     protected override DataTemplate? SelectTemplateCore(object item, DependencyObject container) => SelectTemplateCore(item);
 }
 
-/// <summary>A row with a button of its own: a graphics card, Acer's driver pack, Realtek's page. Only a card can be ticked.</summary>
-public sealed partial class ActionRow : ResultRow, INotifyPropertyChanged
+/// <summary>A row with a button of its own: a card that can't be ticked here, Acer's driver pack, Realtek's page.</summary>
+public sealed partial class ActionRow : ResultRow
 {
-    private bool _isSelected;
-
-    /// <summary>The rows of the cards that get this one's driver too: they are ticked and unticked together.</summary>
-    private IReadOnlyList<ActionRow> _partners = [];
-
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    /// <summary>Raised when the user ticks or unticks the row.</summary>
-    internal event EventHandler? SelectionChanged;
-
-    /// <summary>The graphics card this row installs together with the ticked drivers; null for a row without a checkbox.</summary>
-    internal GpuCheck? Card { get; init; }
-
-    public Visibility CheckBoxVisibility => Show(Card is not null);
-
-    public bool IsSelected
-    {
-        get => _isSelected;
-        set
-        {
-            if (_isSelected != value && Card is not null)
-            {
-                _isSelected = value;
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
-                foreach (var partner in _partners)
-                {
-                    partner.IsSelected = value;
-                }
-
-                SelectionChanged?.Invoke(this, EventArgs.Empty);
-            }
-        }
-    }
-
-    internal static void LinkPartners(IReadOnlyList<ActionRow> cards)
-    {
-        foreach (var row in cards)
-        {
-            row._partners = [.. cards.Where(r => r != row && GpuChecker.GoesInWith(row.Card!, r.Card!))];
-        }
-
-        // WHY unticked when one of them is: it was rolled back or failed the last time, and it would get the driver with the other.
-        foreach (var partner in cards.Where(r => !r.IsSelected).SelectMany(r => r._partners).ToList())
-        {
-            partner.IsSelected = false;
-        }
-    }
-
     public string Text { get; init; } = "";
 
     public Visibility TextVisibility => Show(Text.Length > 0);
 
     public string Versions { get; init; } = "";
+
+    public Visibility VersionsVisibility => Show(Versions.Length > 0);
 
     public string Source { get; init; } = "";
 
@@ -107,42 +67,62 @@ public sealed partial class ActionRow : ResultRow, INotifyPropertyChanged
 
     internal Action? Clicked { get; init; }
 
-    internal override string Signature => string.Join('|', Name, Text, Versions, Source, Button, IsMain, Card is not null);
+    internal override string Signature => string.Join('|', Name, Text, Versions, Source, Button, IsMain);
 }
 
-/// <summary>One device in the result list.</summary>
-public sealed partial class DeviceRow : ResultRow, INotifyPropertyChanged
+/// <summary>A device or a graphics card: what it is, the driver it has and the one offered for it.</summary>
+public sealed partial class DriverRow : ResultRow, INotifyPropertyChanged
 {
     private bool _isSelected;
 
     /// <summary>
-    /// Rows that are ticked and unticked together with this one: Windows can only install their driver on all of them at
-    /// once, because they share a hardware ID.
+    /// Rows that are ticked and unticked together with this one: devices that share a hardware ID, so that Windows can only
+    /// install their driver on all of them at once, and graphics cards that one package goes to.
     /// </summary>
-    private IReadOnlyList<DeviceRow> _partners = [];
+    private IReadOnlyList<DriverRow> _partners = [];
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
     /// <summary>Raised when the user ticks or unticks the row.</summary>
     internal event EventHandler? SelectionChanged;
 
-    public required string Versions { get; init; }
+    public KindLine Line { get; init; } = KindLine.Empty;
 
-    public string Source { get; init; } = "";
+    /// <summary>The installed version, or "none".</summary>
+    public string Old { get; init; } = "";
 
-    public Visibility SourceVisibility => Show(Source.Length > 0);
+    public string OldDate { get; init; } = "";
 
-    /// <summary>Quiet second line: the device's own name, or why the row is not ticked.</summary>
+    /// <summary>The offered version; empty when there is no offer.</summary>
+    public string New { get; init; } = "";
+
+    public string NewDate { get; init; } = "";
+
+    public string Size { get; init; } = "";
+
+    /// <summary>The list has a column for offers. WHY of the list and not of the row: the columns must stand in line.</summary>
+    public bool HasNew { get; init; }
+
+    public Visibility OldDateVisibility => Show(OldDate.Length > 0);
+
+    public Visibility NewDateVisibility => Show(NewDate.Length > 0);
+
+    public bool HasVersions => Old.Length + New.Length > 0;
+
+    /// <summary>Everything in the columns as one line, for a narrow window.</summary>
+    public string Versions => string.Join(", ", new[] { New.Length == 0 ? Old : Old.Length == 0 ? New : $"{Old} -> {New}", Size }.Where(t => t.Length > 0));
+
+    /// <summary>A sentence under the kind: why the row is not ticked, what is special about the offer.</summary>
     public string Text { get; init; } = "";
 
     public Visibility TextVisibility => Show(Text.Length > 0);
 
-    /// <summary>Second line in the caution colour: something is wrong.</summary>
+    /// <summary>The same in the caution colour: something is wrong.</summary>
     public string Note { get; init; } = "";
 
     public Visibility NoteVisibility => Show(Note.Length > 0);
 
-    public required string Details { get; init; }
+    public required DriverDetails Details { get; init; }
 
     public bool IsSelectable { get; init; }
 
@@ -157,7 +137,7 @@ public sealed partial class DeviceRow : ResultRow, INotifyPropertyChanged
     public Visibility IgnoreVisibility => Show(Check is not null && IgnoreRule is null);
 
     /// <summary>WHY not for an add-on: a version rule is about the device's driver, and the add-on has versions of its own.</summary>
-    public Visibility IgnoreVersionVisibility => Show(Check is not { MissingAddons.Count: > 0 });
+    public Visibility IgnoreVersionVisibility => Show(Check is { MissingAddons.Count: 0 } && IgnoreRule is null);
 
     public Visibility StopIgnoringVisibility => Show(IgnoreRule is not null);
 
@@ -168,8 +148,14 @@ public sealed partial class DeviceRow : ResultRow, INotifyPropertyChanged
 
     public Visibility CopyIdVisibility => Show(HardwareId is not null);
 
-    /// <summary>The update to install when selected; null for rows without an offer.</summary>
+    /// <summary>The update to install when selected; null for rows without an offer and for graphics cards.</summary>
     internal DeviceUpdateCheck? Check { get; init; }
+
+    /// <summary>The graphics card this row installs together with the ticked drivers; null for the other rows.</summary>
+    internal GpuCheck? Card { get; init; }
+
+    /// <summary>The way to a card's channel and advanced options, on its own tab.</summary>
+    public Visibility CardOptionsVisibility => Show(Card is not null);
 
     public bool IsSelected
     {
@@ -179,7 +165,7 @@ public sealed partial class DeviceRow : ResultRow, INotifyPropertyChanged
             if (_isSelected != value && (IsSelectable || !value))
             {
                 _isSelected = value;
-                OnPropertyChanged();
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
                 foreach (var partner in _partners)
                 {
                     partner.IsSelected = value;
@@ -190,24 +176,36 @@ public sealed partial class DeviceRow : ResultRow, INotifyPropertyChanged
         }
     }
 
-    internal override string Signature => string.Join('|', Name, Text, Note, Versions, Source, Details, IsSelectable);
+    internal override string Signature => string.Join('|', Name, Line, Text, Note, Versions, OldDate, NewDate, Details.Copy, IsSelectable, Card is not null);
 
-    internal static void LinkPartners(IReadOnlyList<DeviceRow> rows)
+    /// <summary>For the rows with a checkbox.</summary>
+    internal static void LinkPartners(IReadOnlyList<DriverRow> rows)
     {
-        List<DeviceUpdateCheck> checks = [.. rows.Select(r => r.Check!)];
+        List<DeviceUpdateCheck> checks = [.. rows.Select(r => r.Check).OfType<DeviceUpdateCheck>()];
         foreach (var row in rows)
         {
-            var together = SharedIds.Together(row.Check!, row.Check!.Best!.MatchedId, checks);
-            row._partners = together.Count == 0 ? [] : [.. rows.Where(r => together.Contains(r.Check!))];
+            if (row.Check is { } check)
+            {
+                var together = SharedIds.Together(check, check.Best!.MatchedId, checks);
+                row._partners = together.Count == 0 ? [] : [.. rows.Where(r => r.Check is { } other && together.Contains(other))];
+            }
+            else
+            {
+                row._partners = [.. rows.Where(r => r != row && r.Card is { } other && GpuChecker.GoesInWith(row.Card!, other))];
+            }
+        }
+
+        // WHY unticked when one of the cards is: it was rolled back or failed the last time, and it would get the driver with the other.
+        foreach (var partner in rows.Where(r => r is { Card: not null, IsSelected: false }).SelectMany(r => r._partners).ToList())
+        {
+            partner.IsSelected = false;
         }
     }
-
-    private void OnPropertyChanged([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 
     /// <param name="blocked">See <see cref="ResultGroups.Blocked"/>.</param>
     /// <param name="failed">The device's entry of the last run when its driver could not be installed then.</param>
     /// <param name="keepSelection">Instance ID to ticked, for rows that were listed before.</param>
-    internal static DeviceRow Create(
+    internal static DriverRow Create(
         DeviceResult result,
         ResultGroup group,
         IReadOnlyDictionary<DeviceUpdateCheck, int> blocked,
@@ -218,10 +216,11 @@ public sealed partial class DeviceRow : ResultRow, INotifyPropertyChanged
         var device = result.Device;
         var section = ResultSections.Classify(result, settings)!.Value;
         var offer = result.Check?.Best;
-        var (name, own) = DeviceText.NameOf(device, offer?.Candidate);
-        string installed = device.Driver is { } driver ? driver.Version ?? "?" : Strings.Get("Row_None");
+        var candidate = offer?.Candidate;
+        var (name, own) = DeviceText.NameOf(device, candidate);
+        var kind = PackageNames.KindOf(device, candidate);
         string? hardwareId = group == ResultGroup.NoDriverFound && device.HardwareIds.Count > 0 ? device.HardwareIds[0] : null;
-        string text = own ?? hardwareId ?? "";
+        string text = "";
         string note = "";
         bool selectable = offer is not null && group is not (ResultGroup.Ignored or ResultGroup.NotInstallable);
         var ignoreRule = group == ResultGroup.Ignored ? settings.IgnoreRuleFor(result.Check!) : null;
@@ -239,12 +238,6 @@ public sealed partial class DeviceRow : ResultRow, INotifyPropertyChanged
         {
             text = Strings.Format("Row_MissingAddon", addons);
         }
-        else if (section == ResultSection.Optional)
-        {
-            // WHY another text then: with the switch in Settings on it is ticked like the others, and only the risk is left to say.
-            text = Strings.Get(ResultSections.SelectedByDefault(section, settings) ? "Row_ManualOnlyWhy" : "Row_ManualOnly");
-        }
-
         else if (result.Check is { ReplacesGeneric: true })
         {
             text = Strings.Get("Row_MakersDriver");
@@ -267,13 +260,26 @@ public sealed partial class DeviceRow : ResultRow, INotifyPropertyChanged
             note = Strings.Format("Row_LastTime", DeviceText.Reason(failed) ?? "");
         }
 
-        // WHY none for an add-on: the driver stays, and next to its version the add-on's date would look like the driver's.
-        string dates = addons is null ? DeviceText.Dates(device.Driver?.Date, offer?.Candidate.Date) : "";
-        var row = new DeviceRow
+        // WHY the source only when it is not Microsoft's: nearly every row has that one, and the details name it. WHY not that a
+        // storage controller is ticked by hand when the switch in Settings is on: it is ticked like the others then.
+        string? more = section == ResultSection.Optional && !ResultSections.SelectedByDefault(section, settings) ? Strings.Get("Row_ManualOnly")
+            : candidate is null || IsMicrosofts(candidate.Source) ? null
+            : Strings.Format("Row_From", candidate.Source);
+        var row = new DriverRow
         {
             Name = name,
-            Versions = offer is null && device.Driver is null ? "" : offer is null || addons is not null ? installed : $"{installed} -> {offer.Candidate.Version}",
-            Source = offer is null ? dates : Join(" | ", dates, offer.Candidate.Source, DeviceText.Size(offer.Candidate.SizeBytes)),
+            Glyph = KindIcons.Of(kind),
+
+            // WHY its own name instead of the kind when it is named by its kind: the same words would stand there twice.
+            Line = own is not null ? KindLine.Of(own, more) : hardwareId is not null ? KindLine.Of(hardwareId) : KindLine.Of(kind, candidate?.Provider ?? device.Driver?.Provider, more),
+            Old = device.Driver is { } driver ? driver.Version ?? "?" : offer is null ? "" : Strings.Get("Row_None"),
+            OldDate = DeviceText.RowDate(device.Driver?.Date),
+
+            // WHY none for an add-on: the driver stays, and next to its version the add-on's would look like the driver's.
+            New = candidate is null || addons is not null ? "" : candidate.Version.ToString(),
+            NewDate = candidate is null || addons is not null ? "" : DeviceText.RowDate(candidate.Date),
+            Size = candidate is null ? "" : DeviceText.Size(candidate.SizeBytes),
+            HasNew = HasOffers(group),
             Text = text,
             Note = note,
             Details = DetailsOf(device, offer, section, result.Error),
@@ -291,12 +297,100 @@ public sealed partial class DeviceRow : ResultRow, INotifyPropertyChanged
         return row;
     }
 
-    private static string DetailsOf(Device device, DriverOffer? offer, ResultSection section, string? error)
+    /// <summary>The row of a graphics card that is installed together with the ticked drivers.</summary>
+    /// <param name="text">See <see cref="Text"/>.</param>
+    /// <param name="note">See <see cref="Note"/>.</param>
+    /// <param name="parts">The other devices its package updates. Null for none.</param>
+    /// <param name="ticked">Whether it starts ticked.</param>
+    internal static DriverRow Create(GpuCheck check, string text, string note, string? parts, bool ticked)
     {
-        var lines = new List<string>();
-        if (section == ResultSection.Optional)
+        var (device, offer) = (check.Gpu.Device, check.Offer!);
+        var (old, @new) = GpuRow.VersionPair(check);
+        string maker = GpuRow.VendorName(offer.Vendor);
+        var row = new DriverRow
         {
-            lines.Add(Strings.Get("Row_ManualOnlyWhy"));
+            Name = GpuRow.NameInList(check.Gpu),
+            Glyph = KindIcons.Of(DeviceKind.Graphics),
+            Line = KindLine.Of(DeviceKind.Graphics, maker),
+            Old = old,
+            OldDate = DeviceText.RowDate(device.Driver?.Date),
+            New = @new,
+            NewDate = DeviceText.RowDate(offer.Date),
+            Size = DeviceText.Size(offer.SizeBytes),
+            HasNew = true,
+            Text = text,
+            Note = note,
+            Details = DetailsOf(check, old, @new, maker, parts),
+            IsSelectable = true,
+            Card = check,
+        };
+        row._isSelected = ticked;
+        return row;
+    }
+
+    /// <summary>The groups whose rows have a driver that could be installed.</summary>
+    internal static bool HasOffers(ResultGroup group) =>
+        group is ResultGroup.MissingDriver or ResultGroup.Updates or ResultGroup.MissingAddon or ResultGroup.NotInstallable or ResultGroup.Ignored;
+
+    private static bool IsMicrosofts(string source) =>
+        source is DriverCandidate.WindowsUpdateSourceName or MicrosoftUpdateCatalogSource.SourceName;
+
+    private static DriverDetails DetailsOf(Device device, DriverOffer? offer, ResultSection section, string? error)
+    {
+        var (driver, candidate) = (device.Driver, offer?.Candidate);
+        string note = section == ResultSection.Optional ? Strings.Get("Row_ManualOnlyWhy") : "";
+        string? matched = offer?.MatchedId ?? driver?.MatchingDeviceId;
+        List<DetailRow> rows = driver is null && candidate is null ? [] :
+        [
+            new(Strings.Get("Details_Version"), driver is null ? Strings.Get("Row_None") : driver.Version ?? "?", candidate?.Version.ToString() ?? ""),
+            new(Strings.Get("Details_Date"), DeviceText.RowDate(driver?.Date), DeviceText.RowDate(candidate?.Date)),
+            new(Strings.Get("Details_Maker"), driver?.Provider ?? "", candidate?.Provider ?? ""),
+            new(Strings.Get("Details_From"), "", Join(", ", candidate?.Source, DeviceText.Size(candidate?.SizeBytes))),
+        ];
+        return new DriverDetails(
+            Strings.Get("Details_Now"),
+            Strings.Get("Details_New"),
+            [.. rows.Where(r => r.Old.Length + r.New.Length > 0)],
+            Facts(
+                ("Details_Device", device.InstanceId),
+                ("Details_Class", device.ClassDescription ?? device.ClassName),
+                ("Details_MatchedId", matched),
+                ("Details_Inf", driver?.InfPath),
+                ("Details_Package", candidate?.Title),
+                ("Details_Update", candidate?.Id),
+                ("Row_CheckError", error)),
+            note,
+            CopyOf(device, offer, note, error));
+    }
+
+    private static DriverDetails DetailsOf(GpuCheck check, string old, string @new, string maker, string? parts)
+    {
+        var (driver, offer) = (check.Gpu.Device.Driver, check.Offer!);
+        List<DetailRow> rows =
+        [
+            new(Strings.Get("Details_Version"), old, @new),
+            new(Strings.Get("Details_Date"), DeviceText.RowDate(driver?.Date), DeviceText.RowDate(offer.Date)),
+            new(Strings.Get("Details_Maker"), driver?.Provider ?? "", maker),
+            new(Strings.Get("Details_From"), "", Join(", ", offer.DownloadFrom, DeviceText.Size(offer.SizeBytes))),
+        ];
+        var facts = Facts(
+            ("Details_Device", check.Gpu.Device.InstanceId),
+            ("Details_WindowsVersion", driver?.Version),
+            ("Details_Inf", driver?.InfPath),
+            ("Details_Package", offer.Name));
+        string copy = string.Join('\n', rows.Select(r => $"{r.Label}: {Join(" -> ", r.Old, r.New)}").Concat(facts.Select(f => $"{f.Label}: {f.Value}")).Prepend(check.Gpu.Device.DisplayName));
+        return new DriverDetails(Strings.Get("Details_Now"), Strings.Get("Details_New"), rows, facts, parts ?? "", copy);
+    }
+
+    private static List<DetailFact> Facts(params (string Key, string? Value)[] facts) =>
+        [.. facts.Where(f => !string.IsNullOrEmpty(f.Value)).Select(f => new DetailFact(Strings.Get(f.Key), f.Value!))];
+
+    private static string CopyOf(Device device, DriverOffer? offer, string note, string? error)
+    {
+        var lines = new List<string> { device.DisplayName };
+        if (note.Length > 0)
+        {
+            lines.Add(note);
         }
 
         lines.Add($"{Strings.Get("Details_Device")}: {device.InstanceId}");
@@ -329,8 +423,11 @@ public sealed partial class DeviceRow : ResultRow, INotifyPropertyChanged
 /// <param name="note">A sentence under the title. Empty for none.</param>
 /// <param name="rows">The rows, in display order.</param>
 /// <param name="folded">Starts folded: it needs no action.</param>
-public sealed partial class ResultListGroup(string title, string note, IReadOnlyList<ResultRow> rows, bool folded)
+/// <param name="hasNew">Its rows have an offer, so the columns get their titles.</param>
+public sealed partial class ResultListGroup(string title, string note, IReadOnlyList<ResultRow> rows, bool folded, bool hasNew)
 {
+    public bool HasNew => hasNew;
+
     public string Title { get; } = title;
 
     public string Count => rows.Count.ToString(CultureInfo.CurrentCulture);

@@ -58,9 +58,9 @@ public sealed record HistoryOption(string Option, IReadOnlyList<HistoryValue> Va
 /// written before it existed.
 /// </param>
 /// <param name="Kind">
-/// The <see cref="Hardware.DeviceKind"/> of the package, only for a device that had no driver: such a device only has its
-/// bus's name ("Network Controller"). WHY text and not the enum: a kind added later must not make the file unreadable for
-/// an older version. Missing in files written before it existed.
+/// The <see cref="Hardware.DeviceKind"/> of the device. A device that had no driver is named by it, as it only has its bus's
+/// name ("Network Controller"). WHY text and not the enum: a kind added later must not make the file unreadable for an older
+/// version. Missing when it says nothing, and in older files for every device that had a driver.
 /// </param>
 /// <param name="RestartNeeded">
 /// True when an add-on that was installed works only after a restart, but <paramref name="Result"/> can't say it: another

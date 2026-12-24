@@ -23,6 +23,9 @@ public sealed partial class GpuPage : Page
     /// </summary>
     private const double WideFooter = 660;
 
+    /// <summary>The width of the check's title and buttons in the middle of the page.</summary>
+    private const double CheckWidth = 520;
+
     private readonly ObservableCollection<UpdateItem> _runItems = [];
     private IReadOnlyList<GpuRow> _rows = [];
     private CancellationTokenSource? _checkCancel;
@@ -43,7 +46,7 @@ public sealed partial class GpuPage : Page
     public GpuPage()
     {
         InitializeComponent();
-        RunList.ItemsSource = _runItems;
+        RunList.Show(_runItems);
         _runTimer = DispatcherQueue.CreateTimer();
         _runTimer.Interval = RunText.Tick;
         _runTimer.Tick += (_, _) => ShowRun();
@@ -188,6 +191,7 @@ public sealed partial class GpuPage : Page
         else
         {
             CancelCheckButton.IsEnabled = true;
+            ShowCheckLog(open: false);
             Show(CheckingPanel);
             ScreenFocus.Move(this, CancelCheckButton);
         }
@@ -431,7 +435,7 @@ public sealed partial class GpuPage : Page
         StartRunView(
             Strings.Format("Gpu_RunTitle", check.Offer!.Name),
             "",
-            [new UpdateItem { Name = GpuRow.CardName(check.Gpu), Versions = GpuRow.VersionsOf(check), Status = Strings.Get("Item_Queued") }]);
+            [UpdateItem.From(check)]);
         var runLog = new RunLog(LogKind.GraphicsUpdate, DateTimeOffset.UtcNow);
         RunLogView.Attach(runLog);
         runLog.Line($"Planned: {LogLines.Planned(card)}");
@@ -587,7 +591,11 @@ public sealed partial class GpuPage : Page
             IsRunning = false;
             Changed?.Invoke(this, EventArgs.Empty);
             ShowError(ex.Message);
-            _runItems[0].IsBusy = false;
+            foreach (var item in _runItems)
+            {
+                item.Stop();
+            }
+
             RunTitle.Text = Strings.Get(failedTitle);
             RunStatus.Text = "";
             if (!_restorePointSettled)
@@ -676,6 +684,7 @@ public sealed partial class GpuPage : Page
         RestartButton.Visibility = Visibility.Collapsed;
         DoneButton.Visibility = Visibility.Collapsed;
         RecheckButton.Visibility = Visibility.Collapsed;
+        ShowRunLog(open: false);
         Show(RunPanel);
         ScreenFocus.Move(this, StopButton);
     }
@@ -751,29 +760,32 @@ public sealed partial class GpuPage : Page
         switch (e)
         {
             case DownloadStarted:
-                card.Busy(Strings.Get("Item_Downloading"));
+                card.Busy("Downloading");
                 break;
             case DownloadProgressed p:
                 card.Downloading(p.Progress);
                 break;
             case CatalogBusyWait q:
                 // WHY no bar: nothing happens to it until then.
-                card.Wait(RunText.CatalogWait(q.Wait));
+                card.Wait("Catalog", RunText.CatalogUntil(q.Wait));
                 break;
             case DownloadFinished:
-                card.Wait(Strings.Get("Item_Downloaded"));
+                card.Wait("Downloaded");
                 break;
             case PackageVerified:
-                card.Wait(Strings.Get("Item_Ready"));
+                card.Wait("Ready");
+                break;
+            case NotGoingIn when _waitingOptions.Count > 0:
+                card.NotChanged();
                 break;
             case NotGoingIn:
-                card.Wait(Strings.Get(_waitingOptions.Count > 0 ? "Option_NotChanged" : "Item_NotGoingIn"));
+                card.Skip();
                 break;
             case VerifyStarted:
-                card.Busy(Strings.Get("Item_Verifying"));
+                card.Busy("Checking", "Signature");
                 break;
             case GpuPackageExtracting:
-                card.Busy(Strings.Get("Gpu_Extracting"));
+                card.Busy("Unpacking");
                 break;
             case GpuPartSkipped s:
                 RunNotes.Text = (RunNotes.Text.Length > 0 ? RunNotes.Text + "\n" : "") + Strings.Format("Gpu_PartSkipped", s.Device.DisplayName, s.Reason);
@@ -791,10 +803,10 @@ public sealed partial class GpuPage : Page
             case GpuAppInstallStarted:
                 // WHY both: after a driver install it has no row that waits for it.
                 RunStatus.Text = Strings.Get("Update_AmdSoftware");
-                _waitingOptions.GetValueOrDefault(GpuOption.AmdSoftware)?.Busy(Strings.Get("Item_InstallingApp"));
+                _waitingOptions.GetValueOrDefault(GpuOption.AmdSoftware)?.Busy("Installing");
                 break;
             case GpuOptionNote n when _waitingOptions.Remove(n.Option, out var noted):
-                noted.Status = Strings.Get("Option_Applied");
+                noted.Applied();
                 break;
             case EntryRecorded { Entry.Option: not null } r:
                 ShowOption(r.Entry);
@@ -807,11 +819,7 @@ public sealed partial class GpuPage : Page
                 else
                 {
                     // The card's HDMI audio device (AMD) and the PC's other cards that got the driver too get their own entries.
-                    var part = new UpdateItem
-                    {
-                        Name = r.Entry.DeviceName,
-                        Versions = $"{r.Entry.Old.Version ?? Strings.Get("Row_None")} -> {r.Entry.New.Version ?? "?"}",
-                    };
+                    var part = UpdateItem.From(r.Entry);
                     part.Done(r.Entry);
                     _runItems.Add(part);
                 }
@@ -929,6 +937,47 @@ public sealed partial class GpuPage : Page
         WarningBar.IsOpen = true;
     }
 
+    private void OnCheckLogClick(object sender, RoutedEventArgs e) => ShowCheckLog(!CheckLog.IsOpen);
+
+    private void OnRunLogClick(object sender, RoutedEventArgs e) => ShowRunLog(!RunLogView.IsOpen);
+
+    /// <summary>Opens the check's log below the title and the buttons, or puts those back into the middle of the page.</summary>
+    private void ShowCheckLog(bool open)
+    {
+        CheckTitle.HorizontalAlignment = CheckStatus.HorizontalAlignment = open ? HorizontalAlignment.Left : HorizontalAlignment.Center;
+
+        // WHY across both columns in the middle of the page: the space between them would push the title to the left.
+        Grid.SetColumnSpan(CheckTitle, open ? 1 : 2);
+        CheckHead.MaxWidth = open ? CheckLog.MaxWidth : CheckWidth;
+        Grid.SetRow(CheckHead, open ? 0 : 1);
+        Grid.SetRow(CheckButtons, open ? 0 : 2);
+        Grid.SetColumn(CheckButtons, open ? 1 : 0);
+        Grid.SetColumnSpan(CheckButtons, open ? 1 : 2);
+        CheckButtons.HorizontalAlignment = open ? HorizontalAlignment.Right : HorizontalAlignment.Center;
+        ShowLog(CheckLog, CheckLogButton, open);
+    }
+
+    /// <summary>Opens the run's log in the place of its list, or shows the list again.</summary>
+    private void ShowRunLog(bool open)
+    {
+        RunScroll.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+        ShowLog(RunLogView, RunLogButton, open);
+    }
+
+    private static void ShowLog(LogView log, Button button, bool open)
+    {
+        if (open)
+        {
+            log.Open();
+        }
+        else
+        {
+            log.Close();
+        }
+
+        button.Content = Strings.Get(open ? "Log_HideLive" : "Log_ShowLive");
+    }
+
     private void Show(FrameworkElement panel)
     {
         foreach (var p in (FrameworkElement[])[StartPanel, CheckingPanel, ResultsPanel, RunPanel])
@@ -938,7 +987,7 @@ public sealed partial class GpuPage : Page
 
         if (panel != CheckingPanel)
         {
-            // WHY: a scan's log goes on growing after it, and a hidden view must not rebuild its text for every line.
+            // WHY: a scan's log goes on growing after it, and nobody can look at it here any more.
             CheckLog.Detach();
         }
     }

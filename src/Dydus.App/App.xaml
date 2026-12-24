@@ -8,6 +8,29 @@
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
+            <!-- The window is darker (lighter in the light theme: greyer) than Windows' own apps, and only the lists on it are light
+                 and let the wallpaper's colour through. WHY: the eye goes to the list, not to an even grey page. -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="WindowShadeBrush" Color="#59000000" />
+                    <SolidColorBrush x:Key="PanelBrush" Color="#14FFFFFF" />
+                    <SolidColorBrush x:Key="PanelLineBrush" Color="#14FFFFFF" />
+                    <SolidColorBrush x:Key="PanelInsetBrush" Color="#2B000000" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="WindowShadeBrush" Color="#0A000000" />
+                    <SolidColorBrush x:Key="PanelBrush" Color="#C8FFFFFF" />
+                    <SolidColorBrush x:Key="PanelLineBrush" Color="#12000000" />
+                    <SolidColorBrush x:Key="PanelInsetBrush" Color="#08000000" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="WindowShadeBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="PanelBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="PanelLineBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="PanelInsetBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
             <!-- One frame for every page: the content is at most this wide and centered, like in Windows 11 Settings.
                  WHY a limit: on a wide window rows stretched to the edges put a name and its versions or buttons too
                  far apart to read as one row. Scroll areas and the bottom bar go from edge to edge; only what is in
@@ -23,8 +46,61 @@
             <Style x:Key="PageBar" TargetType="Border">
                 <Setter Property="Padding" Value="32,12" />
                 <Setter Property="BorderThickness" Value="0,1,0,0" />
-                <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
-                <Setter Property="Background" Value="{ThemeResource LayerFillColorDefaultBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource PanelLineBrush}" />
+            </Style>
+
+            <!-- A list: one panel with thin lines between its rows. WHY not a box per row: with a frame around each of them the
+                 frames were what one saw first. -->
+            <Style x:Key="Panel" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource PanelBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource PanelLineBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="{StaticResource OverlayCornerRadius}" />
+            </Style>
+            <Style x:Key="PanelRow" TargetType="Border">
+                <Setter Property="BorderBrush" Value="{ThemeResource PanelLineBrush}" />
+                <Setter Property="BorderThickness" Value="0,1,0,0" />
+            </Style>
+            <!-- A row that unfolds. Its header has no frame of its own: see PanelExpanders.xaml, which a page with such rows merges. -->
+            <Style x:Key="PanelExpander" TargetType="Expander">
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="Background" Value="{ThemeResource PanelInsetBrush}" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="CornerRadius" Value="0" />
+            </Style>
+            <Style x:Key="ColumnTitle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+            <Style x:Key="QuietText" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Style>
+            <Style x:Key="OldVersion" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Setter Property="TextWrapping" Value="NoWrap" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            </Style>
+            <Style x:Key="NewVersion" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+                <Setter Property="TextWrapping" Value="NoWrap" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            </Style>
+            <Style x:Key="KindIcon" TargetType="FontIcon">
+                <Setter Property="FontSize" Value="20" />
+                <Setter Property="Width" Value="24" />
+                <Setter Property="Margin" Value="0,0,14,0" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Style>
+            <!-- In the unfolded details, set from code. -->
+            <Style x:Key="DetailLabel" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Style>
+            <Style x:Key="DetailValue" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+                <Setter Property="IsTextSelectionEnabled" Value="True" />
+            </Style>
+            <Style x:Key="DetailStrong" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+                <Setter Property="IsTextSelectionEnabled" Value="True" />
             </Style>
 
             <!-- How a driver of an update run ended. WHY whole styles and not brushes picked in code: a brush taken in
@@ -50,7 +126,7 @@
                 <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
             </Style>
             <Style x:Key="RunIconCard" TargetType="FontIcon" BasedOn="{StaticResource RunIconNone}">
-                <Setter Property="Glyph" Value="&#xE7F4;" />
+                <Setter Property="Glyph" Value="&#xF211;" />
                 <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
             </Style>
         </ResourceDictionary>

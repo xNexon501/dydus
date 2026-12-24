@@ -170,7 +170,7 @@ public sealed partial class DriversPage
             AppLogs.SaveFailure(runLog, ex.Message, run);
             foreach (var item in _items)
             {
-                item.IsBusy = false;
+                item.Stop();
             }
 
             ShowRunError(ex.Message);
@@ -265,7 +265,7 @@ public sealed partial class DriversPage
         }
 
         // WHY this height: it ends in the middle of the sixth driver, so it shows that the list goes on.
-        content.Children.Add(Text(SelectedText(items, [.. cards.Select(c => c.Check)])));
+        content.Children.Add(Text(DownloadText(items, [.. cards.Select(c => c.Check)])));
         content.Children.Add(new ScrollViewer { Content = list, MaxHeight = 246, Padding = new Thickness(0, 0, 16, 0) });
         content.Children.Add(Text(Strings.Get("Confirm_Body")));
         if (items.Any(i => i.ManualOnly))
@@ -315,8 +315,9 @@ public sealed partial class DriversPage
             _items.Add(UpdateItem.From(card.Check));
         }
 
-        UpdateList.ItemsSource = _items;
+        UpdateList.Show(_items);
         UpdateList.Visibility = Visibility.Visible;
+        ShowUpdateLog(false);
         SummaryList.Visibility = Visibility.Collapsed;
         RestorePointText.Text = "";
         _restorePointSettled = false;
@@ -360,41 +361,41 @@ public sealed partial class DriversPage
         switch (e)
         {
             case DownloadStarted d:
-                _items[d.Index].Busy(Strings.Get("Item_Downloading"));
+                _items[d.Index].Busy("Downloading");
                 break;
             case DownloadProgressed p:
                 _items[p.Index].Downloading(p.Progress);
                 break;
             case DownloadFinished f:
-                _items[f.Index].Wait(Strings.Get("Item_Downloaded"));
+                _items[f.Index].Wait("Downloaded");
                 break;
             case DownloadJoined j:
-                _items[j.Index].Wait(Strings.Get("Item_SameFile"));
+                _items[j.Index].Wait("SameFile");
                 break;
             case NotGoingIn n:
-                _items[n.Index].Wait(Strings.Get("Item_NotGoingIn"));
+                _items[n.Index].Skip();
                 break;
             case CopyStarted c:
-                _items[c.Index].Busy(Strings.Get("Item_Copying"));
+                _items[c.Index].Busy("Copying", "FromFolder");
                 break;
             case CopyFinished c:
-                _items[c.Index].Wait(Strings.Get("Item_Copied"));
+                _items[c.Index].Wait("Copied");
                 break;
             case VerifyStarted v:
-                _items[v.Index].Busy(Strings.Get("Item_Verifying"));
+                _items[v.Index].Busy("Checking", "Signature");
                 break;
             case PackageVerified v:
-                _items[v.Index].Wait(Strings.Get("Item_Ready"));
+                _items[v.Index].Wait("Ready");
                 break;
             case GpuPackageExtracting x when CardRow(x.Device) is { } card:
-                _items[card].Busy(Strings.Get("Gpu_Extracting"));
+                _items[card].Busy("Unpacking");
                 break;
             case WaitingForDownloads w:
-                _items[w.Index].Wait(Strings.Get("Item_WaitingForDownloads"));
+                _items[w.Index].WaitBecause("OtherDownloads", Strings.Get("Item_WaitingForDownloads"));
                 break;
             case CatalogBusyWait q:
                 // WHY no bar: nothing happens to it until then.
-                _items[q.Index].Wait(RunText.CatalogWait(q.Wait));
+                _items[q.Index].Wait("Catalog", RunText.CatalogUntil(q.Wait));
                 break;
             case InstallStarted s:
                 BringIntoView(s.Index);
@@ -405,7 +406,7 @@ public sealed partial class DriversPage
             case WaitingForDevices w:
                 foreach (int row in w.Indices)
                 {
-                    _items[row].Wait(Strings.Get("Item_WaitingForDevice"));
+                    _items[row].Wait("Device");
                 }
 
                 break;
@@ -444,8 +445,24 @@ public sealed partial class DriversPage
 
     private int? CardRow(Device device) => _cardRows.TryGetValue(device.InstanceId, out int row) ? row : null;
 
-    private void BringIntoView(int index) =>
-        (UpdateList.ContainerFromIndex(index) as FrameworkElement)?.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.5 });
+    private void BringIntoView(int index) => UpdateList.BringIntoView(index);
+
+    private void OnUpdateLogClick(object sender, RoutedEventArgs e) => ShowUpdateLog(!UpdateLog.IsOpen);
+
+    /// <summary>The run's log in place of its list, or the list again.</summary>
+    private void ShowUpdateLog(bool show)
+    {
+        UpdateScroll.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+        UpdateLogButton.Content = Strings.Get(show ? "Log_HideLive" : "Log_ShowLive");
+        if (show)
+        {
+            UpdateLog.Open();
+        }
+        else
+        {
+            UpdateLog.Close();
+        }
+    }
 
     /// <summary>
     /// After a run: what failed first, then what needs a look, then the graphics card that still waits, then what is in.
@@ -485,13 +502,16 @@ public sealed partial class DriversPage
             var card = WaitingCard(c!, null);
             return new SummaryRow(RunMark.Card, card.Name, Strings.Format("Summary_CardWaits", c!.Offer!.Version)) { Button = card.Button, IsMain = card.IsMain, Clicked = card.Clicked };
         });
-        SummaryTop.ItemsSource = rows.Where(r => r.Mark == RunMark.Failed)
-            .Concat(rows.Where(r => r.Mark == RunMark.Problem))
-            .Concat(cards)
-            .Concat(rows.Where(r => r.Mark == RunMark.Unchanged))
-            .ToList();
+        List<SummaryRow> top = [.. rows.Where(r => r.Mark == RunMark.Failed), .. rows.Where(r => r.Mark == RunMark.Problem), .. cards, .. rows.Where(r => r.Mark == RunMark.Unchanged)];
+        if (top.Count > 0)
+        {
+            top[0].Line = default;
+        }
+
+        SummaryTop.ItemsSource = top;
+        SummaryTopPanel.Visibility = top.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         SummaryInstalled.ItemsSource = installed;
-        SummaryInstalledTitle.Visibility = installed.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SummaryInstalledPanel.Visibility = installed.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         SummaryInstalledCount.Text = installed.Count.ToString(CultureInfo.CurrentCulture);
     }
 

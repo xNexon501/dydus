@@ -9,7 +9,10 @@
          a margin on each part and not around them: an idle tool then takes no room at all. -->
     <StackPanel>
         <!-- The last run's log, line by line, shown once a run starts. -->
-        <local:LiveLog x:Name="LogView" Visibility="Collapsed" Margin="0,0,0,12" />
+        <Expander x:Name="LogFold" x:Uid="Check_Details" Visibility="Collapsed" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,0,0,12" Padding="0"
+                  Expanding="OnLogExpanding" Collapsed="OnLogCollapsed">
+            <local:LogView x:Name="Log" Visibility="Collapsed" Height="260" />
+        </Expander>
         <StackPanel x:Name="BusyPanel" Spacing="8" Visibility="Collapsed" Margin="0,0,0,12">
             <Grid ColumnSpacing="12">
                 <Grid.ColumnDefinitions>
