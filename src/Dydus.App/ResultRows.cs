@@ -267,11 +267,13 @@ public sealed partial class DeviceRow : ResultRow, INotifyPropertyChanged
             note = Strings.Format("Row_LastTime", DeviceText.Reason(failed) ?? "");
         }
 
+        // WHY none for an add-on: the driver stays, and next to its version the add-on's date would look like the driver's.
+        string dates = addons is null ? DeviceText.Dates(device.Driver?.Date, offer?.Candidate.Date) : "";
         var row = new DeviceRow
         {
             Name = name,
             Versions = offer is null && device.Driver is null ? "" : offer is null || addons is not null ? installed : $"{installed} -> {offer.Candidate.Version}",
-            Source = offer is null ? "" : Join(" | ", offer.Candidate.Source, DeviceText.Size(offer.Candidate.SizeBytes)),
+            Source = offer is null ? dates : Join(" | ", dates, offer.Candidate.Source, DeviceText.Size(offer.Candidate.SizeBytes)),
             Text = text,
             Note = note,
             Details = DetailsOf(device, offer, section, result.Error),

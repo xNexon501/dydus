@@ -247,6 +247,9 @@ public sealed partial class GpuRow : INotifyPropertyChanged
             : "";
     }
 
+    /// <summary>For a card that waits in the list of the other drivers. WHY not on its own tab: that says the new driver's date in a sentence.</summary>
+    internal static string DatesAndSourceOf(GpuCheck check) => Join(DeviceText.Dates(check.Gpu.Device.Driver?.Date, check.Offer?.Date), SourceOf(check));
+
     /// <summary>Windows reports that the card does not work.</summary>
     internal static bool HasProblem(Device device) => ProblemCodes.MeansNotWorking(device.ProblemCode);
 

@@ -19,6 +19,12 @@ internal static class DeviceText
     private const int FirstRealYear = 2000;
 
     /// <summary>
+    /// The date Windows' own drivers have, whatever their version, so that Windows prefers any other driver. WHY not shown in a
+    /// row: it makes a current driver look twenty years old.
+    /// </summary>
+    private static readonly DateOnly _windowsOwnDate = new(2006, 6, 21);
+
+    /// <summary>
     /// What to call a device, and its own name when that is another one. WHY: without a driver a device has only its bus's
     /// name ("Network Controller", "SM Bus Controller"); the driver offered for it says what it is.
     /// </summary>
@@ -77,6 +83,14 @@ internal static class DeviceText
 
     public static string Date(DateOnly? date) =>
         date is { Year: >= FirstRealYear } real ? real.ToString("d", CultureInfo.CurrentCulture) : Strings.Get("Row_NoDate");
+
+    /// <summary>
+    /// The dates of the driver a device has and of the one offered for it, as "old -> new"; only one of them when the other is
+    /// missing or says nothing. Empty for neither.
+    /// </summary>
+    public static string Dates(DateOnly? installed, DateOnly? offered) => string.Join(" -> ", new[] { installed, offered }
+        .Where(d => d is { Year: >= FirstRealYear } && d != _windowsOwnDate)
+        .Select(Date));
 
     /// <summary>In MB, with one decimal below 10. Empty when the source doesn't say.</summary>
     public static string Size(long? bytes) =>

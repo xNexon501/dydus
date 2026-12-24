@@ -270,7 +270,7 @@ public static class Rollback
         }
 
         OldBackups.Delete(history.Current);
-        return new RollbackOutcome(rollback, attempt.RebootRequired) 
+        return new RollbackOutcome(rollback, attempt.RebootRequired)
         {
             Warning = result == InstallResult.RolledBack ? attempt.Error : null,
             WindowsLog = result != InstallResult.RolledBack && windowsLog() is { Length: > 0 } said ? said : null,

@@ -423,7 +423,7 @@ public sealed partial class DriversPage
                 : failed is not null ? Strings.Format("Row_LastTime", DeviceText.Reason(failed) ?? "")
                 : check.State == GpuUpdateState.NotInstalled ? Strings.Get("Card_Missing") : "",
             Versions = GpuRow.VersionsOf(check),
-            Source = GpuRow.SourceOf(check),
+            Source = GpuRow.DatesAndSourceOf(check),
             Button = Strings.Get("Card_Options"),
             Tip = tip,
             Card = check,
@@ -444,7 +444,7 @@ public sealed partial class DriversPage
             Name = GpuRow.CardName(check.Gpu),
             Text = Strings.Get(running ? "Card_Running" : nothing ? "Card_Missing" : "Card_Update"),
             Versions = GpuRow.VersionsOf(check),
-            Source = GpuRow.SourceOf(check),
+            Source = GpuRow.DatesAndSourceOf(check),
             Button = Strings.Get(running ? "Card_Open" : "Card_Install"),
             IsMain = !running,
             Tip = tip,
