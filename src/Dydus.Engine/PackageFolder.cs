@@ -7,8 +7,8 @@ using Dydus.Windows.Trust;
 namespace Dydus.Engine;
 
 /// <summary>
-/// The drive gave back other data than it got (<see cref="PackageFolder.ReadBack"/>). WHY its own type: it is no reason to try again,
-/// but to use another drive, and the app says so in the user's language.
+/// The drive gave back other data than it got (<see cref="PackageFolder.ReadBack"/>). WHY its own type: the user has to know that it is
+/// about the drive, so the app says it in their language.
 /// </summary>
 public sealed class DriveReadBackException(string file)
     : IOException($"{file} reads back differently than it was written; the drive may be damaged, use another one");

@@ -352,7 +352,7 @@ public sealed partial class ToolsPage
             MarkDone(OfflineStep2);
         }
 
-        // WHY before everything else: what did get through may be bad tomorrow, so the next step is another drive.
+        // WHY before everything else: it is the one thing here that the user has to do something about.
         if (outcome.Entries.Any(e => e.Result == OfflineSaveResult.BadDrive))
         {
             ShowOfflineResult(InfoBarSeverity.Error, Strings.Get("Drive_BadTitle"), Strings.Get("Drive_Bad"));
