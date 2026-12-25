@@ -33,7 +33,7 @@ internal static class ExtractionPath
             return null;
         }
 
-        string full = Path.GetFullPath(Path.Combine(root, Path.Combine(parts)));
+        string full = Path.GetFullPath(Path.Combine([root, .. parts]));
         if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase) || full.Length >= 260)
         {
             reason = $"file name leaves the package folder or is too long: '{nameInArchive}'";
