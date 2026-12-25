@@ -371,7 +371,7 @@ public class UpdateCheckerTests
         var found = new UpdateChecker.Findings();
 
         Assert.Equal(SourceProblem.ServerError, found.Fail("Dell", new SourceException("Dell answered 503") { Status = System.Net.HttpStatusCode.ServiceUnavailable }, log.Add));
-        Assert.Equal(new SourceFailure("Dell", SourceProblem.ServerError) { Technical = "SourceException: Dell answered 503" }, found.Failure);
+        Assert.Equal(new SourceFailure("Dell", SourceProblem.ServerError) { Technical = "Dell answered 503" }, found.Failure);
         Assert.Equal(["Dell failed: Dell answered 503"], found.Notes);
         Assert.Empty(log);
 

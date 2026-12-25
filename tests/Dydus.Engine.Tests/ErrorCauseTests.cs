@@ -60,10 +60,10 @@ public class ErrorCauseTests
         var error = new SourceException("Dell failed", new HttpRequestException("No such host is known.", new Win32Exception(11001, "No such host is known.")));
 
         Assert.Equal(
-            "SourceException: Dell failed\nHttpRequestException: No such host is known.\nWin32Exception (11001, 0x00002AF9): No such host is known.",
+            "Dell failed\nHttpRequestException: No such host is known.\nWin32Exception (11001, 0x00002AF9): No such host is known.",
             ErrorDetails.Of(error));
         Assert.Equal("IOException (0x80070070): text from Windows", ErrorDetails.Of(Io(112)));
-        Assert.Equal("SourceException: list: broken", ErrorDetails.Of(new SourceException("list: broken", new InvalidDataException("broken"))));
+        Assert.Equal("list: broken", ErrorDetails.Of(new SourceException("list: broken", new InvalidDataException("broken"))));
     }
 
     [Fact]

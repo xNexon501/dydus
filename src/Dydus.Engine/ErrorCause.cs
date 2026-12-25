@@ -142,12 +142,15 @@ public static partial class ErrorDetails
                 continue;
             }
 
-            text.Append(text.Length == 0 ? "" : "\n").Append(e.GetType().Name).Append(Code(e)).Append(": ").Append(e.Message.Trim());
+            text.Append(text.Length == 0 ? "" : "\n").Append(NameOf(e)).Append(e.Message.Trim());
             last = e.Message;
         }
 
         return WithoutUser(text.ToString());
     }
+
+    /// <summary>WHY none for our own kinds of errors: nobody finds anything about a "SourceException", and the message says it all.</summary>
+    private static string NameOf(Exception e) => e.GetType().Namespace?.StartsWith("Dydus", StringComparison.Ordinal) == true ? "" : $"{e.GetType().Name}{Code(e)}: ";
 
     private static string Code(Exception e) => e switch
     {

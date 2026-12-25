@@ -20,21 +20,24 @@
             <ItemsControl x:Name="Rows" IsTabStop="False">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <StackPanel Spacing="12" />
+                        <StackPanel Spacing="20" />
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="local:FaultRow">
+                        <!-- The exact error in a box of its own, in the type of a log: it is not for reading along with the rest. -->
                         <StackPanel Spacing="2">
                             <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" Visibility="{x:Bind local:ScreenText.WhenAny(Name)}" />
                             <TextBlock Text="{x:Bind Why}" TextWrapping="Wrap" Visibility="{x:Bind local:ScreenText.WhenAny(Why)}" />
-                            <TextBlock Text="{x:Bind Technical}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{x:Bind local:ScreenText.WhenAny(Technical)}" />
+                            <Border Background="{ThemeResource PanelInsetBrush}" BorderBrush="{ThemeResource PanelLineBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlCornerRadius}"
+                                    Padding="12,8" Margin="0,6,0,0" Visibility="{x:Bind local:ScreenText.WhenAny(Technical)}">
+                                <TextBlock Text="{x:Bind Technical}" FontFamily="Cascadia Mono, Consolas" FontSize="12" LineHeight="18" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                            </Border>
                         </StackPanel>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <Button x:Name="CopyButton" Click="OnCopyClick" />
+            <Button x:Name="CopyButton" Margin="0,4,0,0" Click="OnCopyClick" />
         </StackPanel>
     </StackPanel>
 </UserControl>

@@ -273,7 +273,7 @@ internal static partial class Preview
         {
             Laptop = true,
             WindowsUpdateError = "Windows Update search failed: 0x80240438",
-            Failures = [new(DriverCandidate.WindowsUpdateSourceName, SourceProblem.NoAnswer)],
+            Failures = [new(DriverCandidate.WindowsUpdateSourceName, SourceProblem.NoAnswer) { Technical = "Windows Update search failed (0x80240438)\nCOMException (0x80240438): The endpoint could not be reached." }],
             Maker = AcerCatalog.SourceName,
             AcerPack = new AcerPack("Aspire A715-51G", Day("2023-05-11"), "22H2", new Uri("https://global-download.acer.com/preview.cab"), new byte[16], "preview.cab"),
             Realtek = new RealtekLanRelease(RealtekLanFamily.Ndis, "10.80.50", 80, Day("2026-10-05")),
@@ -492,13 +492,13 @@ internal static partial class Preview
             Maker = DellCatalog.SourceName,
             Failures =
             [
-                new(DriverCandidate.WindowsUpdateSourceName, SourceProblem.TurnedOff) { Technical = "SourceException: Windows Update search failed (0x80070422)\nCOMException (0x80070422): The service cannot be started, either because it is disabled or because it has no enabled devices associated with it." },
-                new(DellCatalog.SourceName, SourceProblem.NoAnswer) { Technical = "SourceException: Download failed: https://downloads.dell.com/catalog/CatalogIndexPC.cab\nHttpRequestException: No such host is known. (downloads.dell.com:443)" },
-                new(MicrosoftUpdateCatalogSource.SourceName, SourceProblem.ServerError, 4) { Technical = "SourceException: Microsoft Update Catalog answered 500 for https://www.catalog.update.microsoft.com/Search.aspx?q=PCI%5CVEN_8086" },
-                new(IntelDriverList.SourceName, SourceProblem.Unreadable) { Technical = "SourceException: Intel's driver list has an unexpected format: 'S' is an invalid start of a value." },
+                new(DriverCandidate.WindowsUpdateSourceName, SourceProblem.TurnedOff) { Technical = "Windows Update search failed (0x80070422)\nCOMException (0x80070422): The service cannot be started, either because it is disabled or because it has no enabled devices associated with it." },
+                new(DellCatalog.SourceName, SourceProblem.NoAnswer) { Technical = "Download failed: https://downloads.dell.com/catalog/CatalogIndexPC.cab\nHttpRequestException: No such host is known. (downloads.dell.com:443)" },
+                new(MicrosoftUpdateCatalogSource.SourceName, SourceProblem.ServerError, 4) { Technical = "Microsoft Update Catalog answered 500 for https://www.catalog.update.microsoft.com/Search.aspx?q=PCI%5CVEN_8086" },
+                new(IntelDriverList.SourceName, SourceProblem.Unreadable) { Technical = "Intel's driver list has an unexpected format: 'S' is an invalid start of a value." },
             ],
             Rows = [.. pc.Rows.Select(r => new Row(r.Device) { Current = true })],
-            Cards = [.. pc.Cards.Select(c => c with { Offer = null, State = null, Error = "SourceException: NVIDIA answered 503 for https://gfwsl.geforce.com/services_toolkit" })],
+            Cards = [.. pc.Cards.Select(c => c with { Offer = null, State = null, Error = "NVIDIA answered 503 for https://gfwsl.geforce.com/services_toolkit" })],
         };
     }
 
