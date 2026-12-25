@@ -110,7 +110,7 @@ public static class OemCatalogs
             // WHY admin-only when elevated: the update that follows in the same process installs what this catalog
             // names, so nothing else may swap the unpacked XML between the signature check and reading it.
             work = Elevation.IsElevated() ? SecureDirectory.CreateUnique("work") : Directory.CreateTempSubdirectory("dydus-");
-            using var downloader = new PackageDownloader(Hosts(source), maxBytes: MaxCatalogBytes, totalTimeout: _catalogTimeout);
+            using var downloader = new PackageDownloader(Hosts(source), maxBytes: MaxCatalogBytes, idleTimeout: PackageDownloader.CheckIdleTimeout, totalTimeout: _catalogTimeout);
             var fetch = new Fetcher(downloader, work.FullName, source, log);
             return machine.Vendor == OemVendor.Dell
                 ? await LoadDellAsync(fetch, machine.Id, platform, ct).ConfigureAwait(false)

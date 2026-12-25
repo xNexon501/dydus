@@ -43,6 +43,12 @@ public sealed class PackageDownloader : IDisposable
     /// <summary>WHY 1 MiB: often enough for a smooth bar, rare enough not to flood the UI thread.</summary>
     private const long ProgressStep = 1L << 20;
 
+    /// <summary>
+    /// How long nothing may come while a check waits for the file. WHY shorter than in an install: there are two tries, and the results
+    /// of all other sources wait for this one.
+    /// </summary>
+    public static readonly TimeSpan CheckIdleTimeout = TimeSpan.FromSeconds(12);
+
     private static readonly TimeSpan _defaultIdleTimeout = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan _defaultTotalTimeout = TimeSpan.FromMinutes(30);
 

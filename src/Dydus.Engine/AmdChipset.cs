@@ -143,7 +143,7 @@ public static class AmdChipset
         try
         {
             string installer;
-            using (var downloader = new PackageDownloader(AmdChipsetPage.Hosts, maxBytes: MaxPackageBytes, reserveBytes: ReserveBytes))
+            using (var downloader = new PackageDownloader(AmdChipsetPage.Hosts, maxBytes: MaxPackageBytes, idleTimeout: PackageDownloader.CheckIdleTimeout, reserveBytes: ReserveBytes))
             {
                 // WHY signer only: AMD publishes no hash; the file is checked against AMD's signature and the revision.
                 var download = new PackageDownload(release.Url, release.FileName, Sha256: null, Sha1: null)
