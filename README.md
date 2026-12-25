@@ -178,7 +178,7 @@ After that, every few months, or whenever a device acts up or a new game wants a
 | Acer | The model's driver pack. Only Microsoft-signed drivers are installed from it, nothing in it is run |
 | AMD | The chipset package on AMD desktops, Radeon graphics drivers |
 | NVIDIA | Graphics drivers |
-| Intel | Wi-Fi and Bluetooth drivers from Intel's own list, graphics drivers from the Microsoft Update Catalog |
+| Intel | Graphics, NPU, Wi-Fi and Bluetooth drivers from Intel's own list |
 
 Nothing else. No driver packs, no mirrors, no "driver database" of my own. Realtek's LAN driver comes from Microsoft's catalog too. When realtek.com has a newer one than the catalog, DYDUŚ tells you and opens the page for you, but doesn't download it, because the downloads there sit behind a captcha. BIOS and firmware updates are never offered.
 
