@@ -55,14 +55,14 @@ public sealed partial class ToolsPage : Page
         catch (Exception ex)
         {
             // WHY every exception: this runs from a tab switch without an await; anything escaping would end the app.
-            string failure = Strings.Format("Tools_ReadFailed", ex.Message);
+            var failure = Fault.Of("Tools_ReadFailed", ex);
             if (afterFix && ProblemsStatus.HasResult)
             {
-                ProblemsStatus.AddToResult(failure);
+                ProblemsStatus.AddToResult(failure.Short);
             }
             else
             {
-                ShowResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), failure);
+                ShowResult(failure);
             }
         }
         finally
@@ -94,12 +94,12 @@ public sealed partial class ToolsPage : Page
 
         if (fix == DeviceFix.RestartWindows)
         {
-            RunDialogs.Restart(message => ShowResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), message));
+            RunDialogs.Restart(fault => ShowResult(fault));
             return;
         }
 
         ProblemsStatus.CloseResult();
-        using var runLock = TakeLock((severity, title, message) => ShowResult(severity, title, message));
+        using var runLock = TakeLock(ShowResult);
         if (runLock is null)
         {
             return;
@@ -132,7 +132,7 @@ public sealed partial class ToolsPage : Page
             // WHY every exception: this is an async void handler, so anything escaping it ends the app right after
             // a device was changed, without showing what happened to it.
             AppLogs.SaveFailure(runLog, ex.Message);
-            ShowResult(InfoBarSeverity.Error, Strings.Get("Tools_Failed"), ex.Message);
+            ShowResult(Fault.Of("Tools_Failed", ex));
         }
         finally
         {
@@ -200,7 +200,7 @@ public sealed partial class ToolsPage : Page
     /// The run lock, or null after showing why not with <paramref name="show"/> (another run holds it, or the work
     /// folder can't be trusted).
     /// </summary>
-    private static IDisposable? TakeLock(Action<InfoBarSeverity, string, string> show)
+    private static IDisposable? TakeLock(Action<Fault> show)
     {
         try
         {
@@ -209,12 +209,12 @@ public sealed partial class ToolsPage : Page
                 return runLock;
             }
 
-            show(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Get("Error_LockHeld"));
+            show(new Fault(Strings.Get("Error_LockHeld")));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // WHY caught here: this runs in a UI event handler, where an exception would end the app.
-            show(InfoBarSeverity.Error, Strings.Get("Error_Title"), ex.Message);
+            show(Fault.Of("Fault_NothingChanged", ex));
         }
 
         return null;
@@ -313,4 +313,6 @@ public sealed partial class ToolsPage : Page
 
     private void ShowResult(InfoBarSeverity severity, string title, string message, bool showRestart = false) =>
         ProblemsStatus.ShowResult(severity, title, message, showRestart);
+
+    private void ShowResult(Fault fault) => ProblemsStatus.ShowResult(fault);
 }

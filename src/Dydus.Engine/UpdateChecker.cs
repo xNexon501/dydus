@@ -272,7 +272,7 @@ public static class UpdateChecker
                 log?.Invoke($"{source}: unexpected error: {error}");
             }
 
-            Failure = new SourceFailure(source, problem, devices);
+            Failure = new SourceFailure(source, problem, devices) { Technical = ErrorDetails.Of(error) };
             return problem;
         }
 

@@ -53,7 +53,7 @@ public sealed partial class ToolsPage
         catch (Exception ex)
         {
             // WHY every exception: an async void handler; anything escaping it would end the app.
-            ShowBackupResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Format("Cleanup_ReadFailed", ex.Message));
+            ShowBackupResult(Fault.Of("Cleanup_ReadFailed", ex));
         }
     }
 
@@ -143,7 +143,7 @@ public sealed partial class ToolsPage
             AppLogs.SaveFailure(runLog, ex.Message);
             ClearBackupStatus();
             bool badDrive = ex is DriveReadBackException;
-            ShowBackupResult(InfoBarSeverity.Error, Strings.Get(badDrive ? "Drive_BadTitle" : "Error_Title"), badDrive ? Strings.Get("Drive_Bad") : Strings.Format("Backup_SaveFailed", ex.Message));
+            ShowBackupResult(badDrive ? new Fault(Strings.Get("Drive_BadTitle"), Strings.Get("Drive_Bad"), ErrorDetails.Of(ex)) : Fault.Of("Backup_SaveFailed", ex));
         }
     }
 
@@ -256,7 +256,7 @@ public sealed partial class ToolsPage
         }
         catch (Exception ex)
         {
-            ShowBackupResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Format("Error_OfflineFolder", ex.Message));
+            ShowBackupResult(Fault.Of("Error_OfflineFolder", ex));
             return;
         }
 
@@ -277,4 +277,6 @@ public sealed partial class ToolsPage
 
     private void ShowBackupResult(InfoBarSeverity severity, string title, string message) =>
         BackupStatus.ShowResult(severity, title, message);
+
+    private void ShowBackupResult(Fault fault) => BackupStatus.ShowResult(fault);
 }

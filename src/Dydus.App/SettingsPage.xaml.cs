@@ -50,7 +50,7 @@ public sealed partial class SettingsPage : Page
     {
         PortableBar.IsOpen = false;
         PortableInstallButton.IsEnabled = false;
-        string? error;
+        Fault? error;
         try
         {
             // The ring starts with the first status (after the confirmation), not while the dialog asks.
@@ -69,9 +69,7 @@ public sealed partial class SettingsPage : Page
 
         if (error is not null)
         {
-            PortableBar.Title = Strings.Get("Error_Title");
-            PortableBar.Message = error;
-            PortableBar.IsOpen = true;
+            error.ShowIn(PortableBar, PortableDetails);
             PortableBar.StartBringIntoView();
         }
     }
@@ -98,7 +96,7 @@ public sealed partial class SettingsPage : Page
             RestartAppButton.IsEnabled = Activity.CanExit;
             if (AppConfig.LoadError is { } error)
             {
-                ShowError(Strings.Format("Warning_Settings", error));
+                ShowError(new Fault(Strings.Get("Warning_Settings"), Strings.Get("Warning_SettingsBody"), error));
             }
         }
         finally
@@ -132,7 +130,7 @@ public sealed partial class SettingsPage : Page
 
         if (EngineCalls.Current.KeepDriversOut(KeepOutSwitch.IsOn) is { } error)
         {
-            ShowError(Strings.Format("Error_KeepOut", error));
+            ShowError(Fault.Of("Error_KeepOut", error));
             Refresh();
         }
         else
@@ -190,7 +188,7 @@ public sealed partial class SettingsPage : Page
         }
         catch (Win32Exception ex)
         {
-            ShowError(Strings.Format("Error_RestartApp", ex.Message));
+            ShowError(Fault.Of("Error_RestartApp", ex));
             return;
         }
 
@@ -199,21 +197,16 @@ public sealed partial class SettingsPage : Page
 
     private void Save(AppSettings next)
     {
-        if (AppConfig.TrySave(next, out string? error))
+        if (AppConfig.TrySave(next, out Exception? error))
         {
             ErrorBar.IsOpen = false;
         }
         else
         {
-            ShowError(Strings.Format("Error_SaveSettings", error ?? ""));
+            ShowError(Fault.Of("Error_SaveSettings", error));
             Refresh();
         }
     }
 
-    private void ShowError(string message)
-    {
-        ErrorBar.Title = Strings.Get("Error_Title");
-        ErrorBar.Message = message;
-        ErrorBar.IsOpen = true;
-    }
+    private void ShowError(Fault fault) => fault.ShowIn(ErrorBar, ErrorDetails);
 }

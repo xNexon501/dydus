@@ -55,10 +55,10 @@ public sealed partial class HistoryPage : Page
             return;
         }
 
-        if (EngineCalls.Current.OpenHistory(out string? error) is not { } file)
+        if (EngineCalls.Current.OpenHistory(out Exception? error) is not { } file)
         {
             ShowList(InstallHistory.Empty);
-            ShowResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Format("History_LoadError", error ?? ""));
+            ShowResult(Fault.Of("History_LoadError", error));
             return;
         }
 
@@ -110,7 +110,7 @@ public sealed partial class HistoryPage : Page
     {
         if (sender is FrameworkElement { DataContext: HistoryRow row } && ClipboardText.TryCopy(row.Details.Copy) is { } error)
         {
-            ShowResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Format("Copy_Failed", error));
+            ShowResult(Fault.Of("Copy_Failed", error));
         }
     }
 
@@ -150,15 +150,15 @@ public sealed partial class HistoryPage : Page
         {
             if (!lockError)
             {
-                ShowResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Get("Error_LockHeld"));
+                ShowResult(new Fault(Strings.Get("Error_LockHeld")));
             }
 
             return;
         }
 
-        if (EngineCalls.Current.OpenHistory(out string? historyError) is not { } history)
+        if (EngineCalls.Current.OpenHistory(out Exception? historyError) is not { } history)
         {
-            ShowResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Format("History_LoadError", historyError ?? ""));
+            ShowResult(Fault.Of("History_LoadError", historyError));
             return;
         }
 
@@ -172,7 +172,7 @@ public sealed partial class HistoryPage : Page
             if (plan is null)
             {
                 string? failed = AppLogs.SaveFailure(runLog, problem?.Message ?? "the entry can't be rolled back");
-                ShowResult(InfoBarSeverity.Error, Strings.Get("Restore_NotRestored"), problem?.Message ?? "", log: failed);
+                ShowResult(Fault.Of("Restore_NotRestored", problem?.Message), log: failed);
                 return;
             }
 
@@ -211,7 +211,7 @@ public sealed partial class HistoryPage : Page
             or InfFormatException or System.ComponentModel.Win32Exception)
         {
             string? log = AppLogs.SaveFailure(runLog, ex.Message);
-            ShowResult(InfoBarSeverity.Error, Strings.Get("Restore_NotRestored"), ex.Message, log: log);
+            ShowResult(Fault.Of("Restore_NotRestored", ex), log: log);
         }
         finally
         {
@@ -258,15 +258,15 @@ public sealed partial class HistoryPage : Page
         {
             if (!lockError)
             {
-                ShowResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Get("Error_LockHeld"));
+                ShowResult(new Fault(Strings.Get("Error_LockHeld")));
             }
 
             return;
         }
 
-        if (EngineCalls.Current.OpenHistory(out string? historyError) is not { } history)
+        if (EngineCalls.Current.OpenHistory(out Exception? historyError) is not { } history)
         {
-            ShowResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Format("History_LoadError", historyError ?? ""));
+            ShowResult(Fault.Of("History_LoadError", historyError));
             return;
         }
 
@@ -280,7 +280,7 @@ public sealed partial class HistoryPage : Page
             string? log = AppLogs.Save(runLog, outcome.Succeeded ? LogResult.Succeeded : LogResult.Failed, LogLines.Entry(outcome.Entry));
             if (!outcome.Succeeded)
             {
-                ShowResult(InfoBarSeverity.Error, Strings.Get("Option_NotUndone"), outcome.Entry.Message ?? "", log: log);
+                ShowResult(FaultOf("Option_NotUndone", outcome.Entry), log: log);
                 return;
             }
 
@@ -288,9 +288,9 @@ public sealed partial class HistoryPage : Page
 
             // WHY: the tick would apply it again with the next driver.
             var settings = GpuOptionRun.VendorOf(entry) is { } vendor ? AppConfig.Settings.WithOption(vendor, option, chosen: false) : AppConfig.Settings;
-            string body = AppConfig.TrySave(settings, out string? error)
+            string body = AppConfig.TrySave(settings, out Exception? error)
                 ? Strings.Format("Undo_DoneBody", name)
-                : Strings.Format("Error_SaveSettings", error ?? "");
+                : Fault.Of("Error_SaveSettings", error).Short;
             OptionUndone?.Invoke(this, EventArgs.Empty);
             ShowResult(
                 outcome.RebootRequired || error is not null ? InfoBarSeverity.Warning : InfoBarSeverity.Success,
@@ -302,7 +302,7 @@ public sealed partial class HistoryPage : Page
         catch (Exception ex)
         {
             // WHY every exception: this runs from a click handler nobody awaits, so anything escaping it ends the app.
-            ShowResult(InfoBarSeverity.Error, Strings.Get("Option_NotUndone"), ex.Message, log: AppLogs.SaveFailure(runLog, ex.Message));
+            ShowResult(Fault.Of("Option_NotUndone", ex), log: AppLogs.SaveFailure(runLog, ex.Message));
         }
         finally
         {
@@ -372,11 +372,15 @@ public sealed partial class HistoryPage : Page
             : [];
     }
 
+    /// <summary>What a history entry says about a step that failed: the reason in plain words, and the exact message to unfold.</summary>
+    private static Fault FaultOf(string what, HistoryEntry entry) =>
+        new(Strings.Get(what), DeviceText.Reason(entry) ?? "", entry.Message ?? "");
+
     /// <summary>Saves the rules; returns what to tell the user.</summary>
     private static string StopOffering(IReadOnlyList<IgnoredUpdate> rules) =>
-        AppConfig.TrySave(rules.Aggregate(AppConfig.Settings, (settings, rule) => settings.Ignore(rule)), out string? error)
+        AppConfig.TrySave(rules.Aggregate(AppConfig.Settings, (settings, rule) => settings.Ignore(rule)), out Exception? error)
             ? Strings.Format("Restore_NotOfferedAgain", rules[0].Version!)
-            : Strings.Format("Error_SaveSettings", error ?? "");
+            : Fault.Of("Error_SaveSettings", error).Short;
 
     /// <param name="name">The device, named as in the question.</param>
     /// <param name="revocationChecked">False adds a note that the old driver's certificate revocation could not be checked.</param>
@@ -387,7 +391,7 @@ public sealed partial class HistoryPage : Page
         var entry = outcome.Entry;
         if (!outcome.Succeeded)
         {
-            ShowResult(InfoBarSeverity.Error, Strings.Get("Restore_NotRestored"), entry.Message ?? "", outcome.RebootRequired, log);
+            ShowResult(FaultOf("Restore_NotRestored", entry), outcome.RebootRequired, log);
             return;
         }
 
@@ -419,7 +423,7 @@ public sealed partial class HistoryPage : Page
     }
 
     private void OnRestartClick(object sender, RoutedEventArgs e) =>
-        RunDialogs.Restart(error => ShowResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), error, showRestart: true));
+        RunDialogs.Restart(fault => ShowResult(fault, showRestart: true));
 
     /// <summary>The run lock, or null when another run holds it or the work folder can't be trusted (shown in the bar).</summary>
     private IDisposable? TakeLock(out bool error)
@@ -433,7 +437,7 @@ public sealed partial class HistoryPage : Page
         {
             // WHY caught here: this runs in UI event handlers, where an exception would end the app.
             error = true;
-            ShowResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), ex.Message);
+            ShowResult(Fault.Of("Fault_NothingChanged", ex));
             return null;
         }
     }
@@ -467,10 +471,17 @@ public sealed partial class HistoryPage : Page
         RefreshButton.IsEnabled = !busy;
     }
 
+    private void ShowResult(Fault fault, bool showRestart = false, string? log = null)
+    {
+        ShowResult(InfoBarSeverity.Error, fault.Title, fault.Why, showRestart, log);
+        fault.ShowIn(ResultBar, ResultDetails);
+    }
+
     private void ShowResult(InfoBarSeverity severity, string title, string message, bool showRestart = false, string? log = null)
     {
         _resultLog = log;
         LogLink.Visibility = log is null ? Visibility.Collapsed : Visibility.Visible;
+        ResultDetails.Clear();
         ResultBar.Severity = severity;
         ResultBar.Title = title;
         ResultBar.Message = message;

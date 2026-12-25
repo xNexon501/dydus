@@ -32,7 +32,7 @@ internal static class PortableInstall
 
     /// <summary>The install, from the question to the start of the installer (<see cref="SetupRun"/>).</summary>
     /// <returns>An error to show, or null: cancelled, already running, or the app is closing.</returns>
-    public static Task<string?> RunAsync(XamlRoot root, Action<string> status)
+    public static Task<Fault?> RunAsync(XamlRoot root, Action<string> status)
     {
         ArgumentNullException.ThrowIfNull(status);
         var question = Dialogs.Create(
@@ -50,7 +50,7 @@ internal static class PortableInstall
             Strings.Get("Portable_Busy"),
             (progress, log) => AppInstall.DownloadLatestAsync(progress, log, CancellationToken.None),
             () => { },
-            message => Strings.Format("Portable_Failed", message, ReleasesPage),
+            ex => Fault.Of("Portable_Failed", ex).With(Strings.Format("Portable_ByHand", ReleasesPage)),
             s => status(s.Text));
     }
 }

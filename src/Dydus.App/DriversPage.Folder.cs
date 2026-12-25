@@ -121,7 +121,7 @@ public sealed partial class DriversPage
             view.Log($"{dump.Devices.Count} devices found");
             if (TargetPlatform.FromSystemInfo(dump.System) is not { } platform)
             {
-                ShowError(Strings.Format("Error_Architecture", dump.System.Architecture));
+                ShowError(new Fault(Strings.Format("Error_Architecture", dump.System.Architecture)));
                 view.Save(LogResult.Failed, $"unsupported processor architecture {dump.System.Architecture}");
                 return;
             }
@@ -154,7 +154,7 @@ public sealed partial class DriversPage
             // WHY every exception: an async void method; a damaged folder or a stick pulled out must not end the app.
             view.Log($"Reading the folder failed: {ex.Message}");
             view.Save(LogResult.Failed, ex.Message);
-            ShowError(Strings.Format("Error_OfflineFolder", ex.Message));
+            ShowError(Fault.Of("Error_OfflineFolder", ex));
         }
         finally
         {

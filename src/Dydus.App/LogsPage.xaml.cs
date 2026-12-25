@@ -121,7 +121,7 @@ public sealed partial class LogsPage : Page
         {
             // WHY every exception: this runs from a tab switch without an await; anything escaping would end the app.
             // Opening the tab again tries again.
-            ShowError(Strings.Format("Log_ListFailed", ex.Message));
+            ShowError(Fault.Of("Log_ListFailed", ex));
         }
         finally
         {
@@ -165,7 +165,7 @@ public sealed partial class LogsPage : Page
             if (shown == _shown)
             {
                 ShowText();
-                ShowError(Strings.Format("Log_ReadFailed", ex.Message));
+                ShowError(Fault.Of("Log_ReadFailed", ex));
             }
 
             return;
@@ -212,7 +212,7 @@ public sealed partial class LogsPage : Page
     {
         if (ClipboardText.TryCopy(text) is { } error)
         {
-            ShowError(Strings.Format("Log_CopyFailed", error));
+            ShowError(Fault.Of("Log_CopyFailed", error));
         }
     }
 
@@ -258,10 +258,5 @@ public sealed partial class LogsPage : Page
         BackButton.Visibility = _narrow ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void ShowError(string message)
-    {
-        ErrorBar.Title = Strings.Get("Error_Title");
-        ErrorBar.Message = message;
-        ErrorBar.IsOpen = true;
-    }
+    private void ShowError(Fault fault) => fault.ShowIn(ErrorBar, ErrorDetails);
 }

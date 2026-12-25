@@ -74,6 +74,7 @@ public sealed partial class ToolStatus : UserControl
 
     internal void ShowResult(InfoBarSeverity severity, string title, string message, bool showRestart = false)
     {
+        ResultDetails.Clear();
         ResultBar.Severity = severity;
         ResultBar.Title = title;
         ResultBar.Message = message;
@@ -82,6 +83,12 @@ public sealed partial class ToolStatus : UserControl
 
         // WHY deferred: it has no place on the page before the next layout. Only matters when the status area scrolls.
         DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => ResultBar.StartBringIntoView());
+    }
+
+    internal void ShowResult(Fault fault, bool showRestart = false)
+    {
+        ShowResult(InfoBarSeverity.Error, fault.Title, fault.Why, showRestart);
+        fault.ShowIn(ResultBar, ResultDetails);
     }
 
     internal void AddToResult(string text) => ResultBar.Message += " " + text;
@@ -112,5 +119,5 @@ public sealed partial class ToolStatus : UserControl
     private void OnStopClick(object sender, RoutedEventArgs e) => StopRequested?.Invoke(this, EventArgs.Empty);
 
     private void OnRestartClick(object sender, RoutedEventArgs e) =>
-        RunDialogs.Restart(message => ShowResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), message));
+        RunDialogs.Restart(fault => ShowResult(fault));
 }

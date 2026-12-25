@@ -36,9 +36,6 @@
   <data name="Warning_ComSecurity" xml:space="preserve">
     <value>Windows security settings for this app could not be prepared, so creating a restore point may fail.</value>
   </data>
-  <data name="Error_Title" xml:space="preserve">
-    <value>Something went wrong</value>
-  </data>
   <data name="Error_Architecture" xml:space="preserve">
     <value>This processor architecture ({0}) is not supported.</value>
   </data>
@@ -311,16 +308,16 @@
     <value>Another DYDUŚ update or rollback is running.</value>
   </data>
   <data name="Error_History" xml:space="preserve">
-    <value>The update history could not be read, so nothing was installed: {0}</value>
+    <value>The update history could not be read, so nothing was installed.</value>
   </data>
   <data name="Error_Restart" xml:space="preserve">
-    <value>Windows could not be restarted: {0}. Restart it from the Start menu.</value>
+    <value>Windows could not be restarted. Restart it from the Start menu.</value>
   </data>
   <data name="Error_RestartBusy" xml:space="preserve">
     <value>Windows was not restarted: a driver update, rollback, device fix or work on a driver folder is still running. Restart when it ends.</value>
   </data>
   <data name="Error_ShutDown" xml:space="preserve">
-    <value>The PC could not be shut down: {0}. Use the Start menu instead.</value>
+    <value>The PC could not be shut down. Use the Start menu instead.</value>
   </data>
   <data name="Error_ShutDownBusy" xml:space="preserve">
     <value>The PC was not shut down: a driver is still being installed or fixed. Shut it down when that is done.</value>
@@ -362,7 +359,7 @@
     <value>An update or a rollback is running. Refresh the history when it has finished.</value>
   </data>
   <data name="History_LoadError" xml:space="preserve">
-    <value>The history could not be read: {0}</value>
+    <value>The history could not be read.</value>
   </data>
   <data name="Restore_Along" xml:space="preserve">
     <value>Windows also puts it back on: {0}.</value>
@@ -452,7 +449,7 @@
     <value>Windows Update has: {0}</value>
   </data>
   <data name="Error_HideInWindowsUpdate" xml:space="preserve">
-    <value>Windows Update did not take the change: {0}</value>
+    <value>Windows Update did not take the change.</value>
   </data>
   <data name="Error_NotInWindowsUpdate" xml:space="preserve">
     <value>Windows Update does not have this driver any more. Scan again.</value>
@@ -467,13 +464,13 @@
     <value>Ignored: version {0}. A different version will show again.</value>
   </data>
   <data name="Warning_Settings" xml:space="preserve">
-    <value>The settings could not be read ({0}). DYDUŚ uses the defaults, so ignored updates are listed and selected again.</value>
+    <value>The settings could not be read.</value>
   </data>
   <data name="Error_SaveSettings" xml:space="preserve">
-    <value>The settings could not be saved: {0}</value>
+    <value>The settings could not be saved.</value>
   </data>
   <data name="Error_KeepOut" xml:space="preserve">
-    <value>Windows did not take the change: {0}</value>
+    <value>Windows did not take the change.</value>
   </data>
   <data name="Close_Title" xml:space="preserve">
     <value>Drivers are being installed</value>
@@ -509,7 +506,7 @@
     <value>Restart DYDUŚ</value>
   </data>
   <data name="Error_RestartApp" xml:space="preserve">
-    <value>DYDUŚ could not be started again: {0}</value>
+    <value>DYDUŚ could not be started again.</value>
   </data>
   <data name="Settings_UpdatesHeader.Text" xml:space="preserve">
     <value>Updates</value>
@@ -674,7 +671,7 @@
     <value>These results come from Acer's driver pack for the {0} ({1}). Only drivers signed by Microsoft (WHQL) are installed from it.</value>
   </data>
   <data name="Error_AcerPack" xml:space="preserve">
-    <value>Acer's driver pack can't be used: {0}</value>
+    <value>Acer's driver pack can't be used.</value>
   </data>
   <data name="Warning_ContinueFailed" xml:space="preserve">
     <value>The less important devices could not be checked. Scan again to check them.</value>
@@ -770,10 +767,10 @@
     <value>Copy</value>
   </data>
   <data name="About_CopyFailed" xml:space="preserve">
-    <value>Could not copy to the clipboard: {0}</value>
+    <value>Could not copy to the clipboard.</value>
   </data>
   <data name="About_ReadFailed" xml:space="preserve">
-    <value>The system information could not be read: {0}</value>
+    <value>The system information could not be read.</value>
   </data>
   <data name="About_Windows" xml:space="preserve">
     <value>Windows</value>
@@ -944,7 +941,7 @@
     <value>The fix did not work</value>
   </data>
   <data name="Tools_ReadFailed" xml:space="preserve">
-    <value>The devices could not be read: {0}</value>
+    <value>The devices could not be read.</value>
   </data>
   <data name="Tools_DriverChanged" xml:space="preserve">
     <value>Windows chose a different driver: {0} (before: {1}).</value>
@@ -1010,7 +1007,7 @@
     <value>Reading the driver store...</value>
   </data>
   <data name="Cleanup_ReadFailed" xml:space="preserve">
-    <value>The driver store could not be read: {0}</value>
+    <value>The driver store could not be read.</value>
   </data>
   <data name="Cleanup_UnreadTitle" xml:space="preserve">
     <value>Some packages could not be read</value>
@@ -1135,10 +1132,10 @@ Before anything is removed, a restore point is created, and right before each re
     <value>The background check is off, but its notification registration could not be removed. Turn it on and off again to try once more.</value>
   </data>
   <data name="Settings_CopyFailed" xml:space="preserve">
-    <value>Settings saved, but the background check could not get the new ones: {0}</value>
+    <value>Settings saved, but the background check could not get the new ones.</value>
   </data>
   <data name="Error_Background" xml:space="preserve">
-    <value>The background check could not be changed: {0}</value>
+    <value>The background check could not be changed.</value>
   </data>
   <data name="Settings_RuleReleaseName" xml:space="preserve">
     <value>New DYDUŚ versions</value>
@@ -1267,7 +1264,7 @@ Before anything is removed, a restore point is created, and right before each re
     <value>Not now: a driver update, rollback, device fix or work on a driver folder is still running. Update DYDUŚ when it ends.</value>
   </data>
   <data name="AppUpdate_Failed" xml:space="preserve">
-    <value>DYDUŚ was not updated: {0} You can download the new version yourself: {1}</value>
+    <value>DYDUŚ was not updated.</value>
   </data>
   <data name="AppUpdate_Done" xml:space="preserve">
     <value>DYDUŚ was updated to {0}.</value>
@@ -1303,7 +1300,7 @@ Before anything is removed, a restore point is created, and right before each re
     <value>Starting the installer...</value>
   </data>
   <data name="Portable_Failed" xml:space="preserve">
-    <value>DYDUŚ was not installed: {0} You can download the installer yourself: {1}</value>
+    <value>DYDUŚ was not installed.</value>
   </data>
   <data name="Portable_Busy" xml:space="preserve">
     <value>Not now: a driver update, rollback, device fix or work on a driver folder is still running. Install when it ends.</value>
@@ -1354,13 +1351,13 @@ Before anything is removed, a restore point is created, and right before each re
     <value>Cancelled</value>
   </data>
   <data name="Log_ReadFailed" xml:space="preserve">
-    <value>Could not open the log: {0}</value>
+    <value>Could not open the log.</value>
   </data>
   <data name="Log_ListFailed" xml:space="preserve">
-    <value>Could not read the logs: {0}</value>
+    <value>Could not read the logs.</value>
   </data>
   <data name="Log_CopyFailed" xml:space="preserve">
-    <value>Could not copy: {0}</value>
+    <value>Could not copy.</value>
   </data>
   <data name="Logs_Title.Text" xml:space="preserve">
     <value>Logs</value>
@@ -1399,7 +1396,7 @@ Before anything is removed, a restore point is created, and right before each re
     <value>Driver report saved: {0}</value>
   </data>
   <data name="Report_SaveFailed" xml:space="preserve">
-    <value>The report could not be saved: {0}</value>
+    <value>The report could not be saved.</value>
   </data>
   <data name="Offline_Title.Text" xml:space="preserve">
     <value>PC without internet</value>
@@ -1465,7 +1462,7 @@ Before anything is removed, a restore point is created, and right before each re
     <value>The list of {0} devices is in {1}. Now take the stick to a PC with internet, open DYDUŚ there and use step 2.</value>
   </data>
   <data name="Offline_SaveFailed" xml:space="preserve">
-    <value>The device list could not be saved: {0}</value>
+    <value>The device list could not be saved.</value>
   </data>
   <data name="Offline_ReplaceTitle" xml:space="preserve">
     <value>Replace the saved list?</value>
@@ -1486,7 +1483,7 @@ Before anything is removed, a restore point is created, and right before each re
     <value>{0} has no saved device list. Save it on the PC without internet first (step 1).</value>
   </data>
   <data name="Offline_ListUnreadable" xml:space="preserve">
-    <value>The saved device list can't be read: {0}</value>
+    <value>The saved device list can't be read.</value>
   </data>
   <data name="Offline_Checking" xml:space="preserve">
     <value>Checking the drivers for {0}...</value>
@@ -1498,7 +1495,7 @@ Before anything is removed, a restore point is created, and right before each re
     <value>Checking the Microsoft Update Catalog: device {0} of {1}...</value>
   </data>
   <data name="Offline_CheckFailed" xml:space="preserve">
-    <value>The check failed: {0}</value>
+    <value>The check failed.</value>
   </data>
   <data name="Offline_ListTitle" xml:space="preserve">
     <value>Device list of {0}, saved {1}</value>
@@ -1531,7 +1528,7 @@ Before anything is removed, a restore point is created, and right before each re
     <value>Downloading and checking the drivers...</value>
   </data>
   <data name="Offline_DownloadFailed" xml:space="preserve">
-    <value>The download failed: {0}</value>
+    <value>The download failed.</value>
   </data>
   <data name="Offline_RowSkipped" xml:space="preserve">
     <value>Left out: {0}</value>
@@ -1627,7 +1624,7 @@ Before anything is removed, a restore point is created, and right before each re
     <value>{0} packages</value>
   </data>
   <data name="Error_OfflineFolder" xml:space="preserve">
-    <value>The folder can't be used: {0}</value>
+    <value>The folder can't be used.</value>
   </data>
   <data name="Results_FromOfflineFolder" xml:space="preserve">
     <value>These results come from the folder {0} (downloaded {1}): only the drivers in it are compared with this PC. Without internet, certificate revocation can't be checked here; the PC that downloaded the drivers checked it.</value>
@@ -1746,7 +1743,7 @@ Put DYDUŚ (the portable version) on the stick too, so you can run it on both PC
     <value>Reading back from the drive: {0} of {1}</value>
   </data>
   <data name="Backup_SaveFailed" xml:space="preserve">
-    <value>The backup could not be saved: {0}</value>
+    <value>The backup could not be saved.</value>
   </data>
   <data name="Backup_StoppedTitle" xml:space="preserve">
     <value>Backup stopped</value>
@@ -2054,7 +2051,7 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
     <value>Windows reports a problem with the device</value>
   </data>
   <data name="Reason_Other" xml:space="preserve">
-    <value>Something went wrong, the log says what.</value>
+    <value>An error DYDUŚ has no explanation for. The exact message is in the details of this device in History, with a button to copy it.</value>
   </data>
   <data name="Reason_WindowsKeptCurrent" xml:space="preserve">
     <value>Windows rates it higher. This version is not offered again.</value>
@@ -2321,7 +2318,7 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
     <value>Install</value>
   </data>
   <data name="Copy_Failed" xml:space="preserve">
-    <value>Could not copy: {0}</value>
+    <value>Could not copy.</value>
   </data>
   <data name="Step_Scan_What" xml:space="preserve">
     <value>Reading the list of devices and their drivers.</value>
@@ -2750,7 +2747,7 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
     <value>The driver waits for a restart of Windows. You can change the options after it.</value>
   </data>
   <data name="Options_ReadFailed" xml:space="preserve">
-    <value>The current state could not be read: {0}</value>
+    <value>The current state could not be read.</value>
   </data>
   <data name="Options_WithInstallOnly" xml:space="preserve">
     <value>{0}. Comes only with a driver install.</value>
@@ -3142,33 +3139,6 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   <data name="Item_Verifying" xml:space="preserve">
     <value>Checking hash, signatures and INF...</value>
   </data>
-  <data name="Source_NoAnswer" xml:space="preserve">
-    <value>No answer from: {0}.</value>
-  </data>
-  <data name="Source_InternetWorks" xml:space="preserve">
-    <value>Your internet works, so the problem is most likely on their side. Try again later.</value>
-  </data>
-  <data name="Source_CheckInternet" xml:space="preserve">
-    <value>Check your internet connection and try again.</value>
-  </data>
-  <data name="Source_NotSecure" xml:space="preserve">
-    <value>No secure connection to: {0}. Check whether the date and time of this PC are right.</value>
-  </data>
-  <data name="Source_ServerError" xml:space="preserve">
-    <value>Their server reports an error: {0}. It is not your PC, try again later.</value>
-  </data>
-  <data name="Source_Unreadable" xml:space="preserve">
-    <value>DYDUŚ can't read the answer of: {0}. If this stays, look for a newer DYDUŚ.</value>
-  </data>
-  <data name="Source_Busy" xml:space="preserve">
-    <value>Busy right now: {0}. Try again in a few minutes.</value>
-  </data>
-  <data name="Source_TurnedOff" xml:space="preserve">
-    <value>{0} is turned off on this PC.</value>
-  </data>
-  <data name="Source_Own" xml:space="preserve">
-    <value>DYDUŚ could not check: {0}. The log says why.</value>
-  </data>
   <data name="Source_Devices" xml:space="preserve">
     <value>{0} (devices: {1})</value>
   </data>
@@ -3223,13 +3193,97 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   <data name="Reason_DownloadRefused" xml:space="preserve">
     <value>The server did not hand out the file. It is not your internet, try again later.</value>
   </data>
-  <data name="Error_Unexpected" xml:space="preserve">
-    <value>Something went wrong in DYDUŚ itself: {0}. Try again; if it stays, please report it, the log has the details.</value>
-  </data>
-  <data name="Source_Missing" xml:space="preserve">
-    <value>Drivers from there may be missing on this list.</value>
-  </data>
   <data name="Group_NoDriverFoundNotAll" xml:space="preserve">
     <value>The sources that answered have no driver for them. The others may have one: scan again later.</value>
+  </data>
+  <data name="AppUpdate_ByHand" xml:space="preserve">
+    <value>You can also download the new version yourself: {0}</value>
+  </data>
+  <data name="Portable_ByHand" xml:space="preserve">
+    <value>You can also download the installer yourself: {0}</value>
+  </data>
+  <data name="Warning_SettingsBody" xml:space="preserve">
+    <value>DYDUŚ uses the defaults, so ignored updates are listed and selected again.</value>
+  </data>
+  <data name="Fault_Details" xml:space="preserve">
+    <value>Details</value>
+  </data>
+  <data name="Fault_Copy" xml:space="preserve">
+    <value>Copy the details</value>
+  </data>
+  <data name="Fault_Copied" xml:space="preserve">
+    <value>Copied</value>
+  </data>
+  <data name="Fault_NotCopied" xml:space="preserve">
+    <value>Could not copy, try again</value>
+  </data>
+  <data name="Fault_CheckStopped" xml:space="preserve">
+    <value>The check stopped before the end.</value>
+  </data>
+  <data name="Fault_InstallStopped" xml:space="preserve">
+    <value>The install stopped before the end.</value>
+  </data>
+  <data name="Fault_NothingInstalled" xml:space="preserve">
+    <value>Nothing was installed: the folder DYDUŚ works in can't be used.</value>
+  </data>
+  <data name="Fault_NothingChanged" xml:space="preserve">
+    <value>Nothing was changed: the folder DYDUŚ works in can't be used.</value>
+  </data>
+  <data name="Fault_FolderPicker" xml:space="preserve">
+    <value>The window for choosing a folder did not open.</value>
+  </data>
+  <data name="Sources_Title" xml:space="preserve">
+    <value>Could not check: {0}</value>
+  </data>
+  <data name="Sources_Body" xml:space="preserve">
+    <value>Some drivers may be missing here.</value>
+  </data>
+  <data name="Sources_InternetWorks" xml:space="preserve">
+    <value>The server did not answer. Your internet works, so the problem is most likely on their side. Try again later.</value>
+  </data>
+  <data name="Cause_Unknown" xml:space="preserve">
+    <value>DYDUŚ doesn't know this error. Try again. If it comes back, copy the details: they help in a search, with an AI, or in a report on GitHub.</value>
+  </data>
+  <data name="Cause_DiskFull" xml:space="preserve">
+    <value>The disk is full. Free some space and try again.</value>
+  </data>
+  <data name="Cause_InUse" xml:space="preserve">
+    <value>Another program is using the file, often an antivirus. Wait a moment and try again.</value>
+  </data>
+  <data name="Cause_NoAccess" xml:space="preserve">
+    <value>Windows refused access. Usually it is an antivirus or the permissions of the folder.</value>
+  </data>
+  <data name="Cause_Gone" xml:space="preserve">
+    <value>A file, folder or drive is not there any more. Was a USB stick pulled out?</value>
+  </data>
+  <data name="Cause_BadFile" xml:space="preserve">
+    <value>The file is damaged or has another format than expected.</value>
+  </data>
+  <data name="Cause_NotTrusted" xml:space="preserve">
+    <value>The file did not pass the safety check (signature or content), so DYDUŚ did not use it.</value>
+  </data>
+  <data name="Cause_NoAnswer" xml:space="preserve">
+    <value>The server did not answer. If web pages open in your browser, the problem is on its side. Try again later.</value>
+  </data>
+  <data name="Cause_NotSecure" xml:space="preserve">
+    <value>No secure connection came about. Check whether the date and time of this PC are right.</value>
+  </data>
+  <data name="Cause_ServerError" xml:space="preserve">
+    <value>The server reports an error of its own. It is not your PC, try again later.</value>
+  </data>
+  <data name="Cause_Unreadable" xml:space="preserve">
+    <value>DYDUŚ can't read the answer, most likely the page or list was changed. If this stays, look for a newer DYDUŚ.</value>
+  </data>
+  <data name="Cause_Busy" xml:space="preserve">
+    <value>Busy right now. Try again in a few minutes.</value>
+  </data>
+  <data name="Cause_TurnedOff" xml:space="preserve">
+    <value>Turned off on this PC, by a setting or a program.</value>
+  </data>
+  <data name="Cause_Windows" xml:space="preserve">
+    <value>Windows refused this step. The code in the details says why.</value>
+  </data>
+  <data name="Sources_TitleMany" xml:space="preserve">
+    <value>{0} sources could not be checked</value>
   </data>
 </root>

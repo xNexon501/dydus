@@ -39,7 +39,8 @@ public partial class AppStringsTests
     {
         string[] keys =
         [
-            .. Enum.GetNames<SourceProblem>().SelectMany(p => (string[])[$"Source_{p}", $"Answer_{p}", $"Step_{p}"]),
+            .. Enum.GetNames<SourceProblem>().SelectMany(p => (string[])[$"Answer_{p}", $"Step_{p}"]),
+            .. Enum.GetNames<ErrorCause>().Select(c => $"Cause_{c}"),
             .. Enum.GetValues<InstallReason>()
                 .Where(r => r is not (InstallReason.None or InstallReason.Cancelled or InstallReason.NoRestorePoint or InstallReason.DeviceProblem))
                 .Select(r => $"Reason_{r}"),

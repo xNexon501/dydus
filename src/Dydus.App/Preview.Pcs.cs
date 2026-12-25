@@ -8,7 +8,6 @@ using Dydus.Core.History;
 using Dydus.Core.Settings;
 using Dydus.Engine;
 using Dydus.Sources;
-using Dydus.Sources.Chipset;
 using Dydus.Sources.Intel;
 using Dydus.Sources.MicrosoftCatalog;
 using Dydus.Sources.Oem;
@@ -493,14 +492,13 @@ internal static partial class Preview
             Maker = DellCatalog.SourceName,
             Failures =
             [
-                new(DriverCandidate.WindowsUpdateSourceName, SourceProblem.TurnedOff),
-                new(DellCatalog.SourceName, SourceProblem.NoAnswer),
-                new(AmdChipsetPage.SourceName, SourceProblem.ServerError),
-                new(MicrosoftUpdateCatalogSource.SourceName, SourceProblem.NoAnswer, 4),
-                new(IntelDriverList.SourceName, SourceProblem.Unreadable),
+                new(DriverCandidate.WindowsUpdateSourceName, SourceProblem.TurnedOff) { Technical = "SourceException: Windows Update search failed (0x80070422)\nCOMException (0x80070422): The service cannot be started, either because it is disabled or because it has no enabled devices associated with it." },
+                new(DellCatalog.SourceName, SourceProblem.NoAnswer) { Technical = "SourceException: Download failed: https://downloads.dell.com/catalog/CatalogIndexPC.cab\nHttpRequestException: No such host is known. (downloads.dell.com:443)" },
+                new(MicrosoftUpdateCatalogSource.SourceName, SourceProblem.ServerError, 4) { Technical = "SourceException: Microsoft Update Catalog answered 500 for https://www.catalog.update.microsoft.com/Search.aspx?q=PCI%5CVEN_8086" },
+                new(IntelDriverList.SourceName, SourceProblem.Unreadable) { Technical = "SourceException: Intel's driver list has an unexpected format: 'S' is an invalid start of a value." },
             ],
             Rows = [.. pc.Rows.Select(r => new Row(r.Device) { Current = true })],
-            Cards = [.. pc.Cards.Select(c => c with { Offer = null, State = null, Error = "AMD answered 503" })],
+            Cards = [.. pc.Cards.Select(c => c with { Offer = null, State = null, Error = "SourceException: NVIDIA answered 503 for https://gfwsl.geforce.com/services_toolkit" })],
         };
     }
 

@@ -54,14 +54,14 @@ public sealed partial class ToolsPage
         catch (Exception ex)
         {
             // WHY every exception: an async void handler; anything escaping it would end the app.
-            string failure = Strings.Format("Cleanup_ReadFailed", ex.Message);
+            var failure = Fault.Of("Cleanup_ReadFailed", ex);
             if (afterRemoval && CleanupStatus.HasResult)
             {
-                CleanupStatus.AddToResult(failure);
+                CleanupStatus.AddToResult(failure.Short);
             }
             else
             {
-                ShowCleanupResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), failure);
+                ShowCleanupResult(failure);
             }
         }
         finally
@@ -138,7 +138,7 @@ public sealed partial class ToolsPage
         }
 
         CleanupStatus.CloseResult();
-        using var runLock = TakeLock((severity, title, message) => ShowCleanupResult(severity, title, message));
+        using var runLock = TakeLock(ShowCleanupResult);
         if (runLock is null)
         {
             return;
@@ -194,7 +194,7 @@ public sealed partial class ToolsPage
         {
             // WHY every exception: an async void handler; anything escaping it ends the app in the middle of a removal.
             AppLogs.SaveFailure(runLog, ex.Message);
-            ShowCleanupResult(InfoBarSeverity.Error, Strings.Get("Cleanup_Failed"), ex.Message);
+            ShowCleanupResult(Fault.Of("Cleanup_Failed", ex));
         }
         finally
         {
@@ -275,6 +275,8 @@ public sealed partial class ToolsPage
 
     private void ShowCleanupResult(InfoBarSeverity severity, string title, string message, bool showRestart = false) =>
         CleanupStatus.ShowResult(severity, title, message, showRestart);
+
+    private void ShowCleanupResult(Fault fault) => CleanupStatus.ShowResult(fault);
 
     private static string Size(long bytes) => StoreCleanup.FormatSize(bytes, CultureInfo.CurrentCulture);
 }

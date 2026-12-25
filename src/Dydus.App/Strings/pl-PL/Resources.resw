@@ -36,9 +36,6 @@
   <data name="Warning_ComSecurity" xml:space="preserve">
     <value>Nie udało się przygotować ustawień zabezpieczeń Windows dla tej aplikacji, więc utworzenie punktu przywracania może się nie powieść.</value>
   </data>
-  <data name="Error_Title" xml:space="preserve">
-    <value>Coś poszło nie tak</value>
-  </data>
   <data name="Error_Architecture" xml:space="preserve">
     <value>Ta architektura procesora ({0}) nie jest obsługiwana.</value>
   </data>
@@ -310,16 +307,16 @@
     <value>Trwa inna aktualizacja lub przywracanie DYDUŚ.</value>
   </data>
   <data name="Error_History" xml:space="preserve">
-    <value>Nie udało się odczytać historii aktualizacji, więc nic nie zainstalowano: {0}</value>
+    <value>Nie udało się odczytać historii aktualizacji, więc nic nie zainstalowano.</value>
   </data>
   <data name="Error_Restart" xml:space="preserve">
-    <value>Nie udało się ponownie uruchomić Windows: {0}. Zrób to z menu Start.</value>
+    <value>Nie udało się ponownie uruchomić Windows. Zrób to z menu Start.</value>
   </data>
   <data name="Error_RestartBusy" xml:space="preserve">
     <value>Nie uruchomiono ponownie Windows: nadal trwa aktualizacja sterownika, przywracanie, naprawa urządzenia albo praca na folderze ze sterownikami. Uruchom ponownie, gdy się skończy.</value>
   </data>
   <data name="Error_ShutDown" xml:space="preserve">
-    <value>Nie udało się wyłączyć komputera: {0}. Zrób to z menu Start.</value>
+    <value>Nie udało się wyłączyć komputera. Zrób to z menu Start.</value>
   </data>
   <data name="Error_ShutDownBusy" xml:space="preserve">
     <value>Nie wyłączono komputera: nadal trwa praca nad sterownikami. Wyłącz go, gdy się skończy.</value>
@@ -361,7 +358,7 @@
     <value>Trwa aktualizacja lub przywracanie. Odśwież historię, gdy się zakończy.</value>
   </data>
   <data name="History_LoadError" xml:space="preserve">
-    <value>Nie udało się odczytać historii: {0}</value>
+    <value>Nie udało się odczytać historii.</value>
   </data>
   <data name="Restore_Along" xml:space="preserve">
     <value>Windows przywróci go też na: {0}.</value>
@@ -451,7 +448,7 @@
     <value>Windows Update ma: {0}</value>
   </data>
   <data name="Error_HideInWindowsUpdate" xml:space="preserve">
-    <value>Windows Update nie przyjął tej zmiany: {0}</value>
+    <value>Windows Update nie przyjął tej zmiany.</value>
   </data>
   <data name="Error_NotInWindowsUpdate" xml:space="preserve">
     <value>Windows Update nie ma już tego sterownika. Przeskanuj ponownie.</value>
@@ -466,13 +463,13 @@
     <value>Ignorowana wersja {0}. Inna wersja znów się pokaże.</value>
   </data>
   <data name="Warning_Settings" xml:space="preserve">
-    <value>Nie udało się odczytać ustawień ({0}). DYDUŚ używa domyślnych, więc ignorowane aktualizacje znów są na liście i są zaznaczone.</value>
+    <value>Nie udało się odczytać ustawień.</value>
   </data>
   <data name="Error_SaveSettings" xml:space="preserve">
-    <value>Nie udało się zapisać ustawień: {0}</value>
+    <value>Nie udało się zapisać ustawień.</value>
   </data>
   <data name="Error_KeepOut" xml:space="preserve">
-    <value>Windows nie przyjął tej zmiany: {0}</value>
+    <value>Windows nie przyjął tej zmiany.</value>
   </data>
   <data name="Close_Title" xml:space="preserve">
     <value>Trwa instalacja sterowników</value>
@@ -508,7 +505,7 @@
     <value>Uruchom DYDUŚ ponownie</value>
   </data>
   <data name="Error_RestartApp" xml:space="preserve">
-    <value>Nie udało się ponownie uruchomić DYDUŚ: {0}</value>
+    <value>Nie udało się ponownie uruchomić DYDUŚ.</value>
   </data>
   <data name="Settings_UpdatesHeader.Text" xml:space="preserve">
     <value>Aktualizacje</value>
@@ -673,7 +670,7 @@
     <value>Te wyniki pochodzą z pakietu sterowników Acera dla modelu {0} ({1}). Instalowane są z niego tylko sterowniki podpisane przez Microsoft (WHQL).</value>
   </data>
   <data name="Error_AcerPack" xml:space="preserve">
-    <value>Nie można użyć pakietu sterowników Acera: {0}</value>
+    <value>Nie można użyć pakietu sterowników Acera.</value>
   </data>
   <data name="Warning_ContinueFailed" xml:space="preserve">
     <value>Nie udało się sprawdzić mniej ważnych urządzeń. Skanuj ponownie, żeby je sprawdzić.</value>
@@ -769,10 +766,10 @@
     <value>Kopiuj</value>
   </data>
   <data name="About_CopyFailed" xml:space="preserve">
-    <value>Nie udało się skopiować do schowka: {0}</value>
+    <value>Nie udało się skopiować do schowka.</value>
   </data>
   <data name="About_ReadFailed" xml:space="preserve">
-    <value>Nie udało się odczytać informacji o systemie: {0}</value>
+    <value>Nie udało się odczytać informacji o systemie.</value>
   </data>
   <data name="About_Windows" xml:space="preserve">
     <value>Windows</value>
@@ -943,7 +940,7 @@
     <value>Naprawa się nie udała</value>
   </data>
   <data name="Tools_ReadFailed" xml:space="preserve">
-    <value>Nie udało się odczytać urządzeń: {0}</value>
+    <value>Nie udało się odczytać urządzeń.</value>
   </data>
   <data name="Tools_DriverChanged" xml:space="preserve">
     <value>Windows wybrał inny sterownik: {0} (wcześniej: {1}).</value>
@@ -1009,7 +1006,7 @@
     <value>Odczytywanie magazynu sterowników...</value>
   </data>
   <data name="Cleanup_ReadFailed" xml:space="preserve">
-    <value>Nie udało się odczytać magazynu sterowników: {0}</value>
+    <value>Nie udało się odczytać magazynu sterowników.</value>
   </data>
   <data name="Cleanup_UnreadTitle" xml:space="preserve">
     <value>Nie udało się odczytać niektórych pakietów</value>
@@ -1134,10 +1131,10 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
     <value>Sprawdzanie w tle jest wyłączone, ale nie udało się usunąć rejestracji powiadomień. Włącz je i wyłącz jeszcze raz, żeby spróbować ponownie.</value>
   </data>
   <data name="Settings_CopyFailed" xml:space="preserve">
-    <value>Ustawienia zapisane, ale sprawdzanie w tle nie dostało nowych: {0}</value>
+    <value>Ustawienia zapisane, ale sprawdzanie w tle nie dostało nowych.</value>
   </data>
   <data name="Error_Background" xml:space="preserve">
-    <value>Nie udało się zmienić sprawdzania w tle: {0}</value>
+    <value>Nie udało się zmienić sprawdzania w tle.</value>
   </data>
   <data name="Settings_RuleReleaseName" xml:space="preserve">
     <value>Nowe wersje DYDUŚ</value>
@@ -1266,7 +1263,7 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
     <value>Nie teraz: nadal trwa aktualizacja sterownika, przywracanie, naprawa urządzenia albo praca na folderze ze sterownikami. Zaktualizuj DYDUŚ, gdy się skończy.</value>
   </data>
   <data name="AppUpdate_Failed" xml:space="preserve">
-    <value>Nie zaktualizowano DYDUŚ: {0} Nową wersję możesz pobrać samodzielnie: {1}</value>
+    <value>Nie zaktualizowano DYDUŚ.</value>
   </data>
   <data name="AppUpdate_Done" xml:space="preserve">
     <value>DYDUŚ zaktualizowany do {0}.</value>
@@ -1302,7 +1299,7 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
     <value>Uruchamianie instalatora...</value>
   </data>
   <data name="Portable_Failed" xml:space="preserve">
-    <value>Nie zainstalowano DYDUŚ: {0} Instalator możesz pobrać samodzielnie: {1}</value>
+    <value>Nie zainstalowano DYDUŚ.</value>
   </data>
   <data name="Portable_Busy" xml:space="preserve">
     <value>Nie teraz: nadal trwa aktualizacja sterownika, przywracanie, naprawa urządzenia albo praca na folderze ze sterownikami. Zainstaluj, gdy się skończy.</value>
@@ -1353,13 +1350,13 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
     <value>Anulowano</value>
   </data>
   <data name="Log_ReadFailed" xml:space="preserve">
-    <value>Nie udało się otworzyć logu: {0}</value>
+    <value>Nie udało się otworzyć logu.</value>
   </data>
   <data name="Log_ListFailed" xml:space="preserve">
-    <value>Nie udało się odczytać logów: {0}</value>
+    <value>Nie udało się odczytać logów.</value>
   </data>
   <data name="Log_CopyFailed" xml:space="preserve">
-    <value>Nie udało się skopiować: {0}</value>
+    <value>Nie udało się skopiować.</value>
   </data>
   <data name="Logs_Title.Text" xml:space="preserve">
     <value>Logi</value>
@@ -1398,7 +1395,7 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
     <value>Raport sterowników zapisany: {0}</value>
   </data>
   <data name="Report_SaveFailed" xml:space="preserve">
-    <value>Nie udało się zapisać raportu: {0}</value>
+    <value>Nie udało się zapisać raportu.</value>
   </data>
   <data name="Offline_Title.Text" xml:space="preserve">
     <value>Komputer bez internetu</value>
@@ -1464,7 +1461,7 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
     <value>Lista {0} urządzeń jest w {1}. Teraz zanieś pendrive do komputera z internetem, otwórz tam DYDUŚ i użyj kroku 2.</value>
   </data>
   <data name="Offline_SaveFailed" xml:space="preserve">
-    <value>Nie udało się zapisać listy urządzeń: {0}</value>
+    <value>Nie udało się zapisać listy urządzeń.</value>
   </data>
   <data name="Offline_ReplaceTitle" xml:space="preserve">
     <value>Zastąpić zapisaną listę?</value>
@@ -1485,7 +1482,7 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
     <value>W {0} nie ma zapisanej listy urządzeń. Najpierw zapisz ją na komputerze bez internetu (krok 1).</value>
   </data>
   <data name="Offline_ListUnreadable" xml:space="preserve">
-    <value>Nie można odczytać zapisanej listy urządzeń: {0}</value>
+    <value>Nie można odczytać zapisanej listy urządzeń.</value>
   </data>
   <data name="Offline_Checking" xml:space="preserve">
     <value>Sprawdzanie sterowników dla {0}...</value>
@@ -1497,7 +1494,7 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
     <value>Sprawdzanie w Microsoft Update Catalog: urządzenie {0} z {1}...</value>
   </data>
   <data name="Offline_CheckFailed" xml:space="preserve">
-    <value>Sprawdzanie nie powiodło się: {0}</value>
+    <value>Sprawdzanie nie powiodło się.</value>
   </data>
   <data name="Offline_ListTitle" xml:space="preserve">
     <value>Lista urządzeń: {0}, zapisana {1}</value>
@@ -1530,7 +1527,7 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
     <value>Pobieranie i sprawdzanie sterowników...</value>
   </data>
   <data name="Offline_DownloadFailed" xml:space="preserve">
-    <value>Pobieranie nie powiodło się: {0}</value>
+    <value>Pobieranie nie powiodło się.</value>
   </data>
   <data name="Offline_RowSkipped" xml:space="preserve">
     <value>Pominięty: {0}</value>
@@ -1626,7 +1623,7 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
     <value>pakiety: {0}</value>
   </data>
   <data name="Error_OfflineFolder" xml:space="preserve">
-    <value>Tego folderu nie można użyć: {0}</value>
+    <value>Tego folderu nie można użyć.</value>
   </data>
   <data name="Results_FromOfflineFolder" xml:space="preserve">
     <value>Te wyniki pochodzą z folderu {0} (pobrane {1}): z tym komputerem porównano tylko sterowniki z folderu. Bez internetu nie da się tu sprawdzić unieważnienia certyfikatów; sprawdził je komputer, który pobrał sterowniki.</value>
@@ -1747,7 +1744,7 @@ Wgraj na pendrive też DYDUŚ (wersję portable), żeby uruchomić go na obu kom
     <value>Sprawdzanie zapisu na nośniku: {0} z {1}</value>
   </data>
   <data name="Backup_SaveFailed" xml:space="preserve">
-    <value>Nie udało się zapisać kopii: {0}</value>
+    <value>Nie udało się zapisać kopii.</value>
   </data>
   <data name="Backup_StoppedTitle" xml:space="preserve">
     <value>Zapisywanie zatrzymane</value>
@@ -2057,7 +2054,7 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
     <value>Windows zgłasza problem z urządzeniem</value>
   </data>
   <data name="Reason_Other" xml:space="preserve">
-    <value>Coś poszło nie tak, szczegóły są w logu.</value>
+    <value>Błąd, którego DYDUŚ nie umie wyjaśnić. Dokładny komunikat jest w szczegółach tego urządzenia w Historii, z przyciskiem do skopiowania.</value>
   </data>
   <data name="Reason_WindowsKeptCurrent" xml:space="preserve">
     <value>Windows ocenia go wyżej. Ta wersja nie będzie już proponowana.</value>
@@ -2324,7 +2321,7 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
     <value>Zainstaluj</value>
   </data>
   <data name="Copy_Failed" xml:space="preserve">
-    <value>Nie udało się skopiować: {0}</value>
+    <value>Nie udało się skopiować.</value>
   </data>
   <data name="Step_Scan_What" xml:space="preserve">
     <value>Odczytuję listę urządzeń i ich sterowniki.</value>
@@ -2753,7 +2750,7 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
     <value>Sterownik czeka na ponowne uruchomienie Windows. Opcje zmienisz po nim.</value>
   </data>
   <data name="Options_ReadFailed" xml:space="preserve">
-    <value>Nie udało się odczytać obecnego stanu: {0}</value>
+    <value>Nie udało się odczytać obecnego stanu.</value>
   </data>
   <data name="Options_WithInstallOnly" xml:space="preserve">
     <value>{0}. Tylko razem z instalacją sterownika.</value>
@@ -3145,33 +3142,6 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   <data name="Item_Verifying" xml:space="preserve">
     <value>Sprawdzanie skrótu, podpisów i INF...</value>
   </data>
-  <data name="Source_NoAnswer" xml:space="preserve">
-    <value>Nie odpowiada: {0}.</value>
-  </data>
-  <data name="Source_InternetWorks" xml:space="preserve">
-    <value>Twój internet działa, więc to raczej problem po ich stronie. Spróbuj później.</value>
-  </data>
-  <data name="Source_CheckInternet" xml:space="preserve">
-    <value>Sprawdź swoje połączenie z internetem i spróbuj ponownie.</value>
-  </data>
-  <data name="Source_NotSecure" xml:space="preserve">
-    <value>Nie udało się bezpiecznie połączyć z: {0}. Sprawdź, czy data i godzina w komputerze są prawidłowe.</value>
-  </data>
-  <data name="Source_ServerError" xml:space="preserve">
-    <value>Ich serwer zgłasza błąd: {0}. To nie wina Twojego komputera, spróbuj później.</value>
-  </data>
-  <data name="Source_Unreadable" xml:space="preserve">
-    <value>DYDUŚ nie umie odczytać odpowiedzi od: {0}. Jeśli to się powtarza, sprawdź, czy jest nowszy DYDUŚ.</value>
-  </data>
-  <data name="Source_Busy" xml:space="preserve">
-    <value>Teraz zajęte: {0}. Spróbuj za kilka minut.</value>
-  </data>
-  <data name="Source_TurnedOff" xml:space="preserve">
-    <value>{0} jest wyłączone na tym komputerze.</value>
-  </data>
-  <data name="Source_Own" xml:space="preserve">
-    <value>DYDUŚ nie mógł sprawdzić: {0}. Powód jest w logu.</value>
-  </data>
   <data name="Source_Devices" xml:space="preserve">
     <value>{0} (urządzenia: {1})</value>
   </data>
@@ -3226,13 +3196,97 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   <data name="Reason_DownloadRefused" xml:space="preserve">
     <value>Serwer nie wydał pliku. To nie wina Twojego internetu, spróbuj później.</value>
   </data>
-  <data name="Error_Unexpected" xml:space="preserve">
-    <value>Coś poszło nie tak w samym DYDUŚ: {0}. Spróbuj ponownie, a jeśli to się powtarza, zgłoś to, szczegóły są w logu.</value>
-  </data>
-  <data name="Source_Missing" xml:space="preserve">
-    <value>Na tej liście może brakować sterowników stamtąd.</value>
-  </data>
   <data name="Group_NoDriverFoundNotAll" xml:space="preserve">
     <value>Źródła, które odpowiedziały, nie mają dla nich sterownika. Pozostałe mogą go mieć: skanuj ponownie później.</value>
+  </data>
+  <data name="AppUpdate_ByHand" xml:space="preserve">
+    <value>Nową wersję możesz też pobrać samodzielnie: {0}</value>
+  </data>
+  <data name="Portable_ByHand" xml:space="preserve">
+    <value>Instalator możesz też pobrać samodzielnie: {0}</value>
+  </data>
+  <data name="Warning_SettingsBody" xml:space="preserve">
+    <value>DYDUŚ używa domyślnych, więc ignorowane aktualizacje znów są na liście i są zaznaczone.</value>
+  </data>
+  <data name="Fault_Details" xml:space="preserve">
+    <value>Szczegóły</value>
+  </data>
+  <data name="Fault_Copy" xml:space="preserve">
+    <value>Kopiuj szczegóły</value>
+  </data>
+  <data name="Fault_Copied" xml:space="preserve">
+    <value>Skopiowano</value>
+  </data>
+  <data name="Fault_NotCopied" xml:space="preserve">
+    <value>Nie udało się skopiować, spróbuj ponownie</value>
+  </data>
+  <data name="Fault_CheckStopped" xml:space="preserve">
+    <value>Sprawdzanie zatrzymało się przed końcem.</value>
+  </data>
+  <data name="Fault_InstallStopped" xml:space="preserve">
+    <value>Instalacja zatrzymała się przed końcem.</value>
+  </data>
+  <data name="Fault_NothingInstalled" xml:space="preserve">
+    <value>Nic nie zainstalowano: nie da się użyć folderu, w którym pracuje DYDUŚ.</value>
+  </data>
+  <data name="Fault_NothingChanged" xml:space="preserve">
+    <value>Nic nie zmieniono: nie da się użyć folderu, w którym pracuje DYDUŚ.</value>
+  </data>
+  <data name="Fault_FolderPicker" xml:space="preserve">
+    <value>Okno wyboru folderu się nie otworzyło.</value>
+  </data>
+  <data name="Sources_Title" xml:space="preserve">
+    <value>Nie udało się sprawdzić: {0}</value>
+  </data>
+  <data name="Sources_Body" xml:space="preserve">
+    <value>Może tu brakować sterowników.</value>
+  </data>
+  <data name="Sources_InternetWorks" xml:space="preserve">
+    <value>Serwer nie odpowiedział. Twój internet działa, więc to raczej problem po ich stronie. Spróbuj później.</value>
+  </data>
+  <data name="Cause_Unknown" xml:space="preserve">
+    <value>DYDUŚ nie zna tego błędu. Spróbuj ponownie. Jeśli wróci, skopiuj szczegóły: pomogą w wyszukiwarce, w pytaniu do AI albo w zgłoszeniu na GitHubie.</value>
+  </data>
+  <data name="Cause_DiskFull" xml:space="preserve">
+    <value>Dysk jest pełny. Zwolnij trochę miejsca i spróbuj ponownie.</value>
+  </data>
+  <data name="Cause_InUse" xml:space="preserve">
+    <value>Inny program używa tego pliku, często antywirus. Odczekaj chwilę i spróbuj ponownie.</value>
+  </data>
+  <data name="Cause_NoAccess" xml:space="preserve">
+    <value>Windows odmówił dostępu. Zwykle to antywirus albo uprawnienia folderu.</value>
+  </data>
+  <data name="Cause_Gone" xml:space="preserve">
+    <value>Nie ma już pliku, folderu albo dysku. Może odłączono pendrive?</value>
+  </data>
+  <data name="Cause_BadFile" xml:space="preserve">
+    <value>Plik jest uszkodzony albo ma inny format, niż powinien.</value>
+  </data>
+  <data name="Cause_NotTrusted" xml:space="preserve">
+    <value>Plik nie przeszedł kontroli bezpieczeństwa (podpis albo zawartość), więc DYDUŚ go nie użył.</value>
+  </data>
+  <data name="Cause_NoAnswer" xml:space="preserve">
+    <value>Serwer nie odpowiedział. Jeśli strony w przeglądarce działają, problem jest po jego stronie. Spróbuj później.</value>
+  </data>
+  <data name="Cause_NotSecure" xml:space="preserve">
+    <value>Nie udało się nawiązać bezpiecznego połączenia. Sprawdź, czy data i godzina w komputerze są prawidłowe.</value>
+  </data>
+  <data name="Cause_ServerError" xml:space="preserve">
+    <value>Serwer zgłasza swój błąd. To nie wina Twojego komputera, spróbuj później.</value>
+  </data>
+  <data name="Cause_Unreadable" xml:space="preserve">
+    <value>DYDUŚ nie umie odczytać odpowiedzi, pewnie zmieniła się strona albo lista. Jeśli to się powtarza, sprawdź, czy jest nowszy DYDUŚ.</value>
+  </data>
+  <data name="Cause_Busy" xml:space="preserve">
+    <value>Teraz zajęte. Spróbuj za kilka minut.</value>
+  </data>
+  <data name="Cause_TurnedOff" xml:space="preserve">
+    <value>Wyłączone na tym komputerze, przez ustawienie albo inny program.</value>
+  </data>
+  <data name="Cause_Windows" xml:space="preserve">
+    <value>Windows odrzucił ten krok. Kod w szczegółach mówi dlaczego.</value>
+  </data>
+  <data name="Sources_TitleMany" xml:space="preserve">
+    <value>Nie udało się sprawdzić {0} źródeł</value>
   </data>
 </root>

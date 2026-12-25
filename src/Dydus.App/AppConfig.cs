@@ -51,7 +51,7 @@ internal static class AppConfig
     };
 
     /// <summary>Saves <paramref name="next"/> and makes it current. False with <paramref name="error"/> when it could not be written.</summary>
-    public static bool TrySave(AppSettings next, out string? error)
+    public static bool TrySave(AppSettings next, out Exception? error)
     {
         ArgumentNullException.ThrowIfNull(next);
 #if DEBUG
@@ -75,7 +75,7 @@ internal static class AppConfig
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            error = ex.Message;
+            error = ex;
             return false;
         }
 

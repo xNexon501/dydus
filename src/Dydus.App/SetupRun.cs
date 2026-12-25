@@ -26,16 +26,16 @@ internal static class SetupRun
     /// <param name="busy">What to say while drivers are being changed.</param>
     /// <param name="download">Downloads the installer and returns its path.</param>
     /// <param name="started">Called once the installer runs; it waits for this app to end.</param>
-    /// <param name="failed">What to say about an error, from its message.</param>
+    /// <param name="failed">What to say about an error.</param>
     /// <returns>An error to show, or null: cancelled, already running, or the app is closing.</returns>
-    public static async Task<string?> RunAsync(
+    public static async Task<Fault?> RunAsync(
         ContentDialog question,
         LogKind kind,
         string about,
         string busy,
         Func<IProgress<DownloadProgress>, Action<string>, Task<string>> download,
         Action started,
-        Func<string, string> failed,
+        Func<Exception, Fault> failed,
         Action<SetupStatus> status)
     {
         if (Running || Dialogs.AnyOpen)
@@ -45,7 +45,7 @@ internal static class SetupRun
 
         if (!Activity.CanExit)
         {
-            return busy;
+            return new Fault(busy);
         }
 
         Running = true;
@@ -61,13 +61,13 @@ internal static class SetupRun
         }
     }
 
-    private static async Task<string?> InstallAsync(
+    private static async Task<Fault?> InstallAsync(
         RunLog log,
         string about,
         string busy,
         Func<IProgress<DownloadProgress>, Action<string>, Task<string>> download,
         Action started,
-        Func<string, string> failed,
+        Func<Exception, Fault> failed,
         Action<SetupStatus> status)
     {
         log.Line(about);
@@ -98,7 +98,7 @@ internal static class SetupRun
                 const string Why = "drivers are being changed, the installer was not started";
                 log.Line(Why);
                 AppLogs.Save(log, LogResult.Cancelled, Why);
-                return busy;
+                return new Fault(busy);
             }
 
             status(new SetupStatus(Strings.Get("Portable_Starting"), 1));
@@ -112,7 +112,7 @@ internal static class SetupRun
         catch (Exception ex) when (AppInstall.IsError(ex))
         {
             AppLogs.SaveFailure(log, ex.Message);
-            return failed(ex.Message);
+            return failed(ex);
         }
     }
 

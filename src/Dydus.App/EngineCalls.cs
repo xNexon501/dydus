@@ -23,7 +23,7 @@ namespace Dydus.App;
 /// </summary>
 internal sealed record EngineCalls
 {
-    internal delegate HistoryFile? HistoryOpener(out string? error);
+    internal delegate HistoryFile? HistoryOpener(out Exception? error);
 
     public static EngineCalls Current { get; private set; } = new();
 

@@ -33,7 +33,7 @@ public sealed partial class GpuPage
     {
         if ((sender as FrameworkElement)?.DataContext is StoreAppItem item && await StoreApps.OpenAsync(item.App) is { } problem)
         {
-            ShowError(problem);
+            ShowError(new Fault(problem));
         }
     }
 }

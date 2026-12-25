@@ -50,6 +50,8 @@ public sealed partial class GpuRow : INotifyPropertyChanged
         ? CardName(Check.Gpu)
         : Check.Gpu.Device.DisplayName;
 
+    public IReadOnlyList<FaultRow> Faults => !IsChecking && Check.Failure is { Technical.Length: > 0 } failure ? [new FaultRow("", "", failure.Technical)] : [];
+
     public string Text => IsChecking ? Strings.Get($"Gpu_Channel{Check.Channel}_Checking") : StateText(Check);
 
     public string Versions => VersionsOf(Check);

@@ -10,7 +10,9 @@
         <Grid Padding="{StaticResource PageMargin}">
             <StackPanel Spacing="8" MaxWidth="{StaticResource PageMaxWidth}">
                 <TextBlock x:Uid="About_Title" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,8" />
-                <InfoBar x:Name="ErrorBar" Severity="Error" IsOpen="False" IsClosable="True" />
+                <InfoBar x:Name="ErrorBar" Severity="Error" IsOpen="False" IsClosable="True">
+                    <local:FaultDetails x:Name="ErrorDetails" />
+                </InfoBar>
 
                 <!-- The app -->
                 <Grid ColumnSpacing="20" Padding="20" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
@@ -49,7 +51,9 @@
                             <Button x:Name="OpenReleaseButton" Click="OnOpenReleaseClick" />
                         </StackPanel>
                         <!-- WHY not the page's own bar: opening the tab closes that one, and the download can fail while another tab is open. -->
-                        <InfoBar x:Name="UpdateErrorBar" Severity="Error" IsOpen="False" IsClosable="True" Margin="0,8,0,0" Visibility="{x:Bind UpdateErrorBar.IsOpen, Mode=OneWay}" />
+                        <InfoBar x:Name="UpdateErrorBar" Severity="Error" IsOpen="False" IsClosable="True" Margin="0,8,0,0" Visibility="{x:Bind UpdateErrorBar.IsOpen, Mode=OneWay}">
+                            <local:FaultDetails x:Name="UpdateErrorDetails" />
+                        </InfoBar>
                         <ProgressBar x:Name="UpdateProgress" Visibility="Collapsed" Maximum="1" Margin="0,8,0,0" />
                     </StackPanel>
                 </Grid>

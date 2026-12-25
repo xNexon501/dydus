@@ -347,6 +347,7 @@ public sealed partial class DriversPage
         var run = results.Run;
         if (run.Offline)
         {
+            FailedSourcesBar.IsOpen = false;
             ResultsDetail.Text = Strings.Get("Results_OfflineDetail");
             ResultsWarning.Text = "";
             ToolTipService.SetToolTip(ResultsDetail, null);
@@ -374,7 +375,8 @@ public sealed partial class DriversPage
             parts.Add(Strings.Format("Results_FoundMore", results.FoundLater));
         }
 
-        var warnings = SourceText.Warnings(run).ToList();
+        ShowFailedSources(run);
+        var warnings = new List<string>();
 
         // WHY not with the "up to date" panel: it says so itself, in the middle of the screen.
         if (Activity.RestartDue && CurrentPanel.Visibility != Visibility.Visible)
@@ -388,8 +390,21 @@ public sealed partial class DriversPage
         }
 
         ResultsDetail.Text = string.Join(" ", parts);
-        ResultsWarning.Text = string.Join("\n", warnings);
+        ResultsWarning.Text = string.Join(" ", warnings);
         ToolTipService.SetToolTip(ResultsDetail, pending > 0 ? Strings.Get("Results_LaterWhy") : null);
+    }
+
+    private void ShowFailedSources(CheckRun run)
+    {
+        if (SourceText.Failed(run) is not { } failed)
+        {
+            FailedSourcesBar.IsOpen = false;
+            return;
+        }
+
+        (FailedSourcesBar.Title, FailedSourcesBar.Message) = (failed.Line.Title, failed.Line.Why);
+        FailedSourcesDetails.ShowIn(FailedSourcesBar, failed.Line.Title, failed.Rows);
+        FailedSourcesBar.IsOpen = true;
     }
 
     /// <summary>The graphics cards of the check: first in their group, ticked like the other updates.</summary>
@@ -620,7 +635,7 @@ public sealed partial class DriversPage
     {
         if (await WebLinks.OpenAsync(page) is { } problem)
         {
-            ShowRunError(problem);
+            ShowRunError(new Fault(problem));
         }
     }
 
@@ -628,7 +643,7 @@ public sealed partial class DriversPage
     {
         if (ClipboardText.TryCopy(text) is { } error)
         {
-            ShowRunError(Strings.Format("Copy_Failed", error));
+            ShowRunError(Fault.Of("Copy_Failed", error));
         }
     }
 
@@ -673,9 +688,9 @@ public sealed partial class DriversPage
 
     private void SaveSettings(AppSettings next)
     {
-        if (!AppConfig.TrySave(next, out string? error))
+        if (!AppConfig.TrySave(next, out Exception? error))
         {
-            ShowRunError(Strings.Format("Error_SaveSettings", error ?? ""));
+            ShowRunError(Fault.Of("Error_SaveSettings", error));
         }
     }
 

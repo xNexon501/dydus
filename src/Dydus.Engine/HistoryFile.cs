@@ -44,7 +44,7 @@ public sealed class HistoryFile
     /// WHY checked: rollback installs whatever an entry points at, so the file must be one only admins could write.
     /// Null with <paramref name="error"/> set when the folder or the file can't be trusted or read.
     /// </summary>
-    public static HistoryFile? TryOpen(out string? error)
+    public static HistoryFile? TryOpen(out Exception? error)
     {
         error = null;
         try
@@ -56,7 +56,7 @@ public sealed class HistoryFile
         }
         catch (Exception ex) when (ex is InvalidDataException or JsonException or IOException or UnauthorizedAccessException)
         {
-            error = ex.Message;
+            error = ex;
             return null;
         }
     }

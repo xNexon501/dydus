@@ -96,6 +96,8 @@
                                     Click="OnOpenHistoryClick" AutomationProperties.HelpText="{x:Bind Name, Mode=OneWay}" />
                         </StackPanel>
                     </Grid>
+                    <!-- The exact error of a check that failed. -->
+                    <local:FaultDetails What="{x:Bind Name}" Faults="{x:Bind Faults, Mode=OneWay}" Margin="52,0,16,0" />
                     <!-- The last child (the link) goes to a row of its own when the card is narrow, see OnFooterSizeChanged. -->
                     <Grid Padding="52,4,16,4" MinHeight="40" ColumnSpacing="10" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0"
                           Visibility="{x:Bind FooterVisibility, Mode=OneWay}" SizeChanged="OnFooterSizeChanged">
@@ -185,7 +187,9 @@
 
         <StackPanel Margin="{StaticResource PageTopMargin}" MaxWidth="{StaticResource PageMaxWidth}">
             <InfoBar x:Name="WarningBar" Visibility="{x:Bind WarningBar.IsOpen, Mode=OneWay}" Severity="Warning" IsOpen="False" IsClosable="True" Margin="0,0,0,12" />
-            <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Severity="Error" IsOpen="False" IsClosable="True" Margin="0,0,0,12" />
+            <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Severity="Error" IsOpen="False" IsClosable="True" Margin="0,0,0,12">
+                <local:FaultDetails x:Name="ErrorDetails" />
+            </InfoBar>
         </StackPanel>
 
         <!-- Start: nothing is asked of NVIDIA or AMD until the user clicks (here or "Scan my PC"). -->

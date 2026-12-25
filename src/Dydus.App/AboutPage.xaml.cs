@@ -64,7 +64,7 @@ public sealed partial class AboutPage : Page
         {
             // WHY every exception: this runs from a tab switch without an await; anything escaping would end the app.
             // Opening the tab again tries again.
-            ShowError(Strings.Format("About_ReadFailed", ex.Message));
+            ShowError(Fault.Of("About_ReadFailed", ex));
         }
         finally
         {
@@ -244,7 +244,7 @@ public sealed partial class AboutPage : Page
         string found = ReleaseText.Text;
         UpdateErrorBar.IsOpen = false;
         CheckReleaseButton.IsEnabled = UpdateAppButton.IsEnabled = false;
-        string? error;
+        Fault? error;
         try
         {
             error = await AppUpdate.RunAsync(XamlRoot, release, status =>
@@ -262,18 +262,14 @@ public sealed partial class AboutPage : Page
             ReleaseText.Text = found;
         }
 
-        if (error is not null)
-        {
-            UpdateErrorBar.Message = error;
-            UpdateErrorBar.IsOpen = true;
-        }
+        error?.ShowIn(UpdateErrorBar, UpdateErrorDetails);
     }
 
     private async void OpenPage(Uri page)
     {
         if (await WebLinks.OpenAsync(page) is { } problem)
         {
-            ShowError(problem);
+            ShowError(new Fault(problem));
         }
     }
 
@@ -281,14 +277,9 @@ public sealed partial class AboutPage : Page
     {
         if (ClipboardText.TryCopy(text) is { } error)
         {
-            ShowError(Strings.Format("About_CopyFailed", error));
+            ShowError(Fault.Of("About_CopyFailed", error));
         }
     }
 
-    private void ShowError(string message)
-    {
-        ErrorBar.Title = Strings.Get("Error_Title");
-        ErrorBar.Message = message;
-        ErrorBar.IsOpen = true;
-    }
+    private void ShowError(Fault fault) => fault.ShowIn(ErrorBar, ErrorDetails);
 }

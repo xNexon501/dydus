@@ -25,7 +25,7 @@ internal static class AppUpdate
 
     /// <summary>The update to <paramref name="release"/>, from the question to the start of its installer (<see cref="SetupRun"/>).</summary>
     /// <returns>An error to show, or null: cancelled, already running, or the app is closing.</returns>
-    public static Task<string?> RunAsync(XamlRoot root, AppRelease release, Action<SetupStatus> status)
+    public static Task<Fault?> RunAsync(XamlRoot root, AppRelease release, Action<SetupStatus> status)
     {
         ArgumentNullException.ThrowIfNull(release);
         ArgumentNullException.ThrowIfNull(status);
@@ -57,7 +57,7 @@ internal static class AppUpdate
             Strings.Get("AppUpdate_Busy"),
             (progress, log) => EngineCalls.Current.DownloadUpdate(release, progress, log),
             () => AppConfig.TrySave(AppConfig.Settings with { UpdatingTo = version }, out _),
-            message => Strings.Format("AppUpdate_Failed", message, release.PageUrl),
+            ex => Fault.Of("AppUpdate_Failed", ex).With(Strings.Format("AppUpdate_ByHand", release.PageUrl)),
             status);
     }
 

@@ -72,7 +72,7 @@ public sealed partial class DriversPage
         }
 
         AppUpdateButton.IsEnabled = false;
-        string? error;
+        Fault? error;
         try
         {
             error = await AppUpdate.RunAsync(XamlRoot, release, status =>
@@ -96,7 +96,7 @@ public sealed partial class DriversPage
         if (error is not null)
         {
             AppUpdateBar.Severity = InfoBarSeverity.Error;
-            AppUpdateBar.Message = error;
+            AppUpdateBar.Message = error.Short;
         }
     }
 

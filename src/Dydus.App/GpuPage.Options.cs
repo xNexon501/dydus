@@ -21,9 +21,9 @@ public sealed partial class GpuPage
     private void OnOptionClick(object sender, RoutedEventArgs e)
     {
         if (sender is CheckBox { DataContext: GpuOptionItem item } box
-            && !AppConfig.TrySave(AppConfig.Settings.WithOption(item.Vendor, item.Option, box.IsChecked == true), out string? error))
+            && !AppConfig.TrySave(AppConfig.Settings.WithOption(item.Vendor, item.Option, box.IsChecked == true), out Exception? error))
         {
-            ShowError(Strings.Format("Error_SaveSettings", error ?? ""));
+            ShowError(Fault.Of("Error_SaveSettings", error));
             ShowOptions();
         }
     }
@@ -67,19 +67,20 @@ public sealed partial class GpuPage
         }
 
         var cards = rows.Select(r => r.Check.Gpu).ToList();
-        string? problem = null;
+        Fault? problem = null;
         try
         {
-            var states = await Task.Run(() => EngineCalls.Current.OpenHistory(out string? error) is { } file
+            var states = await Task.Run(() => EngineCalls.Current.OpenHistory(out Exception? error) is { } file
                 ? cards.Select(c => EngineCalls.Current.ReadOptionStates(c, file.Current)).ToList()
-                : throw new IOException(error));
+                : throw error!);
 
             // WHY dropped during a run: it is changing the options right now, and "Done" reads them again.
             if (_statesRead == done.Task && !IsRunning)
             {
                 var settings = AppConfig.Settings;
+                Exception? saveError = null;
                 var next = GpuOptionStates.AsChoice(settings, [.. cards.Zip(states, (c, s) => (c.Vendor, s))]);
-                if (ReferenceEquals(next, settings) || AppConfig.TrySave(next, out problem))
+                if (ReferenceEquals(next, settings) || AppConfig.TrySave(next, out saveError))
                 {
                     foreach (var (row, state) in rows.Zip(states))
                     {
@@ -88,14 +89,14 @@ public sealed partial class GpuPage
                 }
                 else
                 {
-                    problem = Strings.Format("Error_SaveSettings", problem ?? "");
+                    problem = Fault.Of("Error_SaveSettings", saveError);
                 }
             }
         }
         catch (Exception ex)
         {
             // WHY every exception: nobody awaits this, so anything escaping it ends the app.
-            problem = Strings.Format("Options_ReadFailed", ex.Message);
+            problem = Fault.Of("Options_ReadFailed", ex);
         }
 
         if (_statesRead == done.Task)
@@ -148,7 +149,7 @@ public sealed partial class GpuPage
         {
             (changes, parts) = await Task.Run(async () =>
             {
-                var file = EngineCalls.Current.OpenHistory(out string? error) ?? throw new IOException(error);
+                var file = EngineCalls.Current.OpenHistory(out Exception? error) ?? throw error!;
                 var found = EngineCalls.Current.FindOptionChanges(card, chosen, file.Current);
                 return (found, await EngineCalls.Current.FindPartOffer(card, found, file.Current, CancellationToken.None));
             });
@@ -157,7 +158,7 @@ public sealed partial class GpuPage
         {
             // WHY every exception: this is an async void handler, so anything escaping it ends the app.
             row.ShowApply(reading: false, result: null);
-            ShowError(Strings.Format("Options_ReadFailed", ex.Message));
+            ShowError(Fault.Of("Options_ReadFailed", ex));
             return false;
         }
 

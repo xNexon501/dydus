@@ -43,7 +43,7 @@ internal static class WindowsUpdateList
 
     /// <summary>Hides what Windows Update has for the device, or shows it there again when all of it is hidden.</summary>
     /// <returns>Null when it is done, else what to tell the user.</returns>
-    public static async Task<string?> ToggleAsync(string deviceInstanceId)
+    public static async Task<Fault?> ToggleAsync(string deviceInstanceId)
     {
         bool hide = !IsHidden(deviceInstanceId);
         List<string> ids = [.. Of(deviceInstanceId).Where(d => d.IsHidden != hide).Select(d => d.UpdateId).Distinct(StringComparer.OrdinalIgnoreCase)];
@@ -59,7 +59,7 @@ internal static class WindowsUpdateList
         }
         catch (SourceException ex)
         {
-            return Strings.Format("Error_HideInWindowsUpdate", ex.Message);
+            return Fault.Of("Error_HideInWindowsUpdate", ex);
         }
 
         // WHY for every device: one update can be for several of them, and the mark is on the update.
@@ -69,6 +69,6 @@ internal static class WindowsUpdateList
         }
 
         Changed?.Invoke(null, EventArgs.Empty);
-        return done.Count < ids.Count ? Strings.Get("Error_NotInWindowsUpdate") : null;
+        return done.Count < ids.Count ? new Fault(Strings.Get("Error_NotInWindowsUpdate")) : null;
     }
 }

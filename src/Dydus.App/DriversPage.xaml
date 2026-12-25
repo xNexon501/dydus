@@ -136,8 +136,12 @@
         </Grid.RowDefinitions>
 
         <StackPanel Margin="{StaticResource PageTopMargin}" MaxWidth="{StaticResource PageMaxWidth}">
-            <InfoBar x:Name="WarningBar" Visibility="{x:Bind WarningBar.IsOpen, Mode=OneWay}" Severity="Warning" IsOpen="False" IsClosable="True" Margin="0,0,0,12" />
-            <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Severity="Error" IsOpen="False" IsClosable="True" Margin="0,0,0,12" />
+            <InfoBar x:Name="WarningBar" Visibility="{x:Bind WarningBar.IsOpen, Mode=OneWay}" Severity="Warning" IsOpen="False" IsClosable="True" Margin="0,0,0,12">
+                <local:FaultDetails x:Name="WarningDetails" />
+            </InfoBar>
+            <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Severity="Error" IsOpen="False" IsClosable="True" Margin="0,0,0,12">
+                <local:FaultDetails x:Name="ErrorDetails" />
+            </InfoBar>
             <InfoBar x:Name="ReportBar" Visibility="{x:Bind ReportBar.IsOpen, Mode=OneWay}" Severity="Success" IsOpen="False" IsClosable="True" Margin="0,0,0,12" />
             <InfoBar x:Name="AppUpdatedBar" Visibility="{x:Bind AppUpdatedBar.IsOpen, Mode=OneWay}" IsOpen="False" IsClosable="True" Margin="0,0,0,12">
                 <InfoBar.ActionButton>
@@ -305,6 +309,11 @@
                                 <Button x:Name="AppUpdateButton" Click="OnAppUpdateClick" />
                             </InfoBar.ActionButton>
                             <ProgressBar x:Name="AppUpdateProgress" Visibility="Collapsed" Maximum="1" Margin="0,0,16,16" />
+                        </InfoBar>
+
+                        <!-- Sources that gave nothing: one line, and who, why and the exact error when it is unfolded. -->
+                        <InfoBar x:Name="FailedSourcesBar" Visibility="{x:Bind FailedSourcesBar.IsOpen, Mode=OneWay}" Margin="0,0,0,12" Severity="Warning" IsOpen="False" IsClosable="False">
+                            <local:FaultDetails x:Name="FailedSourcesDetails" />
                         </InfoBar>
 
                         <!-- A driver DYDUŚ installed is gone again; the way to the setting that keeps Windows Update away. -->

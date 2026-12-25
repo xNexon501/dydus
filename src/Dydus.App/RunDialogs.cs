@@ -152,7 +152,7 @@ internal static class RunDialogs
     /// open (on another tab) is answered and whatever else runs has ended (a driver backup, another install): the user
     /// chose it and may have walked away, so it must not be dropped.
     /// </summary>
-    public static async Task CountdownAsync(FrameworkElement page, AfterRun after, Action<string> showError)
+    public static async Task CountdownAsync(FrameworkElement page, AfterRun after, Action<Fault> showError)
     {
         string texts = after == AfterRun.ShutDown ? "ShutDown" : "Restart";
         while (Dialogs.AnyOpen || !Activity.CanExit)
@@ -198,18 +198,18 @@ internal static class RunDialogs
     /// restart button and the countdown come through here, and a restart in the middle of an install can leave a
     /// device half updated.
     /// </summary>
-    public static void Restart(Action<string> showError) => End("Restart", EngineCalls.Current.Restart, showError);
+    public static void Restart(Action<Fault> showError) => End("Restart", EngineCalls.Current.Restart, showError);
 
     /// <param name="texts">Whose error texts: "Restart" or "ShutDown".</param>
-    private static void End(string texts, Func<string?> end, Action<string> showError)
+    private static void End(string texts, Func<string?> end, Action<Fault> showError)
     {
         if (!Activity.CanExit || !RunLockFree())
         {
-            showError(Strings.Get($"Error_{texts}Busy"));
+            showError(new Fault(Strings.Get($"Error_{texts}Busy")));
         }
         else if (end() is { } error)
         {
-            showError(error == SystemRestart.OthersSignedIn ? Strings.Get("Error_OthersSignedIn") : Strings.Format($"Error_{texts}", error));
+            showError(error == SystemRestart.OthersSignedIn ? new Fault(Strings.Get("Error_OthersSignedIn")) : new Fault(Strings.Get($"Error_{texts}"), "", error));
         }
     }
 

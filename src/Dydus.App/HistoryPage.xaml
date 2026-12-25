@@ -104,7 +104,10 @@
                 <InfoBar.ActionButton>
                     <Button x:Name="RestartButton" x:Uid="Update_RestartNow" Click="OnRestartClick" Visibility="Collapsed" />
                 </InfoBar.ActionButton>
-                <HyperlinkButton x:Name="LogLink" x:Uid="Log_Show" Padding="0" Margin="0,0,0,12" Click="OnResultLogClick" Visibility="Collapsed" />
+                <StackPanel>
+                    <local:FaultDetails x:Name="ResultDetails" />
+                    <HyperlinkButton x:Name="LogLink" x:Uid="Log_Show" Padding="0" Margin="0,0,0,12" Click="OnResultLogClick" Visibility="Collapsed" />
+                </StackPanel>
             </InfoBar>
         </StackPanel>
 

@@ -164,7 +164,7 @@ internal static partial class Preview
         return "";
     }
 
-    private static HistoryFile? OpenHistory(out string? error)
+    private static HistoryFile? OpenHistory(out Exception? error)
     {
         error = null;
         return HistoryFile.OpenUnchecked(HistoryPath);
@@ -572,7 +572,7 @@ internal static partial class Preview
             checks.Add(new GpuCheck(gpu, channel, card.Offer is { } offer ? offer with { Channel = channel } : null, installed ? GpuUpdateState.UpToDate : card.State, card.AmdBuild, card.Error, card.Earlier)
             {
                 AmdVersion = installed && gpu.Vendor == GpuVendor.Amd ? card.Offer!.Version : card.AmdVersion,
-                Failure = card.Error is null ? null : new SourceFailure(GpuRow.VendorName(gpu.Vendor), _pc.Offline ? SourceProblem.NoAnswer : SourceProblem.ServerError),
+                Failure = card.Error is null ? null : new SourceFailure(GpuRow.VendorName(gpu.Vendor), _pc.Offline ? SourceProblem.NoAnswer : SourceProblem.ServerError) { Technical = card.Error ?? "" },
                 MayHaveInternet = !_pc.Offline,
             });
         }

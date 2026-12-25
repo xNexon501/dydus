@@ -56,7 +56,7 @@ public sealed partial class ToolsPage
         catch (Exception ex)
         {
             // WHY every exception: an async void handler; a stick pulled out or a read-only folder must not end the app.
-            ShowOfflineResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Format("Offline_SaveFailed", ex.Message));
+            ShowOfflineResult(Fault.Of("Offline_SaveFailed", ex));
         }
     }
 
@@ -103,13 +103,13 @@ public sealed partial class ToolsPage
         }
         catch (Exception ex)
         {
-            ShowOfflineResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Format("Offline_ListUnreadable", ex.Message));
+            ShowOfflineResult(Fault.Of("Offline_ListUnreadable", ex));
             return;
         }
 
         if (TargetPlatform.FromSystemInfo(list.System) is not { } platform)
         {
-            ShowOfflineResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Format("Error_Architecture", list.System.Architecture));
+            ShowOfflineResult(new Fault(Strings.Format("Error_Architecture", list.System.Architecture)));
             return;
         }
 
@@ -153,7 +153,7 @@ public sealed partial class ToolsPage
         catch (Exception ex)
         {
             AppLogs.SaveFailure(runLog, ex.Message);
-            ShowOfflineResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Format("Offline_CheckFailed", ex.Message));
+            ShowOfflineResult(Fault.Of("Offline_CheckFailed", ex));
         }
     }
 
@@ -198,7 +198,7 @@ public sealed partial class ToolsPage
         catch (Exception ex)
         {
             AppLogs.SaveFailure(runLog, ex.Message);
-            ShowOfflineResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Format("Offline_CheckFailed", ex.Message));
+            ShowOfflineResult(Fault.Of("Offline_CheckFailed", ex));
         }
     }
 
@@ -278,7 +278,7 @@ public sealed partial class ToolsPage
                 rows[i].ClearStatus();
             }
 
-            ShowOfflineResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Format("Offline_DownloadFailed", ex.Message));
+            ShowOfflineResult(Fault.Of("Offline_DownloadFailed", ex));
         }
 
         UpdateOfflineTotal();
@@ -391,7 +391,7 @@ public sealed partial class ToolsPage
         }
         catch (Exception ex)
         {
-            ShowOfflineResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), Strings.Format("Error_OfflineFolder", ex.Message));
+            ShowOfflineResult(Fault.Of("Error_OfflineFolder", ex));
             return;
         }
 
@@ -567,6 +567,8 @@ public sealed partial class ToolsPage
 
     private void ShowOfflineResult(InfoBarSeverity severity, string title, string message) =>
         OfflineStatus.ShowResult(severity, title, message);
+
+    private void ShowOfflineResult(Fault fault) => OfflineStatus.ShowResult(fault);
 
     /// <summary>The offline folder for the folder the user picks, or null when the dialog was cancelled.</summary>
     private async Task<string?> PickOfflineFolderAsync(string titleKey) =>

@@ -29,7 +29,9 @@
             <Button x:Name="RefreshButton" Grid.Column="1" x:Uid="Logs_Refresh" VerticalAlignment="Center" Click="OnRefreshClick" />
         </Grid>
 
-        <InfoBar x:Name="ErrorBar" Grid.Row="1" Severity="Error" IsOpen="False" IsClosable="True" />
+        <InfoBar x:Name="ErrorBar" Grid.Row="1" Severity="Error" IsOpen="False" IsClosable="True">
+            <local:FaultDetails x:Name="ErrorDetails" />
+        </InfoBar>
 
         <TextBlock x:Name="EmptyText" Grid.Row="2" x:Uid="Logs_Empty" HorizontalAlignment="Center" VerticalAlignment="Center"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />

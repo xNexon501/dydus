@@ -30,6 +30,7 @@
             <InfoBar.ActionButton>
                 <Button x:Name="RestartButton" x:Uid="Update_RestartNow" Click="OnRestartClick" Visibility="Collapsed" />
             </InfoBar.ActionButton>
+            <local:FaultDetails x:Name="ResultDetails" />
         </InfoBar>
         <!-- Why this tool's buttons are off: another tool is working. -->
         <TextBlock x:Name="OtherText" Visibility="Collapsed" Margin="0,0,0,12" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

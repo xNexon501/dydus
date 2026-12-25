@@ -42,7 +42,7 @@ public sealed partial class DriversPage
         catch (Exception ex)
         {
             // WHY every exception: this is an async void click handler; anything escaping would end the app.
-            ShowRunError(Strings.Format("Report_SaveFailed", ex.Message));
+            ShowRunError(Fault.Of("Report_SaveFailed", ex));
             return;
         }
 

@@ -92,20 +92,20 @@ public sealed partial class DriversPage
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // WHY catch: the work folder is refused when it can't be trusted, and an exception here would end the app.
-            ShowRunError(ex.Message);
+            ShowRunError(Fault.Of("Fault_NothingInstalled", ex));
             return false;
         }
 
         using var _ = runLock;
         if (runLock is null)
         {
-            ShowRunError(Strings.Get("Error_LockHeld"));
+            ShowRunError(new Fault(Strings.Get("Error_LockHeld")));
             return false;
         }
 
-        if (EngineCalls.Current.OpenHistory(out string? historyError) is not { } history)
+        if (EngineCalls.Current.OpenHistory(out Exception? historyError) is not { } history)
         {
-            ShowRunError(Strings.Format("Error_History", historyError ?? ""));
+            ShowRunError(Fault.Of("Error_History", historyError));
             return false;
         }
 
@@ -174,7 +174,7 @@ public sealed partial class DriversPage
                 item.Stop();
             }
 
-            ShowRunError(ex.Message);
+            ShowRunError(Fault.Of("Fault_InstallStopped", ex));
             UpdateTitle.Text = Strings.Get("Gpu_RunFailed");
             UpdateStatus.Text = "";
             ShowSummaryButtons(rebootRequired: false, ended: false);
@@ -680,12 +680,7 @@ public sealed partial class DriversPage
     private void OnRestartClick(object sender, RoutedEventArgs e) => RunDialogs.Restart(ShowRunError);
 
     /// <summary>An error during or around a run; stays on the current panel (unlike <see cref="ShowError"/>).</summary>
-    private void ShowRunError(string message)
-    {
-        ErrorBar.Title = Strings.Get("Error_Title");
-        ErrorBar.Message = message;
-        ErrorBar.IsOpen = true;
-    }
+    private void ShowRunError(Fault fault) => fault.ShowIn(ErrorBar, ErrorDetails);
 
     private void ShowWarning(string message)
     {

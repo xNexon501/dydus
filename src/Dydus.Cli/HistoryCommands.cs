@@ -11,12 +11,12 @@ internal static class HistoryCommands
     /// <summary>The install history, or null after printing why it can't be trusted or read.</summary>
     internal static HistoryFile? OpenHistory()
     {
-        if (HistoryFile.TryOpen(out string? error) is { } history)
+        if (HistoryFile.TryOpen(out var error) is { } history)
         {
             return history;
         }
 
-        Console.Error.WriteLine($"Error: the install history can't be read: {error}");
+        Console.Error.WriteLine($"Error: the install history can't be read: {error?.Message}");
         Console.Error.WriteLine("Nothing was changed. Move the file away (or delete it) to start a new history.");
         return null;
     }

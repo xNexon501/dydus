@@ -269,7 +269,7 @@ public sealed partial class GpuPage : Page
 
             if (_checkCancel == cancel)
             {
-                ShowError(ex.Message);
+                ShowError(Fault.Of("Fault_CheckStopped", ex));
                 ShowRows();
                 Show(_rows.Count == 0 ? StartPanel : ResultsPanel);
             }
@@ -318,7 +318,7 @@ public sealed partial class GpuPage : Page
         ShowRows();
         if (checks.Count == 0)
         {
-            ShowError(Strings.Get("Gpu_NoneFound"));
+            ShowError(new Fault(Strings.Get("Gpu_NoneFound")));
             Show(StartPanel);
             return;
         }
@@ -366,9 +366,9 @@ public sealed partial class GpuPage : Page
             return;
         }
 
-        if (!AppConfig.TrySave(next, out string? error))
+        if (!AppConfig.TrySave(next, out Exception? error))
         {
-            ShowError(Strings.Format("Error_SaveSettings", error ?? ""));
+            ShowError(Fault.Of("Error_SaveSettings", error));
 
             // WHY back: the results and the Install button are still for the saved channel.
             ((ComboBox)sender).SelectedIndex = row.ChannelIndex;
@@ -530,20 +530,20 @@ public sealed partial class GpuPage : Page
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // WHY catch: the work folder is refused when it can't be trusted, and an exception here would end the app.
-            ShowError(ex.Message);
+            ShowError(Fault.Of("Fault_NothingInstalled", ex));
             return null;
         }
 
         if (runLock is null)
         {
-            ShowError(Strings.Get("Error_LockHeld"));
+            ShowError(new Fault(Strings.Get("Error_LockHeld")));
             return null;
         }
 
-        if (EngineCalls.Current.OpenHistory(out string? historyError) is not { } history)
+        if (EngineCalls.Current.OpenHistory(out Exception? historyError) is not { } history)
         {
             runLock.Dispose();
-            ShowError(Strings.Format("Error_History", historyError ?? ""));
+            ShowError(Fault.Of("Error_History", historyError));
             return null;
         }
 
@@ -603,7 +603,7 @@ public sealed partial class GpuPage : Page
             AppLogs.SaveFailure(runLog, ex.Message, numbers);
             IsRunning = false;
             Changed?.Invoke(this, EventArgs.Empty);
-            ShowError(ex.Message);
+            ShowError(Fault.Of("Fault_InstallStopped", ex));
             foreach (var item in _runItems)
             {
                 item.Stop();
@@ -950,18 +950,13 @@ public sealed partial class GpuPage : Page
     {
         if (await WebLinks.OpenAsync(page) is { } problem)
         {
-            ShowError(problem);
+            ShowError(new Fault(problem));
         }
     }
 
     private void OnRestartClick(object sender, RoutedEventArgs e) => RunDialogs.Restart(ShowError);
 
-    private void ShowError(string message)
-    {
-        ErrorBar.Title = Strings.Get("Error_Title");
-        ErrorBar.Message = message;
-        ErrorBar.IsOpen = true;
-    }
+    private void ShowError(Fault fault) => fault.ShowIn(ErrorBar, ErrorDetails);
 
     private void ShowWarning(string message)
     {

@@ -39,7 +39,11 @@ public enum SourceProblem
 
 /// <param name="Source">Its name, as in the results.</param>
 /// <param name="Devices">How many devices it could not be asked about; 0 when it gave nothing at all.</param>
-public sealed record SourceFailure(string Source, SourceProblem Problem, int Devices = 0);
+public sealed record SourceFailure(string Source, SourceProblem Problem, int Devices = 0)
+{
+    /// <summary>The exact error, to copy and look up.</summary>
+    public string Technical { get; init; } = "";
+}
 
 public static class SourceProblems
 {

@@ -54,7 +54,7 @@ public sealed partial class DriversPage : Page
 
         if (AppConfig.LoadError is { } settingsError)
         {
-            warnings.Add(Strings.Format("Warning_Settings", settingsError));
+            warnings.Add($"{Strings.Get("Warning_Settings")} {Strings.Get("Warning_SettingsBody")} ({settingsError})");
         }
 
         _startWarning = string.Join('\n', warnings);
@@ -142,7 +142,7 @@ public sealed partial class DriversPage : Page
             steps.View.Log($"{dump.Devices.Count} devices found");
             if (TargetPlatform.FromSystemInfo(dump.System) is not { } platform)
             {
-                ShowError(Strings.Format("Error_Architecture", dump.System.Architecture));
+                ShowError(new Fault(Strings.Format("Error_Architecture", dump.System.Architecture)));
                 steps.View.Log($"Unsupported processor architecture: {dump.System.Architecture}");
                 steps.View.Save(LogResult.Failed, $"unsupported processor architecture {dump.System.Architecture}");
                 return false;
@@ -207,7 +207,7 @@ public sealed partial class DriversPage : Page
         {
             steps.View.Log($"Check failed: {ex.Message}");
             steps.View.Save(LogResult.Failed, ex.Message);
-            ShowError(ex.Message);
+            ShowError(Fault.Of("Fault_CheckStopped", ex));
         }
         catch (Exception ex)
         {
@@ -215,7 +215,7 @@ public sealed partial class DriversPage : Page
             // close the app. The log gets the whole of it for a bug report.
             steps.View.Log($"Check failed with an unexpected error: {ex}");
             steps.View.Save(LogResult.Failed, ex.Message);
-            ShowError(Strings.Format("Error_Unexpected", ex.Message));
+            ShowError(Fault.Of("Fault_CheckStopped", ex));
         }
         finally
         {
@@ -297,7 +297,7 @@ public sealed partial class DriversPage : Page
         catch (Exception ex)
         {
             // WHY every exception: an async void handler must not let one escape (download, MD5, unpacking, disk).
-            ShowRunError(Strings.Format("Error_AcerPack", ex.Message));
+            ShowRunError(Fault.Of("Error_AcerPack", ex));
             results.Log.Log($"Acer driver pack check failed: {ex.Message}");
             results.Log.SaveAgain();
             steps.View.Log($"Acer driver pack check failed: {ex.Message}");
@@ -364,9 +364,9 @@ public sealed partial class DriversPage : Page
         }
     }
 
-    private void ShowError(string message)
+    private void ShowError(Fault fault)
     {
-        ShowRunError(message);
+        ShowRunError(fault);
         ShowLastResults();
     }
 

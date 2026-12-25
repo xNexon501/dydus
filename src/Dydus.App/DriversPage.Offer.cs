@@ -73,7 +73,7 @@ public sealed partial class DriversPage
         _offerBusy = true;
         OfferButtons.IsHitTestVisible = false;
         OfferBar.IsClosable = false;
-        string? error = null;
+        Exception? error = null;
         bool alreadyThere = false;
         await BackgroundCopy.Gate.WaitAsync();
         try
@@ -94,7 +94,7 @@ public sealed partial class DriversPage
                 }
                 catch (Exception ex) when (BackgroundCopy.IsError(ex))
                 {
-                    error = ex.Message;
+                    error = ex;
                 }
             });
         }
@@ -110,7 +110,7 @@ public sealed partial class DriversPage
         {
             // The buttons stay: the user can try again or say no.
             OfferBar.Severity = InfoBarSeverity.Error;
-            OfferBar.Message = Strings.Format("Error_Background", error);
+            OfferBar.Message = Fault.Of("Error_Background", error).Short;
             OfferBar.IsOpen = true;
             return;
         }
@@ -146,7 +146,7 @@ public sealed partial class DriversPage
         _offerBusy = true;
         OfferButtons.IsHitTestVisible = false;
         OfferBar.IsClosable = false;
-        string? error;
+        Fault? error;
         try
         {
             error = await PortableInstall.RunAsync(XamlRoot, text =>
@@ -163,7 +163,7 @@ public sealed partial class DriversPage
         }
 
         OfferBar.Severity = error is null ? InfoBarSeverity.Informational : InfoBarSeverity.Error;
-        OfferBar.Message = error ?? Strings.Get("Portable_Note");
+        OfferBar.Message = error?.Short ?? Strings.Get("Portable_Note");
     }
 
     /// <summary>After a settings change: the offer closes once it was answered elsewhere (the switch in Settings).</summary>

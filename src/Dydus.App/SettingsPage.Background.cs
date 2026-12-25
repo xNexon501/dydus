@@ -206,10 +206,10 @@ public sealed partial class SettingsPage
         _backgroundBusy = true;
         BackgroundBar.IsOpen = false;
         ShowBackgroundBusy(true);
-        string? error = null;
+        Exception? error = null;
         BackgroundStatus? status = null;
         NotificationState? notifications = null;
-        string? readError = null;
+        Exception? readError = null;
         try
         {
             await Task.Run(() =>
@@ -220,7 +220,7 @@ public sealed partial class SettingsPage
                 }
                 catch (Exception ex) when (BackgroundCopy.IsError(ex))
                 {
-                    error = ex.Message;
+                    error = ex;
                 }
 
                 try
@@ -233,7 +233,7 @@ public sealed partial class SettingsPage
                 }
                 catch (Exception ex) when (BackgroundCopy.IsError(ex))
                 {
-                    readError = ex.Message;
+                    readError = ex;
                 }
             });
         }
@@ -247,7 +247,7 @@ public sealed partial class SettingsPage
         ShowBackground();
         if ((error ?? readError) is { } message)
         {
-            ShowBackgroundBar(InfoBarSeverity.Error, Strings.Format("Error_Background", message));
+            Fault.Of("Error_Background", message).ShowIn(BackgroundBar, BackgroundDetails);
         }
         else if (status is { Kind: BackgroundTaskKind.OtherUser })
         {
@@ -344,8 +344,9 @@ public sealed partial class SettingsPage
 
     private void ShowBackgroundBar(InfoBarSeverity severity, string message)
     {
+        BackgroundDetails.Clear();
         BackgroundBar.Severity = severity;
-        BackgroundBar.Title = severity == InfoBarSeverity.Error ? Strings.Get("Error_Title") : "";
+        BackgroundBar.Title = "";
         BackgroundBar.Message = message;
         BackgroundBar.IsOpen = true;
     }
@@ -356,7 +357,7 @@ public sealed partial class SettingsPage
     /// </summary>
     private async void SyncBackgroundCopy()
     {
-        string? error = null;
+        Exception? error = null;
         bool knownOff = _background is not { IsOn: true };
         await BackgroundCopy.Gate.WaitAsync();
         try
@@ -374,7 +375,7 @@ public sealed partial class SettingsPage
                 }
                 catch (Exception ex) when (BackgroundCopy.IsError(ex))
                 {
-                    error = ex.Message;
+                    error = ex;
                 }
             });
         }
@@ -385,7 +386,7 @@ public sealed partial class SettingsPage
 
         if (error is not null)
         {
-            ShowBackgroundBar(InfoBarSeverity.Warning, Strings.Format("Settings_CopyFailed", error));
+            ShowBackgroundBar(InfoBarSeverity.Warning, Fault.Of("Settings_CopyFailed", error).Short);
         }
     }
 }

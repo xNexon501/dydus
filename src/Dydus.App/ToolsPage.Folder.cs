@@ -118,7 +118,7 @@ public sealed partial class ToolsPage
         catch (Exception ex)
         {
             // WHY every exception: called from async void handlers; a picker that can't open must not end the app.
-            status.ShowResult(InfoBarSeverity.Error, Strings.Get("Error_Title"), ex.Message);
+            status.ShowResult(Fault.Of("Fault_FolderPicker", ex));
             return null;
         }
     }

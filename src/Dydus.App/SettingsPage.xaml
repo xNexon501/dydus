@@ -43,7 +43,9 @@
         <Grid Padding="{StaticResource PageMargin}">
             <StackPanel Spacing="4" MaxWidth="{StaticResource PageMaxWidth}">
                 <TextBlock x:Uid="Settings_Title" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,8" AutomationProperties.HeadingLevel="Level1" />
-                <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Severity="Error" IsOpen="False" IsClosable="True" />
+                <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Severity="Error" IsOpen="False" IsClosable="True">
+                    <local:FaultDetails x:Name="ErrorDetails" />
+                </InfoBar>
 
                 <!-- Portable app: no background check, an offer to install DYDUŚ instead. -->
                 <StackPanel x:Name="PortablePanel" Spacing="4" Visibility="Collapsed">
@@ -62,7 +64,9 @@
                             <Button x:Name="PortableInstallButton" x:Uid="Portable_InstallButton" Click="OnPortableInstallClick" />
                         </StackPanel>
                     </Grid>
-                    <InfoBar x:Name="PortableBar" Visibility="{x:Bind PortableBar.IsOpen, Mode=OneWay}" Severity="Error" IsOpen="False" IsClosable="True" />
+                    <InfoBar x:Name="PortableBar" Visibility="{x:Bind PortableBar.IsOpen, Mode=OneWay}" Severity="Error" IsOpen="False" IsClosable="True">
+                        <local:FaultDetails x:Name="PortableDetails" />
+                    </InfoBar>
                 </StackPanel>
 
                 <!-- WHY first: it is what most people come here for. -->
@@ -102,7 +106,9 @@
                             </local:SteadyComboBox>
                         </StackPanel>
                     </Grid>
-                    <InfoBar x:Name="BackgroundBar" Visibility="{x:Bind BackgroundBar.IsOpen, Mode=OneWay}" IsOpen="False" IsClosable="True" />
+                    <InfoBar x:Name="BackgroundBar" Visibility="{x:Bind BackgroundBar.IsOpen, Mode=OneWay}" IsOpen="False" IsClosable="True">
+                        <local:FaultDetails x:Name="BackgroundDetails" />
+                    </InfoBar>
                 </StackPanel>
 
                 <StackPanel Spacing="4">
