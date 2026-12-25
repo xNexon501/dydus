@@ -50,7 +50,7 @@ public static class GpuUpdater
     }
 
     /// <summary>
-    /// An Intel card as an item of the driver run: its catalog package goes the Drivers list's way (download, SHA-256, WHQL
+    /// An Intel card as an item of the driver run: its package goes the Drivers list's way (download, SHA-256 or Intel's signature, WHQL
     /// signer, INF checked against the device as it is now, ranking again, backup, PnP install, history). No Intel installer
     /// runs. <c>Refused</c> says why it must not go in.
     /// </summary>
@@ -61,7 +61,7 @@ public static class GpuUpdater
     internal static (DeviceUpdateCheck Item, string? Refused) IntelItem(GpuCheck check, InstallHistory history)
     {
         var offer = check.Offer!;
-        var package = offer.Package ?? throw new ArgumentException("An Intel offer without a catalog package can't be installed.", nameof(check));
+        var package = offer.Package ?? throw new ArgumentException("An Intel offer without a package can't be installed.", nameof(check));
         var device = check.Gpu.Device;
         string? refused;
         try

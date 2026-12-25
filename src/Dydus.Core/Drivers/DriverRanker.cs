@@ -79,12 +79,15 @@ public static class DriverRanker
         // WHY the version before the date, unlike Windows: a maker's older branch can get a later date than its newest one.
         // WHY a PC maker's package apart, and against the others by version only: its catalog often names just the general ID
         // while the INF inside lists the exact one, so its match says little, and the package was made for this very model.
-        // Intel's list names general IDs too. WHY each of these sources by itself: one of them may name an ID the other leaves out.
+        // Intel's Wi-Fi and Bluetooth list names general IDs too. WHY each of these sources by itself: one of them may name an ID the
+        // other leaves out. A maker's list with the INF's own IDs (Intel's graphics) stands with Microsoft's: on a laptop the driver
+        // its maker had made for that board wins over Intel's general one.
         var bySource = offers
-            .GroupBy(o => o.Candidate.Download is not null ? o.Candidate.Source : null)
+            .GroupBy(o => o.Candidate is { Download: not null, ExactIds: false } ? o.Candidate.Source : null)
             .Select(g => g
                 .OrderBy(o => o.MatchIndex)
                 .ThenByDescending(o => o.Candidate.Version)
+                .ThenBy(o => o.Candidate.DateIsRelease)
                 .ThenByDescending(o => o.Candidate.Date)
                 .ThenBy(o => TiePriority(o.Candidate))
                 .First());

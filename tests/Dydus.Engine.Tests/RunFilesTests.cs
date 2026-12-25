@@ -52,6 +52,18 @@ public class RunFilesTests
         Assert.Equal(("own.cab", false), await second);
     }
 
+    /// <summary>Intel's list has only a SHA-1: two cards with one graphics package of 900 MB.</summary>
+    [Fact]
+    public async Task WithASha1_TheSameAddressIsSharedToo()
+    {
+        static PackageDownload Listed(string name) => new(new Uri($"https://downloadmirror.intel.com/1/{name}"), name, null, [.. Enumerable.Repeat((byte)1, 20)]) { SignerOnly = true };
+        using var files = new RunFiles(3);
+        await files.GetAsync(Listed("a.exe"), () => Task.FromResult("1.exe"), null, Ct);
+
+        Assert.Equal(("1.exe", true), await files.GetAsync(Listed("a.exe"), () => throw new InvalidOperationException("fetched again"), null, Ct));
+        Assert.Equal(("2.exe", false), await files.GetAsync(Listed("b.exe"), () => Task.FromResult("2.exe"), null, Ct));
+    }
+
     [Fact]
     public async Task WithoutAHash_NothingIsShared()
     {

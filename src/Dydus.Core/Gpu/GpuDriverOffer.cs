@@ -17,15 +17,15 @@ public enum GpuChannel
     Optional,
 
     /// <summary>
-    /// Intel's WHQL driver from the Microsoft Update Catalog, Intel's only channel. WHY no beta: Intel's non-WHQL
-    /// releases are not in the catalog, and Intel has no documented source DYDUŚ may use.
+    /// Intel's WHQL driver, from the Microsoft Update Catalog or Intel's own list: Intel's only channel. WHY no beta: only
+    /// drivers with Microsoft's signature are installed the PnP way.
     /// </summary>
     Whql,
 }
 
 /// <summary>
 /// A graphics driver package that a vendor offers for one GPU: NVIDIA's and AMD's own installer, or for Intel a
-/// driver package from the Microsoft Update Catalog (<see cref="Package"/>). Nothing is downloaded to build it; the
+/// driver package from the Microsoft Update Catalog or Intel's own list (<see cref="Package"/>). Nothing is downloaded to build it; the
 /// package's signature is checked after the download.
 /// </summary>
 public sealed record GpuDriverOffer
@@ -46,13 +46,13 @@ public sealed record GpuDriverOffer
     public required DateOnly Date { get; init; }
 
     /// <summary>
-    /// NVIDIA and AMD: the vendor's installer. Null for Intel: a catalog package's download link is short-lived, so it
-    /// is fetched right before the download.
+    /// NVIDIA and AMD: the vendor's installer. Null for Intel: its package is a driver like those of the Drivers list
+    /// (<see cref="Package"/>), and a catalog package's download link is short-lived, so it is fetched right before the download.
     /// </summary>
     public Uri? DownloadUrl { get; init; }
 
     /// <summary>
-    /// Intel only: the catalog driver package the ranking chose for the GPU, installed the PnP way like a driver from
+    /// Intel only: the driver package the ranking chose for the GPU, installed the PnP way like a driver from
     /// the Drivers list (no vendor installer runs).
     /// </summary>
     public DriverOffer? Package { get; init; }

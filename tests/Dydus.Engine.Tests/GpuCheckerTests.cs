@@ -1,6 +1,12 @@
+using Dydus.Core;
+using Dydus.Core.Drivers;
 using Dydus.Core.Gpu;
 using Dydus.Core.Hardware;
 using Dydus.Core.History;
+using Dydus.Core.Inf;
+using Dydus.Sources;
+using Dydus.Sources.Intel;
+using Dydus.Sources.MicrosoftCatalog;
 
 namespace Dydus.Engine.Tests;
 
@@ -124,7 +130,125 @@ public class GpuCheckerTests
         var intel = Gpu(IntelHwId, "31.0.101.5186", "Intel Corporation");
 
         Assert.True(GpuChecker.PointsToIntel(Check(intel, null, null)));
-        Assert.True(GpuChecker.PointsToIntel(Check(intel, Nvidia("1") with { Vendor = GpuVendor.Intel }, GpuUpdateState.UpToDate)));
+        Assert.False(GpuChecker.PointsToIntel(Check(intel, null, null) with { NotChecked = true }));
+        Assert.False(GpuChecker.PointsToIntel(Check(intel, Nvidia("1") with { Vendor = GpuVendor.Intel }, GpuUpdateState.UpToDate)));
+    }
+
+    private const string Chip = @"PCI\VEN_8086&DEV_4C8A";
+    private const string Board = @"PCI\VEN_8086&DEV_4C8A&SUBSYS_D0001458";
+
+    private static readonly TargetPlatform _win11 = new("amd64", 10, 0, 26300);
+
+    /// <summary>A PC on Intel's general driver 31.0.101.5186, or without one.</summary>
+    private static GpuDevice GeneralIntel(bool driver = true)
+    {
+        var gpu = Gpu(IntelHwId, "31.0.101.5186", "Intel Corporation");
+        return gpu with
+        {
+            Device = gpu.Device with { HardwareIds = [IntelHwId, Board], CompatibleIds = [Chip], Driver = driver ? gpu.Device.Driver! with { MatchingDeviceId = Chip } : null },
+        };
+    }
+
+    private static readonly GpuChecker.IntelAnswer _intelsList = new(
+        [new IntelListing(
+            "934571", "Intel Graphics", new DateOnly(2026, 12, 4), new PackageDownload(new Uri("https://downloadmirror.intel.com/934571/gfx_win_101.7095.exe"), "gfx_win_101.7095.exe", null, null) { SignerOnly = true },
+            null, null, 22000, [new IntelListedDriver("Display", new DriverVersion(32, 0, 101, 7095), ["VEN_8086&DEV_4C8A"], ExactIds: true)])],
+        null);
+
+    private static DriverCandidate FromCatalog(ushort build, string id) => new()
+    {
+        Source = "Microsoft Update Catalog",
+        Id = "6f1c4a2e-0000-4000-8000-000000000001",
+        Title = "Intel Corporation Display Driver Update",
+        Version = new DriverVersion(32, 0, 101, build),
+        Date = new DateOnly(2026, 6, 16),
+        Architectures = ["amd64"],
+        MinOsBuild = 22000,
+        HardwareIds = [id],
+    };
+
+    private static GpuCheck IntelCheck(GpuDevice gpu, IReadOnlyList<DriverCandidate> catalog, SourceException? catalogError = null, GpuChecker.IntelAnswer? intel = null, params HistoryEntry[] history) =>
+        GpuChecker.IntelCheck(gpu, _win11, new CatalogLookup(catalog, catalogError), intel ?? _intelsList, new InstallHistory(InstallHistory.CurrentSchemaVersion, history), null);
+
+    private static HistoryEntry Attempt(string source, string version, InstallResult result, int daysAgo = 1, string? unusableIn = null) => new(
+        "1", DateTimeOffset.Now.AddDays(-daysAgo), GeneralIntel().Device.InstanceId, "GPU", IntelHwId, new HistoryDriver("31.0.101.5186", null, null, null), new HistoryDriver(version, null, null, null), null,
+        source, result, "why", null)
+    {
+        UnusableIn = unusableIn,
+    };
+
+    [Fact]
+    public void Intel_BothSourcesAreRankedTogether()
+    {
+        Assert.Equal("Intel", IntelCheck(GeneralIntel(), [FromCatalog(7088, Chip)]).Offer!.DownloadFrom);
+        Assert.Equal("Microsoft Update Catalog", IntelCheck(GeneralIntel(), [FromCatalog(7088, Board)]).Offer!.DownloadFrom);
+        Assert.Equal("Microsoft Update Catalog", IntelCheck(GeneralIntel(driver: false), [FromCatalog(4502, Board)]).Offer!.DownloadFrom);
+    }
+
+    /// <summary>The catalog may have the board's own driver, which would be a downgrade once Intel's general one is in.</summary>
+    [Fact]
+    public void Intel_TheGeneralDriver_WaitsUntilTheCatalogHasAnswered()
+    {
+        var failed = new SourceException("busy");
+
+        Assert.Equal("busy", IntelCheck(GeneralIntel(driver: false), [], failed).Error);
+        Assert.Equal("busy", IntelCheck(GeneralIntel(), [FromCatalog(7088, Chip)], failed).Error);
+        Assert.True(IntelCheck(GeneralIntel(), [FromCatalog(7088, Board)], failed).HasUpdate);
+
+        // Intel's list with the very board needs no catalog.
+        var package = _intelsList.Packages[0];
+        var forTheBoard = _intelsList with { Packages = [package with { Drivers = [package.Drivers[0] with { Patterns = ["VEN_8086&DEV_4C8A&SUBSYS_D0001458"] }] }] };
+        Assert.True(IntelCheck(GeneralIntel(), [], failed, forTheBoard).HasUpdate);
+    }
+
+    [Fact]
+    public void Intel_AFailedListWithNothingNewerInTheCatalog_IsNotUpToDate()
+    {
+        var failed = new GpuChecker.IntelAnswer([], new SourceException("no answer"));
+
+        Assert.Equal("no answer", IntelCheck(GeneralIntel(), [], null, failed).Error);
+        Assert.Equal("no answer", IntelCheck(GeneralIntel(), [FromCatalog(5000, Chip) with { Version = new DriverVersion(31, 0, 101, 5186) }], null, failed).Error);
+        Assert.True(IntelCheck(GeneralIntel(), [FromCatalog(7088, Chip)], null, failed).HasUpdate);
+    }
+
+    [Fact]
+    public void Intel_APackageThatFailedACheck_IsLeftOutForAWeek_AndTheCardSaysSo()
+    {
+        var unusable = Attempt("Intel 934571", "32.0.101.7095", InstallResult.Failed, unusableIn: ProductInfo.Version);
+
+        var nothingElse = IntelCheck(GeneralIntel(), [], history: unusable);
+        Assert.Same(unusable, nothingElse.LeftOut);
+        Assert.Null(nothingElse.Offer);
+        Assert.Contains(LogLines.Gpu(nothingElse), l => l.Contains("tried again after a week", StringComparison.Ordinal));
+
+        Assert.Equal("Microsoft Update Catalog", IntelCheck(GeneralIntel(), [FromCatalog(7088, Chip)], history: unusable).Offer!.DownloadFrom);
+        Assert.Equal("Intel", IntelCheck(GeneralIntel(), [], history: Attempt("Intel 934571", "32.0.101.7095", InstallResult.Failed, daysAgo: 9, ProductInfo.Version)).Offer!.DownloadFrom);
+    }
+
+    [Fact]
+    public void Intel_ADriverWindowsKeptOut_DoesNotHideTheOtherSources()
+    {
+        var kept = Attempt("Microsoft Update Catalog 6f1c4a2e-0000-4000-8000-000000000001", "32.0.101.7088", InstallResult.KeptCurrent);
+
+        Assert.Equal("Intel", IntelCheck(GeneralIntel(), [FromCatalog(7088, Board)], history: kept).Offer!.DownloadFrom);
+
+        // With nothing else the card still says what was tried.
+        var alone = IntelCheck(GeneralIntel(), [FromCatalog(7088, Board)], null, new([], null), kept);
+        Assert.Equal(GpuUpdateState.NotAnUpdateForThisCard, alone.State);
+        Assert.Same(kept, alone.EarlierAttempt);
+    }
+
+    [Fact]
+    public void AfterRun_AnIntelDriverThatWasOnlyShown_IsNotOfferedWhenTheCardsDriverChanged()
+    {
+        var gpu = GeneralIntel() with { };
+        var shown = new GpuCheck(gpu, GpuChannel.Whql, Nvidia("32.0.101.7095") with { Vendor = GpuVendor.Intel, Channel = GpuChannel.Whql }, GpuUpdateState.CardSpecificDriver, null, null);
+        var now = gpu.Device with { Driver = gpu.Device.Driver! with { Version = "31.0.101.5333" } };
+
+        var after = Assert.Single(GpuChecker.AfterRun([shown], [], [], [now], new InstallHistory(InstallHistory.CurrentSchemaVersion, [])));
+
+        Assert.False(after.HasUpdate);
+        Assert.True(after.NotChecked);
     }
 
     [Fact]

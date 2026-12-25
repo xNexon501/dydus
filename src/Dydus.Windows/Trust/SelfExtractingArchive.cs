@@ -1,16 +1,20 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using Microsoft.Win32.SafeHandles;
+using SharpCompress.Archives.Rar;
 using SharpCompress.Archives.SevenZip;
+using SharpCompress.Common;
+using SharpCompress.Common.Rar;
 using SharpCompress.Compressors.Xz;
 using SharpCompress.Readers;
+using SharpCompress.Readers.Rar;
 
 namespace Dydus.Windows.Trust;
 
 /// <summary>
 /// Reads files out of a vendor's signed self-extracting installer: a PE file with a 7z archive appended after its last
 /// section (AMD's and NVIDIA's driver packages, current Dell Update Packages, HP SoftPaqs), a ZIP archive there
-/// (older Dell Update Packages), or a 7z archive as a resource (ASUS). Used instead of running the installer, so only the driver gets installed. Run it only on a file that already passed WinVerifyTrust and the expected signer check
+/// (older Dell Update Packages), a RAR archive there (Intel's graphics and NPU), or a 7z archive as a resource (ASUS). Used instead of running the installer, so only the driver gets installed. Run it only on a file that already passed WinVerifyTrust and the expected signer check
 /// and is held open so nobody can change it: Authenticode covers the appended archive, so that check covers it too.
 /// </summary>
 public static class SelfExtractingArchive
@@ -32,6 +36,15 @@ public static class SelfExtractingArchive
     private static ReadOnlySpan<byte> SevenZipSignature => [(byte)'7', (byte)'z', 0xBC, 0xAF, 0x27, 0x1C];
 
     private const int SignatureHeaderSize = 32;
+
+    /// <summary>RAR 5 and later.</summary>
+    private static ReadOnlySpan<byte> RarSignature => [(byte)'R', (byte)'a', (byte)'r', (byte)'!', 0x1A, 0x07, 0x01, 0x00];
+
+    /// <summary>
+    /// How far back a RAR archive may refer, which is also the memory the decoder takes. Intel's graphics packages use exactly this;
+    /// the library allows 64 MB unless told otherwise.
+    /// </summary>
+    private const long MaxRarDictionary = 256L << 20;
 
     /// <summary>
     /// Extracts every file below the given archive folders (e.g. <c>Packages/Drivers/Display</c>, either slash,
@@ -156,6 +169,80 @@ public static class SelfExtractingArchive
                 ?? throw new PackageVerificationException("The installer carries no package archive.");
             var (start, length) = SevenZipAt(file, offset, offset + size, fileLength);
             return ExtractSevenZip(file, start, length, _ => true, root, ct);
+        });
+    }
+
+    /// <summary>Whether a RAR archive starts right after the last section of a signed program.</summary>
+    /// <exception cref="PackageVerificationException">Not a signed program with something appended.</exception>
+    internal static bool CarriesRar(SafeFileHandle file)
+    {
+        var (start, certificates, _) = Overlay(file);
+        Span<byte> magic = stackalloc byte[RarSignature.Length];
+        ReadExactly(file, magic, start, certificates);
+        return magic.SequenceEqual(RarSignature);
+    }
+
+    /// <summary>
+    /// Extracts files from the RAR archive a signed program carries after its last section (<see cref="CarriesRar"/>) into
+    /// <paramref name="targetDirectory"/>, an existing empty folder. Same checks, limits and return value as <see cref="ExtractFolders"/>.
+    /// </summary>
+    /// <param name="choose">Gets the paths of all files in the archive (with <c>/</c>) and says which ones to extract.</param>
+    /// <exception cref="PackageVerificationException">Not an archive we accept, a bad name, a limit exceeded, or the data is broken.</exception>
+    /// <exception cref="IOException">Writing the output failed (e.g. the disk is full): a local problem, not the package's.</exception>
+    /// <exception cref="UnauthorizedAccessException">Writing the output was denied.</exception>
+    internal static IReadOnlyList<string> ExtractRar(FileStream installer, Func<IReadOnlyList<string>, Func<string, bool>> choose, string targetDirectory, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(installer);
+        ArgumentNullException.ThrowIfNull(choose);
+        string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(targetDirectory)) + Path.DirectorySeparatorChar;
+        if (Directory.EnumerateFileSystemEntries(root).Any())
+        {
+            throw new PackageVerificationException($"Extraction folder is not empty: {root}");
+        }
+
+        return Run(installer, root, () =>
+        {
+            var (start, certificates, _) = Overlay(installer.SafeFileHandle);
+            DictionarySizeLimits.Rar5 = MaxRarDictionary;
+            var options = new ReaderOptions { LeaveStreamOpen = true };
+            Func<string, bool> selected;
+            int wanted;
+            using (var list = new BufferedStream(new WindowStream(installer.SafeFileHandle, start, certificates - start, ct), 1 << 16))
+            using (var archive = RarArchive.OpenArchive(list, options))
+            {
+                var entries = archive.Entries.Where(e => !e.IsDirectory).Select(e => (Key: (e.Key ?? "").Replace('\\', '/'), e.Size)).ToList();
+                if (entries.Count > MaxFiles || entries.Any(e => e.Size < 0) || entries.Sum(e => e.Size) > MaxArchiveBytes)
+                {
+                    throw new PackageVerificationException($"The package unpacks to more than {MaxFiles} files or {MaxArchiveBytes} bytes.");
+                }
+
+                selected = choose([.. entries.Select(e => e.Key)]);
+                wanted = entries.Count(e => selected(e.Key));
+            }
+
+            // WHY a second reader: the archive is solid, one file refers to those before it, so it is read once from front to back.
+            using var window = new BufferedStream(new WindowStream(installer.SafeFileHandle, start, certificates - start, ct), 1 << 20);
+            using var reader = RarReader.OpenReader(window, options);
+            var output = new Output(root);
+            while (output.Files.Count < wanted && reader.MoveToNextEntry())
+            {
+                ct.ThrowIfCancellationRequested();
+                var entry = reader.Entry;
+                string key = (entry.Key ?? "").Replace('\\', '/');
+                if (entry.IsDirectory || !selected(key))
+                {
+                    continue;
+                }
+
+                if (entry.IsEncrypted || entry.LinkTarget is not null || IsLink(entry.Attrib) || entry is RarEntry { IsRedir: true })
+                {
+                    throw new PackageVerificationException($"'{key}' in the package is encrypted or a link.");
+                }
+
+                output.Write(key, entry.Size, (uint)entry.Crc, reader.OpenEntryStream, ct);
+            }
+
+            return output.Files;
         });
     }
 

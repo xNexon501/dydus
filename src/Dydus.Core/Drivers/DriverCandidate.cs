@@ -46,6 +46,12 @@ public sealed record DriverCandidate
     /// <summary>Hardware/compatible IDs the package supports.</summary>
     public IReadOnlyList<string> HardwareIds { get; init; } = [];
 
+    /// <summary>
+    /// <see cref="HardwareIds"/> are the IDs of the INF inside although the package is a maker's (<see cref="Download"/>), so how well
+    /// it matches the device is known before the download, as for Microsoft's sources.
+    /// </summary>
+    public bool ExactIds { get; init; }
+
     /// <summary>Approximate download size in bytes, when known.</summary>
     public long? SizeBytes { get; init; }
 

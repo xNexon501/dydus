@@ -35,6 +35,7 @@ public static unsafe class CabinetExtractor
     /// <param name="maxTotalBytes">Limit on the uncompressed size of the extracted files.</param>
     /// <param name="maxFiles">Limit on the number of files in the cabinet, extracted or not.</param>
     /// <exception cref="PackageVerificationException">A bad name, a limit exceeded, or SetupAPI failed.</exception>
+    /// <exception cref="IOException">The disk is full.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled.</exception>
     public static IReadOnlyList<string> ExtractSome(
         string cabinetPath,
@@ -71,6 +72,12 @@ public static unsafe class CabinetExtractor
             throw new PackageVerificationException($"Refusing {Path.GetFileName(cabinetPath)}: {error}");
         }
 
+        // WHY apart from a bad package: that one is left out for a week, and here nothing is wrong with it.
+        if (!ok && lastError is ERROR_DISK_FULL or ERROR_HANDLE_DISK_FULL)
+        {
+            throw new IOException(new Win32Exception(lastError).Message);
+        }
+
         if (!ok)
         {
             throw new PackageVerificationException($"Could not extract {Path.GetFileName(cabinetPath)}.", new Win32Exception(lastError));
@@ -80,6 +87,9 @@ public static unsafe class CabinetExtractor
         allFiles = [.. state.All.Order(StringComparer.OrdinalIgnoreCase)];
         return [.. state.Files.Order(StringComparer.OrdinalIgnoreCase)];
     }
+
+    private const int ERROR_HANDLE_DISK_FULL = 39;
+    private const int ERROR_DISK_FULL = 112;
 
     private sealed class State(string root, Func<string, bool> include, long maxTotalBytes, int maxFiles, CancellationToken ct)
     {

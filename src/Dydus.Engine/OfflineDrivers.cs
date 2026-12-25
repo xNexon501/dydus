@@ -10,6 +10,7 @@ using Dydus.Core.Offline;
 using Dydus.Sources;
 using Dydus.Sources.Download;
 using Dydus.Sources.Gpu;
+using Dydus.Sources.Intel;
 using Dydus.Sources.MicrosoftCatalog;
 using Dydus.Windows;
 using Dydus.Windows.Trust;
@@ -100,8 +101,7 @@ public static class OfflineDrivers
           Windows version and the PC's maker and model. Serial numbers, network (MAC) addresses and names people
           gave their devices (Bluetooth headphones, printers) are removed. Nothing in this folder is sent anywhere.
         - packages and manifest.json: the drivers downloaded for that list, from official sources only (the PC
-          maker's catalog, the Microsoft Update Catalog, and NVIDIA or AMD for a graphics card), with their SHA-256
-          hashes.
+          maker's catalog, the Microsoft Update Catalog, and Intel, NVIDIA or AMD), with their SHA-256 hashes.
 
         How to use it:
         1. On the PC without internet: DYDUŚ > Tools > PC without internet > Save device list.
@@ -237,7 +237,7 @@ public static class OfflineDrivers
         var contents = new Contents(folder, list, manifest?.Packages.ToList() ?? [], manifest?.Cards.ToList() ?? []);
         var packages = contents.Packages;
 
-        // Intel's graphics driver is a package of the Microsoft Update Catalog like the others; null for the cards with an installer.
+        // Intel's graphics driver is a package like the others; null for the cards with an installer.
         List<DeviceUpdateCheck?> items = [.. plan, .. cards.Select(c => c.Offer!.Package is { } package ? new DeviceUpdateCheck(c.Gpu.Device, UpdateStatus.UpdateAvailable, package, ManualOnly: false, Rejected: []) : null)];
         var entries = new OfflineSaveEntry?[items.Count];
         void NotSaved(int index, OfflineSaveEntry entry)
@@ -292,8 +292,9 @@ public static class OfflineDrivers
         });
         using var downloader = new PackageDownloader(MicrosoftUpdateCatalogSource.DownloadHosts);
 
-        // WHY bigger limits: Intel's graphics packages are 500 to 760 MB.
+        // WHY bigger limits: Intel's graphics packages are 300 to 900 MB, in the catalog and on Intel's own host.
         using var graphics = new PackageDownloader(MicrosoftUpdateCatalogSource.DownloadHosts, maxBytes: PackageDownloader.VendorMaxBytes, totalTimeout: GpuInstallerDownload.TotalTimeout);
+        using var intelGraphics = new PackageDownloader(IntelDriverList.Hosts, maxBytes: PackageDownloader.VendorMaxBytes, totalTimeout: GpuInstallerDownload.TotalTimeout);
         var oemDownloaders = todo.Select(i => items[i]!.Best!.Candidate).Where(c => c.Download is not null).Select(c => c.Source).Distinct()
             .ToDictionary(s => s, s => new PackageDownloader(OemCatalogs.Hosts(s)));
         using var files = new RunFiles(Math.Max(1, maxParallelDownloads));
@@ -308,7 +309,9 @@ public static class OfflineDrivers
                 {
                     var item = items[index]!;
                     var found = await Updater.LookupAsync(catalog, item, index, platform, token).ConfigureAwait(false);
-                    var from = found.Offer.Candidate.Download is not null ? oemDownloaders[found.Offer.Candidate.Source] : index < plan.Count ? downloader : graphics;
+                    var from = index >= plan.Count ? (found.Offer.Candidate.Download is not null ? intelGraphics : graphics)
+                        : found.Offer.Candidate.Download is not null ? oemDownloaders[found.Offer.Candidate.Source]
+                        : downloader;
                     return await Updater.DownloadAsync(catalog, from, item, index, items.Count, found, files, run.FullName, progress, token).ConfigureAwait(false);
                 },
                 stop.Token);

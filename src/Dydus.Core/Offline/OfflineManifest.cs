@@ -66,6 +66,10 @@ public sealed record OfflineCandidate
     public IReadOnlyList<string> Architectures { get; init; } = [];
     public int? MinOsBuild { get; init; }
     public IReadOnlyList<string> HardwareIds { get; init; } = [];
+    /// <summary>See <see cref="DriverCandidate.ExactIds"/>. Missing in folders written before it existed, which have none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ExactIds { get; init; }
+
     public long? SizeBytes { get; init; }
 
     /// <summary>The PC maker's download it came from; null for the Microsoft Update Catalog.</summary>
@@ -90,6 +94,7 @@ public sealed record OfflineCandidate
             Architectures = candidate.Architectures,
             MinOsBuild = candidate.MinOsBuild,
             HardwareIds = candidate.HardwareIds,
+            ExactIds = candidate.ExactIds,
             SizeBytes = candidate.SizeBytes,
             DownloadUrl = candidate.Download?.Url.AbsoluteUri,
             DownloadFileName = candidate.Download?.FileName,
@@ -138,6 +143,7 @@ public sealed record OfflineCandidate
             Architectures = Architectures,
             MinOsBuild = MinOsBuild,
             HardwareIds = HardwareIds,
+            ExactIds = ExactIds,
             SizeBytes = SizeBytes,
             Download = download,
         };

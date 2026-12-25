@@ -899,5 +899,169 @@
     ]
    }
   ]
+ },
+ {
+  "Id": 934571,
+  "Version": "32.0.101.7095",
+  "DisplayReleaseDate": "2026-12-04T00:00:00Z",
+  "Name": "Intel® 11th – 14th Gen Processor Graphics - Windows*",
+  "Url": "https://www.intel.com/content/www/us/en/download/864990/934571/intel-11th-14th-gen-processor-graphics-windows.html",
+  "IntelSystemOnly": false,
+  "ForceReboot": false,
+  "InstallOptions": "--nouninstall",
+  "GroupId": "864990",
+  "AllowSilentInstallation": false,
+  "AllowAutomaticInstallation": false,
+  "IsCritical": false,
+  "IsBeta": false,
+  "BoardNumbers": [],
+  "ModelNumbers": [],
+  "Files": [
+   {
+    "Url": "https://downloadmirror.intel.com/934571/gfx_win_101.7095.exe",
+    "Hash": "8a8774930ee56965d365df6f9734b00b46578ea7",
+    "Size": 775606216,
+    "OperatingSystems": [
+     "windows-10-22h2-32",
+     "windows-10-22h2-64",
+     "windows-11-21h2-64",
+     "windows-11-22h2-64",
+     "windows-11-23h2-64",
+     "windows-11-24h2-64",
+     "windows-11-25h2-64",
+     "windows-11-26h2-64"
+    ]
+   }
+  ],
+  "Components": [
+   {
+    "Category": "Graphics",
+    "Version": "32.0.101.7095",
+    "VersionDisplayMask": null,
+    "VersionComparisonMask": null,
+    "RevisionDate": "1970-01-01T00:00:00Z",
+    "DetectionType": "Default",
+    "DetectionValues": [
+     "VEN_8086&DEV_4626",
+     "VEN_8086&DEV_4680",
+     "VEN_8086&DEV_46A6",
+     "VEN_8086&DEV_4C8A",
+     "VEN_8086&DEV_9A49",
+     "VEN_8086&DEV_A7A0"
+    ],
+    "DchDriver": true,
+    "OperatingSystemOverrides": []
+   }
+  ]
+ },
+ {
+  "Id": 934965,
+  "Version": "32.0.101.9261 WHQL Certified",
+  "DisplayReleaseDate": "2026-12-11T00:00:00Z",
+  "Name": "Intel® Arc™ Graphics - Windows*",
+  "Url": "https://www.intel.com/content/www/us/en/download/785597/934965/intel-arc-graphics-windows.html",
+  "IntelSystemOnly": false,
+  "ForceReboot": false,
+  "InstallOptions": "--nouninstall",
+  "GroupId": "785597",
+  "AllowSilentInstallation": false,
+  "AllowAutomaticInstallation": false,
+  "IsCritical": false,
+  "IsBeta": false,
+  "BoardNumbers": [],
+  "ModelNumbers": [],
+  "Files": [
+   {
+    "Url": "https://downloadmirror.intel.com/934965/gfx_win_101.9261.exe",
+    "Hash": "73a03bae39966ef31f923679546f1e5cc27c3efa",
+    "Size": 901207632,
+    "OperatingSystems": [
+     "windows-10-22h2-32",
+     "windows-10-22h2-64",
+     "windows-11-21h2-64",
+     "windows-11-22h2-64",
+     "windows-11-23h2-64",
+     "windows-11-24h2-64",
+     "windows-11-25h2-64",
+     "windows-11-26h2-64"
+    ]
+   }
+  ],
+  "Components": [
+   {
+    "Category": "Graphics",
+    "Version": "32.0.101.9261",
+    "VersionDisplayMask": null,
+    "VersionComparisonMask": null,
+    "RevisionDate": "1970-01-01T00:00:00Z",
+    "DetectionType": "Default",
+    "DetectionValues": [
+     "VEN_8086&DEV_56A0",
+     "VEN_8086&DEV_56A0&SUBSYS_10208086",
+     "VEN_8086&DEV_56A0&SUBSYS_12511EF7",
+     "VEN_8086&DEV_56A0&SUBSYS_13071EF7",
+     "VEN_8086&DEV_56A0&SUBSYS_13341EF7",
+     "VEN_8086&DEV_56A0&SUBSYS_15131EF7",
+     "VEN_8086&DEV_56A0&SUBSYS_16291EF7",
+     "VEN_8086&DEV_56A0&SUBSYS_19971EF7",
+     "VEN_8086&DEV_56A0&SUBSYS_19991EF7",
+     "VEN_8086&DEV_56A0&SUBSYS_38881025",
+     "VEN_8086&DEV_56A0&SUBSYS_38881028",
+     "VEN_8086&DEV_56A0&SUBSYS_3937172F",
+     "VEN_8086&DEV_56A0&SUBSYS_4133172F",
+     "VEN_8086&DEV_56A0&SUBSYS_4134172F"
+    ],
+    "DchDriver": true,
+    "OperatingSystemOverrides": []
+   }
+  ]
+ },
+ {
+  "Id": 933079,
+  "Version": "32.0.100.5600",
+  "DisplayReleaseDate": "2026-11-19T00:00:00Z",
+  "Name": "Intel® NPU Driver - Windows*",
+  "Url": "https://www.intel.com/content/www/us/en/download/794734/933079/intel-npu-driver-windows.html",
+  "IntelSystemOnly": false,
+  "ForceReboot": false,
+  "InstallOptions": "",
+  "GroupId": "794734",
+  "AllowSilentInstallation": false,
+  "AllowAutomaticInstallation": false,
+  "IsCritical": false,
+  "IsBeta": false,
+  "BoardNumbers": [],
+  "ModelNumbers": [],
+  "Files": [
+   {
+    "Url": "https://downloadmirror.intel.com/933079/npu_win_32.0.100.5600.exe",
+    "Hash": "d9e8afe939266cc3a1d2340607dfaee98239e058",
+    "Size": 100520568,
+    "OperatingSystems": [
+     "windows-11-23h2-64",
+     "windows-11-24h2-64",
+     "windows-11-25h2-64"
+    ]
+   }
+  ],
+  "Components": [
+   {
+    "Category": "OtherDrivers",
+    "Version": null,
+    "VersionDisplayMask": null,
+    "VersionComparisonMask": null,
+    "RevisionDate": "1970-01-01T00:00:00Z",
+    "DetectionType": "Default",
+    "DetectionValues": [
+     "VEN_8086&DEV_643E",
+     "VEN_8086&DEV_7D1D",
+     "VEN_8086&DEV_AD1D",
+     "VEN_8086&DEV_B03E",
+     "VEN_8086&DEV_FD3E"
+    ],
+    "DchDriver": false,
+    "OperatingSystemOverrides": []
+   }
+  ]
  }
 ]

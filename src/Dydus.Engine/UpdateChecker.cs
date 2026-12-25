@@ -679,7 +679,7 @@ public static class UpdateChecker
     }
 
     /// <summary>
-    /// Intel's own list, only when the PC has a Wi-Fi or Bluetooth adapter it may have a driver for. A failure is a note: the
+    /// Intel's own list, only when the PC has a Wi-Fi or Bluetooth adapter or an NPU it may have a driver for. A failure is a note: the
     /// other sources check these devices too.
     /// </summary>
     private static async Task<Findings> AskIntelAsync(List<Device> devices, TargetPlatform platform, InstallHistory? history, Action<string>? log, CancellationToken ct)
@@ -707,7 +707,7 @@ public static class UpdateChecker
             AddMakers(found, device, IntelDriverList.For(device, packages, platform), history);
         }
 
-        log?.Invoke($"{IntelDriverList.SourceName}: {packages.Count} Wi-Fi and Bluetooth packages; {string.Join(", ", found.Devices.Select(d => $"{d.DisplayName}: {found.Of(d).Max(c => c.Version)}"))}");
+        log?.Invoke($"{IntelDriverList.SourceName}: {packages.Count} packages; {string.Join(", ", found.Devices.Select(d => $"{d.DisplayName}: {found.Of(d).Max(c => c.Version)}"))}");
         return found;
     }
 

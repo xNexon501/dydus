@@ -11,7 +11,7 @@ namespace Dydus.Engine;
 
 /// <summary>
 /// NVIDIA's and AMD's installers in the offline folder: downloaded and checked on the PC with internet, copied back out on the one
-/// without. Intel's driver is a package of the Microsoft Update Catalog and goes the way of the other drivers.
+/// without. Intel's driver is a package that goes the way of the other drivers.
 /// <para>
 /// NVIDIA's installer is the only thing that is ever run from what was in the folder. It is a copy in the admin-only work folder
 /// with the size and SHA-256 of the manifest, NVIDIA's signature and the promised release (<see cref="NvidiaPackage"/>); what the

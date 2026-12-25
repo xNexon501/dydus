@@ -38,7 +38,7 @@ internal sealed class InstallLoop : IAsyncDisposable
 
         public Task<Updater.Fetched> Download => download;
 
-        /// <summary>An Intel graphics card: its driver comes from the catalog, and only it may get one that way.</summary>
+        /// <summary>An Intel graphics card: its driver is a package like the others, and only it may get one that way.</summary>
         public bool Graphics => graphics;
 
         public Task<Checked> Ready { get; set; } = null!;
@@ -511,7 +511,7 @@ internal sealed class InstallLoop : IAsyncDisposable
     /// <summary>
     /// Why the device never gets a package this way, or null. WHY a second guard: the check already leaves graphics cards
     /// out, but one must never get an INF-only driver whatever list reaches the updater. The one exception is an Intel
-    /// card from the graphics check: Intel's driver comes from the catalog.
+    /// card from the graphics check: Intel's driver is such a package.
     /// </summary>
     private static string? Refusal(Slot slot, Device device) =>
         GpuDevices.IsGpu(device) && !(slot.Graphics && GpuDevices.From(device) is { Vendor: GpuVendor.Intel })

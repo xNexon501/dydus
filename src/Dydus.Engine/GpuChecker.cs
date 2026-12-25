@@ -5,6 +5,7 @@ using Dydus.Core.History;
 using Dydus.Core.Inf;
 using Dydus.Sources;
 using Dydus.Sources.Gpu;
+using Dydus.Sources.Intel;
 using Dydus.Sources.MicrosoftCatalog;
 using Dydus.Windows;
 
@@ -43,6 +44,12 @@ public sealed record GpuCheck(GpuDevice Gpu, GpuChannel? Channel, GpuDriverOffer
     /// when their lookup failed, and AMD's cards of the same model.
     /// </summary>
     public IReadOnlyList<string> PackageAlsoFor { get; init; } = [];
+
+    /// <summary>
+    /// Intel: nothing to install was found, but Intel's own newest package is left out for now because it could not be used within
+    /// the last week. Then the card is not "up to date".
+    /// </summary>
+    public HistoryEntry? LeftOut { get; init; }
 
     /// <summary>With <see cref="GpuUpdateState.OtherCardInTheWay"/>: that card's name.</summary>
     public string? InTheWay { get; init; }
@@ -117,7 +124,7 @@ public static class GpuChecker
     /// <see cref="GpuCheck.NotChecked"/>: whether its maker has a newer driver is not known here.
     /// </summary>
     /// <param name="offerFor">The folder's NVIDIA or AMD installer for a card.</param>
-    /// <param name="packages">The folder's packages of the Microsoft Update Catalog.</param>
+    /// <param name="packages">The folder's packages that are no maker's installer; Intel's graphics drivers are among them.</param>
     /// <param name="amd">For tests; null reads what the card's driver says.</param>
     internal static IReadOnlyList<GpuCheck> CheckFolder(
         IReadOnlyList<GpuDevice> cards,
@@ -166,6 +173,7 @@ public static class GpuChecker
         using var nvidia = new NvidiaSource(system.OsBuild, laptop, log);
         using var amd = new AmdSource(log);
         MicrosoftUpdateCatalogSource? catalog = null;
+        Task<IntelAnswer>? intel = null;
         try
         {
             var checks = new List<GpuCheck>(gpus.Count);
@@ -174,7 +182,9 @@ public static class GpuChecker
                 if (gpu.Vendor == GpuVendor.Intel)
                 {
                     catalog ??= new MicrosoftUpdateCatalogSource(ResponseCache.Default("microsoft-catalog"), CatalogPace.Shared, log);
-                    checks.Add(await CheckIntelAsync(catalog, gpu, TargetPlatform.FromSystemInfo(system), history, ct).ConfigureAwait(false));
+                    var platform = TargetPlatform.FromSystemInfo(system);
+                    intel ??= platform is null ? Task.FromResult(new IntelAnswer([], null)) : AskIntelAsync(platform, log, ct);
+                    checks.Add(await CheckIntelAsync(catalog, intel, gpu, platform, history, log, ct).ConfigureAwait(false));
                     continue;
                 }
 
@@ -201,26 +211,46 @@ public static class GpuChecker
     internal static string? AmdReleaseOf(Device device) => DriverKey.ReadString(device.InstanceId, AmdReleaseValue);
 
     /// <summary>
-    /// Intel's page that finds the right driver for the PC, shown when the catalog has nothing newer. WHY only a link:
-    /// the catalog lists a package only for the IDs its submission targets (often one laptop maker's), so Intel's own
-    /// site is frequently newer, but it can't be read by a program and DYDUŚ doesn't download from it.
+    /// Intel's page that finds the right driver for the PC, shown when neither the catalog nor Intel's list has one. WHY only a
+    /// link: for graphics before 2015 Intel lists other kinds of packages, or none.
     /// </summary>
     public static readonly Uri IntelDriverPage = new("https://www.intel.com/content/www/us/en/support/detect.html");
 
     /// <summary>
-    /// Whether to point the user to <see cref="IntelDriverPage"/>: an Intel GPU with Intel's driver that the catalog has
-    /// nothing newer for. WHY not for a laptop maker's driver: Intel's tool would replace it with Intel's generic one.
+    /// Whether to point the user to <see cref="IntelDriverPage"/>: an Intel GPU that no source has a driver for. WHY not for a laptop
+    /// maker's driver: Intel's tool would replace it with Intel's generic one.
     /// </summary>
     public static bool PointsToIntel(GpuCheck check)
     {
         ArgumentNullException.ThrowIfNull(check);
         return check.Gpu.Vendor == GpuVendor.Intel
-            && check.Error is null
-            && (check.Offer is null || check.State == GpuUpdateState.UpToDate);
+            && check is { Error: null, Offer: null, NotChecked: false };
     }
 
-    /// <summary>Intel: the Microsoft Update Catalog's packages for the GPU, ranked like a driver from the Drivers list.</summary>
-    private static async Task<GpuCheck> CheckIntelAsync(MicrosoftUpdateCatalogSource catalog, GpuDevice gpu, TargetPlatform? platform, InstallHistory? history, CancellationToken ct)
+    /// <summary>What Intel's own list has, or why it could not be read.</summary>
+    internal sealed record IntelAnswer(IReadOnlyList<IntelListing> Packages, SourceException? Error);
+
+    private static async Task<IntelAnswer> AskIntelAsync(TargetPlatform platform, Action<string>? log, CancellationToken ct)
+    {
+        try
+        {
+            return new IntelAnswer(await IntelDriverList.FetchAsync(platform, log, ct).ConfigureAwait(false), null);
+        }
+        catch (SourceException ex)
+        {
+            return new IntelAnswer([], ex);
+        }
+    }
+
+    /// <summary>Intel: the packages of the Microsoft Update Catalog and of Intel's own list for the GPU, ranked like a driver from the Drivers list.</summary>
+    private static async Task<GpuCheck> CheckIntelAsync(
+        MicrosoftUpdateCatalogSource catalog,
+        Task<IntelAnswer> intel,
+        GpuDevice gpu,
+        TargetPlatform? platform,
+        InstallHistory? history,
+        Action<string>? log,
+        CancellationToken ct)
     {
         if (platform is null)
         {
@@ -228,20 +258,61 @@ public static class GpuChecker
         }
 
         var lookup = (await catalog.FindAsync([gpu.Device], platform, leaveOut: null, searched: null, ct).ConfigureAwait(false))[gpu.Device];
-        var check = DriverRanker.Check(gpu.Device, platform, lookup.Candidates);
-        if (lookup.Error is { } error && check.Best is null)
+        return IntelCheck(gpu, platform, lookup, await intel.ConfigureAwait(false), history, log);
+    }
+
+    /// <summary>
+    /// What the two answers mean for the card. Left out are packages of Intel's list that failed a check in the last week, and, as long
+    /// as something else is left, what Windows already kept out: ranked together either would hide the other source's driver at every check.
+    /// </summary>
+    internal static GpuCheck IntelCheck(GpuDevice gpu, TargetPlatform platform, CatalogLookup catalog, IntelAnswer intel, InstallHistory? history, Action<string>? log)
+    {
+        var device = gpu.Device;
+        HistoryEntry? leftOut = null;
+        var candidates = catalog.Candidates.ToList();
+        foreach (var candidate in IntelDriverList.For(device, intel.Packages, platform))
         {
-            // WHY also when something was found: an older driver from one search doesn't make the card "up to date" while
-            // the search that failed may have the newer one.
-            return new GpuCheck(gpu, GpuChannel.Whql, null, null, null, error.Message);
+            var unusable = history is not null && MakerRefusal.Find(history.Entries, device, candidate, DateTimeOffset.Now) is { UnusableIn: not null } entry ? entry : null;
+            log?.Invoke($"{IntelDriverList.SourceName}: {device.DisplayName}: {candidate.Version} for {string.Join(", ", candidate.HardwareIds)}{(unusable is null ? "" : ", left out: its package could not be used in the last week")}");
+            if (unusable is null)
+            {
+                candidates.Add(candidate);
+            }
+
+            leftOut ??= unusable;
         }
 
-        return IntelCheck(gpu, check, history);
+        var check = DriverRanker.Check(device, platform, history is null ? candidates : candidates.Where(c =>
+            CatalogRefusal.Find(history.Entries, device, c) is null && (c.Download is null || MakerRefusal.Find(history.Entries, device, c, DateTimeOffset.Now) is null)));
+        if (check.Best is null)
+        {
+            check = DriverRanker.Check(device, platform, candidates);
+        }
+
+        if (intel.Error is not null)
+        {
+            log?.Invoke($"{IntelDriverList.SourceName} failed: {intel.Error.Message}");
+        }
+
+        // WHY Intel's general driver is not enough when the catalog failed: the catalog may have the one made for this very board, and
+        // that would be a downgrade once the general one is in.
+        bool general = check.Best is { Candidate.ExactIds: true } best && !best.MatchedId.Contains("&SUBSYS_", StringComparison.OrdinalIgnoreCase);
+        if (catalog.Error is { } failed && (general || check.Best is null))
+        {
+            return new GpuCheck(gpu, GpuChannel.Whql, null, null, null, failed.Message);
+        }
+
+        // WHY also when something was found: an older driver from one source doesn't make the card "up to date" while the one that
+        // failed may have the newer one.
+        return check.Best is not null ? IntelCheck(gpu, check, history)
+            : intel.Error is not null ? new GpuCheck(gpu, GpuChannel.Whql, null, null, null, intel.Error.Message)
+            : leftOut is not null ? new GpuCheck(gpu, GpuChannel.Whql, null, null, null, null) { LeftOut = leftOut }
+            : IntelCheck(gpu, check, history);
     }
 
     private static GpuCheck IntelCheck(GpuDevice gpu, DeviceUpdateCheck check, InstallHistory? history)
     {
-        if (IntelCatalogOffer.From(check) is not { } found)
+        if (IntelOffer.From(check) is not { } found)
         {
             return new GpuCheck(gpu, GpuChannel.Whql, null, null, null, null);
         }
@@ -422,7 +493,10 @@ public static class GpuChecker
     private static GpuCheck Again(GpuCheck check, Device device, InstallHistory history)
     {
         var gpu = check.Gpu with { Device = device };
-        return check is { Offer: { } offer, Channel: { } channel }
+
+        // WHY not compared: an Intel offer without a package was only shown, the ranking had refused it for the driver the card had then.
+        return check is { Offer: { Vendor: GpuVendor.Intel, Package: null } } ? new GpuCheck(gpu, check.Channel, null, null, null, null) { NotChecked = true }
+            : check is { Offer: { } offer, Channel: { } channel }
             ? Evaluate(gpu, channel, offer, history) with { AmdVersion = gpu.Vendor == GpuVendor.Amd ? AmdVersionOf(device) : null }
             : check with { Gpu = gpu };
     }

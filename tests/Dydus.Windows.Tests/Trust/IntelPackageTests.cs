@@ -5,9 +5,9 @@ using Dydus.Windows.Trust;
 namespace Dydus.Windows.Tests.Trust;
 
 /// <summary>
-/// Intel's Wi-Fi and Bluetooth packages. The packages are built here around small stand-ins in <c>tests/fixtures/intel/</c>: MSI packages made with
+/// Intel's Wi-Fi, Bluetooth, graphics and NPU packages. The packages are built here around small stand-ins in <c>tests/fixtures/intel/</c>: MSI packages made with
 /// Windows Installer (<c>package.msi</c> in the layout of Intel's Bluetooth one, <c>leaves-folder.msi</c> with a folder called "..", <c>folder-loop.msi</c> with folders
-/// that are each other's parents) and the two cabinets of a WiX bundle.
+/// that are each other's parents) and the two cabinets of a WiX bundle (<c>packed-*.cab</c>: one file in it is packed once more).
 /// </summary>
 public sealed class IntelPackageTests : IDisposable
 {
@@ -60,6 +60,49 @@ public sealed class IntelPackageTests : IDisposable
     public void WiFi_ABundleWithoutASignatureOfItsOwn_WorksToo()
     {
         Assert.Equal(3, Extract(Package(("WirelessSetup.exe", Bundle(signature: 0)))).Count);
+    }
+
+    [Fact]
+    public void Graphics_TheDriverFolderComesOutOfTheRar()
+    {
+        var files = Extract(Write(TestPe.Build([(".text", new byte[64])], Rar(
+            ("Installer.exe", "program"), ("Graphics\\iigd_dch.inf", "[Version]"), ("Resources\\Extras\\Game\\addon.inf", "[Version]"), ("Graphics\\audio\\snd.inf", "[Version]"),
+            ("Graphics\\empty.bin", ""), ("Graphics\\sub\\igd.sys", "driver"), ("license.txt", "text")))));
+
+        // Not the setup, and not the add-on for games, which has an INF too.
+        Assert.Equal(["Graphics\\audio\\snd.inf", "Graphics\\empty.bin", "Graphics\\iigd_dch.inf", "Graphics\\sub\\igd.sys"], files);
+        Assert.Equal("driver", File.ReadAllText(Path.Combine(Out, "Graphics\\sub\\igd.sys")));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Work));
+    }
+
+    [Fact]
+    public void Graphics_AProgramThatIsABundleItself_WorksToo()
+    {
+        Assert.Equal(["WiFiDriver\\test.cat", "WiFiDriver\\test.inf", "WiFiDriver\\test.sys"], Extract(Write(Bundle(signed: true))));
+        AssertRefused(Write(Bundle(signed: true, claimedFiles: 1 << 30)));
+    }
+
+    /// <summary>Intel's 6th generation package has "igdkmd64.sy_", a cabinet with igdkmd64.sys in it.</summary>
+    [Fact]
+    public void Graphics_FilesPackedOneByOne_GetTheirRealNames()
+    {
+        Assert.Equal(["Graphics\\igd.sys", "Graphics\\iigd_dch.inf"], Extract(Write(Bundle(signed: true, fixture: "packed"))));
+        Assert.Equal("driver", File.ReadAllText(Path.Combine(Out, "Graphics\\igd.sys")));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Work));
+    }
+
+    [Fact]
+    public void ARarThatIsNotSafe_IsRefused()
+    {
+        var driver = ("Graphics\\iigd_dch.inf", "[Version]");
+        AssertRefused(WithRar(Rar(("iigd_dch.inf", "[Version]"), ("igd.sys", "driver"))));
+        AssertRefused(WithRar(Rar(driver, ("Graphics\\..\\..\\evil.dll", "x"))));
+        AssertRefused(WithRar(Rar(driver, ("Graphics\\IIGD_DCH.inf", "[Version]"))));
+        AssertRefused(WithRar(Rar([driver, ("Graphics\\link.dll", "")], linkTo: @"C:\Windows\System32\kernel32.dll")));
+        AssertRefused(WithRar(Rar([driver, ("Graphics\\igd.sys", "driver")], linkTo: null, damage: true)));
+        AssertRefused(WithRar(Rar(driver, ("Graphics\\igd.sys", "driver"))[..^30]));
+
+        string WithRar(byte[] rar) => Write(TestPe.Build([(".text", new byte[64])], rar));
     }
 
     [Theory]
@@ -165,10 +208,11 @@ public sealed class IntelPackageTests : IDisposable
     }
 
     /// <summary>A WiX bundle: the program, its first cabinet, its signature, its second cabinet.</summary>
-    private static byte[] Bundle(int signature = 24, uint version = 2, uint containers = 2, int? claimedFiles = null)
+    /// <param name="signed">The bundle is the whole signed program, as Intel's 6th generation graphics package is.</param>
+    private static byte[] Bundle(int signature = 24, uint version = 2, uint containers = 2, int? claimedFiles = null, bool signed = false, string fixture = "bundle")
     {
-        byte[] manifest = Fixture("bundle-manifest.cab");
-        byte[] files = Fixture("bundle-files.cab");
+        byte[] manifest = Fixture(fixture + "-manifest.cab");
+        byte[] files = Fixture(fixture + "-files.cab");
         byte[] section = new byte[64];
         byte[] Program() => TestPe.Build([(".text", new byte[64]), (".wixburn", section)], signed: false);
         int program = Program().Length;
@@ -182,6 +226,73 @@ public sealed class IntelPackageTests : IDisposable
         Set(44, containers);
         Set(48, (uint)manifest.Length);
         Set(52, (uint)(claimedFiles ?? files.Length));
-        return [.. Program(), .. manifest, .. new byte[signature], .. files];
+        return signed
+            ? TestPe.Build([(".text", new byte[64]), (".wixburn", section)], [.. manifest, .. new byte[signature], .. files])
+            : [.. Program(), .. manifest, .. new byte[signature], .. files];
+    }
+
+    private static byte[] Rar(params (string Name, string Text)[] files) => Rar(files, linkTo: null);
+
+    /// <summary>
+    /// A solid RAR 5 archive with files that are only stored, written after RARLAB's technical note on the format. WHY by hand: nothing
+    /// but WinRAR makes one. Packed data is covered by the trial on Intel's real packages.
+    /// </summary>
+    /// <param name="linkTo">The last file is a symbolic link to this.</param>
+    /// <param name="damage">The last file has another checksum than its data.</param>
+    private static byte[] Rar((string Name, string Text)[] files, string? linkTo, bool damage = false)
+    {
+        using var output = new MemoryStream();
+        output.Write([(byte)'R', (byte)'a', (byte)'r', (byte)'!', 0x1A, 0x07, 0x01, 0x00]);
+        const int solid = 4;
+        Header([1, 0, solid], []);
+        foreach (var (name, text) in files)
+        {
+            byte[] data = Encoding.UTF8.GetBytes(text);
+            byte[] path = Encoding.UTF8.GetBytes(name.Replace('\\', '/'));
+            bool last = name == files[^1].Name;
+            uint crc = Crc(data) + (last && damage ? 1u : 0);
+            byte[] extra = [];
+            if (last && linkTo is not null)
+            {
+                const int redirection = 5, windowsLink = 2;
+                byte[] target = Encoding.UTF8.GetBytes(linkTo);
+                byte[] record = [redirection, windowsLink, 0, .. Number(target.Length), .. target];
+                extra = [.. Number(record.Length), .. record];
+            }
+
+            const int hasExtra = 1, hasData = 2, file = 2, hasCrc = 4, archive = 0x20, windows = 0;
+            Header(
+                [file, (byte)(hasData | (extra.Length > 0 ? hasExtra : 0)), .. extra.Length > 0 ? Number(extra.Length) : [], .. Number(data.Length), hasCrc, .. Number(data.Length), archive, .. BitConverter.GetBytes(crc),
+                    0, windows, .. Number(path.Length), .. path, .. extra],
+                data);
+        }
+
+        Header([5, 0, 0], []);
+        return output.ToArray();
+
+        void Header(byte[] content, byte[] data)
+        {
+            byte[] header = [.. Number(content.Length), .. content];
+            output.Write(BitConverter.GetBytes(Crc(header)));
+            output.Write(header);
+            output.Write(data);
+        }
+
+        static uint Crc(byte[] bytes)
+        {
+            uint crc = uint.MaxValue;
+            foreach (byte b in bytes)
+            {
+                crc ^= b;
+                for (int bit = 0; bit < 8; bit++)
+                {
+                    crc = (crc >> 1) ^ ((crc & 1) * 0xEDB88320);
+                }
+            }
+
+            return ~crc;
+        }
+
+        static byte[] Number(int value) => value < 0x80 ? [(byte)value] : [(byte)(value | 0x80), .. Number(value >> 7)];
     }
 }

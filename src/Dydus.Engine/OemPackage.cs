@@ -10,8 +10,8 @@ using Dydus.Windows.Trust;
 namespace Dydus.Engine;
 
 /// <summary>
-/// A PC maker's driver package (a Dell Update Package, an HP SoftPaq, a Lenovo or an ASUS package), or one of Intel's for Wi-Fi and
-/// Bluetooth: the package's own installer and the catalog's install command never run. The verified, maker-signed EXE is unpacked into the
+/// A PC maker's driver package (a Dell Update Package, an HP SoftPaq, a Lenovo or an ASUS package), or one of Intel's (Wi-Fi,
+/// Bluetooth, graphics, NPU): the package's own installer and the catalog's install command never run. The verified, maker-signed EXE is unpacked into the
 /// admin-only work folder, and the INF for the device goes in the Windows PnP way, like any other driver update. All archives
 /// are read in process but one kind: Lenovo's (Inno Setup) are not readable by any .NET library, so the Lenovo EXE itself runs,
 /// only to unpack (<see cref="UnpackLenovo"/>).

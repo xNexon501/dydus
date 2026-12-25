@@ -8,7 +8,7 @@ using Dydus.Sources.Intel;
 
 namespace Dydus.Sources.Tests.Intel;
 
-/// <summary>Intel's driver list, recorded 2026-12-25 (<c>tests/fixtures/intel/software-configurations.json</c>, 8 of 34 entries, descriptions taken out).</summary>
+/// <summary>Intel's driver list, recorded 2026-12-25 (<c>tests/fixtures/intel/software-configurations.json</c>, 11 of 34 entries, descriptions taken out).</summary>
 public sealed class IntelDriverListTests
 {
     private static readonly TargetPlatform _win11 = new("amd64", 10, 0, 26300);
@@ -24,10 +24,65 @@ public sealed class IntelDriverListTests
     private static Device Pci(string id, Guid? cls = null) => new() { InstanceId = id + "\\1", HardwareIds = [id], CompatibleIds = [], ClassGuid = cls };
 
     [Fact]
-    public void Parse_TakesOnlyIntelsOwnWiFiAndBluetoothSetups()
+    public void Parse_TakesOnlyIntelsOwnWiFiBluetoothGraphicsAndNpuSetups()
     {
-        // Not graphics, wired network, the Killer suite and the performance suite.
-        Assert.Equal(["774201", "823060", "932829", "932855"], Parse().Select(p => p.Id).Order(StringComparer.Ordinal));
+        // Not wired network, the Killer suite and the performance suite.
+        Assert.Equal(["774201", "823060", "929187", "932829", "932855", "933079", "934571", "934965"], Parse().Select(p => p.Id).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Parse_Graphics_HasAPlainTitleAndTheInfsOwnIds()
+    {
+        var package = Parse().Single(p => p.Id == "934571");
+        var driver = Assert.Single(package.Drivers);
+
+        Assert.Equal("Intel® 11th - 14th Gen Processor Graphics", package.Title);
+        Assert.Equal(("Display", "32.0.101.7095", true), (driver.Class, driver.Version.ToString(), driver.ExactIds));
+        Assert.Equal("8A8774930EE56965D365DF6F9734B00B46578EA7", Convert.ToHexString(package.Download.Sha1!));
+        Assert.Equal(775_606_216, package.SizeBytes);
+    }
+
+    /// <summary>The list names neither the NPU driver's version nor the right hash (Intel replaced the file later).</summary>
+    [Fact]
+    public void Parse_TheNpu_HasTheVersionOfItsFileName_AndNoHash()
+    {
+        var package = Parse().Single(p => p.Id == "933079");
+
+        Assert.Equal("32.0.100.5600", Assert.Single(package.Drivers).Version.ToString());
+        Assert.Null(package.Download.Sha1);
+        Assert.True(package.Download.SignerOnly);
+
+        // A name without a version is left out, not guessed.
+        Assert.DoesNotContain(Parse(Json.Replace("npu_win_32.0.100.5600.exe", "npu_win_new.exe", StringComparison.Ordinal)), p => p.Id == "933079");
+    }
+
+    /// <summary>The NPU driver is listed from 23H2 on, the graphics driver from 21H2 and Windows 10 22H2, Wi-Fi from the first Windows 10.</summary>
+    [Fact]
+    public void Parse_TheOldestWindowsAFileIsListedFor()
+    {
+        int Min(string id, TargetPlatform platform) => Parse(platform: platform).Single(p => p.Id == id).MinOsBuild;
+
+        Assert.Equal((22631, 22000, 19045), (Min("933079", _win11), Min("934571", _win11), Min("934571", _win10)));
+        Assert.Equal((22000, 10240), (Min("932829", _win11), Min("932829", _win10)));
+
+        // Only for a release DYDUŚ doesn't know: newer than all it knows.
+        string json = Json.Replace("windows-11-2", "windows-11-3", StringComparison.Ordinal);
+        Assert.Equal(26301, Parse(json).Single(p => p.Id == "933079").MinOsBuild);
+    }
+
+    [Theory]
+    [InlineData("56A0", "10208086", new[] { @"PCI\VEN_8086&DEV_56A0&SUBSYS_10208086", @"PCI\VEN_8086&DEV_56A0" })]
+    [InlineData("56A0", "99991458", new[] { @"PCI\VEN_8086&DEV_56A0" })]
+    [InlineData("46A6", "0B041028", new[] { @"PCI\VEN_8086&DEV_46A6" })]
+    public void For_AGraphicsCard_NamesOnlyTheIdsTheInfHas(string chip, string board, string[] expected)
+    {
+        string id = $@"PCI\VEN_8086&DEV_{chip}";
+        var card = new Device { InstanceId = id + "\\1", HardwareIds = [$"{id}&SUBSYS_{board}&REV_08", $"{id}&SUBSYS_{board}", $"{id}&CC_030000"], CompatibleIds = [$"{id}&REV_08", id] };
+
+        var found = Assert.Single(IntelDriverList.For(card, Parse(), _win11));
+
+        Assert.Equal(expected, found.HardwareIds);
+        Assert.True(found is { ExactIds: true, DateIsRelease: true });
     }
 
     [Fact]
@@ -112,6 +167,15 @@ public sealed class IntelDriverListTests
         Assert.False(IntelDriverList.MayList(Pci(@"PCI\VEN_10EC&DEV_8168", RealtekLan.NetClass)));
     }
 
+    [Fact]
+    public void MayList_AnNpu_WithAndWithoutItsDriver()
+    {
+        var npu = Pci(@"PCI\VEN_8086&DEV_7D1D&CC_120000");
+
+        Assert.True(IntelDriverList.MayList(npu));
+        Assert.True(IntelDriverList.MayList(npu with { ClassGuid = new Guid("f01a9d53-3ff6-48d2-9f97-c8a7004be10c") }));
+    }
+
     [Theory]
     [InlineData("https://downloadmirror.intel.com/932829/BT-", "http://downloadmirror.intel.com/932829/BT-")]
     [InlineData("https://downloadmirror.intel.com/932829/BT-", "https://downloadmirror.intel.com.example.com/932829/BT-")]
@@ -140,7 +204,7 @@ public sealed class IntelDriverListTests
 
         var packages = await IntelDriverList.FetchAsync(_win11, handler, null, CancellationToken.None);
 
-        Assert.Equal(4, packages.Count);
+        Assert.Equal(8, packages.Count);
         Assert.Equal([IntelDriverList.ListUri], handler.Requests);
     }
 

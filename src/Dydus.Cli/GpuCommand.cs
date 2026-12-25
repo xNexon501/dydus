@@ -190,7 +190,7 @@ internal static class GpuCommand
         var chosenOptions = settings.OptionsFor(offer.Vendor);
         if (offer.Vendor == GpuVendor.Intel)
         {
-            Console.WriteLine("Installs Intel's WHQL display driver from the Microsoft Update Catalog, with the helper components");
+            Console.WriteLine($"Installs Intel's WHQL display driver ({offer.DownloadFrom}), with the helper components");
             Console.WriteLine("the driver package itself brings. No Intel installer runs. The screen may go dark for a moment.");
             Console.WriteLine("A rollback later puts back the previous display driver, not those helper components.");
         }

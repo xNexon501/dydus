@@ -121,6 +121,23 @@ public class DriverRankerTests
         Assert.Same(exact, DriverRanker.Check(device, _win11, [exact with { Id = "x", HardwareIds = maker.HardwareIds, Version = maker.Version }, exact]).Best!.Candidate);
     }
 
+    /// <summary>Intel's graphics: its list has the INF's own IDs, so a general driver is known as one.</summary>
+    [Fact]
+    public void AMakersPackageWithExactIds_StandsWithTheCatalog_MatchBeforeVersion()
+    {
+        var device = Ax210() with { Driver = null };
+        var board = FromSource("Microsoft Update Catalog");
+        var general = FromSource("Intel", "24.90.0.1", makerPackage: true) with { HardwareIds = ["PCI\\VEN_8086&DEV_2725"], ExactIds = true, DateIsRelease = true, Date = new DateOnly(2027, 1, 1) };
+
+        Assert.Same(board, DriverRanker.Check(device, _win11, [general, board]).Best!.Candidate);
+        Assert.Same(general, DriverRanker.Check(device, _win11, [general]).Best!.Candidate);
+
+        // The same match: the version decides, and the catalog's package when that is the same too.
+        var alsoGeneral = board with { HardwareIds = general.HardwareIds };
+        Assert.Same(general, DriverRanker.Check(device, _win11, [alsoGeneral, general]).Best!.Candidate);
+        Assert.Same(alsoGeneral, DriverRanker.Check(device, _win11, [general with { Version = alsoGeneral.Version }, alsoGeneral]).Best!.Candidate);
+    }
+
     [Fact]
     public void ANewerVersion_StillBeatsTheMakersPackage()
     {

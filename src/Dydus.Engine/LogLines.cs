@@ -315,10 +315,14 @@ public static class LogLines
         {
             lines.Add(check.Error);
         }
+        else if (check.LeftOut is { } left)
+        {
+            lines.Add($"Intel's own newest driver ({left.New.Version ?? left.Source}) could not be used on {Date(DateOnly.FromDateTime(left.Time.LocalDateTime))}: {left.Message}. It is tried again after a week or with a newer DYDUŚ.");
+        }
         else if (check.Offer is not { } offer)
         {
             lines.Add(check.Gpu.Vendor == GpuVendor.Intel
-                ? "The Microsoft Update Catalog has no Intel WHQL driver for this card."
+                ? "Neither Intel's own list nor the Microsoft Update Catalog has a driver for this card."
                 : $"{check.Gpu.Vendor} offers no {check.Channel} driver for this card.");
         }
         else
@@ -326,9 +330,6 @@ public static class LogLines
             string state = check.State switch
             {
                 GpuUpdateState.UpdateAvailable => "UPDATE AVAILABLE",
-
-                // WHY its own text: the catalog is often behind Intel's site, so "up to date" would claim too much.
-                GpuUpdateState.UpToDate when check.Gpu.Vendor == GpuVendor.Intel => "nothing newer in the Microsoft Update Catalog",
                 GpuUpdateState.UpToDate => "up to date",
                 GpuUpdateState.NotInstalled => $"INSTALL AVAILABLE: the card has no {check.Gpu.Vendor} driver now (none, or Windows' basic display driver)",
                 GpuUpdateState.NoVendorDriver => $"not offered: the card runs a driver from {device.Driver?.Provider ?? "another provider"}, not from {check.Gpu.Vendor} (often a laptop maker's driver)",
@@ -343,7 +344,7 @@ public static class LogLines
 
         if (GpuChecker.PointsToIntel(check))
         {
-            lines.Add("Intel's own site may have a newer driver (DYDUŚ doesn't download from it):");
+            lines.Add("Intel's page that looks for one:");
             lines.Add(GpuChecker.IntelDriverPage.ToString());
         }
 

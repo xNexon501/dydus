@@ -78,6 +78,16 @@ internal static partial class CatalogProducts
         return min;
     }
 
+    /// <summary>
+    /// The first build of a Windows release ("22H2"). One this list doesn't know is newer than all it knows, so a driver for it alone
+    /// is only for a PC with a newer Windows too.
+    /// </summary>
+    public static int FirstBuild(bool windows11, string release)
+    {
+        var table = windows11 ? _windows11 : _windows10;
+        return table.TryGetValue(release, out int build) ? build : table.Values.Max() + 1;
+    }
+
     private static int? Map(string os, string version)
     {
         if (version.Equals(Vibranium, StringComparison.OrdinalIgnoreCase))

@@ -77,7 +77,7 @@ public sealed partial class GpuRow : INotifyPropertyChanged
 
     public Visibility ReleaseNotesVisibility => Show(ReleaseNotes is not null);
 
-    /// <summary>Intel: the catalog has no install for the card, so the user may want Intel's own page.</summary>
+    /// <summary>Intel: no source has a driver for the card, so the user may want Intel's own page.</summary>
     public Uri? IntelPage => GpuChecker.PointsToIntel(Check) ? GpuChecker.IntelDriverPage : null;
 
     public Visibility IntelPageVisibility => Show(IntelPage is not null);
@@ -299,10 +299,14 @@ public sealed partial class GpuRow : INotifyPropertyChanged
             return Strings.Get(check.Channel is null ? "Gpu_NotSupported" : "Gpu_CheckFailed");
         }
 
-        bool intel = check.Gpu.Vendor == GpuVendor.Intel;
+        if (check.LeftOut is not null)
+        {
+            return Strings.Get("Gpu_IntelLeftOut");
+        }
+
         if (check.Offer is not { } offer)
         {
-            return intel ? Strings.Get("Gpu_IntelNoOffer")
+            return check.Gpu.Vendor == GpuVendor.Intel ? Strings.Get("Gpu_IntelNoOffer")
                 : Strings.Format("Gpu_NoOffer", VendorName(check.Gpu.Vendor), check.Channel is { } channel ? ChannelName(channel) : "");
         }
 
@@ -310,9 +314,7 @@ public sealed partial class GpuRow : INotifyPropertyChanged
         {
             GpuUpdateState.UpdateAvailable => Strings.Format("Gpu_UpdateAvailable", DeviceText.Date(offer.Date)),
             GpuUpdateState.UpToDate when IsProblem(check) => Strings.Format("Gpu_Problem", DeviceText.Problem(check.Gpu.Device)!),
-
-            // WHY its own text: the catalog is often behind Intel's site, so "up to date" would claim too much.
-            GpuUpdateState.UpToDate => Strings.Get(intel ? "Gpu_IntelUpToDate" : "Gpu_UpToDate"),
+            GpuUpdateState.UpToDate => Strings.Get("Gpu_UpToDate"),
             GpuUpdateState.NotInstalled => Strings.Get("Card_Missing"),
             GpuUpdateState.NoVendorDriver => Strings.Format("Gpu_NoVendorDriver", MakerOf(check.Gpu.Device.Driver)),
             GpuUpdateState.CardSpecificDriver => Strings.Format("Gpu_CardSpecific", offer.Version),

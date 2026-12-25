@@ -541,7 +541,7 @@
     <value>Sterowniki karty graficznej</value>
   </data>
   <data name="Gpu_StartBody.Text" xml:space="preserve">
-    <value>DYDUŚ pyta NVIDIA i AMD o najnowszy sterownik dla Twojej karty graficznej, a dla kart Intel sprawdza Microsoft Update Catalog. Domyślnie instaluje tylko sterownik ekranu (dla NVIDIA i AMD także sterownik audio HDMI karty), bez aplikacji producenta. "Skanuj mój komputer" w zakładce Sterowniki też to sprawdza.</value>
+    <value>DYDUŚ pyta NVIDIA, AMD i Intela o najnowszy sterownik dla Twojej karty graficznej, a dla kart Intel sprawdza też Microsoft Update Catalog. Domyślnie instaluje tylko sterownik ekranu (dla NVIDIA i AMD także sterownik audio HDMI karty), bez aplikacji producenta. "Skanuj mój komputer" w zakładce Sterowniki też to sprawdza.</value>
   </data>
   <data name="Gpu_CheckButton.Content" xml:space="preserve">
     <value>Sprawdź sterowniki grafiki</value>
@@ -654,11 +654,11 @@
   <data name="Gpu_RollbackNote" xml:space="preserve">
     <value>Programy pomocnicze, które przyszły z nowym sterownikiem, zostają.</value>
   </data>
-  <data name="Gpu_IntelUpToDate" xml:space="preserve">
-    <value>W katalogu Microsoftu nie ma nic nowszego. Intel może mieć nowszy na swojej stronie, DYDUŚ go stamtąd nie pobiera.</value>
+  <data name="Gpu_IntelLeftOut" xml:space="preserve">
+    <value>Najnowszego sterownika od Intela nie udało się ostatnio użyć. DYDUŚ spróbuje znów za tydzień; więcej jest w logu.</value>
   </data>
   <data name="Gpu_IntelNoOffer" xml:space="preserve">
-    <value>W katalogu Microsoftu nie ma sterownika Intel dla tej karty. Może być na stronie Intela, DYDUŚ go stamtąd nie pobiera.</value>
+    <value>Ani Intel, ani katalog Microsoftu nie ma sterownika dla tej karty.</value>
   </data>
   <data name="Gpu_RunFailed" xml:space="preserve">
     <value>Instalacja przerwana z powodu błędu</value>
@@ -673,7 +673,7 @@
     <value>DYDUŚ zostawia obecny sterownik, bo jest przygotowany dla tej konkretnej karty, a {0} jest ogólny. Nowszego szukaj na stronie wsparcia producenta komputera.</value>
   </data>
   <data name="Gpu_ConfirmBodyIntel" xml:space="preserve">
-    <value>Instalowany jest sterownik ekranu Intel z certyfikatem WHQL z Microsoft Update Catalog, razem z komponentami pomocniczymi, które wnosi sam pakiet sterownika. Instalator Intela nie jest uruchamiany. Najpierw powstaje punkt przywracania. Podczas instalacji ekran może na chwilę zgasnąć.</value>
+    <value>Instalowany jest sterownik ekranu Intel z certyfikatem WHQL, razem z komponentami pomocniczymi, które wnosi sam pakiet sterownika. Instalator Intela nie jest uruchamiany. Najpierw powstaje punkt przywracania. Podczas instalacji ekran może na chwilę zgasnąć.</value>
   </data>
   <data name="Results_FromAcerPack" xml:space="preserve">
     <value>Te wyniki pochodzą z pakietu sterowników Acera dla modelu {0} ({1}). Instalowane są z niego tylko sterowniki podpisane przez Microsoft (WHQL).</value>
@@ -1646,7 +1646,7 @@ Co tu jest:
   wersję Windowsa oraz producenta i model komputera. Numery seryjne, adresy sieciowe (MAC) i nazwy nadane
   urządzeniom (słuchawki Bluetooth, drukarki) są usunięte. Nic z tego folderu nie jest nigdzie wysyłane.
 - packages i manifest.json: sterowniki pobrane dla tej listy, tylko z oficjalnych źródeł (katalog producenta
-  komputera, Microsoft Update Catalog, a dla karty graficznej NVIDIA albo AMD), z ich sumami SHA-256.
+  komputera, Microsoft Update Catalog oraz Intel, NVIDIA albo AMD), z ich sumami SHA-256.
 
 Jak tego użyć:
 1. Na komputerze bez internetu: DYDUŚ &gt; Narzędzia &gt; Komputer bez internetu &gt; Zapisz listę urządzeń.

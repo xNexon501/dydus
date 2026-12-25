@@ -14,20 +14,22 @@ internal sealed class RunFiles(int maxParallel) : IDisposable
 
     /// <summary>
     /// The path of the file, from <paramref name="fetch"/> or from another item of the run that has or gets the same one
-    /// (<c>Shared</c>). WHY by SHA-256: the downloader has checked it, so an equal hash is the same file. Without one
-    /// nothing is shared. When the other item's download fails, this one downloads the file itself.
+    /// (<c>Shared</c>). WHY by SHA-256: the downloader has checked it, so an equal hash is the same file. Intel's list has only a SHA-1:
+    /// there the address has to be the same too. Without either nothing is shared. When the other item's download fails, this one downloads the file itself.
     /// </summary>
     /// <param name="joined">Called when another item is downloading the file and this one waits for it.</param>
     public async Task<(string Path, bool Shared)> GetAsync(PackageDownload download, Func<Task<string>> fetch, Action? joined, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(download);
         ArgumentNullException.ThrowIfNull(fetch);
-        if (download.Sha256 is not { } hash)
+        string? key = download.Sha256 is { } hash ? Convert.ToHexString(hash)
+            : download.Sha1 is { } sha1 ? $"{download.Url.AbsoluteUri} {Convert.ToHexString(sha1)}"
+            : null;
+        if (key is null)
         {
             return (await InSlotAsync(fetch, ct).ConfigureAwait(false), false);
         }
 
-        string key = Convert.ToHexString(hash);
         var own = new Lazy<Task<string>>(() => InSlotAsync(fetch, ct));
         while (true)
         {

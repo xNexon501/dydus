@@ -601,19 +601,20 @@ public static class Updater
         private readonly Dictionary<string, PackageDownloader> _bySource = new(StringComparer.Ordinal);
 
         /// <param name="graphics">
-        /// An Intel graphics package. WHY bigger limits: their catalog CABs are 500-760 MB (2026-12-02) and unpack to more than
-        /// that, close to the 1 GiB a normal driver package may have.
+        /// An Intel graphics package. WHY bigger limits: the catalog's CABs are 340 to 800 MB and Intel's own packages up to 900 MB
+        /// (2026-12-25), close to the 1 GiB a normal driver package may have.
         /// </param>
         public PackageDownloader For(DriverCandidate candidate, bool graphics)
         {
-            string key = candidate.Download is not null ? candidate.Source : graphics ? "graphics" : "";
+            string key = (candidate.Download is not null ? candidate.Source : "") + (graphics ? " graphics" : "");
             lock (_bySource)
             {
                 if (!_bySource.TryGetValue(key, out var downloader))
                 {
-                    _bySource[key] = downloader = candidate.Download is not null ? new PackageDownloader(OemCatalogs.Hosts(candidate.Source))
-                        : graphics ? new PackageDownloader(MicrosoftUpdateCatalogSource.DownloadHosts, maxBytes: PackageDownloader.VendorMaxBytes, totalTimeout: GpuInstallerDownload.TotalTimeout, reserveBytes: GpuInstallerDownload.ReserveBytes)
-                        : new PackageDownloader(MicrosoftUpdateCatalogSource.DownloadHosts);
+                    var hosts = candidate.Download is not null ? OemCatalogs.Hosts(candidate.Source) : MicrosoftUpdateCatalogSource.DownloadHosts;
+                    _bySource[key] = downloader = graphics
+                        ? new PackageDownloader(hosts, maxBytes: PackageDownloader.VendorMaxBytes, totalTimeout: GpuInstallerDownload.TotalTimeout, reserveBytes: GpuInstallerDownload.ReserveBytes)
+                        : new PackageDownloader(hosts);
                 }
 
                 return downloader;

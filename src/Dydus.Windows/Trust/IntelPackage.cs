@@ -8,11 +8,12 @@ using Microsoft.Win32.SafeHandles;
 namespace Dydus.Windows.Trust;
 
 /// <summary>
-/// Takes the drivers out of Intel's Wi-Fi and Bluetooth packages without running anything of theirs. Run it only on a file that
+/// Takes the drivers out of Intel's Wi-Fi, Bluetooth, graphics and NPU packages without running anything of theirs. Run it only on a file that
 /// already passed WinVerifyTrust and the expected signer check and is held open so nobody can change it: Authenticode covers the
 /// appended files, so that check covers them too.
 /// <para>
-/// Intel doesn't document the format. Seen the same on eight packages from 22.200 (2023) to 24.90 (2026): after the last section a number (0x1337),
+/// Intel doesn't document the formats. Graphics and NPU: a RAR archive after the last section (five packages of 2026), or the whole
+/// program is a WiX bundle as below (6th generation, 2022). Wi-Fi and Bluetooth: seen the same on eight packages from 22.200 (2023) to 24.90 (2026): after the last section a number (0x1337),
 /// the count of files, then per file its name (520 bytes, UTF-16) and size (4 bytes), then the files one after another.
 /// Bluetooth: one of them is an MSI package with the drivers in its cabinet. Wi-Fi: one is a WiX bundle, whose section
 /// <c>.wixburn</c> says where its cabinets are (WiX' own sources, BurnCommon.cs); the first one names the files, the second one holds them.
@@ -27,6 +28,7 @@ public static class IntelPackage
     /// <summary>The packages seen have 2 to 29 files.</summary>
     private const int MaxEntries = 200;
 
+    private const string BundleSection = ".wixburn";
     private const uint BundleMagic = 0x00F14300;
     private const uint BundleVersion = 2;
 
@@ -36,8 +38,11 @@ public static class IntelPackage
     /// <summary>The manifest was 29 KB.</summary>
     private const long MaxManifestCharacters = 4L << 20;
 
-    /// <summary>The whole packages have about 70 MB, unpacked about 180 MB.</summary>
+    /// <summary>The Wi-Fi and Bluetooth packages have about 70 MB, unpacked about 180 MB.</summary>
     private const long MaxCabinetBytes = 1L << 30;
+
+    /// <summary>Intel's graphics packages carry their control panel, their support tool and add-ons for games in it, some with an INF.</summary>
+    private const string OtherPrograms = "Resources\\";
 
     /// <summary>
     /// Extracts the driver folders of a package (every folder with an INF, and what is below it) into
@@ -60,19 +65,36 @@ public static class IntelPackage
             throw new PackageVerificationException($"Extraction folder is not empty: {root}");
         }
 
+        if (SelfExtractingArchive.CarriesRar(installer.SafeFileHandle))
+        {
+            // WHY straight to the target: up to 2.5 GB, which would otherwise be on the disk twice or moved file by file.
+            return SelfExtractingArchive.ExtractRar(
+                installer,
+                paths =>
+                {
+                    var folders = DriverFolders(paths.Select(p => p.Replace('/', '\\')), name);
+                    return path => IsIn(folders, path.Replace('/', '\\'));
+                },
+                root,
+                ct);
+        }
+
         string work = Directory.CreateDirectory(Path.Combine(Path.GetFullPath(workDirectory), $"intel-{Guid.NewGuid():N}")).FullName;
         try
         {
             var file = installer.SafeFileHandle;
-            var entries = Entries(file);
+            var (_, end, _) = SelfExtractingArchive.Overlay(file);
+            bool isBundle = PeHeaders.Read(file, 0, end).Sections.Any(s => s.Name == BundleSection);
+            var entries = isBundle ? [] : Entries(file);
 
             // WHY the MSI first: the Bluetooth packages also have a WirelessSetup.exe, which only starts the MSI.
-            var (from, files) = entries.Where(e => e.Name.EndsWith(".msi", StringComparison.OrdinalIgnoreCase)).ToList() is { Count: > 0 } packages
+            var (from, files) = isBundle ? UnpackBundle(file, new Entry(name, 0, end), work, ct)
+                : entries.Where(e => e.Name.EndsWith(".msi", StringComparison.OrdinalIgnoreCase)).ToList() is { Count: > 0 } packages
                 ? packages.Count == 1 ? UnpackMsi(file, packages[0], work, ct) : throw new PackageVerificationException($"{name} holds {packages.Count} MSI packages.")
                 : entries.Where(e => e.Name.Equals("WirelessSetup.exe", StringComparison.OrdinalIgnoreCase)).ToList() is [var bundle]
                     ? UnpackBundle(file, bundle, work, ct)
                     : throw new PackageVerificationException($"{name} holds no drivers DYDUŚ can find.");
-            var moved = MoveDrivers(from, files, root, name, ct);
+            var moved = MoveDrivers(from, files, root, work, name, ct);
             ExtractionPath.CheckOnDisk(root, moved, name);
             return [.. moved.Order(StringComparer.OrdinalIgnoreCase)];
         }
@@ -110,7 +132,7 @@ public static class IntelPackage
         uint count = BinaryPrimitives.ReadUInt32LittleEndian(header[4..]);
         if (BinaryPrimitives.ReadUInt32LittleEndian(header) != Magic || count is 0 or > MaxEntries)
         {
-            throw new PackageVerificationException("The package is not packed the way Intel's Wi-Fi and Bluetooth packages are.");
+            throw new PackageVerificationException("The package is not packed the way Intel's packages are.");
         }
 
         byte[] table = new byte[count * EntryBytes];
@@ -151,7 +173,7 @@ public static class IntelPackage
     private static (string Folder, IReadOnlyList<(string File, string Path)> Files) UnpackBundle(SafeFileHandle file, Entry entry, string work, CancellationToken ct)
     {
         long end = entry.Offset + entry.Size;
-        var section = PeHeaders.Read(file, entry.Offset, end).Sections.FirstOrDefault(s => s.Name == ".wixburn")
+        var section = PeHeaders.Read(file, entry.Offset, end).Sections.FirstOrDefault(s => s.Name == BundleSection)
             ?? throw new PackageVerificationException("The package's setup program is not a WiX bundle.");
         Span<byte> header = stackalloc byte[BundleHeaderBytes];
         SelfExtractingArchive.ReadExactly(file, header, section.Offset, end);
@@ -188,7 +210,7 @@ public static class IntelPackage
         var files = Payloads(Path.Combine(described, only));
         string cabinet = Path.Combine(work, "package.cab");
         Copy(file, second, secondSize, cabinet, ct);
-        return (Unpack(cabinet, work, ct), files);
+        return (Unpack(cabinet, work, ct, CabinetExtractor.MaxTotalBytes), files);
     }
 
     /// <summary>The files a bundle's manifest lists in its second cabinet. WHY by local name: the namespace differs between WiX 3 and 4 and later.</summary>
@@ -206,38 +228,57 @@ public static class IntelPackage
             .Where(f => f.Item1.Length > 0 && f.Item2.Length > 0)];
     }
 
-    private static string Unpack(string cabinet, string work, CancellationToken ct)
+    private static string Unpack(string cabinet, string work, CancellationToken ct, long maxBytes = MaxCabinetBytes)
     {
         string folder = Directory.CreateDirectory(Path.Combine(work, "files")).FullName;
-        CabinetExtractor.ExtractSome(cabinet, folder, _ => true, MaxCabinetBytes, ct, out _);
+        CabinetExtractor.ExtractSome(cabinet, folder, _ => true, maxBytes, ct, out _);
         return folder;
     }
 
-    /// <summary>Moves the files of every folder with an INF, and of the folders below it, to their place under <paramref name="root"/>.</summary>
-    private static HashSet<string> MoveDrivers(string from, IReadOnlyList<(string File, string Path)> files, string root, string package, CancellationToken ct)
+    /// <summary>Every folder of the package with an INF, each with a backslash at its end.</summary>
+    /// <exception cref="PackageVerificationException">There is none.</exception>
+    private static HashSet<string> DriverFolders(IEnumerable<string> paths, string package)
     {
-        var folders = files.Where(f => f.Path.EndsWith(".inf", StringComparison.OrdinalIgnoreCase))
-            .Select(f => (Path.GetDirectoryName(f.Path) ?? "") + "\\")
+        var folders = paths.Where(p => p.EndsWith(".inf", StringComparison.OrdinalIgnoreCase) && !p.StartsWith(OtherPrograms, StringComparison.OrdinalIgnoreCase))
+            .Select(p => (Path.GetDirectoryName(p) ?? "") + "\\")
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         // WHY not one in the package's own top folder: everything else would count as part of that driver.
         folders.Remove("\\");
-        if (folders.Count == 0)
-        {
-            throw new PackageVerificationException($"{package} has no driver.");
-        }
+        return folders.Count > 0 ? folders : throw new PackageVerificationException($"{package} has no driver.");
+    }
 
+    private static bool IsIn(HashSet<string> folders, string path) => folders.Any(f => path.StartsWith(f, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Moves the files of every folder with an INF, and of the folders below it, to their place under <paramref name="root"/>.</summary>
+    private static HashSet<string> MoveDrivers(string from, IReadOnlyList<(string File, string Path)> files, string root, string work, string package, CancellationToken ct)
+    {
+        var folders = DriverFolders(files.Select(f => f.Path), package);
         var moved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (file, path) in files.Where(f => folders.Any(d => f.Path.StartsWith(d, StringComparison.OrdinalIgnoreCase))))
+        string single = Path.Combine(work, "single");
+        long left = CabinetExtractor.MaxTotalBytes;
+        foreach (var (file, listed) in files.Where(f => IsIn(folders, f.Path)))
         {
             ct.ThrowIfCancellationRequested();
-            string target = ExtractionPath.Resolve(root, path, out string? reason) ?? throw new PackageVerificationException(reason!);
-            string source = ExtractionPath.Resolve(from + "\\", file, out reason) ?? throw new PackageVerificationException(reason!);
+            string path = listed;
+            string source = ExtractionPath.Resolve(from + "\\", file, out string? reason) ?? throw new PackageVerificationException(reason!);
             if (!File.Exists(source))
             {
                 throw new PackageVerificationException($"{package} names {path}, which it does not have.");
             }
 
+            if (path.EndsWith('_'))
+            {
+                // Packed one by one, as on driver disks of old: "igdkmd64.sy_" is a cabinet with igdkmd64.sys in it (6th generation
+                // graphics). WHY unpacked here although Windows could do it: Microsoft's signature covers the real file.
+                source = Path.Combine(Directory.CreateDirectory(single).FullName, CabinetExtractor.ExtractSome(source, single, _ => true, left, ct, out _) is [var only]
+                    ? only
+                    : throw new PackageVerificationException($"{path} in {package} is not one packed file."));
+                left -= new FileInfo(source).Length;
+                path = Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileName(source));
+            }
+
+            string target = ExtractionPath.Resolve(root, path, out reason) ?? throw new PackageVerificationException(reason!);
             if (!moved.Add(target[root.Length..]))
             {
                 throw new PackageVerificationException($"{package} lists '{path}' twice.");

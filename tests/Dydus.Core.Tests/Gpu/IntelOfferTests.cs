@@ -5,7 +5,7 @@ using Dydus.Core.Inf;
 
 namespace Dydus.Core.Tests.Gpu;
 
-public class IntelCatalogOfferTests
+public class IntelOfferTests
 {
     private static readonly TargetPlatform _win11 = new("amd64", 10, 0, 26300);
 
@@ -31,7 +31,7 @@ public class IntelCatalogOfferTests
     };
 
     private static (GpuDriverOffer Offer, GpuUpdateState State)? From(Device device, params DriverCandidate[] candidates) =>
-        IntelCatalogOffer.From(DriverRanker.Check(device, _win11, candidates));
+        IntelOffer.From(DriverRanker.Check(device, _win11, candidates));
 
     [Fact]
     public void Fixture_Uhd750_IsAnIntelGpu()
@@ -94,6 +94,54 @@ public class IntelCatalogOfferTests
 
         Assert.Equal(GpuUpdateState.CardSpecificDriver, state);
         Assert.Null(offer.Package);
+    }
+
+    /// <summary>Intel's own list: the chip's ID, which Windows reports as a compatible ID.</summary>
+    private static DriverCandidate Intel(string version, string id = @"PCI\VEN_8086&DEV_4C8A") => Catalog(version, "2026-12-04", id) with
+    {
+        Source = "Intel",
+        Id = "934571",
+        Title = "Intel® 11th - 14th Gen Processor Graphics",
+        DateIsRelease = true,
+        ExactIds = true,
+        Download = new PackageDownload(new Uri("https://downloadmirror.intel.com/934571/gfx_win_101.7095.exe"), "gfx_win_101.7095.exe", null, null) { SignerOnly = true },
+        ReleaseNotes = new Uri("https://www.intel.com/934571"),
+    };
+
+    [Fact]
+    public void IntelsOwnGeneralDriver_DoesNotReplaceTheBoardsOne_AndTheCardSaysSo()
+    {
+        var (offer, state) = From(Uhd750(), Catalog("32.0.101.7085", "2026-03-03"), Intel("32.0.101.7095"))!.Value;
+
+        Assert.Equal(GpuUpdateState.CardSpecificDriver, state);
+        Assert.Equal("32.0.101.7095", offer.Version);
+        Assert.Null(offer.Package);
+
+        // The board's own newer driver is an update all the same, and an older general one is nothing to tell.
+        Assert.Equal("32.0.101.7088", From(Uhd750(), Catalog("32.0.101.7088", "2026-06-16"), Intel("32.0.101.7095"))!.Value.Offer.Package!.Candidate.Version.ToString());
+        Assert.Equal(GpuUpdateState.UpToDate, From(Uhd750(), Catalog("32.0.101.7085", "2026-03-03"), Intel("32.0.101.6000"))!.Value.State);
+    }
+
+    [Fact]
+    public void IntelsOwnGeneralDriver_ReplacesAnOlderGeneralOne()
+    {
+        var device = Uhd750() with { Driver = Uhd750().Driver! with { MatchingDeviceId = @"PCI\VEN_8086&DEV_4C8A" } };
+
+        var (offer, state) = From(device, Intel("32.0.101.7095"))!.Value;
+
+        Assert.Equal(GpuUpdateState.UpdateAvailable, state);
+        Assert.Equal("Intel® 11th - 14th Gen Processor Graphics 32.0.101.7095", offer.Name);
+        Assert.Equal("Intel", offer.DownloadFrom);
+        Assert.Equal(new Uri("https://www.intel.com/934571"), offer.ReleaseNotesUrl);
+    }
+
+    [Fact]
+    public void WithoutADriver_TheBoardsOneComesFirst_ThenIntelsOwn()
+    {
+        var device = Uhd750() with { Driver = null, ProblemCode = 28 };
+
+        Assert.Equal("Microsoft Update Catalog", From(device, Catalog("31.0.101.4502", "2023-06-15"), Intel("32.0.101.7095"))!.Value.Offer.DownloadFrom);
+        Assert.Equal((GpuUpdateState.NotInstalled, "Intel"), (From(device, Intel("32.0.101.7095"))!.Value.State, From(device, Intel("32.0.101.7095"))!.Value.Offer.DownloadFrom));
     }
 
     [Fact]
