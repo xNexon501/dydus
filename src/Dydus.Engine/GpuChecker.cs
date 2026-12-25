@@ -265,7 +265,8 @@ public static class GpuChecker
         }
 
         var lookup = (await catalog.FindAsync([gpu.Device], platform, leaveOut: null, searched: null, ct).ConfigureAwait(false))[gpu.Device];
-        return IntelCheck(gpu, platform, lookup, await intel.ConfigureAwait(false), history, log);
+        var list = await intel.ConfigureAwait(false);
+        return IntelCheck(gpu, platform, lookup, list.Error is null ? list with { Error = IntelDriverList.KindIsGone(gpu.Device, list.Packages, platform) } : list, history, log);
     }
 
     /// <summary>

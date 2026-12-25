@@ -9,7 +9,7 @@ namespace Dydus.App;
 /// </summary>
 internal static class SourceText
 {
-    /// <summary>For the results: one sentence or two per kind of problem, however many sources have it.</summary>
+    /// <summary>For the results: a line per kind of problem, however many sources have it, and a last one with what it means.</summary>
     public static IEnumerable<string> Warnings(CheckRun run)
     {
         foreach (var kind in run.Failures.GroupBy(f => f.Problem))
@@ -21,6 +21,11 @@ internal static class SourceText
             yield return kind.Key == SourceProblem.NoAnswer
                 ? $"{text} {Strings.Get(run.InternetWorks ? "Source_InternetWorks" : "Source_CheckInternet")}"
                 : text;
+        }
+
+        if (run.Failures.Count > 0)
+        {
+            yield return Strings.Get("Source_Missing");
         }
     }
 

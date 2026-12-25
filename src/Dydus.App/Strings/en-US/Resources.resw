@@ -3143,7 +3143,7 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
     <value>Checking hash, signatures and INF...</value>
   </data>
   <data name="Source_NoAnswer" xml:space="preserve">
-    <value>No answer from: {0}. Their drivers are missing here.</value>
+    <value>No answer from: {0}.</value>
   </data>
   <data name="Source_InternetWorks" xml:space="preserve">
     <value>Your internet works, so the problem is most likely on their side. Try again later.</value>
@@ -3152,19 +3152,19 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
     <value>Check your internet connection and try again.</value>
   </data>
   <data name="Source_NotSecure" xml:space="preserve">
-    <value>No secure connection to: {0}. Their drivers are missing here. Check whether the date and time of this PC are right.</value>
+    <value>No secure connection to: {0}. Check whether the date and time of this PC are right.</value>
   </data>
   <data name="Source_ServerError" xml:space="preserve">
-    <value>Their server reports an error: {0}. Their drivers are missing here. It is not your PC, try again later.</value>
+    <value>Their server reports an error: {0}. It is not your PC, try again later.</value>
   </data>
   <data name="Source_Unreadable" xml:space="preserve">
-    <value>DYDUŚ can't read the answer of: {0}. Their drivers are missing here. If this stays, look for a newer DYDUŚ.</value>
+    <value>DYDUŚ can't read the answer of: {0}. If this stays, look for a newer DYDUŚ.</value>
   </data>
   <data name="Source_Busy" xml:space="preserve">
     <value>Busy right now: {0}. Try again in a few minutes.</value>
   </data>
   <data name="Source_TurnedOff" xml:space="preserve">
-    <value>{0} is turned off on this PC, so its drivers are missing here.</value>
+    <value>{0} is turned off on this PC.</value>
   </data>
   <data name="Source_Own" xml:space="preserve">
     <value>DYDUŚ could not check: {0}. The log says why.</value>
@@ -3225,5 +3225,11 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   </data>
   <data name="Error_Unexpected" xml:space="preserve">
     <value>Something went wrong in DYDUŚ itself: {0}. Try again; if it stays, please report it, the log has the details.</value>
+  </data>
+  <data name="Source_Missing" xml:space="preserve">
+    <value>Drivers from there may be missing on this list.</value>
+  </data>
+  <data name="Group_NoDriverFoundNotAll" xml:space="preserve">
+    <value>The sources that answered have no driver for them. The others may have one: scan again later.</value>
   </data>
 </root>

@@ -234,7 +234,7 @@ public sealed partial class DriversPage
         Add("Group_Updates", rows[ResultGroup.Updates]);
         Add("Group_MissingAddon", rows[ResultGroup.MissingAddon]);
         Add("Group_NotWorking", rows[ResultGroup.NotWorking], note: Strings.Get("Group_NotWorkingNote"));
-        Add("Group_NoDriverFound", rows[ResultGroup.NoDriverFound], note: Strings.Get("Group_NoDriverFoundNote"));
+        Add("Group_NoDriverFound", rows[ResultGroup.NoDriverFound], note: Strings.Get(results.Run.Failures.Count > 0 ? "Group_NoDriverFoundNotAll" : "Group_NoDriverFoundNote"));
         Add("Group_Elsewhere", elsewhere);
         Add("Group_NotInstallable", rows[ResultGroup.NotInstallable]);
         Add("Group_UpToDate", rows[ResultGroup.UpToDate], folded: true);
@@ -355,11 +355,12 @@ public sealed partial class DriversPage
 
         int pending = results.Pending;
         int total = run.Results.Count;
+        int failed = run.Results.Count(r => r.Status == DeviceStatus.Error);
         var parts = new List<string>
         {
             results.Source == ResultSource.Folder ? Strings.Format("Results_FolderDetail", total, run.Results.Count(r => r.Status == DeviceStatus.UpToDate))
-                : results.AllChecked && pending == 0 ? Strings.Format("Results_AllChecked", total)
-                : Strings.Format("Results_Checked", total - results.Unchecked),
+                : results.AllChecked && pending == 0 && failed == 0 ? Strings.Format("Results_AllChecked", total)
+                : Strings.Format("Results_Checked", total - results.Unchecked - failed),
         };
         if (pending > 0)
         {
@@ -387,7 +388,7 @@ public sealed partial class DriversPage
         }
 
         ResultsDetail.Text = string.Join(" ", parts);
-        ResultsWarning.Text = string.Join(" ", warnings);
+        ResultsWarning.Text = string.Join("\n", warnings);
         ToolTipService.SetToolTip(ResultsDetail, pending > 0 ? Strings.Get("Results_LaterWhy") : null);
     }
 

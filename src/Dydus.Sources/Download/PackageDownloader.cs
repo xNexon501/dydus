@@ -23,10 +23,11 @@ public sealed class PackageDownloader : IDisposable
     public const long DefaultMaxBytes = 1L << 30;
 
     /// <summary>
-    /// WHY 2 GiB: NVIDIA's and AMD's installers were about 1 GB in November 2026 (NVIDIA 621.40: 1,035,795,016 bytes;
-    /// AMD 26.11.2: 1,002,407,496 bytes) and AMD's combined package 1.7 GB.
+    /// NVIDIA's and AMD's installers were about 1 GB in November 2026 (NVIDIA 621.40: 1,035,795,016 bytes; AMD 26.11.2:
+    /// 1,002,407,496 bytes) and AMD's combined package 1.7 GB. WHY so far above that: they grow every year, and the limit is only
+    /// there against an answer without an end. The free space on the disk is checked apart from it.
     /// </summary>
-    public const long VendorMaxBytes = 2L << 30;
+    public const long VendorMaxBytes = 8L << 30;
 
     private const int MaxRedirects = 3;
 

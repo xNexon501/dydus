@@ -21,14 +21,17 @@ public static class SelfExtractingArchive
 {
     public const int MaxFiles = 10_000;
 
-    /// <summary>Uncompressed, the selected folders. WHY 4 GiB: NVIDIA's display driver folder alone unpacks to 3.1 GB.</summary>
-    public const long MaxTotalBytes = 4L << 30;
+    /// <summary>
+    /// Uncompressed, the selected folders. NVIDIA's display driver folder alone unpacks to 3.1 GB. WHY so far above that: it grows
+    /// every year, and only files with the maker's signature get here.
+    /// </summary>
+    public const long MaxTotalBytes = 16L << 30;
 
     /// <summary>
     /// Uncompressed, the whole archive. WHY a separate limit: in a solid archive the files we skip are decoded too,
     /// to reach the ones we want. The packages seen so far are 2.9 GB (AMD) and about 4 GB (NVIDIA).
     /// </summary>
-    public const long MaxArchiveBytes = 16L << 30;
+    public const long MaxArchiveBytes = 32L << 30;
 
     /// <summary>Marks an exception that came from writing the output (disk full, access denied), not from the package.</summary>
     private const string OutputFailure = "Dydus.ExtractionOutputFailure";

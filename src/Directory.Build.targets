@@ -1,0 +1,14 @@
+<Project>
+  <!-- HTTP/3 off in every program, and its library (msquic.dll) not shipped. WHY: DYDUŚ never asks for HTTP/3, no source needs it,
+       and that library had serious holes in 2026 (CVE-2026-105016, CVE-2026-135352) that only a new release of the app could close. -->
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.Net.SocketsHttpHandler.Http3Support" Value="false" />
+  </ItemGroup>
+
+  <Target Name="LeaveOutQuic" AfterTargets="ResolveRuntimePackAssets">
+    <ItemGroup>
+      <RuntimePackAsset Remove="@(RuntimePackAsset)" Condition="'%(Filename)' == 'msquic'" />
+      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)" Condition="'%(Filename)' == 'msquic'" />
+    </ItemGroup>
+  </Target>
+</Project>

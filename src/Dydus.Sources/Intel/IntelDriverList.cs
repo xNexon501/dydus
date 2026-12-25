@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Text.Json;
 using Dydus.Core.Drivers;
+using Dydus.Core.Gpu;
 using Dydus.Core.Hardware;
 using Dydus.Core.Inf;
 using Dydus.Sources.Gpu;
@@ -178,6 +179,27 @@ public static class IntelDriverList
 
         // WHY an error: Intel always has one. An empty answer would read as "nothing newer" after a change of the format.
         return packages.Count > 0 ? packages : throw new SourceException("Intel's driver list has no driver DYDUŚ can read.");
+    }
+
+    /// <summary>
+    /// An error when the list has no driver at all of the kind <paramref name="device"/> needs, else null. WHY: Intel always has some.
+    /// None means that it calls its files something else now, and "nothing newer" would be wrong. Not on Windows 10, which Intel will
+    /// stop making drivers for one day, and not for an NPU.
+    /// </summary>
+    /// <param name="packages">The packages for <paramref name="platform"/>.</param>
+    public static SourceException? KindIsGone(Device device, IReadOnlyList<IntelListing> packages, TargetPlatform platform)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(packages);
+        ArgumentNullException.ThrowIfNull(platform);
+        string? kind = platform.WindowsNumber < 11 || !string.Equals(platform.Architecture, "amd64", StringComparison.OrdinalIgnoreCase) ? null
+            : device.ClassGuid == _bluetooth ? "Bluetooth"
+            : device.ClassGuid == _net ? "Networking"
+            : GpuDevices.IsGpu(device) ? "Display"
+            : null;
+        return kind is null || packages.Any(p => p.Drivers.Any(d => d.Class == kind))
+            ? null
+            : new SourceException($"Intel's driver list has no {kind} driver DYDUŚ can read any more.");
     }
 
     /// <summary>

@@ -44,7 +44,7 @@ internal sealed class VendorHttpClient : IDisposable
         handler ??= new SocketsHttpHandler
         {
             AllowAutoRedirect = false,
-            AutomaticDecompression = DecompressionMethods.All,
+            AutomaticDecompression = HttpBody.Compression,
         };
         _http = new HttpClient(handler, disposeHandler: true) { Timeout = _timeout };
 

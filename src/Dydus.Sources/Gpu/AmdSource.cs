@@ -34,10 +34,12 @@ public sealed class AmdSource : IGpuDriverSource, IDisposable
 
         var branches = AmdManifest.Branches(channel);
         var index = await _client.GetAsync(AmdManifest.IndexUri, AmdManifest.ParseIndex, cancellationToken).ConfigureAwait(false);
+        string? gone = null;
         foreach (string branch in branches)
         {
             if (!index.TryGetValue(branch, out var url))
             {
+                gone ??= branch;
                 continue;
             }
 
@@ -48,7 +50,8 @@ public sealed class AmdSource : IGpuDriverSource, IDisposable
             }
         }
 
-        return null;
+        // WHY an error: the card may well be in that branch. "No driver for this card" would be a claim nobody checked.
+        return gone is null ? null : throw new SourceException($"AMD's list of drivers has no '{gone}' any more, and the others don't name this card.");
     }
 
     public void Dispose() => _client.Dispose();

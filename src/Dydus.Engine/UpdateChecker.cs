@@ -778,6 +778,10 @@ public static class UpdateChecker
         foreach (var device in wireless)
         {
             AddMakers(found, device, IntelDriverList.For(device, packages, platform), history);
+            if (IntelDriverList.KindIsGone(device, packages, platform) is { } gone && found.Failure is null)
+            {
+                found.Fail(IntelDriverList.SourceName, gone, log);
+            }
         }
 
         log?.Invoke($"{IntelDriverList.SourceName}: {packages.Count} packages; {string.Join(", ", found.Devices.Select(d => $"{d.DisplayName}: {found.Of(d).Max(c => c.Version)}"))}");

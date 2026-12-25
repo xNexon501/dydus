@@ -31,6 +31,20 @@ public sealed class IntelDriverListTests
     }
 
     [Fact]
+    public void KindIsGone_WhenIntelCallsItsFilesSomethingElse()
+    {
+        var renamed = Parse(Json.Replace("BT-", "Bluetooth-", StringComparison.Ordinal));
+        var graphics = Pci(@"PCI\VEN_8086&DEV_4680&SUBSYS_00000000&REV_0C", new Guid("4d36e968-e325-11ce-bfc1-08002be10318")) with { ClassName = "Display" };
+
+        Assert.Null(IntelDriverList.KindIsGone(Bluetooth(), Parse(), _win11));
+        Assert.Contains("Bluetooth", IntelDriverList.KindIsGone(Bluetooth(), renamed, _win11)?.Message, StringComparison.Ordinal);
+        Assert.Null(IntelDriverList.KindIsGone(graphics, renamed, _win11));
+        Assert.NotNull(IntelDriverList.KindIsGone(graphics, [], _win11));
+        Assert.Null(IntelDriverList.KindIsGone(Bluetooth(), renamed, new TargetPlatform("amd64", 10, 0, 19045)));
+        Assert.Null(IntelDriverList.KindIsGone(Pci(@"PCI\VEN_8086&DEV_7D1D&CC_1200"), [], _win11));
+    }
+
+    [Fact]
     public void Parse_Graphics_HasAPlainTitleAndTheInfsOwnIds()
     {
         var package = Parse().Single(p => p.Id == "934571");

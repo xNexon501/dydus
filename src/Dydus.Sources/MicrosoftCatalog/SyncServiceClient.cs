@@ -61,7 +61,7 @@ internal sealed class SyncServiceClient : IDisposable
         {
             AllowAutoRedirect = false,
             UseCookies = false,
-            AutomaticDecompression = DecompressionMethods.All,
+            AutomaticDecompression = HttpBody.Compression,
             ConnectTimeout = CatalogClient.ConnectTimeout,
         };
         _http = new HttpClient(handler, disposeHandler: true) { Timeout = _timeout };

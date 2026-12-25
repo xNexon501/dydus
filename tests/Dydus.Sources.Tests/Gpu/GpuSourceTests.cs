@@ -78,6 +78,23 @@ public class GpuSourceTests
     }
 
     [Fact]
+    public async Task Amd_BranchThatIsGone_IsAnErrorOnlyForACardTheOthersDontName()
+    {
+        // As if AMD had renamed the branch of its older cards.
+        var server = new FakeHandler(uri =>
+            uri.Host == "www2.ati.com" ? Redirect("https://drivers.amd.com" + uri.AbsolutePath)
+            : Json(GpuSourceFixtures.Amd(Path.GetFileName(uri.AbsolutePath)).Replace("\"Consumer_Maintenance_Win10\"", "\"Consumer_Renamed\"", StringComparison.Ordinal)));
+        using var source = new AmdSource(server);
+        var ct = TestContext.Current.CancellationToken;
+
+        var error = await Assert.ThrowsAsync<SourceException>(() => source.FindOfferAsync(_rx6800Xt, GpuChannel.Recommended, ct));
+
+        Assert.Contains("Consumer_Maintenance_Win10", error.Message, StringComparison.Ordinal);
+        Assert.Equal(SourceProblem.Unreadable, SourceProblems.Of(error));
+        Assert.NotNull(await source.FindOfferAsync(new PciDeviceId(0x1002, 0x7550, null, null, 0xC0), GpuChannel.Recommended, ct));
+    }
+
+    [Fact]
     public async Task Amd_RedirectOffTheAllowlist_IsRefused()
     {
         var handler = new FakeHandler(uri => uri.AbsolutePath.EndsWith("version.json", StringComparison.Ordinal)
