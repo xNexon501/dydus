@@ -213,7 +213,7 @@ public sealed partial class AboutPage : Page
         {
             // WHY the reason only as a tooltip and in the copied system information: it is a technical English one, for a bug report.
             _releaseError = ex.Message;
-            ReleaseText.Text = Strings.Get(await Task.Run(Connectivity.MayHaveInternet) ? "About_ReleaseFailed" : "About_ReleaseOffline");
+            ReleaseText.Text = SourceText.Answer(new SourceFailure("GitHub", SourceProblems.Of(ex)), await Task.Run(Connectivity.MayHaveInternet));
             ToolTipService.SetToolTip(ReleaseText, ex.Message);
         }
         finally

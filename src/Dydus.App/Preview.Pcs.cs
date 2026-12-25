@@ -7,7 +7,10 @@ using Dydus.Core.Hardware;
 using Dydus.Core.History;
 using Dydus.Core.Settings;
 using Dydus.Engine;
+using Dydus.Sources;
+using Dydus.Sources.Chipset;
 using Dydus.Sources.Intel;
+using Dydus.Sources.MicrosoftCatalog;
 using Dydus.Sources.Oem;
 
 namespace Dydus.App;
@@ -63,6 +66,9 @@ internal static partial class Preview
     {
         public string? WindowsUpdateError { get; init; }
 
+        /// <summary>What the results say about sources that gave nothing.</summary>
+        public IReadOnlyList<SourceFailure> Failures { get; init; } = [];
+
         public bool Offline { get; init; }
 
         public bool Laptop { get; init; }
@@ -90,6 +96,7 @@ internal static partial class Preview
         "intel" => IntelPc(),
         "up-to-date" => UpToDatePc(),
         "offline" => OfflinePc(),
+        "failures" => FailuresPc(),
         "cards" => CardsPc(),
         "twins" => TwinsPc(newerTwin: false),
         "twins-refused" => TwinsPc(newerTwin: true),
@@ -267,6 +274,7 @@ internal static partial class Preview
         {
             Laptop = true,
             WindowsUpdateError = "Windows Update search failed: 0x80240438",
+            Failures = [new(DriverCandidate.WindowsUpdateSourceName, SourceProblem.NoAnswer)],
             Maker = AcerCatalog.SourceName,
             AcerPack = new AcerPack("Aspire A715-51G", Day("2023-05-11"), "22H2", new Uri("https://global-download.acer.com/preview.cab"), new byte[16], "preview.cab"),
             Realtek = new RealtekLanRelease(RealtekLanFamily.Ndis, "10.80.50", 80, Day("2026-10-05")),
@@ -475,6 +483,26 @@ internal static partial class Preview
         SizeBytes = 872L << 20,
         ReleaseNotesUrl = new Uri("https://www.amd.com/en/resources/support-articles/release-notes/preview.html"),
     };
+
+    /// <summary>Internet, and several sources that gave nothing, each for another reason; no update from the others.</summary>
+    private static Pc FailuresPc()
+    {
+        var pc = NewPc();
+        return pc with
+        {
+            Maker = DellCatalog.SourceName,
+            Failures =
+            [
+                new(DriverCandidate.WindowsUpdateSourceName, SourceProblem.TurnedOff),
+                new(DellCatalog.SourceName, SourceProblem.NoAnswer),
+                new(AmdChipsetPage.SourceName, SourceProblem.ServerError),
+                new(MicrosoftUpdateCatalogSource.SourceName, SourceProblem.NoAnswer, 4),
+                new(IntelDriverList.SourceName, SourceProblem.Unreadable),
+            ],
+            Rows = [.. pc.Rows.Select(r => new Row(r.Device) { Current = true })],
+            Cards = [.. pc.Cards.Select(c => c with { Offer = null, State = null, Error = "AMD answered 503" })],
+        };
+    }
 
     /// <summary>No internet: every source fails.</summary>
     private static Pc OfflinePc()

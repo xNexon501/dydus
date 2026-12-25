@@ -363,4 +363,55 @@ public class UpdateCheckerTests
         Assert.False(Offline(true, false, UpdateChecker.CatalogReach.NotAsked, internet: true));
         Assert.False(Offline(false, false, UpdateChecker.CatalogReach.Unreachable, internet: false));
     }
+
+    [Fact]
+    public void Fail_KeepsWhoAndWhy_AndOnlyAnUnexpectedErrorGoesToTheLogWhole()
+    {
+        var log = new List<string>();
+        var found = new UpdateChecker.Findings();
+
+        Assert.Equal(SourceProblem.ServerError, found.Fail("Dell", new SourceException("Dell answered 503") { Status = System.Net.HttpStatusCode.ServiceUnavailable }, log.Add));
+        Assert.Equal(new SourceFailure("Dell", SourceProblem.ServerError), found.Failure);
+        Assert.Equal(["Dell failed: Dell answered 503"], found.Notes);
+        Assert.Empty(log);
+
+        Assert.Equal(SourceProblem.Own, found.Fail("Intel", new InvalidOperationException("surprise"), log.Add));
+        Assert.Contains("InvalidOperationException", Assert.Single(log), StringComparison.Ordinal);
+        Assert.Equal(SourceProblem.Unreadable, found.Fail("HP", new SourceException("list.cab", new Dydus.Windows.Trust.PackageVerificationException("not signed")), log.Add));
+    }
+
+    [Fact]
+    public void IsFailure_EverythingButTheUsersCancel()
+    {
+        using var cancel = new CancellationTokenSource();
+
+        Assert.True(UpdateChecker.IsFailure(new InvalidOperationException(), cancel.Token));
+        Assert.True(UpdateChecker.IsFailure(new TaskCanceledException("a timeout"), cancel.Token));
+        cancel.Cancel();
+        Assert.False(UpdateChecker.IsFailure(new OperationCanceledException(), cancel.Token));
+    }
+
+    [Fact]
+    public void MergeFailures_ALaterRoundAddsItsDevices()
+    {
+        SourceFailure[] earlier = [new("Dell", SourceProblem.NoAnswer), new("Microsoft Update Catalog", SourceProblem.ServerError, 2)];
+
+        Assert.Same(earlier, UpdateChecker.Merge(earlier, later: null));
+        Assert.Equal(
+            [earlier[0], new SourceFailure("Microsoft Update Catalog", SourceProblem.NoAnswer, 5)],
+            UpdateChecker.Merge(earlier, new SourceFailure("Microsoft Update Catalog", SourceProblem.NoAnswer, 3)));
+    }
+
+    [Fact]
+    public async Task ResolveWindowsUpdate_UnexpectedErrorInTheCatalog_KeepsTheOffer()
+    {
+        var device = Dev(@"PCI\A", "1.0");
+        var windowsUpdate = new UpdateChecker.Findings();
+        windowsUpdate.Of(device).Add(Candidate(@"PCI\A", DriverCandidate.WindowsUpdateSourceName, new DriverVersion(2, 0, 0, 0)));
+        var catalog = new UpdateChecker.CatalogFindings(new UpdateChecker.Findings(), new Dictionary<Device, SourceException>(), UpdateChecker.CatalogReach.Asked);
+
+        await UpdateChecker.ResolveWindowsUpdateAsync(windowsUpdate, catalog, (_, _) => throw new InvalidOperationException("surprise"), _ => [], _win11, history: null, log: null);
+
+        Assert.Single(windowsUpdate.Of(device));
+    }
 }

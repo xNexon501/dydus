@@ -1,3 +1,4 @@
+using System.Net;
 using Dydus.Core.Drivers;
 using Dydus.Core.Hardware;
 using Dydus.Core.Inf;
@@ -32,6 +33,9 @@ public class SourceException : Exception
         : base(message, innerException)
     {
     }
+
+    /// <summary>The HTTP error the source answered with; null when it is not about one.</summary>
+    public HttpStatusCode? Status { get; init; }
 
     /// <summary>The request never got to the server: its name was not found, or nothing answered there.</summary>
     public bool IsUnreachable =>

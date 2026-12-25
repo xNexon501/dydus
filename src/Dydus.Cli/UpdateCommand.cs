@@ -454,7 +454,7 @@ internal static class UpdateCommand
             Console.Error.WriteLine($"Note: {notChecked} device(s) were not checked this time (the catalog was busy); run again later.");
         }
 
-        return check.WuaFailed || failed > 0 || notChecked > 0;
+        return check.Failures.Count > 0 || failed > 0 || notChecked > 0;
     }
 
     internal static int Finish(IReadOnlyList<HistoryEntry> entries, bool json, int exitCode, bool restart = false)

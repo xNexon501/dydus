@@ -52,9 +52,6 @@
   <data name="Results_OnlyMissing.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Select only devices without a driver</value>
   </data>
-  <data name="Results_Failed" xml:space="preserve">
-    <value>Not checked because of an error: {0}.</value>
-  </data>
   <data name="Results_Selected" xml:space="preserve">
     <value>Selected: {0}</value>
   </data>
@@ -606,9 +603,6 @@
   </data>
   <data name="Gpu_NotSupported" xml:space="preserve">
     <value>DYDUŚ has no driver source for this graphics card's maker.</value>
-  </data>
-  <data name="Gpu_CheckFailed" xml:space="preserve">
-    <value>Could not check. Check the internet connection and try again; the log says more.</value>
   </data>
   <data name="Gpu_NoOffer" xml:space="preserve">
     <value>{0} has no {1} driver for this card.</value>
@@ -1251,9 +1245,6 @@ Before anything is removed, a restore point is created, and right before each re
   <data name="About_ReleaseNone" xml:space="preserve">
     <value>No release has been published yet.</value>
   </data>
-  <data name="About_ReleaseFailed" xml:space="preserve">
-    <value>The check failed. Try again later.</value>
-  </data>
   <data name="AppUpdate_Title" xml:space="preserve">
     <value>Update DYDUŚ to {0}?</value>
   </data>
@@ -1519,7 +1510,7 @@ Before anything is removed, a restore point is created, and right before each re
     <value>No driver was found for: {0}. DYDUŚ offers drivers from official sources only; look for one on the support page of the PC or motherboard maker.</value>
   </data>
   <data name="Offline_CardFailed" xml:space="preserve">
-    <value>The graphics card's maker did not answer, so its driver is not on the list. Open the folder again later to try once more.</value>
+    <value>The graphics card's driver is not on the list. Open the folder again later to try once more.</value>
   </data>
   <data name="Offline_CardOldList" xml:space="preserve">
     <value>This list was saved with an older DYDUŚ, so the driver for the graphics card is missing here. Save the list again with this version to get it too.</value>
@@ -2081,7 +2072,7 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
     <value>Windows Update lists this driver, but Microsoft does not offer it for download. Windows Update itself can install it.</value>
   </data>
   <data name="Reason_DownloadFailed" xml:space="preserve">
-    <value>The download failed. Check the internet connection and try again.</value>
+    <value>The download broke off or the server did not answer. Try again; if web pages open in your browser, the problem is on their side.</value>
   </data>
   <data name="Reason_DownloadTimedOut" xml:space="preserve">
     <value>The download took too long. Try again later.</value>
@@ -2203,9 +2194,6 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   <data name="Results_LaterWhy" xml:space="preserve">
     <value>The Microsoft Update Catalog is busy right now. DYDUŚ checks the rest by itself while this window is open.</value>
   </data>
-  <data name="Results_NoWindowsUpdate" xml:space="preserve">
-    <value>Windows Update did not answer, so its drivers are missing.</value>
-  </data>
   <data name="Results_NewDevices" xml:space="preserve">
     <value>New devices without a driver: {0}. Scan again to find drivers for them.</value>
   </data>
@@ -2314,9 +2302,6 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   <data name="Card_NotChecked" xml:space="preserve">
     <value>Updated only with its maker's package, on the Graphics card tab</value>
   </data>
-  <data name="Card_CheckFailed" xml:space="preserve">
-    <value>The driver could not be checked</value>
-  </data>
   <data name="Card_NotOffered" xml:space="preserve">
     <value>DYDUŚ leaves its driver as it is, the Graphics card tab says why</value>
   </data>
@@ -2337,9 +2322,6 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   </data>
   <data name="Copy_Failed" xml:space="preserve">
     <value>Could not copy: {0}</value>
-  </data>
-  <data name="Step_Failed" xml:space="preserve">
-    <value>no answer, the log says why</value>
   </data>
   <data name="Step_Scan_What" xml:space="preserve">
     <value>Reading the list of devices and their drivers.</value>
@@ -2556,9 +2538,6 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   </data>
   <data name="About_OpenLink.Content" xml:space="preserve">
     <value>Open in browser</value>
-  </data>
-  <data name="About_ReleaseOffline" xml:space="preserve">
-    <value>No internet connection.</value>
   </data>
   <data name="Link_Copied" xml:space="preserve">
     <value>The browser could not be opened. The address is on the clipboard: {0}</value>
@@ -3162,5 +3141,89 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   </data>
   <data name="Item_Verifying" xml:space="preserve">
     <value>Checking hash, signatures and INF...</value>
+  </data>
+  <data name="Source_NoAnswer" xml:space="preserve">
+    <value>No answer from: {0}. Their drivers are missing here.</value>
+  </data>
+  <data name="Source_InternetWorks" xml:space="preserve">
+    <value>Your internet works, so the problem is most likely on their side. Try again later.</value>
+  </data>
+  <data name="Source_CheckInternet" xml:space="preserve">
+    <value>Check your internet connection and try again.</value>
+  </data>
+  <data name="Source_NotSecure" xml:space="preserve">
+    <value>No secure connection to: {0}. Their drivers are missing here. Check whether the date and time of this PC are right.</value>
+  </data>
+  <data name="Source_ServerError" xml:space="preserve">
+    <value>Their server reports an error: {0}. Their drivers are missing here. It is not your PC, try again later.</value>
+  </data>
+  <data name="Source_Unreadable" xml:space="preserve">
+    <value>DYDUŚ can't read the answer of: {0}. Their drivers are missing here. If this stays, look for a newer DYDUŚ.</value>
+  </data>
+  <data name="Source_Busy" xml:space="preserve">
+    <value>Busy right now: {0}. Try again in a few minutes.</value>
+  </data>
+  <data name="Source_TurnedOff" xml:space="preserve">
+    <value>{0} is turned off on this PC, so its drivers are missing here.</value>
+  </data>
+  <data name="Source_Own" xml:space="preserve">
+    <value>DYDUŚ could not check: {0}. The log says why.</value>
+  </data>
+  <data name="Source_Devices" xml:space="preserve">
+    <value>{0} (devices: {1})</value>
+  </data>
+  <data name="Answer_NoInternet" xml:space="preserve">
+    <value>Windows sees no internet connection. Connect this PC and try again.</value>
+  </data>
+  <data name="Answer_NoAnswer" xml:space="preserve">
+    <value>{0} does not answer. If web pages open in your browser, the problem is on their side. Try again later.</value>
+  </data>
+  <data name="Answer_NotSecure" xml:space="preserve">
+    <value>No secure connection to {0}. Check whether the date and time of this PC are right.</value>
+  </data>
+  <data name="Answer_ServerError" xml:space="preserve">
+    <value>The server of {0} reports an error. It is not your PC, try again later.</value>
+  </data>
+  <data name="Answer_Unreadable" xml:space="preserve">
+    <value>DYDUŚ can't read the answer of {0}. If this stays, look for a newer DYDUŚ.</value>
+  </data>
+  <data name="Answer_Busy" xml:space="preserve">
+    <value>{0} is busy right now. Try again in a few minutes.</value>
+  </data>
+  <data name="Answer_TurnedOff" xml:space="preserve">
+    <value>{0} is turned off on this PC.</value>
+  </data>
+  <data name="Answer_Own" xml:space="preserve">
+    <value>DYDUŚ could not check {0}. The log says why.</value>
+  </data>
+  <data name="Step_NoAnswer" xml:space="preserve">
+    <value>no answer</value>
+  </data>
+  <data name="Step_NotSecure" xml:space="preserve">
+    <value>no secure connection</value>
+  </data>
+  <data name="Step_ServerError" xml:space="preserve">
+    <value>their server reports an error</value>
+  </data>
+  <data name="Step_Unreadable" xml:space="preserve">
+    <value>the answer can't be read</value>
+  </data>
+  <data name="Step_Busy" xml:space="preserve">
+    <value>busy right now</value>
+  </data>
+  <data name="Step_TurnedOff" xml:space="preserve">
+    <value>turned off on this PC</value>
+  </data>
+  <data name="Step_Own" xml:space="preserve">
+    <value>an error, the log says why</value>
+  </data>
+  <data name="Step_CatalogFailed" xml:space="preserve">
+    <value>{0} devices checked, {1} not: {2}</value>
+  </data>
+  <data name="Reason_DownloadRefused" xml:space="preserve">
+    <value>The server did not hand out the file. It is not your internet, try again later.</value>
+  </data>
+  <data name="Error_Unexpected" xml:space="preserve">
+    <value>Something went wrong in DYDUŚ itself: {0}. Try again; if it stays, please report it, the log has the details.</value>
   </data>
 </root>

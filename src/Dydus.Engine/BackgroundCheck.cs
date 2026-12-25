@@ -35,11 +35,13 @@ public static class BackgroundCheck
         var notes = new List<string>();
         var found = new List<FoundUpdate>();
         bool windowsUpdateFailed = false;
+        bool sourceFailed = false;
         if (TargetPlatform.FromSystemInfo(dump.System) is { } platform)
         {
             var run = await UpdateChecker.CheckAsync(dump, platform, fromDump: false, history: null, progress: null, log, ct).ConfigureAwait(false);
             notes.AddRange(run.Notes);
             windowsUpdateFailed = run.WuaFailed;
+            sourceFailed = run.WuaFailed || run.Failures.Count > 0;
             found.AddRange(Drivers(run, settings, text));
         }
         else
@@ -70,7 +72,7 @@ public static class BackgroundCheck
             latest,
             notes,
             Offline: windowsUpdateFailed && releaseFailed,
-            Incomplete: windowsUpdateFailed || cards.Any(c => c.Error is not null));
+            Incomplete: sourceFailed || cards.Any(c => c.Error is not null));
     }
 
     /// <summary>

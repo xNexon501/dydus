@@ -91,7 +91,7 @@ internal sealed class VendorHttpClient : IDisposable
         (status, byte[] body) = await FetchAsync(uri, cancellationToken).ConfigureAwait(false);
         if (status == HttpStatusCode.NotFound && !parseNotFound)
         {
-            throw new SourceException($"{_vendor} answered 404 for {uri}");
+            throw new SourceException($"{_vendor} answered 404 for {uri}") { Status = status };
         }
 
         T result = parse(status, body);
@@ -181,7 +181,7 @@ internal sealed class VendorHttpClient : IDisposable
             {
                 if (hop >= MaxRedirects || response.Headers.Location is not { } location)
                 {
-                    throw new SourceException($"{_vendor} answered {code} without a usable redirect for {current}");
+                    throw new SourceException($"{_vendor} answered {code} without a usable redirect for {current}") { Status = response.StatusCode };
                 }
 
                 var next = new Uri(current, location);
@@ -192,7 +192,7 @@ internal sealed class VendorHttpClient : IDisposable
 
             if (response.StatusCode is not (HttpStatusCode.OK or HttpStatusCode.NotFound))
             {
-                throw new SourceException($"{_vendor} answered {code} for {current}");
+                throw new SourceException($"{_vendor} answered {code} for {current}") { Status = response.StatusCode };
             }
 
             return (response.StatusCode, await ReadLimitedAsync(response.Content, current, deadline.Token).ConfigureAwait(false));

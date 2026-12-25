@@ -625,6 +625,22 @@ public sealed partial class MicrosoftUpdateCatalogSourceTests : IDisposable
     }
 
     [Fact]
+    public async Task ErrorNobodyExpects_IsOneDevicesOwn()
+    {
+        const string other = @"PCI\VEN_1234&DEV_0002";
+        var newest = Driver(Subsys, "2.0", [Subsys]);
+        using var handler = new FakeHandler(uri => Query(uri).StartsWith(other, StringComparison.Ordinal) ? throw new InvalidOperationException("surprise") : FakeHandler.Html(Page(Query(uri))));
+        using var source = Source(handler);
+        var (good, bad) = (Dev(match: Subsys), Dev(instance: "2") with { HardwareIds = [other] });
+
+        var found = await source.FindAsync([good, bad], _win11, leaveOut: null, searched: null, Ct);
+
+        Assert.Equal(newest.ToString(), Best(good, found[good].Candidates)?.Candidate.Id);
+        Assert.Null(found[good].Error);
+        Assert.Equal(SourceProblem.Own, SourceProblems.Of(found[bad].Error!));
+    }
+
+    [Fact]
     public async Task SameSearchTwice_IsSentOnce()
     {
         Driver(Subsys, "2.0", [Subsys]);

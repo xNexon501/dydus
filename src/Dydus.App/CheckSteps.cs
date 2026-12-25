@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using Dydus.Core.Logging;
 using Dydus.Engine;
+using Dydus.Sources;
 using Microsoft.UI.Xaml;
 
 namespace Dydus.App;
@@ -210,10 +211,10 @@ internal sealed class CheckSteps
         step.State = StepState.Partly;
     }
 
-    /// <summary>WHY no message: it is a technical English one; the log under the steps has it.</summary>
-    public static void Fail(CheckStep step)
+    /// <summary>WHY only the kind of the problem: the message is a technical English one; the log under the steps has it.</summary>
+    public static void Fail(CheckStep step, SourceProblem problem)
     {
-        step.Detail = Strings.Get("Step_Failed");
+        step.Detail = SourceText.Short(problem);
         step.State = StepState.Failed;
     }
 

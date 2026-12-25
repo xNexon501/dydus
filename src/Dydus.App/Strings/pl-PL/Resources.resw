@@ -51,9 +51,6 @@
   <data name="Results_OnlyMissing.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Zaznacz tylko urządzenia bez sterownika</value>
   </data>
-  <data name="Results_Failed" xml:space="preserve">
-    <value>Niesprawdzone z powodu błędu: {0}.</value>
-  </data>
   <data name="Results_Selected" xml:space="preserve">
     <value>Zaznaczone: {0}</value>
   </data>
@@ -605,9 +602,6 @@
   </data>
   <data name="Gpu_NotSupported" xml:space="preserve">
     <value>DYDUŚ nie ma źródła sterowników dla producenta tej karty graficznej.</value>
-  </data>
-  <data name="Gpu_CheckFailed" xml:space="preserve">
-    <value>Nie udało się sprawdzić. Sprawdź połączenie z internetem i spróbuj ponownie; więcej jest w logu.</value>
   </data>
   <data name="Gpu_NoOffer" xml:space="preserve">
     <value>{0} nie ma dla tej karty sterownika w wersji {1}.</value>
@@ -1250,9 +1244,6 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
   <data name="About_ReleaseNone" xml:space="preserve">
     <value>Nie opublikowano jeszcze żadnego wydania.</value>
   </data>
-  <data name="About_ReleaseFailed" xml:space="preserve">
-    <value>Sprawdzanie nie powiodło się. Spróbuj ponownie później.</value>
-  </data>
   <data name="AppUpdate_Title" xml:space="preserve">
     <value>Zaktualizować DYDUŚ do {0}?</value>
   </data>
@@ -1518,7 +1509,7 @@ Przed usuwaniem powstaje punkt przywracania, a tuż przed każdym pakietem DYDU�
     <value>Nie znaleziono sterownika dla: {0}. DYDUŚ pobiera sterowniki tylko z oficjalnych źródeł; poszukaj go na stronie wsparcia producenta komputera lub płyty głównej.</value>
   </data>
   <data name="Offline_CardFailed" xml:space="preserve">
-    <value>Producent karty graficznej nie odpowiedział, więc jej sterownika nie ma na liście. Otwórz ten folder ponownie później, żeby spróbować jeszcze raz.</value>
+    <value>Na liście nie ma sterownika karty graficznej. Otwórz ten folder ponownie później, żeby spróbować jeszcze raz.</value>
   </data>
   <data name="Offline_CardOldList" xml:space="preserve">
     <value>Tę listę zapisał starszy DYDUŚ, więc brakuje tu sterownika karty graficznej. Zapisz listę ponownie tą wersją, żeby pobrać też jego.</value>
@@ -2084,7 +2075,7 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
     <value>Windows Update zna ten sterownik, ale Microsoft nie udostępnia go do pobrania. Może go zainstalować samo Windows Update.</value>
   </data>
   <data name="Reason_DownloadFailed" xml:space="preserve">
-    <value>Nie udało się pobrać pliku. Sprawdź połączenie z internetem i spróbuj ponownie.</value>
+    <value>Pobieranie się urwało albo serwer nie odpowiedział. Spróbuj ponownie; jeśli strony w przeglądarce działają, problem jest po ich stronie.</value>
   </data>
   <data name="Reason_DownloadTimedOut" xml:space="preserve">
     <value>Pobieranie trwało zbyt długo. Spróbuj ponownie później.</value>
@@ -2206,9 +2197,6 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   <data name="Results_LaterWhy" xml:space="preserve">
     <value>Microsoft Update Catalog jest teraz zajęty. Resztę DYDUŚ sprawdzi sam, gdy to okno jest otwarte.</value>
   </data>
-  <data name="Results_NoWindowsUpdate" xml:space="preserve">
-    <value>Windows Update nie odpowiedział, brakuje jego sterowników.</value>
-  </data>
   <data name="Results_NewDevices" xml:space="preserve">
     <value>Nowe urządzenia bez sterownika: {0}. Skanuj ponownie, żeby znaleźć dla nich sterowniki.</value>
   </data>
@@ -2317,9 +2305,6 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   <data name="Card_NotChecked" xml:space="preserve">
     <value>Aktualizowana tylko pakietem producenta, w zakładce Karta graficzna</value>
   </data>
-  <data name="Card_CheckFailed" xml:space="preserve">
-    <value>Nie udało się sprawdzić sterownika</value>
-  </data>
   <data name="Card_NotOffered" xml:space="preserve">
     <value>DYDUŚ zostawia jej sterownik, powód jest w zakładce Karta graficzna</value>
   </data>
@@ -2340,9 +2325,6 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   </data>
   <data name="Copy_Failed" xml:space="preserve">
     <value>Nie udało się skopiować: {0}</value>
-  </data>
-  <data name="Step_Failed" xml:space="preserve">
-    <value>brak odpowiedzi, powód jest w przebiegu</value>
   </data>
   <data name="Step_Scan_What" xml:space="preserve">
     <value>Odczytuję listę urządzeń i ich sterowniki.</value>
@@ -2559,9 +2541,6 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   </data>
   <data name="About_OpenLink.Content" xml:space="preserve">
     <value>Otwórz w przeglądarce</value>
-  </data>
-  <data name="About_ReleaseOffline" xml:space="preserve">
-    <value>Brak połączenia z internetem.</value>
   </data>
   <data name="Link_Copied" xml:space="preserve">
     <value>Nie udało się otworzyć przeglądarki. Adres jest w schowku: {0}</value>
@@ -3165,5 +3144,89 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   </data>
   <data name="Item_Verifying" xml:space="preserve">
     <value>Sprawdzanie skrótu, podpisów i INF...</value>
+  </data>
+  <data name="Source_NoAnswer" xml:space="preserve">
+    <value>Nie odpowiada: {0}. Brakuje tu ich sterowników.</value>
+  </data>
+  <data name="Source_InternetWorks" xml:space="preserve">
+    <value>Twój internet działa, więc to raczej problem po ich stronie. Spróbuj później.</value>
+  </data>
+  <data name="Source_CheckInternet" xml:space="preserve">
+    <value>Sprawdź swoje połączenie z internetem i spróbuj ponownie.</value>
+  </data>
+  <data name="Source_NotSecure" xml:space="preserve">
+    <value>Nie udało się bezpiecznie połączyć z: {0}. Brakuje tu ich sterowników. Sprawdź, czy data i godzina w komputerze są prawidłowe.</value>
+  </data>
+  <data name="Source_ServerError" xml:space="preserve">
+    <value>Ich serwer zgłasza błąd: {0}. Brakuje tu ich sterowników. To nie wina Twojego komputera, spróbuj później.</value>
+  </data>
+  <data name="Source_Unreadable" xml:space="preserve">
+    <value>DYDUŚ nie umie odczytać odpowiedzi od: {0}. Brakuje tu ich sterowników. Jeśli to się powtarza, sprawdź, czy jest nowszy DYDUŚ.</value>
+  </data>
+  <data name="Source_Busy" xml:space="preserve">
+    <value>Teraz zajęte: {0}. Spróbuj za kilka minut.</value>
+  </data>
+  <data name="Source_TurnedOff" xml:space="preserve">
+    <value>{0} jest wyłączone na tym komputerze, więc brakuje tu jego sterowników.</value>
+  </data>
+  <data name="Source_Own" xml:space="preserve">
+    <value>DYDUŚ nie mógł sprawdzić: {0}. Powód jest w logu.</value>
+  </data>
+  <data name="Source_Devices" xml:space="preserve">
+    <value>{0} (urządzenia: {1})</value>
+  </data>
+  <data name="Answer_NoInternet" xml:space="preserve">
+    <value>Windows nie widzi połączenia z internetem. Połącz komputer i spróbuj ponownie.</value>
+  </data>
+  <data name="Answer_NoAnswer" xml:space="preserve">
+    <value>{0} nie odpowiada. Jeśli strony w przeglądarce działają, problem jest po ich stronie. Spróbuj później.</value>
+  </data>
+  <data name="Answer_NotSecure" xml:space="preserve">
+    <value>Nie udało się bezpiecznie połączyć z {0}. Sprawdź, czy data i godzina w komputerze są prawidłowe.</value>
+  </data>
+  <data name="Answer_ServerError" xml:space="preserve">
+    <value>Serwer {0} zgłasza błąd. To nie wina Twojego komputera, spróbuj później.</value>
+  </data>
+  <data name="Answer_Unreadable" xml:space="preserve">
+    <value>DYDUŚ nie umie odczytać odpowiedzi od {0}. Jeśli to się powtarza, sprawdź, czy jest nowszy DYDUŚ.</value>
+  </data>
+  <data name="Answer_Busy" xml:space="preserve">
+    <value>{0} jest teraz zajęty. Spróbuj za kilka minut.</value>
+  </data>
+  <data name="Answer_TurnedOff" xml:space="preserve">
+    <value>{0} jest wyłączone na tym komputerze.</value>
+  </data>
+  <data name="Answer_Own" xml:space="preserve">
+    <value>DYDUŚ nie mógł sprawdzić {0}. Powód jest w logu.</value>
+  </data>
+  <data name="Step_NoAnswer" xml:space="preserve">
+    <value>brak odpowiedzi</value>
+  </data>
+  <data name="Step_NotSecure" xml:space="preserve">
+    <value>brak bezpiecznego połączenia</value>
+  </data>
+  <data name="Step_ServerError" xml:space="preserve">
+    <value>ich serwer zgłasza błąd</value>
+  </data>
+  <data name="Step_Unreadable" xml:space="preserve">
+    <value>nie da się odczytać odpowiedzi</value>
+  </data>
+  <data name="Step_Busy" xml:space="preserve">
+    <value>teraz zajęte</value>
+  </data>
+  <data name="Step_TurnedOff" xml:space="preserve">
+    <value>wyłączone na tym komputerze</value>
+  </data>
+  <data name="Step_Own" xml:space="preserve">
+    <value>błąd, powód jest w przebiegu</value>
+  </data>
+  <data name="Step_CatalogFailed" xml:space="preserve">
+    <value>sprawdzone urządzenia: {0}, niesprawdzone: {1}, {2}</value>
+  </data>
+  <data name="Reason_DownloadRefused" xml:space="preserve">
+    <value>Serwer nie wydał pliku. To nie wina Twojego internetu, spróbuj później.</value>
+  </data>
+  <data name="Error_Unexpected" xml:space="preserve">
+    <value>Coś poszło nie tak w samym DYDUŚ: {0}. Spróbuj ponownie, a jeśli to się powtarza, zgłoś to, szczegóły są w logu.</value>
   </data>
 </root>

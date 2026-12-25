@@ -12,8 +12,8 @@ namespace Dydus.Engine;
 
 /// <summary>The driver packages the PC maker lists for this model, as candidates for the ranker.</summary>
 /// <param name="Model">The maker's name for the model, e.g. "XPS 13 9340".</param>
-/// <param name="Note">Something the user should know about an otherwise usable catalog (e.g. entries left out).</param>
-public sealed record OemCatalog(string Source, string Model, IReadOnlyList<DriverCandidate> Candidates, string? Note = null);
+/// <param name="NotRead">Set when a part of an otherwise usable catalog could not be read: what is missing.</param>
+public sealed record OemCatalog(string Source, string Model, IReadOnlyList<DriverCandidate> Candidates, string? NotRead = null);
 
 /// <summary>
 /// The PC makers' own driver catalogs (Dell, HP, Lenovo, ASUS): which maker and model this PC is, fetching and checking
@@ -215,13 +215,13 @@ public static class OemCatalogs
             // family carries the name people know ("ThinkPad X1 Carbon Gen 9").
             string model = system.SystemFamily is { Length: > 0 } family ? family : $"machine type {machineType}";
             Log($"{load.Candidates.Count} driver entries for {model}");
-            string? note = load.SkippedDescriptors == 0 ? null
-                : $"{LenovoCatalog.SourceName}: {load.SkippedDescriptors} of {load.Descriptors} package descriptions couldn't be read or didn't match Lenovo's catalog, so their drivers were not checked. Try again later.";
-            return new OemCatalog(LenovoCatalog.SourceName, model, load.Candidates, note);
+            string? notRead = load.SkippedDescriptors == 0 ? null
+                : $"{load.SkippedDescriptors} of {load.Descriptors} package descriptions couldn't be read or didn't match Lenovo's catalog, so their drivers were not checked.";
+            return new OemCatalog(LenovoCatalog.SourceName, model, load.Candidates, notRead);
         }
-        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !ct.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (deadline.IsCancellationRequested && !ct.IsCancellationRequested)
         {
-            throw new SourceException($"Lenovo's catalog took longer than {_catalogTimeout.TotalMinutes:0} minutes.");
+            throw new SourceException($"Lenovo's catalog took longer than {_catalogTimeout.TotalMinutes:0} minutes.", ex);
         }
         catch (Exception ex) when (ex is not (SourceException or OperationCanceledException))
         {

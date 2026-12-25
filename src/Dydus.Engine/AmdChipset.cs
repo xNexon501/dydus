@@ -26,7 +26,7 @@ public sealed record AmdChipsetUnpacking : CheckEvent;
 /// <param name="Offers">Devices the package has an update for.</param>
 public sealed record AmdChipsetFinished(Version Revision, int Offers) : CheckEvent;
 
-public sealed record AmdChipsetFailed(string Message) : CheckEvent;
+public sealed record AmdChipsetFailed(string Message, SourceProblem Problem) : CheckEvent;
 
 /// <summary>An unpacked revision of AMD's chipset package: the driver folders for the running Windows only.</summary>
 /// <param name="Folder">The admin-only cache folder of this revision.</param>

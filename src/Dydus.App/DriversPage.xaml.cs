@@ -4,6 +4,7 @@ using Dydus.Core.Hardware;
 using Dydus.Core.Inf;
 using Dydus.Core.Logging;
 using Dydus.Engine;
+using Dydus.Sources;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -168,7 +169,7 @@ public sealed partial class DriversPage : Page
                 if (Graphics!.HeardFromMaker)
                 {
                     // Something blocks Microsoft's servers (a DNS filter), but there is internet.
-                    run = run with { Offline = false };
+                    run = run with { Offline = false, InternetWorks = true };
                 }
                 else
                 {
@@ -208,6 +209,14 @@ public sealed partial class DriversPage : Page
             steps.View.Save(LogResult.Failed, ex.Message);
             ShowError(ex.Message);
         }
+        catch (Exception ex)
+        {
+            // WHY every other one too: a check changes nothing on the PC, so an error nobody thought of is a reason to say so, not to
+            // close the app. The log gets the whole of it for a bug report.
+            steps.View.Log($"Check failed with an unexpected error: {ex}");
+            steps.View.Save(LogResult.Failed, ex.Message);
+            ShowError(Strings.Format("Error_Unexpected", ex.Message));
+        }
         finally
         {
             if (cardCheck is { IsCompleted: false })
@@ -234,7 +243,7 @@ public sealed partial class DriversPage : Page
         }
         else
         {
-            CheckSteps.Fail(steps.Graphics);
+            CheckSteps.Fail(steps.Graphics, graphics.Checks?.Select(c => c.Failure?.Problem).FirstOrDefault(p => p is not null) ?? SourceProblem.Own);
         }
 
         return complete;

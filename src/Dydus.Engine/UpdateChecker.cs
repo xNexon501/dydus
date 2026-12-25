@@ -27,7 +27,7 @@ public sealed record WindowsUpdateStarted(int DeviceCount) : CheckEvent;
 /// <param name="Offers">How many devices of this PC it offers a driver for.</param>
 public sealed record WindowsUpdateFinished(int Offers) : CheckEvent;
 
-public sealed record WindowsUpdateFailed(string Message) : CheckEvent;
+public sealed record WindowsUpdateFailed(string Message, SourceProblem Problem) : CheckEvent;
 
 /// <summary>The PC maker's driver catalog for this model is being read (one per check).</summary>
 public sealed record OemCatalogStarted(string Source) : CheckEvent;
@@ -35,7 +35,7 @@ public sealed record OemCatalogStarted(string Source) : CheckEvent;
 /// <param name="Model">Null when the maker lists no catalog for this model.</param>
 public sealed record OemCatalogFinished(string Source, string? Model) : CheckEvent;
 
-public sealed record OemCatalogFailed(string Source, string Message) : CheckEvent;
+public sealed record OemCatalogFailed(string Source, string Message, SourceProblem Problem) : CheckEvent;
 
 public sealed record CatalogStarted(int DeviceCount) : CheckEvent;
 
@@ -43,7 +43,8 @@ public sealed record CatalogStarted(int DeviceCount) : CheckEvent;
 public sealed record CatalogProgressed(int Done, int Total, string DeviceName) : CheckEvent;
 
 /// <param name="NotChecked">Devices left for later, because the catalog asked to slow down.</param>
-public sealed record CatalogFinished(int Checked, int NotChecked) : CheckEvent;
+/// <param name="Failure">Set when it could not be asked about some devices for another reason.</param>
+public sealed record CatalogFinished(int Checked, int NotChecked, SourceFailure? Failure = null) : CheckEvent;
 
 public enum DeviceStatus
 {
@@ -105,6 +106,15 @@ public sealed record CheckRun(
     /// shown: Realtek's downloads sit behind a captcha, so DYDUŚ can't fetch or install the driver.
     /// </summary>
     public IReadOnlyList<RealtekLanNote> RealtekLanNotes { get; init; } = [];
+
+    /// <summary>
+    /// The sources that gave nothing, or not for all devices, and why. Without Realtek's page: it only tells of drivers DYDUŚ can't
+    /// install anyway. WHY kept: with one of them nobody can say that the drivers are up to date.
+    /// </summary>
+    public IReadOnlyList<SourceFailure> Failures { get; init; } = [];
+
+    /// <summary>A source answered over the internet in this check, so the PC's connection works. False also when nobody was asked.</summary>
+    public bool InternetWorks { get; init; }
 
     /// <summary>
     /// There was no internet, so that nothing was found says nothing. WHY its own flag: answers kept from earlier checks
@@ -184,7 +194,7 @@ public static class UpdateChecker
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var windowsUpdate = only is not null
             ? Task.FromResult(new WindowsUpdateAnswer(new Findings(), Failed: false))
-            : Task.Run(() => AskWindowsUpdateAsync(dump.Devices, devices, platform, known, fromDump, progress, stop.Token), CancellationToken.None);
+            : Task.Run(() => AskWindowsUpdateAsync(dump.Devices, devices, platform, known, fromDump, progress, log, stop.Token), CancellationToken.None);
         var maker = Task.Run(() => AskOemCatalogAsync(dump.System, dump.Devices, devices, platform, known, progress, log, stop.Token), CancellationToken.None);
 
         // WHY not from a dump: the package is unpacked and ranked on this PC.
@@ -218,8 +228,7 @@ public static class UpdateChecker
         var candidates = devices.ToDictionary(d => d, d => sources.SelectMany(f => f.Of(d)).ToList());
         var notes = sources.SelectMany(f => f.Notes).Distinct(StringComparer.Ordinal).ToList();
         var results = Results(devices, platform, candidates, fromCatalog, notCheckedWhenUnreachable: wuaFailed);
-        bool makerAnswered = fromIntel.Devices.Count > 0
-            || (OemCatalogs.SourceFor(dump.System) is { } source && !notes.Any(n => n.StartsWith($"{source} failed", StringComparison.Ordinal)));
+        bool makerAnswered = fromIntel.Devices.Count > 0 || (OemCatalogs.SourceFor(dump.System) is not null && fromMaker.Failure is null);
 
         // WHY not from a dump: checking the pack works only on the PC it runs on (it ranks against this PC's devices).
         return new CheckRun(results, notes, wuaFailed, gpus, components)
@@ -229,6 +238,10 @@ public static class UpdateChecker
             // WHY not next to an offer: the catalog's driver goes in with one click; what Realtek has on top of it can be said after that.
             RealtekLanNotes = [.. realtekNotes.Where(n => results.Any(r => r.Device == n.Device && r.Status != DeviceStatus.UpdateAvailable))],
 
+            Failures = [.. sources.Select(f => f.Failure).OfType<SourceFailure>()],
+
+            // WHY not by Windows Update's answer: it may come from what the PC already knew.
+            InternetWorks = makerAnswered || fromCatalog.Reach == CatalogReach.Asked,
             Offline = IsOffline(wuaFailed, makerAnswered, fromCatalog.Reach, Connectivity.MayHaveInternet),
             WindowsUpdateDrivers = answer.Drivers,
         };
@@ -240,6 +253,28 @@ public static class UpdateChecker
         private readonly Dictionary<Device, List<DriverCandidate>> _candidates = [];
 
         public List<string> Notes { get; } = [];
+
+        /// <summary>Set when the source gave nothing, or not for all devices.</summary>
+        public SourceFailure? Failure { get; private set; }
+
+        /// <summary>The source is left out of this check: a note for the log, and <see cref="Failure"/> for the user.</summary>
+        public SourceProblem Fail(string source, Exception error, Action<string>? log, int devices = 0)
+        {
+            var problem = ProblemOf(error);
+            if (devices == 0)
+            {
+                Notes.Add($"{source} failed: {error.Message}");
+            }
+
+            if (problem == SourceProblem.Own)
+            {
+                // WHY the whole of it: nobody expected this one, and a bug report has to say where it came from.
+                log?.Invoke($"{source}: unexpected error: {error}");
+            }
+
+            Failure = new SourceFailure(source, problem, devices);
+            return problem;
+        }
 
         public List<DriverCandidate> Of(Device device)
         {
@@ -256,6 +291,27 @@ public static class UpdateChecker
 
     /// <summary>What the Microsoft Update Catalog said, with the lookups that failed.</summary>
     internal sealed record CatalogFindings(Findings Findings, IReadOnlyDictionary<Device, SourceException> Errors, CatalogReach Reach);
+
+    /// <summary>As <see cref="SourceProblems.Of"/>; a file that is not signed or packed as expected is an answer nobody can use, too.</summary>
+    internal static SourceProblem ProblemOf(Exception error)
+    {
+        for (Exception? e = error; e is not null; e = e.InnerException)
+        {
+            if (e is PackageVerificationException)
+            {
+                return SourceProblem.Unreadable;
+            }
+        }
+
+        return SourceProblems.Of(error);
+    }
+
+    /// <summary>
+    /// For the one place in every source's part of the check that catches: everything but the user's "Cancel". WHY not only the errors
+    /// a source is known to throw: a maker can answer anything one day, and an error nobody thought of in one source must not take the
+    /// others' results along, or the app.
+    /// </summary>
+    internal static bool IsFailure(Exception error, CancellationToken ct) => error is not OperationCanceledException || !ct.IsCancellationRequested;
 
     private static MicrosoftUpdateCatalogSource NewCatalog(Action<string>? log) =>
         new(ResponseCache.Default("microsoft-catalog"), CatalogPace.Shared, log);
@@ -350,7 +406,24 @@ public static class UpdateChecker
         // WHY a catalog that can't be reached counts as failed here: "not checked" is asked about again right away, for as
         // long as there is no connection.
         var run = Merge(previous, Results(candidates.Keys, platform, candidates, found, notCheckedWhenUnreachable: false));
-        return run with { Notes = [.. run.Notes.Union(windowsUpdate.Notes, StringComparer.Ordinal).Union(found.Findings.Notes, StringComparer.Ordinal)] };
+        return run with
+        {
+            Notes = [.. run.Notes.Union(windowsUpdate.Notes, StringComparer.Ordinal).Union(found.Findings.Notes, StringComparer.Ordinal)],
+            Failures = Merge(run.Failures, found.Findings.Failure),
+            InternetWorks = run.InternetWorks || found.Reach == CatalogReach.Asked,
+        };
+    }
+
+    /// <summary>The failures of the check with the one of a later round, which is about other devices of the same source.</summary>
+    internal static IReadOnlyList<SourceFailure> Merge(IReadOnlyList<SourceFailure> earlier, SourceFailure? later)
+    {
+        if (later is null)
+        {
+            return earlier;
+        }
+
+        int before = earlier.Where(f => f.Source == later.Source).Sum(f => f.Devices);
+        return [.. earlier.Where(f => f.Source != later.Source), later with { Devices = later.Devices + before }];
     }
 
     /// <summary>
@@ -427,6 +500,7 @@ public static class UpdateChecker
         InstallHistory? history,
         bool fromDump,
         IProgress<CheckEvent>? progress,
+        Action<string>? log,
         CancellationToken ct)
     {
         var found = new Findings();
@@ -455,10 +529,9 @@ public static class UpdateChecker
                 }
             }
         }
-        catch (SourceException ex)
+        catch (Exception ex) when (IsFailure(ex, ct))
         {
-            found.Notes.Add($"{WindowsUpdateSource.SourceName} failed: {ex.Message}");
-            progress?.Report(new WindowsUpdateFailed(ex.Message));
+            progress?.Report(new WindowsUpdateFailed(ex.Message, found.Fail(WindowsUpdateSource.SourceName, ex, log)));
             return new WindowsUpdateAnswer(found, Failed: true);
         }
 
@@ -507,12 +580,12 @@ public static class UpdateChecker
             {
                 return (Known: false, Exact: await findExact(o.Offer.MatchedId, o.Offer.Candidate.Version).ConfigureAwait(false), Asked: true);
             }
-            catch (SourceException ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 log?.Invoke($"Not known whether the catalog has {o.Offer.Candidate.Version} for {o.Device.DisplayName}: {ex.Message}");
-                if (ex is SourceBusyException)
+                if (ex is SourceBusyException slowDown)
                 {
-                    busy.TryAdd(o.Device, ex);
+                    busy.TryAdd(o.Device, slowDown);
                 }
 
                 return (Known: false, Exact: (DriverCandidate?)null, Asked: false);
@@ -606,7 +679,7 @@ public static class UpdateChecker
         progress?.Report(new OemCatalogStarted(source));
         if (source == AcerCatalog.SourceName)
         {
-            return (found, await AskAcerAsync(system, platform, found.Notes, progress, log, ct).ConfigureAwait(false));
+            return (found, await AskAcerAsync(system, platform, found, progress, log, ct).ConfigureAwait(false));
         }
 
         OemCatalog? catalog;
@@ -615,10 +688,9 @@ public static class UpdateChecker
             var deviceIds = allDevices.SelectMany(d => d.HardwareIds).ToHashSet(StringComparer.OrdinalIgnoreCase);
             catalog = await OemCatalogs.LoadAsync(system, platform, deviceIds, log, ct).ConfigureAwait(false);
         }
-        catch (SourceException ex)
+        catch (Exception ex) when (IsFailure(ex, ct))
         {
-            found.Notes.Add($"{source} failed: {ex.Message}");
-            progress?.Report(new OemCatalogFailed(source, ex.Message));
+            progress?.Report(new OemCatalogFailed(source, ex.Message, found.Fail(source, ex, log)));
             return (found, null);
         }
 
@@ -629,9 +701,10 @@ public static class UpdateChecker
             return (found, null);
         }
 
-        if (catalog.Note is { } note)
+        if (catalog.NotRead is { } notRead)
         {
-            found.Notes.Add(note);
+            // WHY a failure although there are drivers: some of the maker's are missing.
+            found.Fail(source, new SourceException(notRead), log);
         }
 
         foreach (var device in devices)
@@ -696,9 +769,9 @@ public static class UpdateChecker
         {
             packages = await IntelDriverList.FetchAsync(platform, log, ct).ConfigureAwait(false);
         }
-        catch (SourceException ex)
+        catch (Exception ex) when (IsFailure(ex, ct))
         {
-            found.Notes.Add($"{IntelDriverList.SourceName} failed: {ex.Message}");
+            found.Fail(IntelDriverList.SourceName, ex, log);
             return found;
         }
 
@@ -744,10 +817,9 @@ public static class UpdateChecker
         {
             package = await AmdChipset.PrepareAsync(platform, progress, log, ct).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is SourceException or PackageDownloadException or PackageVerificationException or ScheduledTaskException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (IsFailure(ex, ct))
         {
-            found.Notes.Add($"{AmdChipsetPage.SourceName} failed: {ex.Message}");
-            progress?.Report(new AmdChipsetFailed(ex.Message));
+            progress?.Report(new AmdChipsetFailed(ex.Message, found.Fail(AmdChipsetPage.SourceName, ex, log)));
             return found;
         }
 
@@ -795,8 +867,10 @@ public static class UpdateChecker
         {
             releases = await RealtekLanPage.FetchAsync(log, ct).ConfigureAwait(false);
         }
-        catch (SourceException ex)
+        catch (Exception ex) when (IsFailure(ex, ct))
         {
+            // WHY only a note: see CheckRun.Failures.
+            log?.Invoke($"{RealtekLanPage.SourceName}: {ex}");
             findings.Notes.Add($"{RealtekLanPage.SourceName} failed: {ex.Message}");
             return ([], findings);
         }
@@ -807,21 +881,20 @@ public static class UpdateChecker
     }
 
     private static async Task<AcerPack?> AskAcerAsync(
-        SystemInfo system, TargetPlatform platform, List<string> notes, IProgress<CheckEvent>? progress, Action<string>? log, CancellationToken ct)
+        SystemInfo system, TargetPlatform platform, Findings found, IProgress<CheckEvent>? progress, Action<string>? log, CancellationToken ct)
     {
         try
         {
             var pack = await AcerPacks.FindAsync(system, platform, log, ct).ConfigureAwait(false);
             progress?.Report(new OemCatalogFinished(AcerCatalog.SourceName, pack?.Model));
-            notes.Add(pack is null
+            found.Notes.Add(pack is null
                 ? $"{AcerCatalog.SourceName} lists no driver pack for this model."
                 : $"{AcerCatalog.SourceName} has a driver pack for the {pack.Model} ({pack.Date:yyyy-MM-dd}, Windows {pack.Release}). Checking it downloads the whole pack (about 2 GB).");
             return pack;
         }
-        catch (SourceException ex)
+        catch (Exception ex) when (IsFailure(ex, ct))
         {
-            notes.Add($"{AcerCatalog.SourceName} failed: {ex.Message}");
-            progress?.Report(new OemCatalogFailed(AcerCatalog.SourceName, ex.Message));
+            progress?.Report(new OemCatalogFailed(AcerCatalog.SourceName, ex.Message, found.Fail(AcerCatalog.SourceName, ex, log)));
             return null;
         }
     }
@@ -858,20 +931,31 @@ public static class UpdateChecker
         progress?.Report(new CatalogStarted(queue.Count));
         int done = 0;
         var order = new Lock();
-        var lookups = await catalog.FindAsync(
-            queue,
-            platform,
-            (device, candidate) => history is not null && CatalogRefusal.Find(history.Entries, device, candidate) is not null,
-            device =>
-            {
-                // WHY a lock: the devices finish on several threads, and the numbers must be reported in order.
-                lock (order)
+        IReadOnlyDictionary<Device, CatalogLookup> lookups;
+        try
+        {
+            lookups = await catalog.FindAsync(
+                queue,
+                platform,
+                (device, candidate) => history is not null && CatalogRefusal.Find(history.Entries, device, candidate) is not null,
+                device =>
                 {
-                    done++;
-                    progress?.Report(new CatalogProgressed(done, queue.Count, device.DisplayName));
-                }
-            },
-            ct).ConfigureAwait(false);
+                    // WHY a lock: the devices finish on several threads, and the numbers must be reported in order.
+                    lock (order)
+                    {
+                        done++;
+                        progress?.Report(new CatalogProgressed(done, queue.Count, device.DisplayName));
+                    }
+                },
+                ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (IsFailure(ex, ct))
+        {
+            log?.Invoke($"{MicrosoftUpdateCatalogSource.SourceName}: unexpected error: {ex}");
+            var error = ex as SourceException ?? new SourceException($"The check ended with an error of its own: {ex.Message}", ex);
+            lookups = queue.ToDictionary(d => d, _ => new CatalogLookup([], error));
+        }
+
         foreach (var (device, lookup) in lookups)
         {
             found.Of(device).AddRange(WithoutRefused(device, lookup.Candidates, history, found.Notes));
@@ -882,8 +966,15 @@ public static class UpdateChecker
             }
         }
 
-        int later = errors.Values.Count(e => e is SourceBusyException);
-        progress?.Report(new CatalogFinished(queue.Count - later, later));
+        var failed = errors.Values.Where(e => e is not SourceBusyException).ToList();
+        if (failed.Count > 0)
+        {
+            // The most common reason, when there is more than one.
+            found.Fail(MicrosoftUpdateCatalogSource.SourceName, failed.GroupBy(ProblemOf).MaxBy(g => g.Count())!.First(), log, failed.Count);
+        }
+
+        int later = errors.Count - failed.Count;
+        progress?.Report(new CatalogFinished(queue.Count - errors.Count, later, found.Failure));
         var reach = catalog.Answered ? CatalogReach.Asked : errors.Values.Any(e => e.IsUnreachable) ? CatalogReach.Unreachable : CatalogReach.NotAsked;
         return new CatalogFindings(found, errors, reach);
     }

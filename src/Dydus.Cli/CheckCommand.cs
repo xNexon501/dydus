@@ -68,7 +68,7 @@ internal static class CheckCommand
             PrintReport(run, settings);
         }
 
-        return run.WuaFailed || run.Results.Any(r => r.Error is not null) ? 3 : 0;
+        return run.Failures.Count > 0 || run.Results.Any(r => r.Error is not null) ? 3 : 0;
     }
 
     /// <summary>A finished check with what was checked and the settings it is shown with.</summary>
@@ -210,7 +210,7 @@ internal static class CheckCommand
 
         Console.WriteLine($"Saved the driver report ({(DriverReport.FormatFor(path) == ReportFormat.Csv ? "CSV" : "text")}) to {path}");
         Console.WriteLine("Read-only: no driver was installed and nothing was changed.");
-        return outcome.Run.WuaFailed || outcome.Run.Results.Any(r => r.Error is not null) ? 3 : 0;
+        return outcome.Run.Failures.Count > 0 || outcome.Run.Results.Any(r => r.Error is not null) ? 3 : 0;
     }
 
     /// <summary>For --verbose: timestamped lines on stderr.</summary>

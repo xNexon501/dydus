@@ -36,6 +36,12 @@ public sealed record GpuCheck(GpuDevice Gpu, GpuChannel? Channel, GpuDriverOffer
     /// <summary>AMD only: the installed release as AMD names it (<c>26.11.2</c>), only to show. Null when its driver doesn't say.</summary>
     public string? AmdVersion { get; init; }
 
+    /// <summary>With <see cref="Error"/>: who gave nothing and why. Null when the card itself is the reason.</summary>
+    public SourceFailure? Failure { get; init; }
+
+    /// <summary>With <see cref="Failure"/>: false when Windows saw no internet connection then.</summary>
+    public bool MayHaveInternet { get; init; } = true;
+
     /// <summary>The user changed the channel and the vendor was not asked about it yet: no offer, but nothing failed either.</summary>
     public bool NotChecked { get; init; }
 
@@ -236,9 +242,10 @@ public static class GpuChecker
         {
             return new IntelAnswer(await IntelDriverList.FetchAsync(platform, log, ct).ConfigureAwait(false), null);
         }
-        catch (SourceException ex)
+        catch (Exception ex) when (UpdateChecker.IsFailure(ex, ct))
         {
-            return new IntelAnswer([], ex);
+            log?.Invoke($"{IntelDriverList.SourceName}: {ex}");
+            return new IntelAnswer([], ex as SourceException ?? new SourceException(ex.Message, ex));
         }
     }
 
@@ -299,13 +306,13 @@ public static class GpuChecker
         bool general = check.Best is { Candidate.ExactIds: true } best && !best.MatchedId.Contains("&SUBSYS_", StringComparison.OrdinalIgnoreCase);
         if (catalog.Error is { } failed && (general || check.Best is null))
         {
-            return new GpuCheck(gpu, GpuChannel.Whql, null, null, null, failed.Message);
+            return Failed(gpu, GpuChannel.Whql, MicrosoftUpdateCatalogSource.SourceName, failed);
         }
 
         // WHY also when something was found: an older driver from one source doesn't make the card "up to date" while the one that
         // failed may have the newer one.
         return check.Best is not null ? IntelCheck(gpu, check, history)
-            : intel.Error is not null ? new GpuCheck(gpu, GpuChannel.Whql, null, null, null, intel.Error.Message)
+            : intel.Error is not null ? Failed(gpu, GpuChannel.Whql, IntelDriverList.SourceName, intel.Error)
             : leftOut is not null ? new GpuCheck(gpu, GpuChannel.Whql, null, null, null, null) { LeftOut = leftOut }
             : IntelCheck(gpu, check, history);
     }
@@ -501,6 +508,17 @@ public static class GpuChecker
             : check with { Gpu = gpu };
     }
 
+    /// <param name="source">Who was asked.</param>
+    private static GpuCheck Failed(GpuDevice gpu, GpuChannel channel, string source, Exception error)
+    {
+        var problem = UpdateChecker.ProblemOf(error);
+        return new(gpu, channel, null, null, null, error.Message)
+        {
+            Failure = new SourceFailure(source, problem),
+            MayHaveInternet = problem != SourceProblem.NoAnswer || Connectivity.MayHaveInternet(),
+        };
+    }
+
     private static async Task<GpuCheck> CheckOneAsync(IGpuDriverSource source, GpuDevice gpu, GpuChannel channel, InstallHistory? history, string? amdRelease, CancellationToken ct)
     {
         GpuDriverOffer? offer;
@@ -508,9 +526,9 @@ public static class GpuChecker
         {
             offer = await source.FindOfferAsync(gpu.Id, channel, ct).ConfigureAwait(false);
         }
-        catch (SourceException ex)
+        catch (Exception ex) when (UpdateChecker.IsFailure(ex, ct))
         {
-            return new GpuCheck(gpu, channel, null, null, null, ex.Message);
+            return Failed(gpu, channel, gpu.Vendor == GpuVendor.Nvidia ? "NVIDIA" : "AMD", ex);
         }
 
         return offer is null

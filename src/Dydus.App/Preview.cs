@@ -10,6 +10,7 @@ using Dydus.Core.History;
 using Dydus.Core.Inf;
 using Dydus.Core.Settings;
 using Dydus.Engine;
+using Dydus.Sources;
 using Dydus.Sources.AppUpdate;
 using Dydus.Sources.Download;
 using Dydus.Sources.Oem;
@@ -268,7 +269,7 @@ internal static partial class Preview
         if (_pc.WindowsUpdateError is { } error)
         {
             notes.Add($"Windows Update failed: {error}");
-            progress.Report(new WindowsUpdateFailed(error));
+            progress.Report(new WindowsUpdateFailed(error, SourceProblem.NoAnswer));
         }
 
         else
@@ -288,6 +289,8 @@ internal static partial class Preview
         {
             AcerPack = _pc.AcerPack,
             Offline = _pc.Offline,
+            Failures = _pc.Failures,
+            InternetWorks = !_pc.Offline,
             WindowsUpdateDrivers = _pc.WindowsUpdateError is not null ? new Dictionary<string, IReadOnlyList<WindowsUpdateDriver>>()
                 : _pc.Rows.Where(r => r.Newer?.Source == DriverCandidate.WindowsUpdateSourceName).Select(r => (r.Device, r.Newer!.Title))
                     .Concat(_pc.Cards.Select(c => (c.Device, Title: "NVIDIA - Display - 32.0.15.9186")))
@@ -569,6 +572,8 @@ internal static partial class Preview
             checks.Add(new GpuCheck(gpu, channel, card.Offer is { } offer ? offer with { Channel = channel } : null, installed ? GpuUpdateState.UpToDate : card.State, card.AmdBuild, card.Error, card.Earlier)
             {
                 AmdVersion = installed && gpu.Vendor == GpuVendor.Amd ? card.Offer!.Version : card.AmdVersion,
+                Failure = card.Error is null ? null : new SourceFailure(GpuRow.VendorName(gpu.Vendor), _pc.Offline ? SourceProblem.NoAnswer : SourceProblem.ServerError),
+                MayHaveInternet = !_pc.Offline,
             });
         }
 

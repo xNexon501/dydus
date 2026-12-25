@@ -273,7 +273,7 @@ public sealed class PackageDownloader : IDisposable
                     continue;
                 }
 
-                throw new PackageDownloadException($"Download answered HTTP {(int)response.StatusCode}: {url}");
+                throw new PackageDownloadException($"Download answered HTTP {(int)response.StatusCode}: {url}") { Status = response.StatusCode };
             }
         }
     }
@@ -417,4 +417,7 @@ public sealed class PackageDownloadException : Exception
         : base(message, innerException)
     {
     }
+
+    /// <summary>The HTTP error the server answered with; null when it is not about one.</summary>
+    public HttpStatusCode? Status { get; init; }
 }

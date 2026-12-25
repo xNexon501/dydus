@@ -4,6 +4,7 @@ using Dydus.Core.Drivers;
 using Dydus.Core.Gpu;
 using Dydus.Core.Hardware;
 using Dydus.Engine;
+using Dydus.Sources;
 using Microsoft.UI.Xaml;
 
 namespace Dydus.App;
@@ -295,8 +296,8 @@ public sealed partial class GpuRow : INotifyPropertyChanged
 
         if (check.Error is not null)
         {
-            // WHY without the reason: it is a technical English text; the check's log has it.
-            return Strings.Get(check.Channel is null ? "Gpu_NotSupported" : "Gpu_CheckFailed");
+            return check.Channel is null ? Strings.Get("Gpu_NotSupported")
+                : SourceText.Answer(check.Failure ?? new SourceFailure(VendorName(check.Gpu.Vendor), SourceProblem.Own), check.MayHaveInternet);
         }
 
         if (check.LeftOut is not null)

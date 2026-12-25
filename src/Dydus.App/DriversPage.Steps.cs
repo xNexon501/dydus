@@ -141,7 +141,7 @@ public sealed partial class DriversPage
         view.Log($"Done: {summary}");
 
         // WHY not "succeeded" for a failed source or device: the user then looks for the reason in this log.
-        view.Save(run.Offline ? LogResult.Failed : run.WuaFailed || cardFailed || Count(DeviceStatus.Error) > 0 ? LogResult.Partly : LogResult.Succeeded, summary);
+        view.Save(run.Offline ? LogResult.Failed : run.Failures.Count > 0 || cardFailed || Count(DeviceStatus.Error) > 0 ? LogResult.Partly : LogResult.Succeeded, summary);
     }
 
     /// <summary>
@@ -268,7 +268,7 @@ public sealed partial class DriversPage
                 s.View.Log($"Windows Update: offers for {w.Offers} devices");
                 break;
             case WindowsUpdateFailed f:
-                CheckSteps.Fail(s.WindowsUpdate);
+                CheckSteps.Fail(s.WindowsUpdate, f.Problem);
                 s.View.Log($"Windows Update failed: {f.Message}");
                 break;
             case OemCatalogStarted o:
@@ -282,7 +282,7 @@ public sealed partial class DriversPage
                 s.View.Log(o.Model is null ? $"{o.Source}: no catalog for this PC model" : $"{o.Source}: catalog for {o.Model}");
                 break;
             case OemCatalogFailed f when s.Oem is { } oem:
-                CheckSteps.Fail(oem);
+                CheckSteps.Fail(oem, f.Problem);
                 s.View.Log($"{f.Source} catalog failed: {f.Message}");
                 break;
             case AmdChipsetStarted:
@@ -303,7 +303,7 @@ public sealed partial class DriversPage
                 s.View.Log($"AMD chipset package {f.Revision}: an update for {f.Offers} devices");
                 break;
             case AmdChipsetFailed f when s.Amd is { } amd:
-                CheckSteps.Fail(amd);
+                CheckSteps.Fail(amd, f.Problem);
                 s.View.Log($"AMD chipset package failed: {f.Message}");
                 break;
             case CatalogStarted c:
@@ -320,7 +320,19 @@ public sealed partial class DriversPage
                 s.View.Log($"[{p.Done}/{p.Total}] {p.DeviceName}");
                 break;
             case CatalogFinished f:
-                if (f.NotChecked == 0)
+                if (f.Failure is { } failure)
+                {
+                    // WHY not done: a green tick next to devices nobody could ask about would be a lie.
+                    if (f.Checked == 0)
+                    {
+                        CheckSteps.Fail(s.Catalog, failure.Problem);
+                    }
+                    else
+                    {
+                        CheckSteps.Partly(s.Catalog, Strings.Format("Step_CatalogFailed", f.Checked, failure.Devices + f.NotChecked, SourceText.Short(failure.Problem)));
+                    }
+                }
+                else if (f.NotChecked == 0)
                 {
                     CheckSteps.Done(s.Catalog, Strings.Format("Step_CatalogDone", f.Checked));
                 }

@@ -478,6 +478,7 @@ public sealed partial class ToolsPage
         List<string> cardNotes =
         [
             .. GpuChecker.NeedsNewList(offline.List) ? [Strings.Get("Offline_CardOldList")] : Array.Empty<string>(),
+            .. offline.Cards.Where(c => c.Error is not null).Select(GpuRow.StateText).Distinct(),
             .. offline.Cards.Any(c => c.Error is not null) ? [Strings.Get("Offline_CardFailed")] : Array.Empty<string>(),
 
             // WHY already here: they could not go in from the folder, and each has about 1 GB.

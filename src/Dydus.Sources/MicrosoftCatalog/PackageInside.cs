@@ -95,7 +95,7 @@ internal sealed class PackageInside : IDisposable
                 using var response = await _http.GetAsync(download.Url, HttpCompletionOption.ResponseHeadersRead, limit.Token).ConfigureAwait(false);
                 if (response.StatusCode != HttpStatusCode.OK)
                 {
-                    throw new SourceException($"The package {download.FileName} answered HTTP {(int)response.StatusCode}.");
+                    throw new SourceException($"The package {download.FileName} answered HTTP {(int)response.StatusCode}.") { Status = response.StatusCode };
                 }
 
                 using var body = await HttpBody.ReadAsync(response.Content, MaxPackageBytes, download.FileName, limit.Token).ConfigureAwait(false);

@@ -262,7 +262,7 @@ internal sealed class SyncServiceClient : IDisposable
                     using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
                     if (response.StatusCode is not (HttpStatusCode.OK or HttpStatusCode.InternalServerError))
                     {
-                        throw new SourceException($"{ServiceName} answered {(int)response.StatusCode}.");
+                        throw new SourceException($"{ServiceName} answered {(int)response.StatusCode}.") { Status = response.StatusCode };
                     }
 
                     var content = await HttpBody.ReadAsync(response.Content, MaxResponseBytes, ServiceName, deadline.Token).ConfigureAwait(false);

@@ -244,7 +244,7 @@ internal sealed class CatalogClient : IDisposable
 
                     if (response.StatusCode != HttpStatusCode.OK)
                     {
-                        throw new SourceException($"Microsoft Update Catalog answered {(int)response.StatusCode} for {uri}");
+                        throw new SourceException($"Microsoft Update Catalog answered {(int)response.StatusCode} for {uri}") { Status = response.StatusCode };
                     }
 
                     using var body = await HttpBody.ReadAsync(response.Content, MaxResponseBytes, $"Microsoft Update Catalog ({uri})", deadline.Token).ConfigureAwait(false);

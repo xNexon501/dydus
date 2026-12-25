@@ -35,6 +35,9 @@ public enum InstallReason
     /// <summary>Windows Update offers it, but the catalog it would be downloaded from does not have it.</summary>
     NotInCatalog,
     DownloadFailed,
+
+    /// <summary>The server answered, with an error in the place of the file.</summary>
+    DownloadRefused,
     DownloadTimedOut,
     NoDiskSpace,
 
@@ -85,9 +88,9 @@ public static partial class InstallReasons
         ("timed out", InstallReason.DownloadTimedOut),
         ("Download took longer", InstallReason.DownloadTimedOut),
         ("Download failed", InstallReason.DownloadFailed),
-        ("Download answered HTTP", InstallReason.DownloadFailed),
+        ("Download answered HTTP", InstallReason.DownloadRefused),
         ("Microsoft Update Catalog request failed", InstallReason.DownloadFailed),
-        ("Microsoft Update Catalog answered", InstallReason.DownloadFailed),
+        ("Microsoft Update Catalog answered", InstallReason.DownloadRefused),
         ("does not match what the source published", InstallReason.Damaged),
         ("is damaged", InstallReason.Damaged),
         ("Could not extract", InstallReason.Damaged),

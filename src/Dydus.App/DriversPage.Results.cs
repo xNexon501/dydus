@@ -329,7 +329,7 @@ public sealed partial class DriversPage
         return parts.Count > 0 ? string.Join(", ", parts)
             : results.Source == ResultSource.Folder ? Strings.Get("Results_FolderNoUpdates")
             : results.Unchecked > 0 ? Strings.Get("Results_NothingYet")
-            : unsolved > 0 || results.Source == ResultSource.AcerPack || results.Run.WuaFailed || results.Run.Results.Any(r => r.Status == DeviceStatus.Error) ? Strings.Get("Results_NothingToInstall")
+            : unsolved > 0 || results.Source == ResultSource.AcerPack || results.Run.Failures.Count > 0 || results.Run.Results.Any(r => r.Status == DeviceStatus.Error) ? Strings.Get("Results_NothingToInstall")
             : Strings.Get("Results_AllCurrent");
     }
 
@@ -355,7 +355,6 @@ public sealed partial class DriversPage
 
         int pending = results.Pending;
         int total = run.Results.Count;
-        int failed = run.Results.Count(r => r.Status == DeviceStatus.Error);
         var parts = new List<string>
         {
             results.Source == ResultSource.Folder ? Strings.Format("Results_FolderDetail", total, run.Results.Count(r => r.Status == DeviceStatus.UpToDate))
@@ -374,16 +373,7 @@ public sealed partial class DriversPage
             parts.Add(Strings.Format("Results_FoundMore", results.FoundLater));
         }
 
-        var warnings = new List<string>();
-        if (run.WuaFailed)
-        {
-            warnings.Add(Strings.Get("Results_NoWindowsUpdate"));
-        }
-
-        if (failed > 0)
-        {
-            warnings.Add(Strings.Format("Results_Failed", failed));
-        }
+        var warnings = SourceText.Warnings(run).ToList();
 
         // WHY not with the "up to date" panel: it says so itself, in the middle of the screen.
         if (Activity.RestartDue && CurrentPanel.Visibility != Visibility.Visible)
@@ -458,10 +448,9 @@ public sealed partial class DriversPage
             {
                 Name = GpuRow.CardName(check?.Gpu ?? gpu),
                 Glyph = KindIcons.Of(DeviceKind.Graphics),
-                Text = fine ? OlderBack(device) : Strings.Get(check switch
+                Text = fine ? OlderBack(device) : check is { Error: not null, NotChecked: false } ? GpuRow.StateText(check) : Strings.Get(check switch
                 {
                     null or { NotChecked: true } => "Card_NotChecked",
-                    { Error: not null } => "Card_CheckFailed",
                     { State: GpuUpdateState.UpToDate } => "Card_Problem",
                     _ => "Card_NotOffered",
                 }),

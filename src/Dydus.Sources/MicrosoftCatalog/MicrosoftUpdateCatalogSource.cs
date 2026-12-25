@@ -121,7 +121,18 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
         ArgumentNullException.ThrowIfNull(platform);
         var lookups = await Task.WhenAll(devices.Distinct().Select(async device =>
         {
-            var lookup = await SearchAllAsync(new Lookup(device, leaveOut), platform, cancellationToken).ConfigureAwait(false);
+            var lookup = new Lookup(device, leaveOut);
+            try
+            {
+                await SearchAllAsync(lookup, platform, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                // WHY everything: an answer for one device that nobody thought of must not take the other hundred along.
+                _log?.Invoke($"{SourceName}: unexpected error for {device.DisplayName}: {ex}");
+                lookup.Error = ex as SourceException ?? new SourceException($"The look-up ended with an error of its own: {ex.Message}", ex);
+            }
+
             searched?.Invoke(device);
             return lookup;
         })).ConfigureAwait(false);
@@ -187,7 +198,7 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
             DriverRanker.Check(Device, platform, Candidates.Where(c => leaveOut?.Invoke(Device, c) != true)).Best?.Candidate;
     }
 
-    private async Task<Lookup> SearchAllAsync(Lookup lookup, TargetPlatform platform, CancellationToken ct)
+    private async Task SearchAllAsync(Lookup lookup, TargetPlatform platform, CancellationToken ct)
     {
         var device = lookup.Device;
         var ids = CatalogQueries.IdsFor(device);
@@ -220,7 +231,6 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
         }
 
         lookup.ForTheChip = await forTheChip.ConfigureAwait(false);
-        return lookup;
     }
 
     /// <summary>
