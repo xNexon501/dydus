@@ -482,6 +482,23 @@ public sealed partial class MicrosoftUpdateCatalogSourceTests : IDisposable
     }
 
     [Fact]
+    public async Task CutSearch_NewerWindows_WithAFullPageOfItsOwn_StillLooksAtTheOneBefore()
+    {
+        // As Realtek's sound component on 26H1 (2026-12-25): 25 drivers for that release, and a newer one only for 25H2.
+        const string products = "Windows 11 Client, version 31H2 and later, Servicing Drivers";
+        var future = _win11 with { Build = 31000, Release = "31H2" };
+        FullPage(Subsys);
+        FullPage(Subsys + " 31H2", total: 173);
+        Driver("31H2 Servicing Drivers", "9.0", [@"PCI\OTHER"], products: products);
+        FullPage(Subsys + " 25H2", total: 173);
+        var newest = Driver(Subsys + " 25H2", "2.0", [Subsys], date: "2031-11-12");
+        using var source = Source();
+        var device = Dev(match: Subsys);
+
+        Assert.Equal(newest.ToString(), Best(device, await source.FindCandidatesAsync(device, future, Ct), future)?.Candidate.Id);
+    }
+
+    [Fact]
     public async Task CutSearch_NewerWindows_WithoutDriversOfItsOwn_CostsOneSearchForAllDevices()
     {
         var future = _win11 with { Build = 31000, Release = "31H2" };

@@ -426,7 +426,8 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
         }
 
         var answers = new List<SearchAnswer> { all };
-        foreach (string release in CatalogProducts.ReleaseWords(platform, await NewerReleaseAsync(platform, ct).ConfigureAwait(false)))
+        string? newer = await NewerReleaseAsync(platform, ct).ConfigureAwait(false);
+        foreach (string release in CatalogProducts.ReleaseWords(platform, newer))
         {
             var published = await NarrowAsync(release).ConfigureAwait(false);
             answers.Add(published);
@@ -450,7 +451,12 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
                 }
             }
 
-            break;
+            // WHY on after a release this version doesn't know, also when its page is full: while a Windows is new, makers go on
+            // publishing their newest driver for the one before it (Realtek on 26H1, 2026-12-25).
+            if (release != newer)
+            {
+                break;
+            }
         }
 
         return new SearchAnswer(

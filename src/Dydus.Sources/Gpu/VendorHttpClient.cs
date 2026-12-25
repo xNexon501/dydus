@@ -15,7 +15,16 @@ internal sealed class VendorHttpClient : IDisposable
 
     public static readonly TimeSpan DefaultCacheTtl = TimeSpan.FromMinutes(30);
 
-    private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(30);
+    /// <summary>For the whole of one try, so that an answer that trickles in forever ends too.</summary>
+    private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// How long nothing at all may come, in the first and in the second try. WHY so short: every source answers within a second or two,
+    /// and one that does not answer at all makes the whole check wait (60 s with one silent server, tried 2026-12-25). WHY the silence
+    /// and not the whole answer: over a slow connection a long list takes its time, and it is on its way.
+    /// </summary>
+    internal static readonly TimeSpan[] DefaultSilence = [TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(15)];
+
 
     /// <summary>WHY shorter than the lookups: the size is only shown, a slow answer must not hold up the check.</summary>
     private static readonly TimeSpan _sizeTimeout = TimeSpan.FromSeconds(10);
@@ -25,6 +34,7 @@ internal sealed class VendorHttpClient : IDisposable
     private readonly IReadOnlySet<string> _hosts;
     private readonly int _maxResponseBytes;
     private readonly TimeSpan _cacheTtl;
+    private readonly TimeSpan[] _silence;
     private readonly Action<string>? _log;
     // WHY in memory and not on disk like the catalog pages: these answers pick the installer that gets run elevated
     // (URL and version). A file cache would sit in a folder any process of the user can write to, so a non-admin
@@ -38,7 +48,8 @@ internal sealed class VendorHttpClient : IDisposable
         int maxResponseBytes,
         HttpMessageHandler? handler = null,
         TimeSpan? cacheTtl = null,
-        Action<string>? log = null)
+        Action<string>? log = null,
+        TimeSpan[]? silence = null)
     {
         // WHY redirects by hand: an automatic redirect could leave the allowlist; every hop is checked here instead.
         handler ??= new SocketsHttpHandler
@@ -54,6 +65,7 @@ internal sealed class VendorHttpClient : IDisposable
         _hosts = hosts;
         _maxResponseBytes = maxResponseBytes;
         _cacheTtl = cacheTtl ?? DefaultCacheTtl;
+        _silence = silence ?? DefaultSilence;
         _log = log;
     }
 
@@ -150,7 +162,7 @@ internal sealed class VendorHttpClient : IDisposable
         {
             try
             {
-                return await FetchOnceAsync(uri, cancellationToken).ConfigureAwait(false);
+                return await FetchOnceAsync(uri, _silence[attempt - 1], cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (attempt < 2 && IsTransient(ex, cancellationToken))
             {
@@ -163,18 +175,20 @@ internal sealed class VendorHttpClient : IDisposable
         }
     }
 
-    private async Task<(HttpStatusCode Status, byte[] Body)> FetchOnceAsync(Uri uri, CancellationToken cancellationToken)
+    private async Task<(HttpStatusCode Status, byte[] Body)> FetchOnceAsync(Uri uri, TimeSpan silence, CancellationToken cancellationToken)
     {
         // WHY our own deadline: with ResponseHeadersRead, HttpClient.Timeout only covers the headers. One deadline
         // covers all redirect hops together.
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(_timeout);
+        using var whole = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        whole.CancelAfter(_timeout);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(whole.Token);
 
         var current = uri;
         for (int hop = 0; ; hop++)
         {
             _log?.Invoke($"GET {current}");
             using var request = new HttpRequestMessage(HttpMethod.Get, current);
+            deadline.CancelAfter(silence);
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
             int code = (int)response.StatusCode;
             if (code is >= 300 and < 400)
@@ -195,7 +209,7 @@ internal sealed class VendorHttpClient : IDisposable
                 throw new SourceException($"{_vendor} answered {code} for {current}") { Status = response.StatusCode };
             }
 
-            return (response.StatusCode, await ReadLimitedAsync(response.Content, current, deadline.Token).ConfigureAwait(false));
+            return (response.StatusCode, await ReadLimitedAsync(response.Content, current, deadline, silence).ConfigureAwait(false));
         }
     }
 
@@ -211,19 +225,20 @@ internal sealed class VendorHttpClient : IDisposable
     /// Reads the body up to the limit. WHY not HttpClient's buffer limit: it fails with an
     /// <see cref="HttpRequestException"/>, which looks like a network error and would be retried.
     /// </summary>
-    private async Task<byte[]> ReadLimitedAsync(HttpContent content, Uri uri, CancellationToken cancellationToken)
+    private async Task<byte[]> ReadLimitedAsync(HttpContent content, Uri uri, CancellationTokenSource deadline, TimeSpan silence)
     {
         if (content.Headers.ContentLength > _maxResponseBytes)
         {
             throw TooLarge(uri);
         }
 
-        using var body = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        using var body = await content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
         using var buffer = new MemoryStream();
         byte[] chunk = new byte[16384];
         int read;
-        while ((read = await body.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
+        while ((read = await body.ReadAsync(chunk, deadline.Token).ConfigureAwait(false)) > 0)
         {
+            deadline.CancelAfter(silence);
             if (buffer.Length + read > _maxResponseBytes)
             {
                 throw TooLarge(uri);
