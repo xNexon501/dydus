@@ -515,7 +515,7 @@ public static class GpuChecker
         var problem = UpdateChecker.ProblemOf(error);
         return new(gpu, channel, null, null, null, error.Message)
         {
-            Failure = new SourceFailure(source, problem) { Technical = ErrorDetails.Of(error) },
+            Failure = new SourceFailure(source, problem) { Cause = ErrorCauses.Of(error), Technical = ErrorDetails.Of(error) },
             MayHaveInternet = problem != SourceProblem.NoAnswer || Connectivity.MayHaveInternet(),
         };
     }

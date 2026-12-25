@@ -172,7 +172,7 @@ public sealed partial class HistoryPage : Page
             if (plan is null)
             {
                 string? failed = AppLogs.SaveFailure(runLog, problem?.Message ?? "the entry can't be rolled back");
-                ShowResult(Fault.Of("Restore_NotRestored", problem?.Message), log: failed);
+                ShowResult(new Fault(Strings.Get("Restore_NotRestored"), problem?.Message ?? ""), log: failed);
                 return;
             }
 

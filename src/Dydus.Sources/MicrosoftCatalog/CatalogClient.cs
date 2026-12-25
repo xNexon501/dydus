@@ -48,13 +48,14 @@ internal sealed class CatalogClient : IDisposable
     /// </summary>
     internal static readonly TimeSpan DefaultFirstTimeout = TimeSpan.FromSeconds(10);
 
-    private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan _defaultTimeout = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan _minBlockWait = TimeSpan.FromSeconds(1);
 
     private readonly HttpClient _http;
     private readonly ResponseCache? _cache;
     private readonly SemaphoreSlim _gate = new(MaxConcurrentRequests);
     private readonly TimeSpan _slowdown;
+    private readonly TimeSpan _timeout;
     private readonly TimeSpan _firstTimeout;
     private readonly CatalogPace _pace;
     private readonly Action<string>? _log;
@@ -72,7 +73,8 @@ internal sealed class CatalogClient : IDisposable
         CatalogPace? pace = null,
         Action<string>? log = null,
         Func<TimeSpan, CancellationToken, Task>? waitWhileBlocked = null,
-        TimeSpan? firstTimeout = null)
+        TimeSpan? firstTimeout = null,
+        TimeSpan? timeout = null)
     {
         // WHY no redirects: a redirect could leave the allowlisted host; the catalog doesn't redirect
         // normal pages, so any 3xx is treated as an error.
@@ -89,7 +91,7 @@ internal sealed class CatalogClient : IDisposable
         };
         _http = new HttpClient(handler, disposeHandler: true)
         {
-            Timeout = _timeout,
+            Timeout = _defaultTimeout,
         };
 
         // A plain product token: no machine, user or contact details (no telemetry).
@@ -97,6 +99,7 @@ internal sealed class CatalogClient : IDisposable
         _cache = cache;
         _slowdown = slowdown ?? DefaultSlowdown;
         _firstTimeout = firstTimeout ?? DefaultFirstTimeout;
+        _timeout = timeout ?? _defaultTimeout;
         _pace = pace ?? new CatalogPace();
         _log = log;
         _waitWhileBlocked = waitWhileBlocked;
@@ -257,8 +260,10 @@ internal sealed class CatalogClient : IDisposable
                 catch (Exception ex) when (IsTransient(ex, cancellationToken))
                 {
                     var failure = new SourceException($"Microsoft Update Catalog request failed: {uri} ({ex.Message})", ex);
-                    if (failure.IsUnreachable && !_answered)
+                    if (!_answered)
                     {
+                        // WHY also when it was only silent: a firewall or a dead server that swallows the requests would make each of a
+                        // hundred searches wait for its own timeouts, minutes in all. One that has answered before is asked again.
                         _unreachable = failure;
                     }
 

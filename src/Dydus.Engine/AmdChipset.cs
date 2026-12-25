@@ -123,7 +123,7 @@ public static class AmdChipset
         // WHY a lock of its own: checks don't take the run lock (the app and the CLI may check at once), and the unpack
         // task has one fixed name, so two unpacks would replace each other's task.
         using var unpackLock = TryLock(parent.FullName)
-            ?? throw new PackageVerificationException($"Another {ProductInfo.Name} window is unpacking AMD's chipset package; check again in a minute.");
+            ?? throw new SourceBusyException($"Another {ProductInfo.Name} window is unpacking AMD's chipset package; check again in a minute.");
         if (Directory.Exists(Path.Combine(parent.FullName, name)))
         {
             try

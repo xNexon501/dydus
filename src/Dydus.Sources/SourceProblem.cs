@@ -37,22 +37,8 @@ public enum SourceProblem
     Own,
 }
 
-/// <param name="Source">Its name, as in the results.</param>
-/// <param name="Devices">How many devices it could not be asked about; 0 when it gave nothing at all.</param>
-public sealed record SourceFailure(string Source, SourceProblem Problem, int Devices = 0)
-{
-    /// <summary>The exact error, to copy and look up.</summary>
-    public string Technical { get; init; } = "";
-}
-
 public static class SourceProblems
 {
-    /// <summary>ERROR_SERVICE_DISABLED: the Windows Update service is disabled.</summary>
-    private const int ServiceDisabled = unchecked((int)0x80070422);
-
-    /// <summary>WU_E_WU_DISABLED: access to Windows Update is turned off by a policy.</summary>
-    private const int DisabledByPolicy = unchecked((int)0x8024002E);
-
     /// <summary>What <paramref name="error"/> says about the source; the innermost cause that is known counts.</summary>
     public static SourceProblem Of(Exception error)
     {
@@ -61,7 +47,7 @@ public static class SourceProblems
         {
             switch (e)
             {
-                case SourceBusyException:
+                case SourceBusyException or MicrosoftCatalog.CatalogRequestSkippedException:
                     return SourceProblem.Busy;
                 case SourceException { Status: not null } or PackageDownloadException { Status: not null } or HttpRequestException { StatusCode: not null }:
                     return SourceProblem.ServerError;
@@ -72,12 +58,8 @@ public static class SourceProblems
                     return SourceProblem.Unreadable;
                 case HttpRequestException or HttpIOException or SocketException or TimeoutException or OperationCanceledException:
                     return SourceProblem.NoAnswer;
-                case COMException { HResult: ServiceDisabled or DisabledByPolicy }:
-                    return SourceProblem.TurnedOff;
-
-                // WHY no answer: the only COM object among the sources is Windows Update.
-                case COMException:
-                    return SourceProblem.NoAnswer;
+                case COMException when OfWindowsUpdate(unchecked((uint)e.HResult)) is { } problem:
+                    return problem;
                 case SourceException or PackageDownloadException when e.InnerException is null:
                     return SourceProblem.Unreadable;
             }
@@ -85,4 +67,18 @@ public static class SourceProblems
 
         return SourceProblem.Own;
     }
+
+    /// <summary>
+    /// Windows Update's codes (Microsoft Learn, "Windows Update error codes by component"). Null for all others: those are about this PC
+    /// (its database, a file, a permission), or the COM object is another one.
+    /// </summary>
+    private static SourceProblem? OfWindowsUpdate(uint code) => code switch
+    {
+        0x80070422 or 0x8024002E => SourceProblem.TurnedOff, // the service is disabled; a policy keeps Windows from it
+        0x80072F8F => SourceProblem.NotSecure, // a wrong clock, most of the time
+        >= 0x80072EE0 and <= 0x80072FFF => SourceProblem.NoAnswer, // WinHTTP: timeout, name not found, no connection
+        0x8024402C or 0x80240438 => SourceProblem.NoAnswer, // name not found, endpoint unreachable
+        (>= 0x80244016 and <= 0x80244024) or 0x8024402B => SourceProblem.ServerError, // HTTP errors
+        _ => null,
+    };
 }

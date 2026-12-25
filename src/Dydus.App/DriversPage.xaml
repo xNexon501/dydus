@@ -136,9 +136,7 @@
         </Grid.RowDefinitions>
 
         <StackPanel Margin="{StaticResource PageTopMargin}" MaxWidth="{StaticResource PageMaxWidth}">
-            <InfoBar x:Name="WarningBar" Visibility="{x:Bind WarningBar.IsOpen, Mode=OneWay}" Severity="Warning" IsOpen="False" IsClosable="True" Margin="0,0,0,12">
-                <local:FaultDetails x:Name="WarningDetails" />
-            </InfoBar>
+            <InfoBar x:Name="WarningBar" Visibility="{x:Bind WarningBar.IsOpen, Mode=OneWay}" Severity="Warning" IsOpen="False" IsClosable="True" Margin="0,0,0,12" />
             <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Severity="Error" IsOpen="False" IsClosable="True" Margin="0,0,0,12">
                 <local:FaultDetails x:Name="ErrorDetails" />
             </InfoBar>

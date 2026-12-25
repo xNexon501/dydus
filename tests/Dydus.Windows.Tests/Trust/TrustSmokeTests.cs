@@ -22,6 +22,7 @@ public sealed class TrustSmokeTests : IDisposable
         Assert.Contains("Microsoft Corporation", check.Chain[0].Subject, StringComparison.Ordinal);
         Assert.Equal(check.Chain[^1].Subject, check.Chain[^1].Issuer);
         Assert.Equal(RootTrust.Microsoft, check.Root);
+        Assert.Equal(RootTrust.Microsoft, check.TimestampRoot);
     }
 
     [Fact]

@@ -62,6 +62,11 @@ public class SourceProblemTests
     [InlineData(0x8024002E, SourceProblem.TurnedOff)] // a policy keeps Windows from it
     [InlineData(0x8024402C, SourceProblem.NoAnswer)]
     [InlineData(0x80240438, SourceProblem.NoAnswer)]
+    [InlineData(0x80072EE2, SourceProblem.NoAnswer)]
+    [InlineData(0x80072F8F, SourceProblem.NotSecure)]
+    [InlineData(0x80244022, SourceProblem.ServerError)]
+    [InlineData(0x80248007, SourceProblem.Own)] // Windows Update's own database
+    [InlineData(0x80070005, SourceProblem.Own)]
     public void WindowsUpdate_SaysWhetherItIsTurnedOff(uint code, SourceProblem expected) =>
         Assert.Equal(expected, SourceProblems.Of(Wrapped(Marshal.GetExceptionForHR(unchecked((int)code))!)));
 

@@ -328,21 +328,28 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
     /// specific ID, then the higher version. Extensions are left out, they are never a device's driver.
     /// </summary>
     /// <param name="forThisWindows">
-    /// Somebody else already said that these drivers are for this Windows, so the names of the products don't matter.
+    /// Somebody else already said that these drivers are for this Windows, so a product whose name can't be read counts as fitting.
     /// </param>
     private List<Row> Fitting(IEnumerable<(CatalogSearchRow Row, int Query)> rows, TargetPlatform platform, bool forThisWindows = false) =>
     [
         .. rows
             .DistinctBy(r => r.Row.UpdateId)
             .Where(r => !UpdateTitle.IsExtension(r.Row.Title) && (forThisWindows || IsKnownProduct(r.Row.Products)))
-            .Select(r => (r.Row, r.Query, MinBuild: CatalogProducts.MinBuild(r.Row.Products, platform), Version: VersionOf(r.Row.Version, r.Row.Title)))
-            .Where(r => (forThisWindows || (r.MinBuild is { } build && build <= platform.Build)) && r.Version is not null)
-            .Select(r => new Row(r.Row, r.MinBuild <= platform.Build ? r.MinBuild : null, r.Version!.Value, r.Query))
+            .Select(r => (r.Row, r.Query, MinBuild: MinBuildOf(r.Row.Products, platform, forThisWindows), Version: VersionOf(r.Row.Version, r.Row.Title)))
+            .Where(r => r.MinBuild is { } build && build <= platform.Build && r.Version is not null)
+            .Select(r => new Row(r.Row, r.MinBuild, r.Version!.Value, r.Query))
             .OrderBy(r => r.Query)
             .ThenByDescending(r => r.Version)
             .ThenByDescending(r => r.Data.LastUpdated)
             .ThenBy(r => r.Id),
     ];
+
+    /// <summary>
+    /// WHY this Windows' own build for a name that can't be read: without a build the ranker takes no driver. WHY not for every name:
+    /// the same driver can be listed a second time for a newer Windows only, and that one is not for this PC.
+    /// </summary>
+    private static int? MinBuildOf(string products, TargetPlatform platform, bool forThisWindows) =>
+        CatalogProducts.MinBuild(products, platform) ?? (forThisWindows && CatalogProducts.IsUnreadable(products) ? platform.Build : null);
 
     /// <summary>
     /// False for a client Windows named in a way this version can't read. WHY logged: the day Microsoft names its products

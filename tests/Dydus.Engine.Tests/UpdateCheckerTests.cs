@@ -392,6 +392,20 @@ public class UpdateCheckerTests
     }
 
     [Fact]
+    public void WithoutPending_DevicesTheNextRoundAsksAbout_AreNoFailureYet()
+    {
+        var (a, b) = (Dev(@"PCI\A", "1.0"), Dev(@"PCI\B", "1.0"));
+        var errors = new Dictionary<Device, SourceException> { [a] = new("no answer"), [b] = new("no answer") };
+        var check = DriverRanker.Check(a, _win11, []);
+        var failure = new SourceFailure("Microsoft Update Catalog", SourceProblem.NoAnswer, 2);
+        DeviceResult pending = new(a, check, null, NotChecked: true), failed = new(b, null, "no answer", NotChecked: false);
+
+        Assert.Equal(1, UpdateChecker.WithoutPending(failure, [pending, failed], errors)?.Devices);
+        Assert.Null(UpdateChecker.WithoutPending(failure, [pending, pending with { Device = b }], errors));
+        Assert.Equal("Dell", UpdateChecker.WithoutPending(new SourceFailure("Dell", SourceProblem.NoAnswer), [pending], errors)?.Source);
+    }
+
+    [Fact]
     public void MergeFailures_ALaterRoundAddsItsDevices()
     {
         SourceFailure[] earlier = [new("Dell", SourceProblem.NoAnswer), new("Microsoft Update Catalog", SourceProblem.ServerError, 2)];

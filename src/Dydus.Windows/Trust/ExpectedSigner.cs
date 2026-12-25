@@ -133,7 +133,9 @@ public sealed record ExpectedSigner(string CommonName, string Organization, stri
             return $"chain ends in '{root.Subject}' ({root.Thumbprint}), {(Root == RootTrust.Microsoft ? "which is not Microsoft's" : "which is not on Microsoft's list of certificate authorities")}";
         }
 
-        return null;
+        // WHY: a signature with a time stamp outlives its certificate, so who can make up the time can use a certificate that was
+        // stolen and has expired since (two of NVIDIA's, 2022). Windows accepts a time stamp from an authority the user added.
+        return check.TimestampRoot is RootTrust.ThisPcOnly ? "the time stamp of its signature is from an authority only this PC trusts" : null;
     }
 
     private bool IsName(string? name, string expected) => name is not null && (name == expected || name == OtherName);

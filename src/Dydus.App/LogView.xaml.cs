@@ -194,7 +194,7 @@ public sealed partial class LogView : UserControl
     {
         if (_log?.Text is { } text)
         {
-            TitleText.Text = ClipboardText.TryCopy(text) is { } error ? Strings.Format("Copy_Failed", error) : _title;
+            TitleText.Text = ClipboardText.TryCopy(text) is { } error ? $"{Strings.Get("Copy_Failed")} {error}" : _title;
         }
     }
 

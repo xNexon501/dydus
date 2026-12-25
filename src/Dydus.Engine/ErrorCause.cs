@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Security;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Xml;
 using Dydus.Core;
 using Dydus.Core.Hardware;
@@ -43,11 +44,27 @@ public enum ErrorCause
     Windows,
 }
 
+/// <param name="Source">Its name, as in the results.</param>
+/// <param name="Devices">How many devices it could not be asked about; 0 when it gave nothing at all.</param>
+public sealed record SourceFailure(string Source, SourceProblem Problem, int Devices = 0)
+{
+    /// <summary>WHY next to the problem: a full disk or an unpack task that Windows refused is not the source's fault.</summary>
+    public ErrorCause Cause { get; init; } = ErrorCauses.Of(Problem);
+
+    /// <summary>The exact error, to copy and look up.</summary>
+    public string Technical { get; init; } = "";
+}
+
 public static class ErrorCauses
 {
     public static ErrorCause Of(Exception error)
     {
         ArgumentNullException.ThrowIfNull(error);
+        return OfChain(error) ?? ErrorCause.Unknown;
+    }
+
+    private static ErrorCause? OfChain(Exception error)
+    {
         for (Exception? e = error; e is not null; e = e.InnerException)
         {
             if (OfOne(e) is { } cause)
@@ -56,7 +73,7 @@ public static class ErrorCauses
             }
         }
 
-        return ErrorCause.Unknown;
+        return null;
     }
 
     /// <summary>The same reason for a source that gave nothing.</summary>
@@ -75,6 +92,9 @@ public static class ErrorCauses
     {
         PackageVerificationException => ErrorCause.NotTrusted,
         PackageDownloadException when e.Message.Contains("Not enough free disk space", StringComparison.Ordinal) => ErrorCause.DiskFull,
+
+        // WHY not by their text alone: a source wraps errors of this PC too (a full disk, a refused task).
+        SourceException or PackageDownloadException when e.InnerException is not null and not HttpRequestException && OfChain(e.InnerException) is { } inner => inner,
         SourceException or PackageDownloadException or HttpRequestException =>
             SourceProblems.Of(e) is var problem and not SourceProblem.Own ? Of(problem) : null,
         FileNotFoundException or DirectoryNotFoundException or DriveNotFoundException => ErrorCause.Gone,
@@ -100,8 +120,14 @@ public static class ErrorCauses
 }
 
 /// <summary>An error as text to copy: into a search, a question to somebody or an AI, a bug report.</summary>
-public static class ErrorDetails
+public static partial class ErrorDetails
 {
+    private static readonly TimeSpan _regexTimeout = TimeSpan.FromSeconds(1);
+
+    /// <summary>"C:\Users\Jan Kowalski", not Windows' own "C:\Users\Public".</summary>
+    [GeneratedRegex(@"[A-Za-z]:\\Users\\(?!Public\b|Default\b)[^\\/:*?""<>|\r\n]+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex ProfileFolder();
+
     /// <summary>Each error of the chain on a line of its own, with its code when it has one that means something.</summary>
     public static string Of(Exception error)
     {
@@ -144,6 +170,10 @@ public static class ErrorDetails
     internal static string WithoutUser(string text, string? profile = null)
     {
         profile ??= Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        return profile.Length > 3 ? text.Replace(profile, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase) : text;
+
+        // WHY the pattern too: DYDUŚ can run as another user (an administrator's password was typed), whose profile this one then is.
+        // WHY only up to a separator: "C:\Users\Jan" is not the start of "C:\Users\Janusz".
+        string clean = profile.Length > 3 ? Regex.Replace(text, Regex.Escape(profile) + @"(?=[\\/""']|$)", "%USERPROFILE%", RegexOptions.IgnoreCase | RegexOptions.Multiline, _regexTimeout) : text;
+        return ProfileFolder().Replace(clean, "%USERPROFILE%");
     }
 }

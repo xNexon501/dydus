@@ -170,6 +170,14 @@ public sealed class VendorSignerTests
         Assert.NotNull(ExpectedSigner.Nvidia.Mismatch(new SignatureCheck(SignatureCheck.RevocationFailure, chain) { Root = RootTrust.MicrosoftsList }));
     }
 
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(RootTrust.MicrosoftsList, true)]
+    [InlineData(RootTrust.Microsoft, true)]
+    [InlineData(RootTrust.ThisPcOnly, false)]
+    public void TimeStamp_FromAnAuthorityOnlyThisPcTrusts_IsRefused(RootTrust? stamp, bool fits) =>
+        Assert.Equal(fits, ExpectedSigner.Nvidia.Mismatch(Signed(Chain("nvidia")) with { TimestampRoot = stamp }) is null);
+
     [Fact]
     public void Microsoft_ProgramUnderARootOfSomebodyElse_IsRefused() =>
         Assert.Contains("not Microsoft's", ExpectedSigner.Microsoft.Mismatch(new SignatureCheck(0, Chain("microsoft")) { Root = RootTrust.MicrosoftsList }), StringComparison.Ordinal);

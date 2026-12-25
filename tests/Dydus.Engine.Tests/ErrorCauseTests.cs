@@ -47,6 +47,11 @@ public class ErrorCauseTests
         Assert.Equal(ErrorCause.Busy, ErrorCauses.Of(new SourceBusyException("slow down")));
         Assert.Equal(ErrorCause.DiskFull, ErrorCauses.Of(new PackageDownloadException("Not enough free disk space for x.exe")));
         Assert.Equal(ErrorCause.DiskFull, ErrorCauses.Of(new SourceException("catalog", Io(112))));
+        Assert.Equal(ErrorCause.DiskFull, ErrorCauses.Of(new SourceException("catalog", new PackageDownloadException("Not enough free disk space for x.cab"))));
+        Assert.Equal(ErrorCause.NotTrusted, ErrorCauses.Of(new SourceException("x.cab", new PackageVerificationException("not signed"))));
+        Assert.Equal(ErrorCause.Unreadable, ErrorCauses.Of(new SourceException("The list has another format.")));
+        Assert.Equal(ErrorCause.Windows, ErrorCauses.Of(new SourceException("search failed", Marshal.GetExceptionForHR(unchecked((int)0x80248007))!)));
+        Assert.Equal(ErrorCause.NoAccess, ErrorCauses.Of(new SourceException("search failed", new UnauthorizedAccessException())));
     }
 
     [Fact]
@@ -70,6 +75,8 @@ public class ErrorCauseTests
 
         Assert.StartsWith("DYDUŚ ", text, StringComparison.Ordinal);
         Assert.EndsWith("Windows 11 26H2 (build 26300.10075)\nThe report could not be saved.\nIOException: disk", text, StringComparison.Ordinal);
+        Assert.Equal(@"'%USERPROFILE%\a b\x.txt', C:\Users\Public\y", ErrorDetails.WithoutUser(@"'D:\Users\Anna Nowak\a b\x.txt', C:\Users\Public\y", @"C:\Users\admin"));
+        Assert.Equal(@"%USERPROFILE%\x", ErrorDetails.WithoutUser(@"C:\Users\Janusz\x", @"C:\Users\Jan"));
         Assert.Equal(@"%USERPROFILE%\Desktop\x.txt is gone", ErrorDetails.WithoutUser(@"c:\users\jan kowalski\Desktop\x.txt is gone", @"C:\Users\Jan Kowalski"));
     }
 }

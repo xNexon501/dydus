@@ -18,9 +18,9 @@ internal static class SourceText
         : Strings.Format("Sources_Title", string.Join(", ", failures.Select(f => f.Source)));
 
     // WHY only when another source answered: that proves the PC's connection. Windows' own opinion can be wrong.
-    private static string Why(SourceFailure failure, bool internetWorks) => failure.Problem == SourceProblem.NoAnswer && internetWorks
+    private static string Why(SourceFailure failure, bool internetWorks) => failure.Cause == ErrorCause.NoAnswer && internetWorks
         ? Strings.Get("Sources_InternetWorks")
-        : Fault.Because(ErrorCauses.Of(failure.Problem));
+        : Fault.Because(failure.Cause);
 
     /// <summary>For one source that was asked by itself: a graphics card's maker, GitHub.</summary>
     /// <param name="mayHaveInternet">What Windows says, when no other source was asked.</param>

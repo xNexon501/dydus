@@ -266,6 +266,32 @@ public class CatalogClientTests
         Assert.Equal(2, handler.Calls);
     }
 
+    [Fact]
+    public async Task ServerThatNeverAnswers_IsAskedOnlyByTheFirstRequest()
+    {
+        int calls = 0;
+        using var handler = new SilentHandler(() => calls++);
+        using var client = new CatalogClient(handler, slowdown: TimeSpan.Zero, firstTimeout: TimeSpan.FromMilliseconds(20), timeout: TimeSpan.FromMilliseconds(20));
+        var ct = TestContext.Current.CancellationToken;
+
+        var first = await Assert.ThrowsAsync<SourceException>(() => client.GetAsync("Search.aspx?q=1", s => s, ct));
+        var second = await Assert.ThrowsAsync<SourceException>(() => client.GetAsync("Search.aspx?q=2", s => s, ct));
+
+        Assert.Equal(2, calls);
+        Assert.Equal(SourceProblem.NoAnswer, SourceProblems.Of(first));
+        Assert.Equal(SourceProblem.NoAnswer, SourceProblems.Of(second));
+    }
+
+    private sealed class SilentHandler(Action called) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            called();
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            return new HttpResponseMessage();
+        }
+    }
+
     /// <summary>The first request gets no answer at all.</summary>
     private sealed class StallingHandler : HttpMessageHandler
     {

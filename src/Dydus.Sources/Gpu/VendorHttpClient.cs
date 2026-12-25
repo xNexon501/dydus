@@ -232,6 +232,7 @@ internal sealed class VendorHttpClient : IDisposable
             throw TooLarge(uri);
         }
 
+        deadline.CancelAfter(silence);
         using var body = await content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
         using var buffer = new MemoryStream();
         byte[] chunk = new byte[16384];

@@ -523,7 +523,21 @@ public sealed partial class MicrosoftUpdateCatalogSourceTests : IDisposable
         var device = Dev(match: Subsys);
 
         Assert.Null(Best(device, await source.FindCandidatesAsync(device, _win11, Ct)));
-        Assert.Equal(wanted.ToString(), (await source.FindExactAsync(Subsys, new DriverVersion(2, 0, 0, 0), _win11, Ct))?.Id);
+
+        var exact = await source.FindExactAsync(Subsys, new DriverVersion(2, 0, 0, 0), _win11, Ct);
+
+        Assert.Equal(wanted.ToString(), exact?.Id);
+        Assert.NotNull(Best(device, [exact!]));
+    }
+
+    [Fact]
+    public async Task FindExact_SameDriverListedForANewerWindowsToo_TakesTheOneForThisWindows()
+    {
+        Driver($"{Subsys} 2.0.0.0", "2.0.0.0", [Subsys], date: "2026-12-01", products: "Windows 11 Client, version 26H1 and later, Servicing Drivers");
+        var wanted = Driver($"{Subsys} 2.0.0.0", "2.0.0.0", [Subsys], date: "2026-01-01");
+        using var source = Source();
+
+        Assert.Equal(wanted.ToString(), (await source.FindExactAsync(Subsys, new DriverVersion(2, 0, 0, 0), _win11 with { Release = "26H2" }, Ct))?.Id);
     }
 
     [Fact]

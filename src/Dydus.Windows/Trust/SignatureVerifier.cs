@@ -52,6 +52,9 @@ public sealed record SignatureCheck(int Status, IReadOnlyList<X509Certificate2> 
 
     public RootTrust Root { get; init; }
 
+    /// <summary>The same for the time stamp of the signature; null when it has none. Of several, the least trusted one counts.</summary>
+    public RootTrust? TimestampRoot { get; init; }
+
     public bool IsTrusted => Status == 0 && Chain.Count > 0;
 
     /// <summary>
@@ -318,17 +321,37 @@ public static unsafe class SignatureVerifier
             }
         }
 
-        return new SignatureCheck(0, chain)
+        RootTrust? timestamp = null;
+        for (uint i = 0; i < signer->csCounterSigners; i++)
         {
-            Root = IsMicrosoftRoot(signer->pChainContext) ? RootTrust.Microsoft
-                : chain.Count > 0 && IsOnMicrosoftsList(chain[^1]) ? RootTrust.MicrosoftsList
-                : RootTrust.ThisPcOnly,
-        };
+            var stamp = WTHelperGetProvSignerFromChain(provData, 0, true, i);
+            var trust = stamp is null ? RootTrust.ThisPcOnly : TrustOf(stamp);
+            timestamp = timestamp is { } known && known < trust ? known : trust;
+        }
+
+        return new SignatureCheck(0, chain) { Root = TrustOf(signer), TimestampRoot = timestamp };
+    }
+
+    private static RootTrust TrustOf(CRYPT_PROVIDER_SGNR* signer)
+    {
+        if (IsMicrosoftRoot(signer->pChainContext))
+        {
+            return RootTrust.Microsoft;
+        }
+
+        if (signer->pasCertChain is null || signer->csCertChain == 0 || signer->pasCertChain[signer->csCertChain - 1].pCert is null)
+        {
+            return RootTrust.ThisPcOnly;
+        }
+
+        using var root = new X509Certificate2((nint)signer->pasCertChain[signer->csCertChain - 1].pCert);
+        return IsOnMicrosoftsList(root) ? RootTrust.MicrosoftsList : RootTrust.ThisPcOnly;
     }
 
     /// <summary>
     /// Windows' own answer, so a new root of Microsoft's is known as soon as Windows knows it. WHY asked twice: with the flag it looks
-    /// for the root of Microsoft's programs (2011) instead of the one of Windows and its drivers (2010).
+    /// for the root of Microsoft's programs (2011) instead of the one of Windows and its drivers (2010). Not the root of test builds of
+    /// Windows ("flight"): nothing DYDUŚ installs is signed with it.
     /// </summary>
     private static bool IsMicrosoftRoot(CERT_CHAIN_CONTEXT* chain)
     {
@@ -337,9 +360,9 @@ public static unsafe class SignatureVerifier
             return false;
         }
 
-        foreach (var flags in (CERT_CHAIN_POLICY_FLAGS[])[0, CERT_CHAIN_POLICY_FLAGS.MICROSOFT_ROOT_CERT_CHAIN_POLICY_CHECK_APPLICATION_ROOT_FLAG])
+        foreach (var root in (CERT_CHAIN_POLICY_FLAGS[])[0, CERT_CHAIN_POLICY_FLAGS.MICROSOFT_ROOT_CERT_CHAIN_POLICY_CHECK_APPLICATION_ROOT_FLAG])
         {
-            var wanted = new CERT_CHAIN_POLICY_PARA { cbSize = (uint)sizeof(CERT_CHAIN_POLICY_PARA), dwFlags = flags };
+            var wanted = new CERT_CHAIN_POLICY_PARA { cbSize = (uint)sizeof(CERT_CHAIN_POLICY_PARA), dwFlags = root | CERT_CHAIN_POLICY_FLAGS.MICROSOFT_ROOT_CERT_CHAIN_POLICY_DISABLE_FLIGHT_ROOT_FLAG };
             var status = new CERT_CHAIN_POLICY_STATUS { cbSize = (uint)sizeof(CERT_CHAIN_POLICY_STATUS) };
             if (PInvoke.CertVerifyCertificateChainPolicy(PInvoke.CERT_CHAIN_POLICY_MICROSOFT_ROOT, chain, &wanted, &status) && status.dwError == 0)
             {

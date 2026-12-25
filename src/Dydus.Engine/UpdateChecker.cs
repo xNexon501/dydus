@@ -238,7 +238,7 @@ public static class UpdateChecker
             // WHY not next to an offer: the catalog's driver goes in with one click; what Realtek has on top of it can be said after that.
             RealtekLanNotes = [.. realtekNotes.Where(n => results.Any(r => r.Device == n.Device && r.Status != DeviceStatus.UpdateAvailable))],
 
-            Failures = [.. sources.Select(f => f.Failure).OfType<SourceFailure>()],
+            Failures = [.. sources.Select(f => f.Failure).OfType<SourceFailure>().Select(f => WithoutPending(f, results, fromCatalog.Errors)).OfType<SourceFailure>()],
 
             // WHY not by Windows Update's answer: it may come from what the PC already knew.
             InternetWorks = makerAnswered || fromCatalog.Reach == CatalogReach.Asked,
@@ -272,7 +272,7 @@ public static class UpdateChecker
                 log?.Invoke($"{source}: unexpected error: {error}");
             }
 
-            Failure = new SourceFailure(source, problem, devices) { Technical = ErrorDetails.Of(error) };
+            Failure = new SourceFailure(source, problem, devices) { Cause = ErrorCauses.Of(error), Technical = ErrorDetails.Of(error) };
             return problem;
         }
 
@@ -412,6 +412,21 @@ public static class UpdateChecker
             Failures = Merge(run.Failures, found.Findings.Failure),
             InternetWorks = run.InternetWorks || found.Reach == CatalogReach.Asked,
         };
+    }
+
+    /// <summary>
+    /// The catalog's failure without the devices that are still to be looked up (<see cref="DeviceResult.CatalogPending"/>), null when
+    /// none is left. WHY: the next round says what became of them, and they would count twice, or stay in the message after it succeeded.
+    /// </summary>
+    internal static SourceFailure? WithoutPending(SourceFailure failure, IEnumerable<DeviceResult> results, IReadOnlyDictionary<Device, SourceException> errors)
+    {
+        if (failure.Source != MicrosoftUpdateCatalogSource.SourceName)
+        {
+            return failure;
+        }
+
+        int left = results.Count(r => !r.CatalogPending && errors.ContainsKey(r.Device));
+        return left > 0 ? failure with { Devices = left } : null;
     }
 
     /// <summary>The failures of the check with the one of a later round, which is about other devices of the same source.</summary>
