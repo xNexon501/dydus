@@ -142,7 +142,7 @@ After that, every few months, or whenever a device acts up or a new game wants a
 ## What it does
 
 - Checks every device in one go, in about 10 to 25 seconds on the PCs I tried, and shows how many are done. Updates that are safe to install are ticked for you, anything else you can tick yourself.
-- Shows for every driver what the device is, who made the driver, and both versions with their dates. A click opens the details, down to the hardware ID, and for Dell, HP and Lenovo drivers the maker's page about what changed.
+- Shows for every driver what the device is, who made the driver, and both versions with their dates. A click opens the details, down to the hardware ID, and for Dell, HP, Lenovo and Intel drivers the maker's page about what changed.
 - Tells you what an "Unknown device" probably is and who made it, as far as its IDs say, and looks it up in Microsoft's catalog when you click.
 - Installs everything you ticked with one click and in one run, the graphics card too. Small drivers go in while the big ones still download, and you see how much, how fast and how long.
 - Installs only what's missing, if you'd rather leave working drivers alone. And if you don't want to wait for it, it shuts the PC down when it's done.
@@ -174,11 +174,11 @@ After that, every few months, or whenever a device acts up or a new game wants a
 |---|---|
 | Windows Update | Drivers Microsoft offers for this PC |
 | Microsoft Update Catalog | Microsoft-signed (WHQL) drivers for each device's hardware IDs |
-| Dell, HP, Lenovo | The PC maker's driver catalog for your model |
+| Dell, HP, Lenovo, ASUS | The PC maker's driver catalog for your model (ASUS: laptops) |
 | Acer | The model's driver pack. Only Microsoft-signed drivers are installed from it, nothing in it is run |
 | AMD | The chipset package on AMD desktops, Radeon graphics drivers |
 | NVIDIA | Graphics drivers |
-| Intel | Graphics drivers from the Microsoft Update Catalog |
+| Intel | Wi-Fi and Bluetooth drivers from Intel's own list, graphics drivers from the Microsoft Update Catalog |
 
 Nothing else. No driver packs, no mirrors, no "driver database" of my own. Realtek's LAN driver comes from Microsoft's catalog too. When realtek.com has a newer one than the catalog, DYDUŚ tells you and opens the page for you, but doesn't download it, because the downloads there sit behind a captcha. BIOS and firmware updates are never offered.
 
@@ -244,9 +244,9 @@ Driver updaters get flagged as "potentially unwanted" a lot, because so many of 
 </details>
 
 <details>
-<summary><b>Do I still need Dell Command | Update, HP Support Assistant or Lenovo Vantage?</b></summary>
+<summary><b>Do I still need Dell Command | Update, HP Support Assistant, Lenovo Vantage or MyASUS?</b></summary>
 
-Not for drivers. DYDUŚ reads your PC maker's own driver catalog for your model (Dell, HP, Lenovo, and Acer's driver packs), and nothing of it keeps running after you close it. What it doesn't do is BIOS and firmware updates. For those, use your PC maker's support page.
+Not for drivers. DYDUŚ reads your PC maker's own driver catalog for your model (Dell, HP, Lenovo, ASUS laptops, and Acer's driver packs), and nothing of it keeps running after you close it. What it doesn't do is BIOS and firmware updates. For those, use your PC maker's support page.
 
 </details>
 
