@@ -87,6 +87,7 @@ internal static partial class Preview
         "new-pc" => NewPc(),
         "laptop" => LaptopPc(),
         "asus" => AsusPc(),
+        "intel" => IntelPc(),
         "up-to-date" => UpToDatePc(),
         "offline" => OfflinePc(),
         "cards" => CardsPc(),
@@ -313,6 +314,29 @@ internal static partial class Preview
         {
             Laptop = true,
             Maker = Asus,
+        };
+    }
+
+    /// <summary>A laptop whose graphics, NPU and Bluetooth drivers come from Intel's own list.</summary>
+    private static Pc IntelPc()
+    {
+        static DriverCandidate FromIntel(string version, string date, double megabytes, string cls, string title) =>
+            New(version, date, "Intel", IntelDriverList.SourceName, megabytes, cls) with { Title = title, DateIsRelease = true };
+        var graphics = Gpu("Intel(R) Arc(TM) Graphics", @"PCI\VEN_8086&DEV_7D55&REV_08", "32.0.101.6078", "2024-09-13", "Intel Corporation");
+        return new Pc(
+            Machine("LG Electronics", "17Z90S"),
+            [
+                new(Dev("Intel(R) AI Boost", "ComputeAccelerator", @"PCI\VEN_8086&DEV_7D1D&REV_04", "32.0.100.3104", "2024-10-25", "Intel Corporation")) { Newer = FromIntel("32.0.100.5600", "2026-11-19", 95.9, "ComputeAccelerator", "Intel\u00ae NPU Driver") },
+                new(Dev("Intel(R) Wireless Bluetooth(R)", "Bluetooth", @"USB\VID_8087&PID_0033", "24.30.1.1", "2026-03-04", "Intel Corporation")) { Newer = FromIntel("24.90.0.3", "2026-12-08", 68.7, "Bluetooth", "Intel\u00ae Wireless Bluetooth\u00ae Drivers for Windows\u00ae 10 and Windows 11") },
+                new(Dev("Realtek(R) Audio", "MEDIA", @"HDAUDIO\FUNC_01&VEN_10EC&DEV_0298", "6.0.9629.1", "2024-01-16", "Realtek Semiconductor Corp.")) { Newer = New("6.0.9844.1", "2026-08-12", "Realtek Semiconductor Corp.", Catalog, 62.7) },
+                .. UpToDateRows().Take(2),
+                .. Plain(91),
+            ],
+            [
+                new(graphics, new GpuDriverOffer { Vendor = GpuVendor.Intel, Channel = GpuChannel.Whql, Title = "Intel\u00ae Arc\u2122 Graphics", Version = "32.0.101.9261", Date = Day("2026-12-11"), SizeBytes = 901_207_632, ReleaseNotesUrl = new Uri("https://www.intel.com/content/www/us/en/download/785597/934965/intel-arc-graphics-windows.html") }, GpuUpdateState.UpdateAvailable) { NewVersion = "32.0.101.9261" },
+            ])
+        {
+            Laptop = true,
         };
     }
 
