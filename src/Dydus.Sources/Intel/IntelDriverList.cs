@@ -165,7 +165,7 @@ public static class IntelDriverList
             using var document = JsonDocument.Parse(json.Span.StartsWith("\uFEFF"u8) ? json[3..] : json);
             foreach (var entry in document.RootElement.EnumerateArray())
             {
-                if (PackageOf(entry, windows) is { } package)
+                if (PackageOf(entry, windows, platform) is { } package)
                 {
                     packages.Add(package);
                 }
@@ -263,12 +263,12 @@ public static class IntelDriverList
             && part.EndsWith(end, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static IntelListing? PackageOf(JsonElement entry, string windows)
+    private static IntelListing? PackageOf(JsonElement entry, string windows, TargetPlatform platform)
     {
         if (Bool(entry, "IsBeta") != false
             || !entry.TryGetProperty("Id", out var number) || !number.TryGetInt64(out long id) || id <= 0
             || !DateTimeOffset.TryParse(Text(entry, "DisplayReleaseDate"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var released)
-            || FileFor(entry, windows) is not { } file)
+            || FileFor(entry, windows, platform) is not { } file)
         {
             return null;
         }
@@ -325,7 +325,7 @@ public static class IntelDriverList
 
     private sealed record ListedFile(Kind Kind, PackageDownload Download, long? Size, int MinOsBuild);
 
-    private static ListedFile? FileFor(JsonElement entry, string windows)
+    private static ListedFile? FileFor(JsonElement entry, string windows, TargetPlatform platform)
     {
         foreach (var file in Items(entry, "Files"))
         {
@@ -345,19 +345,22 @@ public static class IntelDriverList
                 // WHY not even that for the NPU: Intel replaced the file on 2026-12-22 and left the old hash in the list. The signature
                 // covers the whole file, so a damaged one is still refused.
                 long? size = file.TryGetProperty("Size", out var bytes) && bytes.TryGetInt64(out long s) && s > 0 ? s : null;
-                return new ListedFile(kind, new PackageDownload(url, name, null, kind == Kind.Npu ? null : Convert.FromHexString(hash)) { SignerOnly = true }, size, MinBuild(file, windows));
+                return new ListedFile(kind, new PackageDownload(url, name, null, kind == Kind.Npu ? null : Convert.FromHexString(hash)) { SignerOnly = true }, size, MinBuild(file, windows, platform));
             }
         }
 
         return null;
     }
 
-    /// <summary>The first build of the oldest release in the file's list, e.g. "windows-11-23h2-64".</summary>
-    private static int MinBuild(JsonElement file, string windows) => Items(file, "OperatingSystems")
+    /// <summary>
+    /// The first build of the oldest release in the file's list, e.g. "windows-11-23h2-64". A release this Windows has not reached
+    /// counts as the next build, so that the package is known and not offered.
+    /// </summary>
+    private static int MinBuild(JsonElement file, string windows, TargetPlatform platform) => Items(file, "OperatingSystems")
         .Select(os => os.ValueKind == JsonValueKind.String ? os.GetString()! : "")
         .Where(os => IsRelease(os, windows))
         .Select(os => os[windows.Length..^Bits64.Length])
-        .Min(release => CatalogProducts.FirstBuild(windows == Windows11, _codeNames.GetValueOrDefault(release, release)));
+        .Min(release => CatalogProducts.FirstBuild(windows == Windows11 ? 11 : 10, _codeNames.GetValueOrDefault(release, release), platform) ?? platform.Build + 1);
 
     private static IntelListedDriver? DriverOf(JsonElement component, string windows, ListedFile file)
     {

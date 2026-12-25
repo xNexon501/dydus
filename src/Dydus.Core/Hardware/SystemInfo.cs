@@ -19,6 +19,9 @@ public sealed record SystemInfo
     /// <summary>e.g. <c>24H2</c>.</summary>
     public string? OsDisplayVersion { get; init; }
 
+    /// <summary>As the registry has it. Says "Windows 10 Pro" on Windows 11 too, see <see cref="WindowsVersion.Number"/>.</summary>
+    public string? OsProductName { get; init; }
+
     /// <summary>e.g. <c>Professional</c>, <c>Core</c>.</summary>
     public string? OsEdition { get; init; }
 
@@ -44,7 +47,7 @@ public sealed record SystemInfo
     /// <summary>As stored by Windows, usually <c>MM/DD/YYYY</c>.</summary>
     public string? BiosReleaseDate { get; init; }
 
-    /// <summary>"Windows 11" or "Windows 10", from the build number.</summary>
+    /// <summary>"Windows 11", "Windows 10" or what a later one is called.</summary>
     [JsonIgnore]
-    public string OsName => WindowsVersion.NameFromBuild(OsBuild);
+    public string OsName => WindowsVersion.Name(OsBuild, OsProductName);
 }

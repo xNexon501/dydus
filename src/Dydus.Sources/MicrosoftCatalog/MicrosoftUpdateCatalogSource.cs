@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using Dydus.Core;
 using Dydus.Core.Drivers;
 using Dydus.Core.Hardware;
 using Dydus.Core.Inf;
@@ -56,6 +57,7 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
     private readonly ConcurrentDictionary<string, Task<SearchAnswer>> _searches = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<Guid, Task<CatalogUpdateDetails?>> _details = new();
     private readonly ConcurrentDictionary<Guid, DriverMetadata> _descriptions = new();
+    private readonly ConcurrentDictionary<string, byte> _unreadable = new(StringComparer.Ordinal);
 
     /// <param name="pace">What is known about the catalog being busy (<see cref="CatalogPace.Shared"/>); in memory when null.</param>
     /// <param name="log">Receives one line per request and per busy page (for --verbose).</param>
@@ -315,19 +317,41 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
     /// Rows for this Windows build with a known version, each update once, in the order in which they would win: the more
     /// specific ID, then the higher version. Extensions are left out, they are never a device's driver.
     /// </summary>
-    private static List<Row> Fitting(IEnumerable<(CatalogSearchRow Row, int Query)> rows, TargetPlatform platform) =>
+    /// <param name="forThisWindows">
+    /// Somebody else already said that these drivers are for this Windows, so the names of the products don't matter.
+    /// </param>
+    private List<Row> Fitting(IEnumerable<(CatalogSearchRow Row, int Query)> rows, TargetPlatform platform, bool forThisWindows = false) =>
     [
         .. rows
             .DistinctBy(r => r.Row.UpdateId)
-            .Where(r => !UpdateTitle.IsExtension(r.Row.Title))
-            .Select(r => (r.Row, r.Query, MinBuild: CatalogProducts.MinBuild(r.Row.Products), Version: VersionOf(r.Row.Version, r.Row.Title)))
-            .Where(r => r.MinBuild is { } build && build <= platform.Build && r.Version is not null)
-            .Select(r => new Row(r.Row, r.MinBuild, r.Version!.Value, r.Query))
+            .Where(r => !UpdateTitle.IsExtension(r.Row.Title) && (forThisWindows || IsKnownProduct(r.Row.Products)))
+            .Select(r => (r.Row, r.Query, MinBuild: CatalogProducts.MinBuild(r.Row.Products, platform), Version: VersionOf(r.Row.Version, r.Row.Title)))
+            .Where(r => (forThisWindows || (r.MinBuild is { } build && build <= platform.Build)) && r.Version is not null)
+            .Select(r => new Row(r.Row, r.MinBuild <= platform.Build ? r.MinBuild : null, r.Version!.Value, r.Query))
             .OrderBy(r => r.Query)
             .ThenByDescending(r => r.Version)
             .ThenByDescending(r => r.Data.LastUpdated)
             .ThenBy(r => r.Id),
     ];
+
+    /// <summary>
+    /// False for a client Windows named in a way this version can't read. WHY logged: the day Microsoft names its products
+    /// differently, the log of a user has to say so, or it looks as if there were no drivers.
+    /// </summary>
+    private bool IsKnownProduct(string products)
+    {
+        if (!CatalogProducts.IsUnreadable(products))
+        {
+            return true;
+        }
+
+        if (_unreadable.TryAdd(products, 0))
+        {
+            _log?.Invoke($"Drivers for \"{products}\" are left out: {ProductInfo.Name} can't tell which Windows that is.");
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// For a device with a driver when no search row is newer: the newest row for this Windows as a candidate made
@@ -392,7 +416,7 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
         }
 
         var answers = new List<SearchAnswer> { all };
-        foreach (string release in CatalogProducts.ReleaseWords(platform.Build))
+        foreach (string release in CatalogProducts.ReleaseWords(platform, await NewerReleaseAsync(platform, ct).ConfigureAwait(false)))
         {
             var published = await NarrowAsync(release).ConfigureAwait(false);
             answers.Add(published);
@@ -422,6 +446,30 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
         return new SearchAnswer(
             [.. answers.SelectMany(a => a.Rows).DistinctBy(r => r.UpdateId)],
             answers.Select(a => a.Error).OfType<SourceException>().OrderBy(e => e is CatalogRequestSkippedException).FirstOrDefault());
+    }
+
+    /// <summary>
+    /// The release of this Windows when it is newer than those DYDUŚ knows and somebody publishes drivers for it. WHY asked: a new
+    /// Windows has no drivers of its own for months, and a word that finds nothing would cost every common device a search. One
+    /// search answers it for all of them.
+    /// </summary>
+    private async Task<string?> NewerReleaseAsync(TargetPlatform platform, CancellationToken ct)
+    {
+        if (CatalogProducts.NewerRelease(platform) is not { } release)
+        {
+            return null;
+        }
+
+        try
+        {
+            var page = await PageAsync(CatalogProducts.DriversFor(release), byVersion: false, ct).ConfigureAwait(false);
+            return page.Rows.Any(r => CatalogProducts.MinBuild(r.Products, platform) is not null) ? release : null;
+        }
+        catch (SourceException ex)
+        {
+            _log?.Invoke($"Not known whether there are drivers for {release} yet: {ex.Message}");
+            return null;
+        }
     }
 
     /// <summary>The rows of a search: the newest by date, and by version too when the page can't show all of the newest date.</summary>
@@ -594,7 +642,10 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
             && (c.Architectures.Count == 0 || c.Architectures.Contains(platform.Architecture, StringComparer.OrdinalIgnoreCase));
 
         var found = await SearchAsync($"{hardwareId} {version}", cancellationToken).ConfigureAwait(false);
-        var rows = Fitting(found.Rows.Select(r => (r, 0)), platform).Where(r => r.Version == version).ToList();
+
+        // WHY for this Windows: Windows Update offers only what is for the PC it runs on. Without that, a driver for a Windows this
+        // version can't name would be reported as missing in the catalog.
+        var rows = Fitting(found.Rows.Select(r => (r, 0)), platform, forThisWindows: true).Where(r => r.Version == version).ToList();
         var error = await DescribeAsync(rows, cancellationToken).ConfigureAwait(false);
         if (rows.SelectMany(r => Described(r, platform)).FirstOrDefault(Fits) is { } described)
         {

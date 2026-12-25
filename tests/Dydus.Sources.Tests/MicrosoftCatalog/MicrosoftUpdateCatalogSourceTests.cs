@@ -100,7 +100,7 @@ public sealed partial class MicrosoftUpdateCatalogSourceTests : IDisposable
         Driver = version is null ? null : new InstalledDriver { Version = version, Date = new DateOnly(2020, 1, 1), InfPath = "oem1.inf", MatchingDeviceId = match },
     };
 
-    private static DriverOffer? Best(Device device, IEnumerable<DriverCandidate> candidates) => DriverRanker.Check(device, _win11, candidates).Best;
+    private static DriverOffer? Best(Device device, IEnumerable<DriverCandidate> candidates, TargetPlatform? platform = null) => DriverRanker.Check(device, platform ?? _win11, candidates).Best;
 
     [Fact]
     public async Task EveryIdOfTheDeviceIsSearched_NotOnlyTheFirstWithResults()
@@ -463,6 +463,50 @@ public sealed partial class MicrosoftUpdateCatalogSourceTests : IDisposable
 
         Assert.Equal(newest.ToString(), Best(device, await source.FindCandidatesAsync(device, _win11, Ct))?.Candidate.Id);
         Assert.Equal([Subsys, Subsys + " 25H2", Subsys + " 22H2", Subsys + " Vibranium"], Searches);
+    }
+
+    [Fact]
+    public async Task CutSearch_NewerWindows_WithDriversOfItsOwn_IsAskedForThemFirst()
+    {
+        const string products = "Windows 11 Client, version 31H2 and later, Servicing Drivers";
+        var future = _win11 with { Build = 31000, Release = "31H2" };
+        FullPage(Subsys);
+        FullPage(Subsys + " 25H2", total: 173);
+        Driver("31H2 Servicing Drivers", "9.0", [@"PCI\OTHER"], products: products);
+        var newest = Driver(Subsys + " 31H2", "2.0", [Subsys], date: "2031-10-24", products: products);
+        using var source = Source();
+        var device = Dev(match: Subsys);
+
+        Assert.Equal(newest.ToString(), Best(device, await source.FindCandidatesAsync(device, future, Ct), future)?.Candidate.Id);
+        Assert.Equal([Subsys, "31H2 Servicing Drivers", Subsys + " 31H2", Subsys + " 25H2"], Searches);
+    }
+
+    [Fact]
+    public async Task CutSearch_NewerWindows_WithoutDriversOfItsOwn_CostsOneSearchForAllDevices()
+    {
+        var future = _win11 with { Build = 31000, Release = "31H2" };
+        FullPage(Subsys);
+        FullPage(General);
+        FullPage(Subsys + " 25H2", total: 173);
+        FullPage(General + " 25H2", total: 173);
+        using var source = Source();
+
+        await source.FindCandidatesAsync(Dev(), future, Ct);
+
+        Assert.Equal([Subsys, General, "31H2 Servicing Drivers", Subsys + " 25H2", General + " 25H2"], Searches.OrderBy(s => s.Contains(' ', StringComparison.Ordinal)).ThenBy(s => !s.StartsWith("31H2", StringComparison.Ordinal)).ThenBy(s => !s.StartsWith(Subsys, StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task ProductNobodyCanRead_IsNotOffered_ButWindowsUpdatesDriverIsFound()
+    {
+        const string products = "Windows 13 Home, release 2033 and later, Drivers";
+        Driver(Subsys, "2.0.0.0", [Subsys], products: products);
+        var wanted = Driver($"{Subsys} 2.0.0.0", "2.0.0.0", [Subsys], products: products);
+        using var source = Source();
+        var device = Dev(match: Subsys);
+
+        Assert.Null(Best(device, await source.FindCandidatesAsync(device, _win11, Ct)));
+        Assert.Equal(wanted.ToString(), (await source.FindExactAsync(Subsys, new DriverVersion(2, 0, 0, 0), _win11, Ct))?.Id);
     }
 
     [Fact]

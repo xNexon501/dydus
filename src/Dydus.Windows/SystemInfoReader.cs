@@ -27,6 +27,7 @@ public static class SystemInfoReader
             OsBuild = os.Build,
             OsRevision = current?.GetValue("UBR") is int ubr ? ubr : null,
             OsDisplayVersion = Text(current, "DisplayVersion"),
+            OsProductName = Text(current, "ProductName"),
             OsEdition = Text(current, "EditionID"),
             Architecture = RuntimeInformation.OSArchitecture.ToString(),
             SystemManufacturer = Text(bios, "SystemManufacturer"),
