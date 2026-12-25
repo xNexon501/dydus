@@ -31,6 +31,7 @@
                         <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,4,0,0">
                             <TextBlock x:Name="RepositoryText" VerticalAlignment="Center" IsTextSelectionEnabled="True" />
                             <Button x:Uid="About_OpenLink" Click="OnOpenLinkClick" />
+                            <Button x:Uid="About_Libraries" Click="OnLibrariesClick" />
                         </StackPanel>
                         <!-- Only on a click: nothing is sent anywhere unless the user asks. -->
                         <Grid ColumnSpacing="12" Margin="0,8,0,0">

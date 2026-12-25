@@ -760,6 +760,12 @@
   <data name="About_License.Text" xml:space="preserve">
     <value>License: GNU GPL version 3.</value>
   </data>
+  <data name="About_Libraries.Content" xml:space="preserve">
+    <value>Libraries</value>
+  </data>
+  <data name="About_LibrariesTitle" xml:space="preserve">
+    <value>Libraries and their licenses</value>
+  </data>
   <data name="About_SystemHeader.Text" xml:space="preserve">
     <value>System information</value>
   </data>

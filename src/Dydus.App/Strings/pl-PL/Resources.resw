@@ -759,6 +759,12 @@
   <data name="About_License.Text" xml:space="preserve">
     <value>Licencja: GNU GPL w wersji 3.</value>
   </data>
+  <data name="About_Libraries.Content" xml:space="preserve">
+    <value>Biblioteki</value>
+  </data>
+  <data name="About_LibrariesTitle" xml:space="preserve">
+    <value>Biblioteki i ich licencje</value>
+  </data>
   <data name="About_SystemHeader.Text" xml:space="preserve">
     <value>Informacje o systemie</value>
   </data>

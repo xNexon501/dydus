@@ -7,6 +7,7 @@ using Dydus.Sources.AppUpdate;
 using Dydus.Windows;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 
 namespace Dydus.App;
 
@@ -71,6 +72,18 @@ public sealed partial class AboutPage : Page
             LoadingRing.IsActive = false;
             LoadingRing.Visibility = Visibility.Collapsed;
         }
+    }
+
+    private async void OnLibrariesClick(object sender, RoutedEventArgs e)
+    {
+        var text = new ScrollViewer
+        {
+            MaxHeight = 420,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollMode = ScrollMode.Auto,
+            Content = new TextBlock { Text = ProductInfo.ReadNotices(), IsTextSelectionEnabled = true, FontFamily = new FontFamily("Consolas"), FontSize = 12 },
+        };
+        await Dialogs.ShowAsync(Dialogs.Create(XamlRoot, Strings.Get("About_LibrariesTitle"), text, primary: null, secondary: null, close: Strings.Get("Dialog_Close")));
     }
 
     private static List<InfoRow> Rows(SystemReport report)

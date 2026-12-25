@@ -6,6 +6,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Inside the program and not next to it: the portable app and the command line are one file each. -->
+    <EmbeddedResource Include="../../THIRD-PARTY-NOTICES.txt" LogicalName="third-party-notices.txt" />
     <InternalsVisibleTo Include="Dydus.Core.Tests" />
   </ItemGroup>
 

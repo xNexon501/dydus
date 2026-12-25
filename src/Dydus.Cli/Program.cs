@@ -19,6 +19,7 @@ try
     return args switch
     {
         ["--version"] => PrintVersion(),
+        ["--licenses"] => PrintLicenses(),
         [] or ["--help"] or ["-h"] => PrintUsage(Console.Out, 0),
         ["scan", .. var rest] => Commands.Scan(rest),
         ["export-dump", .. var rest] => Commands.ExportDump(rest),
@@ -46,6 +47,12 @@ catch (Exception ex) when (ex is Win32Exception or PlatformNotSupportedException
 static int PrintVersion()
 {
     Console.WriteLine($"{ProductInfo.Name} {ProductInfo.Version}");
+    return 0;
+}
+
+static int PrintLicenses()
+{
+    Console.WriteLine(ProductInfo.ReadNotices());
     return 0;
 }
 
@@ -135,6 +142,8 @@ static int PrintUsage(TextWriter writer, int exitCode)
     writer.WriteLine("      Turn it off: removes the task, its notification registration and its files.");
     writer.WriteLine("      --uninstall (used by the uninstaller) also removes a task another account turned on.");
     writer.WriteLine("  dydus --version");
+    writer.WriteLine("  dydus --licenses");
+    writer.WriteLine("      The libraries DYDUŚ uses and their licenses.");
     writer.WriteLine();
     writer.WriteLine("Exit codes:");
     writer.WriteLine("  0     done, or nothing to do");

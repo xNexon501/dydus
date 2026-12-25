@@ -341,4 +341,4 @@ Bug reports and pull requests are welcome, see [CONTRIBUTING.md](.github/CONTRIB
 
 ## License
 
-[GPL-3.0-or-later](LICENSE).
+[GPL-3.0-or-later](LICENSE). The libraries DYDUŚ uses and their licenses: [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).

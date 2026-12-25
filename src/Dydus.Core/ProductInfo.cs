@@ -26,6 +26,13 @@ public static class ProductInfo
     /// </summary>
     public static string Version { get; } = ReadVersion();
 
+    /// <summary>The libraries DYDUŚ uses and their licenses (THIRD-PARTY-NOTICES.txt of the repository).</summary>
+    public static string ReadNotices()
+    {
+        using var reader = new StreamReader(typeof(ProductInfo).Assembly.GetManifestResourceStream("third-party-notices.txt")!);
+        return reader.ReadToEnd();
+    }
+
     private static string ReadVersion()
     {
         var informational = typeof(ProductInfo).Assembly
