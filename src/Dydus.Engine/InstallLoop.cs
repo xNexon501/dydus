@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Dydus.Core;
 using Dydus.Core.Backup;
 using Dydus.Core.DriverPackages;
 using Dydus.Core.Drivers;
@@ -63,7 +64,7 @@ internal sealed class InstallLoop : IAsyncDisposable
     }
 
     /// <summary>What checking a package for <paramref name="Device"/> said: a package, why it is no update, or why it can't be used.</summary>
-    private sealed record Checked(Updater.Fetched? Fetched, Device Device, VerifiedPackage? Package, string? NotAnUpdate, string? Error);
+    private sealed record Checked(Updater.Fetched? Fetched, Device Device, VerifiedPackage? Package, string? NotAnUpdate, string? Error, bool Unusable = false);
 
     private readonly Updater.InstallCalls _calls;
     private readonly Task<RestorePointStep> _restore;
@@ -401,8 +402,9 @@ internal sealed class InstallLoop : IAsyncDisposable
         Record(slot.Index, entry);
     }
 
-    private void Fail(Slot slot, string message, Updater.Fetched? fetched = null) =>
-        Record(slot, Updater.Entry(_history, slot.Item.Device, fetched?.Offer ?? slot.Item.Best!, fetched?.Source ?? slot.Item.Best!.Candidate.Source, null, InstallResult.Failed, message, _point, addon: slot.Item.AddonNames));
+    /// <param name="unusable">A maker's package failed a check (<see cref="HistoryEntry.UnusableIn"/>).</param>
+    private void Fail(Slot slot, string message, Updater.Fetched? fetched = null, bool unusable = false) =>
+        Record(slot, Updater.Entry(_history, slot.Item.Device, fetched?.Offer ?? slot.Item.Best!, fetched?.Source ?? slot.Item.Best!.Candidate.Source, null, InstallResult.Failed, message, _point, addon: slot.Item.AddonNames) with { UnusableIn = unusable ? ProductInfo.Version : null });
 
     private async Task<UpdateOutcome?> InstallAsync(CardSlot card)
     {
@@ -502,7 +504,7 @@ internal sealed class InstallLoop : IAsyncDisposable
         catch (Exception ex) when (ex is not OperationCanceledException || !_background.IsCancellationRequested)
         {
             // WHY every exception: one bad package must not end the run halfway; it gets its own entry and the rest go on.
-            return new Checked(fetched, device, null, null, ex.Message);
+            return new Checked(fetched, device, null, null, ex.Message, Unusable: ex is PackageVerificationException && fetched.Offer.Candidate.Download is not null);
         }
     }
 
@@ -596,7 +598,7 @@ internal sealed class InstallLoop : IAsyncDisposable
 
         if (ready.Error is { } error)
         {
-            Fail(slot, error, ready.Fetched);
+            Fail(slot, error, ready.Fetched, ready.Unusable);
             return null;
         }
 

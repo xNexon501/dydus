@@ -21,6 +21,12 @@ public sealed record DriverCandidate
 
     public required DateOnly Date { get; init; }
 
+    /// <summary>
+    /// <see cref="Date"/> is the day the package was published, because the source names no date of the driver itself. It is always
+    /// later than the driver's, so it says nothing when two sources have the same version.
+    /// </summary>
+    public bool DateIsRelease { get; init; }
+
     public string? Provider { get; init; }
 
     public string? Manufacturer { get; init; }

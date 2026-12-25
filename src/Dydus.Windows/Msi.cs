@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.Versioning;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.System.ApplicationInstallationAndServicing;
@@ -15,12 +16,23 @@ namespace Dydus.Windows;
 /// </param>
 public sealed record MsiProduct(string Code, string? Version, bool ForUser);
 
+/// <summary>A file of an MSI package.</summary>
+/// <param name="Key">Its name in the package's cabinet.</param>
+/// <param name="Path">Its path below the installation folder.</param>
+public sealed record MsiFile(string Key, string Path);
+
 /// <summary>Reads MSI packages and what Windows Installer has installed. Nothing here changes anything.</summary>
 public static unsafe class Msi
 {
     private const int MaxProducts = 100;
     private const int MaxProperties = 1000;
     private const int MaxValueChars = 64 * 1024;
+
+    /// <summary>WHY this many: Intel's Bluetooth package has 33. It also bounds folders, components and streams.</summary>
+    private const int MaxFiles = 10_000;
+
+    /// <summary>Of folders in folders. Also ends a table whose folders are each other's parents.</summary>
+    private const int MaxDepth = 32;
 
     /// <summary>A product code with its braces, and the null character after it.</summary>
     private const int CodeBuffer = 39;
@@ -35,8 +47,150 @@ public static unsafe class Msi
             throw new PlatformNotSupportedException("DYDUŚ needs Windows 10 or newer.");
         }
 
-        var properties = new Dictionary<string, string>(StringComparer.Ordinal);
+        return Rows(path, "SELECT `Property`, `Value` FROM `Property`", 2, MaxProperties).ToDictionary(r => r[0], r => r[1], StringComparer.Ordinal);
+    }
 
+    /// <summary>
+    /// The files a package would install, with the path each one gets below the installation folder. Run it only on a package whose signature was
+    /// checked. The paths are what the package says: check them before writing anything there.
+    /// </summary>
+    /// <exception cref="Win32Exception">Not an MSI package, or it can't be read.</exception>
+    /// <exception cref="InvalidDataException">Its tables contradict each other.</exception>
+    public static IReadOnlyList<MsiFile> ReadFiles(string path)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10))
+        {
+            throw new PlatformNotSupportedException("DYDUŚ needs Windows 10 or newer.");
+        }
+
+        // WHY no duplicates to think of: the first column is each table's key, and Windows Installer keeps keys unique.
+        var folders = Rows(path, "SELECT `Directory`, `Directory_Parent`, `DefaultDir` FROM `Directory`", 3, MaxFiles)
+            .ToDictionary(r => r[0], r => (Parent: r[1], Name: r[2]), StringComparer.Ordinal);
+        var components = Rows(path, "SELECT `Component`, `Directory_` FROM `Component`", 2, MaxFiles).ToDictionary(r => r[0], r => r[1], StringComparer.Ordinal);
+        return [.. Rows(path, "SELECT `File`, `Component_`, `FileName` FROM `File`", 3, MaxFiles)
+            .Select(r => new MsiFile(r[0], Folder(r[1]) is { Length: > 0 } folder ? $@"{folder}\{LongName(r[2])}" : LongName(r[2])))];
+
+        string Folder(string component)
+        {
+            var parts = new Stack<string>();
+            string? at = components.GetValueOrDefault(component);
+
+            // The root folder is its own parent or has none; its name only says "SourceDir".
+            for (int depth = 0; at is not null && folders.TryGetValue(at, out var folder); depth++)
+            {
+                if (folder.Parent.Length == 0 || folder.Parent == at)
+                {
+                    return string.Join('\\', parts);
+                }
+
+                if (depth > MaxDepth)
+                {
+                    break;
+                }
+
+                // "target:source", and "." for "the same folder as the parent".
+                if (LongName(folder.Name.Split(':')[0]) is var name and not ".")
+                {
+                    parts.Push(name);
+                }
+
+                at = folder.Parent;
+            }
+
+            throw new InvalidDataException($"The package names no folder for {component}.");
+        }
+
+        // "SHORT~1.INF|long name.inf"
+        static string LongName(string name) => name[(name.IndexOf('|', StringComparison.Ordinal) + 1)..];
+    }
+
+    /// <summary>
+    /// Writes the one cabinet a package carries inside itself to <paramref name="target"/>, a new file. The files in it are named by <see cref="MsiFile.Key"/>.
+    /// </summary>
+    /// <exception cref="Win32Exception">Not an MSI package, or it can't be read.</exception>
+    /// <exception cref="InvalidDataException">It has none, more than one, or a larger one than <paramref name="maxBytes"/>.</exception>
+    /// <exception cref="IOException">Writing failed.</exception>
+    public static void SaveCabinet(string path, string target, long maxBytes)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10))
+        {
+            throw new PlatformNotSupportedException("DYDUŚ needs Windows 10 or newer.");
+        }
+
+        // A name after "#" is one of the package's own streams.
+        if (Rows(path, "SELECT `Cabinet` FROM `Media`", 1, MaxProperties) is not [[['#', .. var name]]])
+        {
+            throw new InvalidDataException("The package does not carry exactly one cabinet inside itself.");
+        }
+
+        if (!SaveStream(path, name, target, maxBytes))
+        {
+            throw new InvalidDataException($"The package names the cabinet {name}, which it does not have.");
+        }
+    }
+
+    /// <returns>Whether the package has a stream of this name.</returns>
+    [SupportedOSPlatform("windows10.0")]
+    private static bool SaveStream(string path, string name, string target, long maxBytes)
+    {
+        bool found = false;
+        Read(path, "SELECT `Name`, `Data` FROM `_Streams`", MaxFiles, record =>
+        {
+            if (!found && Text(record, 1) == name)
+            {
+                found = true;
+                SaveStream(record, 2, target, maxBytes);
+            }
+        });
+        return found;
+    }
+
+    [SupportedOSPlatform("windows10.0")]
+    private static void SaveStream(MSIHANDLE record, uint field, string target, long maxBytes)
+    {
+        using var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        byte[] buffer = new byte[1 << 20];
+        long total = 0;
+        while (true)
+        {
+            uint count = (uint)buffer.Length;
+            fixed (byte* start = buffer)
+            {
+                Check(PInvoke.MsiRecordReadStream(record, field, new PSTR(start), &count));
+            }
+
+            if (count == 0)
+            {
+                return;
+            }
+
+            if ((total += count) > maxBytes)
+            {
+                throw new InvalidDataException($"The package's cabinet is larger than {maxBytes} bytes.");
+            }
+
+            output.Write(buffer, 0, (int)count);
+        }
+    }
+
+    /// <summary>Every row of a query, as text.</summary>
+    [SupportedOSPlatform("windows10.0")]
+    private static List<string[]> Rows(string path, string query, int fields, int maxRows)
+    {
+        var rows = new List<string[]>();
+        Read(path, query, maxRows, record => rows.Add([.. Enumerable.Range(1, fields).Select(f => Text(record, (uint)f))]));
+        return rows;
+    }
+
+    /// <summary>
+    /// Hands every row of a query to <paramref name="row"/>. The package is opened for reading only. More rows than
+    /// <paramref name="maxRows"/> count as a package that can't be read.
+    /// </summary>
+    [SupportedOSPlatform("windows10.0")]
+    private static void Read(string path, string query, int maxRows, Action<MSIHANDLE> row)
+    {
         // A null mode is MSIDBOPEN_READONLY.
         MSIHANDLE database = default;
         fixed (char* file = path)
@@ -47,15 +201,15 @@ public static unsafe class Msi
         try
         {
             MSIHANDLE view = default;
-            fixed (char* query = "SELECT `Property`, `Value` FROM `Property`")
+            fixed (char* text = query)
             {
-                Check(PInvoke.MsiDatabaseOpenView(database, query, &view));
+                Check(PInvoke.MsiDatabaseOpenView(database, text, &view));
             }
 
             try
             {
                 Check(PInvoke.MsiViewExecute(view, default));
-                while (properties.Count < MaxProperties)
+                for (int rows = 0; ; rows++)
                 {
                     MSIHANDLE record = default;
                     uint fetched = PInvoke.MsiViewFetch(view, &record);
@@ -67,7 +221,12 @@ public static unsafe class Msi
                     Check(fetched);
                     try
                     {
-                        properties[Text(record, 1)] = Text(record, 2);
+                        if (rows >= maxRows)
+                        {
+                            throw new Win32Exception((int)WIN32_ERROR.ERROR_INSTALL_PACKAGE_INVALID);
+                        }
+
+                        row(record);
                     }
                     finally
                     {
@@ -84,8 +243,6 @@ public static unsafe class Msi
         {
             _ = PInvoke.MsiCloseHandle(database);
         }
-
-        return properties;
     }
 
     /// <summary>
@@ -132,7 +289,7 @@ public static unsafe class Msi
     }
 
     /// <summary>Windows' own copy of a package that is installed for the whole PC; null when it is not, or the copy is gone.</summary>
-    [System.Runtime.Versioning.SupportedOSPlatform("windows10.0")]
+    [SupportedOSPlatform("windows10.0")]
     private static string? MachinePackage(string productCode)
     {
         Span<char> buffer = new char[1024];
@@ -159,7 +316,7 @@ public static unsafe class Msi
     }
 
     /// <summary>WHY every answer but "unknown product" counts as there: it only makes the caller more careful.</summary>
-    [System.Runtime.Versioning.SupportedOSPlatform("windows10.0")]
+    [SupportedOSPlatform("windows10.0")]
     private static bool IsIn(string productCode, MSIINSTALLCONTEXT context)
     {
         fixed (char* code = productCode)
@@ -169,7 +326,7 @@ public static unsafe class Msi
         }
     }
 
-    [System.Runtime.Versioning.SupportedOSPlatform("windows10.0")]
+    [SupportedOSPlatform("windows10.0")]
     private static string Text(MSIHANDLE record, uint field)
     {
         Span<char> buffer = new char[256];

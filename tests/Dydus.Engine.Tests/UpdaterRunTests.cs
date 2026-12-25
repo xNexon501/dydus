@@ -742,6 +742,27 @@ public sealed class UpdaterRunTests : IDisposable
         Assert.Equal(InstallResult.Failed, outcome.Entries[0].Result);
         Assert.Equal("not signed by Microsoft", outcome.Entries[0].Message);
         Assert.Equal(2, outcome.Entries.Count);
+        Assert.Null(outcome.Entries[0].UnusableIn);
+    }
+
+    /// <summary>Only a check that failed is marked: a full disk or a missing device says nothing about the package.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AMakersPackageThatFailsACheck_IsMarked(bool checkFailed)
+    {
+        var item = Item(Device(1));
+        var candidate = item.Best!.Candidate with { Source = "Intel", Download = new PackageDownload(new Uri("https://downloads.example.com/p.exe"), "p.exe", null, null) };
+        item = item with { Best = item.Best with { Candidate = candidate } };
+        var windows = new FakeWindows(item.Device)
+        {
+            PrepareAnswer = _ => throw (checkFailed ? new PackageVerificationException("another container") : new IOException("disk full")),
+        };
+
+        var entry = Assert.Single((await Run([item], Downloads(Task.FromResult(Fetched(item))), windows)).Entries);
+
+        Assert.Equal(InstallResult.Failed, entry.Result);
+        Assert.Equal(checkFailed ? Dydus.Core.ProductInfo.Version : null, entry.UnusableIn);
     }
 
     [Fact]

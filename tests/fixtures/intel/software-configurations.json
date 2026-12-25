@@ -1,0 +1,903 @@
+[
+ {
+  "Id": 774201,
+  "Version": "22.200.0",
+  "DisplayReleaseDate": "2023-03-22T00:00:00Z",
+  "Name": "Intel® Wireless Bluetooth® Drivers for Intel® Dual Band Wireless-AC 8260 and Intel® Dual Band Wireless-AC 8265",
+  "Url": "https://www.intel.com/content/www/us/en/download/774186/774201/intel-wireless-bluetooth-drivers-for-intel-dual-band-wireless-ac-8260-and-intel-dual-band-wireless-ac-8265.html",
+  "IntelSystemOnly": false,
+  "ForceReboot": false,
+  "InstallOptions": "",
+  "GroupId": "774186",
+  "AllowSilentInstallation": false,
+  "AllowAutomaticInstallation": false,
+  "IsCritical": false,
+  "IsBeta": false,
+  "BoardNumbers": [],
+  "ModelNumbers": [],
+  "Files": [
+   {
+    "Url": "https://downloadmirror.intel.com/774201/BT-22.200.0-64UWD-Win10-Win11.exe",
+    "Hash": "e642b103562006c15d5ffac2157ff8728f7ac403",
+    "Size": 51634016,
+    "OperatingSystems": [
+     "windows-10-19h1-64",
+     "windows-10-19h2-64",
+     "windows-10-20h1-64",
+     "windows-10-20h2-64",
+     "windows-10-21h1-64",
+     "windows-10-21h2-64",
+     "windows-10-22h2-64",
+     "windows-10-rs1-64",
+     "windows-10-rs2-64",
+     "windows-10-rs3-64",
+     "windows-10-rs4-64",
+     "windows-10-rs5-64",
+     "windows-10-th1-64",
+     "windows-10-th2-64",
+     "windows-11-21h2-64",
+     "windows-11-22h2-64",
+     "windows-11-23h2-64",
+     "windows-11-24h2-64",
+     "windows-11-25h2-64",
+     "windows-11-26h2-64"
+    ]
+   }
+  ],
+  "Components": [
+   {
+    "Category": "Bluetooth",
+    "Version": "22.200.0.2",
+    "VersionDisplayMask": null,
+    "VersionComparisonMask": null,
+    "RevisionDate": "1970-01-01T00:00:00Z",
+    "DetectionType": "Default",
+    "DetectionValues": [
+     "VID_8087&PID_0A2B"
+    ],
+    "DchDriver": false,
+    "OperatingSystemOverrides": [
+     "windows-10-19h1-64",
+     "windows-10-19h2-64",
+     "windows-10-20h1-64",
+     "windows-10-20h2-64",
+     "windows-10-21h1-64",
+     "windows-10-21h2-64",
+     "windows-10-22h2-64",
+     "windows-10-rs1-64",
+     "windows-10-rs2-64",
+     "windows-10-rs3-64",
+     "windows-10-rs4-64",
+     "windows-10-rs5-64",
+     "windows-10-th1-64",
+     "windows-10-th2-64",
+     "windows-11-21h2-64",
+     "windows-11-22h2-64",
+     "windows-11-23h2-64",
+     "windows-11-24h2-64",
+     "windows-11-25h2-64",
+     "windows-11-26h2-64"
+    ]
+   }
+  ]
+ },
+ {
+  "Id": 823060,
+  "Version": "23.40.0",
+  "DisplayReleaseDate": "2024-05-16T00:00:00Z",
+  "Name": "Intel® Wireless Wi-Fi Drivers for Wireless-AC 7265 (Rev. D), 3168 and 3165",
+  "Url": "https://www.intel.com/content/www/us/en/download/823059/823060/intel-wireless-wi-fi-drivers-for-wireless-ac-7265-rev-d-3168-and-3165.html",
+  "IntelSystemOnly": false,
+  "ForceReboot": false,
+  "InstallOptions": "",
+  "GroupId": "823059",
+  "AllowSilentInstallation": false,
+  "AllowAutomaticInstallation": false,
+  "IsCritical": false,
+  "IsBeta": false,
+  "BoardNumbers": [],
+  "ModelNumbers": [],
+  "Files": [
+   {
+    "Url": "https://downloadmirror.intel.com/823060/WiFi-23.40.0-Driver64-Win10-Win11.exe",
+    "Hash": "e7e1453b94db40a00b5ba3a94d57656e8143e22b",
+    "Size": 41925976,
+    "OperatingSystems": [
+     "windows-10-19h1-64",
+     "windows-10-19h2-64",
+     "windows-10-20h1-64",
+     "windows-10-20h2-64",
+     "windows-10-21h1-64",
+     "windows-10-21h2-64",
+     "windows-10-22h2-64",
+     "windows-10-rs1-64",
+     "windows-10-rs2-64",
+     "windows-10-rs3-64",
+     "windows-10-rs4-64",
+     "windows-10-rs5-64",
+     "windows-10-th1-64",
+     "windows-10-th2-64",
+     "windows-11-21h2-64",
+     "windows-11-22h2-64",
+     "windows-11-23h2-64",
+     "windows-11-24h2-64",
+     "windows-11-25h2-64",
+     "windows-11-26h2-64"
+    ]
+   },
+   {
+    "Url": "https://downloadmirror.intel.com/823060/WiFi-22.160.0-Driver32-Win10.exe",
+    "Hash": "fc4612f495bedf96dd323bf704272580b1dce5dd",
+    "Size": 8923760,
+    "OperatingSystems": [
+     "windows-10-19h1-32",
+     "windows-10-19h2-32",
+     "windows-10-20h1-32",
+     "windows-10-20h2-32",
+     "windows-10-21h1-32",
+     "windows-10-21h2-32",
+     "windows-10-22h2-32",
+     "windows-10-rs1-32",
+     "windows-10-rs2-32",
+     "windows-10-rs3-32",
+     "windows-10-rs4-32",
+     "windows-10-rs5-32",
+     "windows-10-th1-32",
+     "windows-10-th2-32"
+    ]
+   }
+  ],
+  "Components": [
+   {
+    "Category": "Wireless",
+    "Version": "19.51.50.2",
+    "VersionDisplayMask": null,
+    "VersionComparisonMask": null,
+    "RevisionDate": "1970-01-01T00:00:00Z",
+    "DetectionType": "Default",
+    "DetectionValues": [
+     "VEN_8086&DEV_095A&SUBSYS_*&REV_59",
+     "VEN_8086&DEV_095A&SUBSYS_*&REV_61",
+     "VEN_8086&DEV_095A&SUBSYS_*&REV_69",
+     "VEN_8086&DEV_095A&SUBSYS_*&REV_71",
+     "VEN_8086&DEV_095A&SUBSYS_*&REV_79",
+     "VEN_8086&DEV_095A&SUBSYS_*&REV_B9",
+     "VEN_8086&DEV_095B&SUBSYS_*&REV_59",
+     "VEN_8086&DEV_095B&SUBSYS_*&REV_61",
+     "VEN_8086&DEV_095B&SUBSYS_*&REV_99",
+     "VEN_8086&DEV_24FB",
+     "VEN_8086&DEV_3165",
+     "VEN_8086&DEV_3166"
+    ],
+    "DchDriver": false,
+    "OperatingSystemOverrides": [
+     "windows-10-19h1-64",
+     "windows-10-19h2-64",
+     "windows-10-20h1-64",
+     "windows-10-20h2-64",
+     "windows-10-21h1-64",
+     "windows-10-21h2-64",
+     "windows-10-22h2-64",
+     "windows-10-rs1-64",
+     "windows-10-rs2-64",
+     "windows-10-rs3-64",
+     "windows-10-rs4-64",
+     "windows-10-rs5-64",
+     "windows-10-th1-64",
+     "windows-10-th2-64",
+     "windows-11-21h2-64",
+     "windows-11-22h2-64",
+     "windows-11-23h2-64",
+     "windows-11-24h2-64",
+     "windows-11-25h2-64",
+     "windows-11-26h2-64"
+    ]
+   },
+   {
+    "Category": "Wireless",
+    "Version": "19.51.40.1",
+    "VersionDisplayMask": null,
+    "VersionComparisonMask": null,
+    "RevisionDate": "1970-01-01T00:00:00Z",
+    "DetectionType": "Default",
+    "DetectionValues": [
+     "VEN_8086&DEV_095A&SUBSYS_*&REV_59",
+     "VEN_8086&DEV_095A&SUBSYS_*&REV_61",
+     "VEN_8086&DEV_095A&SUBSYS_*&REV_69",
+     "VEN_8086&DEV_095A&SUBSYS_*&REV_71",
+     "VEN_8086&DEV_095A&SUBSYS_*&REV_79",
+     "VEN_8086&DEV_095A&SUBSYS_*&REV_B9",
+     "VEN_8086&DEV_095B&SUBSYS_*&REV_59",
+     "VEN_8086&DEV_095B&SUBSYS_*&REV_61",
+     "VEN_8086&DEV_095B&SUBSYS_*&REV_99",
+     "VEN_8086&DEV_24FB",
+     "VEN_8086&DEV_3165",
+     "VEN_8086&DEV_3166"
+    ],
+    "DchDriver": false,
+    "OperatingSystemOverrides": [
+     "windows-10-19h1-32",
+     "windows-10-19h2-32",
+     "windows-10-20h1-32",
+     "windows-10-20h2-32",
+     "windows-10-21h1-32",
+     "windows-10-21h2-32",
+     "windows-10-22h2-32",
+     "windows-10-rs1-32",
+     "windows-10-rs2-32",
+     "windows-10-rs3-32",
+     "windows-10-rs4-32",
+     "windows-10-rs5-32",
+     "windows-10-th1-32",
+     "windows-10-th2-32"
+    ]
+   }
+  ]
+ },
+ {
+  "Id": 929187,
+  "Version": "31.0.101.2145",
+  "DisplayReleaseDate": "2026-09-22T00:00:00Z",
+  "Name": "Intel® 7th-10th Gen Processor Graphics - Windows*",
+  "Url": "https://www.intel.com/content/www/us/en/download/776137/929187/intel-7th-10th-gen-processor-graphics-windows.html",
+  "IntelSystemOnly": false,
+  "ForceReboot": false,
+  "InstallOptions": "--nouninstall",
+  "GroupId": "776137",
+  "AllowSilentInstallation": false,
+  "AllowAutomaticInstallation": false,
+  "IsCritical": false,
+  "IsBeta": false,
+  "BoardNumbers": [],
+  "ModelNumbers": [],
+  "Files": [
+   {
+    "Url": "https://downloadmirror.intel.com/929187/gfx_win_101.2145.exe",
+    "Hash": "b55260ca254157e24abaf07bf9217064bccd40cb",
+    "Size": 291630960,
+    "OperatingSystems": [
+     "windows-10-19h1-32",
+     "windows-10-19h1-64",
+     "windows-10-19h2-32",
+     "windows-10-19h2-64",
+     "windows-10-20h1-32",
+     "windows-10-20h1-64",
+     "windows-10-20h2-32",
+     "windows-10-20h2-64",
+     "windows-10-21h1-32",
+     "windows-10-21h1-64",
+     "windows-10-21h2-32",
+     "windows-10-21h2-64",
+     "windows-10-22h2-32",
+     "windows-10-22h2-64",
+     "windows-10-rs5-32",
+     "windows-10-rs5-64",
+     "windows-11-21h2-64",
+     "windows-11-22h2-64",
+     "windows-11-23h2-64",
+     "windows-11-24h2-64",
+     "windows-11-25h2-64",
+     "windows-11-26h2-64"
+    ]
+   }
+  ],
+  "Components": [
+   {
+    "Category": "Graphics",
+    "Version": "31.0.101.2145",
+    "VersionDisplayMask": null,
+    "VersionComparisonMask": null,
+    "RevisionDate": "1970-01-01T00:00:00Z",
+    "DetectionType": "Default",
+    "DetectionValues": [
+     "VEN_8086&DEV_3184",
+     "VEN_8086&DEV_3185",
+     "VEN_8086&DEV_3E90",
+     "VEN_8086&DEV_3E91",
+     "VEN_8086&DEV_3E92",
+     "VEN_8086&DEV_3E93",
+     "VEN_8086&DEV_3E94",
+     "VEN_8086&DEV_3E96",
+     "VEN_8086&DEV_3E98",
+     "VEN_8086&DEV_3E99",
+     "VEN_8086&DEV_3E9A",
+     "VEN_8086&DEV_3E9B"
+    ],
+    "DchDriver": true,
+    "OperatingSystemOverrides": []
+   }
+  ]
+ },
+ {
+  "Id": 930340,
+  "Version": "50.26.917.261",
+  "DisplayReleaseDate": "2026-10-21T07:00:00Z",
+  "Name": "Intel® Connectivity Performance Suite (ICPS) for Intel® Wireless Products, and Intel® Connectivity Manager (ICM)",
+  "Url": "https://www.intel.com/content/www/us/en/download/738623/930340/intel-connectivity-performance-suite-icps-for-intel-wireless-products-and-intel-connectivity-manager-icm.html",
+  "IntelSystemOnly": false,
+  "ForceReboot": false,
+  "InstallOptions": "",
+  "GroupId": "738623",
+  "AllowSilentInstallation": false,
+  "AllowAutomaticInstallation": false,
+  "IsCritical": false,
+  "IsBeta": false,
+  "BoardNumbers": [],
+  "ModelNumbers": [],
+  "Files": [
+   {
+    "Url": "https://downloadmirror.intel.com/930340/IntelConnectivityPerformanceSuite-50.26.917.261.exe",
+    "Hash": "2fb2ecc49818bebbc3a3db4c208490708d9ae7fb",
+    "Size": 22355320,
+    "OperatingSystems": [
+     "windows-11-21h2-64",
+     "windows-11-22h2-64",
+     "windows-11-23h2-64",
+     "windows-11-24h2-64",
+     "windows-11-25h2-64",
+     "windows-11-26h2-64"
+    ]
+   }
+  ],
+  "Components": [
+   {
+    "Category": "Wireless",
+    "Version": "50.26.917.261",
+    "VersionDisplayMask": null,
+    "VersionComparisonMask": null,
+    "RevisionDate": "1970-01-01T00:00:00Z",
+    "DetectionType": "Default",
+    "DetectionValues": [
+     "{1392777D-8FD5-4F17-B1BD-A03F96DBFF19}\\INTEL_ICPS",
+     "{405666A0-3B5C-47F3-9BEE-885778D56E61}\\INTEL_ICPS",
+     "{D9B17877-8CA0-4FAD-94CA-00B16E47A53F}\\ICPS",
+     "{D9B17877-8CA0-4FAD-94CA-00B16E47A53F}\\ICPS_Dell",
+     "VID_8086&PID_ICPS&SID_0001",
+     "VID_8086&PID_ICPS&SID_0002",
+     "VID_8086&PID_ICPS&SID_1001",
+     "VID_8086&PID_ICPS&SID_1002"
+    ],
+    "DchDriver": false,
+    "OperatingSystemOverrides": [
+     "windows-11-21h2-64",
+     "windows-11-22h2-64",
+     "windows-11-23h2-64",
+     "windows-11-24h2-64",
+     "windows-11-25h2-64",
+     "windows-11-26h2-64"
+    ]
+   }
+  ]
+ },
+ {
+  "Id": 931390,
+  "Version": "31.3",
+  "DisplayReleaseDate": "2026-10-16T00:00:00Z",
+  "Name": "Intel® Network Adapter Driver for Microsoft Windows 11*",
+  "Url": "https://www.intel.com/content/www/us/en/download/727998/931390/intel-network-adapter-driver-for-microsoft-windows-11.html",
+  "IntelSystemOnly": false,
+  "ForceReboot": false,
+  "InstallOptions": "",
+  "GroupId": "727998",
+  "AllowSilentInstallation": false,
+  "AllowAutomaticInstallation": false,
+  "IsCritical": false,
+  "IsBeta": false,
+  "BoardNumbers": [],
+  "ModelNumbers": [],
+  "Files": [
+   {
+    "Url": "https://downloadmirror.intel.com/931390/Wired_driver_31.3_x64.zip",
+    "Hash": "08657635f1bdf027e4c9dd242e115a1a85d0ba68",
+    "Size": 40693420,
+    "OperatingSystems": [
+     "windows-11-21h2-64",
+     "windows-11-22h2-64",
+     "windows-11-23h2-64",
+     "windows-11-24h2-64",
+     "windows-11-25h2-64",
+     "windows-11-26h2-64"
+    ]
+   }
+  ],
+  "Components": [
+   {
+    "Category": "LAN",
+    "Version": "12.18.9.10",
+    "VersionDisplayMask": null,
+    "VersionComparisonMask": null,
+    "RevisionDate": "2019-07-25T00:00:00Z",
+    "DetectionType": "Default",
+    "DetectionValues": [
+     "VEN_8086&DEV_0D4C",
+     "VEN_8086&DEV_0D4C&SUBSYS_00008086",
+     "VEN_8086&DEV_0D4E",
+     "VEN_8086&DEV_0D4E&SUBSYS_00008086",
+     "VEN_8086&DEV_0D53",
+     "VEN_8086&DEV_0D53&SUBSYS_00008086",
+     "VEN_8086&DEV_153A",
+     "VEN_8086&DEV_153A&SUBSYS_00008086",
+     "VEN_8086&DEV_155A",
+     "VEN_8086&DEV_155A&SUBSYS_00008086",
+     "VEN_8086&DEV_156F",
+     "VEN_8086&DEV_156F&SUBSYS_00008086"
+    ],
+    "DchDriver": false,
+    "OperatingSystemOverrides": [
+     "windows-10-19h1-64",
+     "windows-10-19h2-64",
+     "windows-10-20h1-64",
+     "windows-10-20h2-64",
+     "windows-10-21h1-64",
+     "windows-10-21h2-64",
+     "windows-10-22h2-64",
+     "windows-10-rs1-64",
+     "windows-10-rs2-64",
+     "windows-10-rs3-64",
+     "windows-10-rs4-64",
+     "windows-10-rs5-64",
+     "windows-10-th1-64",
+     "windows-10-th2-64",
+     "windows-11-21h2-64",
+     "windows-11-22h2-64",
+     "windows-11-23h2-64",
+     "windows-11-24h2-64"
+    ]
+   },
+   {
+    "Category": "LAN",
+    "Version": "12.19.2.68",
+    "VersionDisplayMask": null,
+    "VersionComparisonMask": null,
+    "RevisionDate": "2026-02-09T00:00:00Z",
+    "DetectionType": "Default",
+    "DetectionValues": [
+     "VEN_8086&DEV_0D4C",
+     "VEN_8086&DEV_0D4C&SUBSYS_00008086",
+     "VEN_8086&DEV_0D4E",
+     "VEN_8086&DEV_0D4E&SUBSYS_00008086",
+     "VEN_8086&DEV_0D53",
+     "VEN_8086&DEV_0D53&SUBSYS_00008086",
+     "VEN_8086&DEV_0DC5",
+     "VEN_8086&DEV_0DC5&SUBSYS_00008086",
+     "VEN_8086&DEV_0DC7",
+     "VEN_8086&DEV_0DC7&SUBSYS_00008086",
+     "VEN_8086&DEV_153A",
+     "VEN_8086&DEV_153A&SUBSYS_00008086"
+    ],
+    "DchDriver": false,
+    "OperatingSystemOverrides": [
+     "windows-10-19h1-64",
+     "windows-10-19h2-64",
+     "windows-10-20h1-64",
+     "windows-10-20h2-64",
+     "windows-10-21h1-64",
+     "windows-10-21h2-64",
+     "windows-10-22h2-64",
+     "windows-10-rs5-64",
+     "windows-11-21h2-64",
+     "windows-11-22h2-64",
+     "windows-11-23h2-64",
+     "windows-11-24h2-64"
+    ]
+   },
+   {
+    "Category": "LAN",
+    "Version": "12.19.2.64",
+    "VersionDisplayMask": null,
+    "VersionComparisonMask": null,
+    "RevisionDate": "2025-05-07T00:00:00Z",
+    "DetectionType": "Default",
+    "DetectionValues": [
+     "VEN_8086&DEV_0D4C",
+     "VEN_8086&DEV_0D4C&SUBSYS_00008086",
+     "VEN_8086&DEV_0D4E",
+     "VEN_8086&DEV_0D4E&SUBSYS_00008086",
+     "VEN_8086&DEV_0D53",
+     "VEN_8086&DEV_0D53&SUBSYS_00008086",
+     "VEN_8086&DEV_0DC5",
+     "VEN_8086&DEV_0DC5&SUBSYS_00008086",
+     "VEN_8086&DEV_0DC7",
+     "VEN_8086&DEV_0DC7&SUBSYS_00008086",
+     "VEN_8086&DEV_153A",
+     "VEN_8086&DEV_153A&SUBSYS_00008086"
+    ],
+    "DchDriver": false,
+    "OperatingSystemOverrides": [
+     "windows-10-19h1-64",
+     "windows-10-19h2-64",
+     "windows-10-20h1-64",
+     "windows-10-20h2-64",
+     "windows-10-21h1-64",
+     "windows-10-21h2-64",
+     "windows-10-22h2-64",
+     "windows-10-rs5-64",
+     "windows-11-21h2-64",
+     "windows-11-22h2-64",
+     "windows-11-23h2-64",
+     "windows-11-24h2-64"
+    ]
+   }
+  ]
+ },
+ {
+  "Id": 932829,
+  "Version": "24.90.0",
+  "DisplayReleaseDate": "2026-12-08T00:00:00Z",
+  "Name": "Intel® Wireless Bluetooth® Drivers for Windows® 10 and Windows 11*",
+  "Url": "https://www.intel.com/content/www/us/en/download/18649/932829/intel-wireless-bluetooth-drivers-for-windows-10-and-windows-11.html",
+  "IntelSystemOnly": false,
+  "ForceReboot": false,
+  "InstallOptions": "",
+  "GroupId": "18649",
+  "AllowSilentInstallation": false,
+  "AllowAutomaticInstallation": false,
+  "IsCritical": false,
+  "IsBeta": false,
+  "BoardNumbers": [],
+  "ModelNumbers": [],
+  "Files": [
+   {
+    "Url": "https://downloadmirror.intel.com/932829/BT-24.90.0-64UWD-Win10-Win11.exe",
+    "Hash": "3f009f14d11a183253b28c8d0c6d7d9807acb8c7",
+    "Size": 72017120,
+    "OperatingSystems": [
+     "windows-10-19h1-64",
+     "windows-10-19h2-64",
+     "windows-10-20h1-64",
+     "windows-10-20h2-64",
+     "windows-10-21h1-64",
+     "windows-10-21h2-64",
+     "windows-10-22h2-64",
+     "windows-10-rs1-64",
+     "windows-10-rs2-64",
+     "windows-10-rs3-64",
+     "windows-10-rs4-64",
+     "windows-10-rs5-64",
+     "windows-10-th1-64",
+     "windows-10-th2-64",
+     "windows-11-21h2-64",
+     "windows-11-22h2-64",
+     "windows-11-23h2-64",
+     "windows-11-24h2-64",
+     "windows-11-25h2-64",
+     "windows-11-26h2-64"
+    ]
+   }
+  ],
+  "Components": [
+   {
+    "Category": "Bluetooth",
+    "Version": "24.90.0.3",
+    "VersionDisplayMask": null,
+    "VersionComparisonMask": null,
+    "RevisionDate": "1970-01-01T00:00:00Z",
+    "DetectionType": "Default",
+    "DetectionValues": [
+     "VEN_8086&DEV_4D76&SUBSYS_*8086",
+     "VEN_8086&DEV_6E74&SUBSYS_*8086",
+     "VEN_8086&DEV_A876&SUBSYS_*8086",
+     "VEN_8086&DEV_E376&SUBSYS_*8086",
+     "VEN_8086&DEV_E476&SUBSYS_*8086"
+    ],
+    "DchDriver": false,
+    "OperatingSystemOverrides": [
+     "windows-10-19h1-64",
+     "windows-10-19h2-64",
+     "windows-10-20h1-64",
+     "windows-10-20h2-64",
+     "windows-10-21h1-64",
+     "windows-10-21h2-64",
+     "windows-10-22h2-64",
+     "windows-10-rs1-64",
+     "windows-10-rs2-64",
+     "windows-10-rs3-64",
+     "windows-10-rs4-64",
+     "windows-10-rs5-64",
+     "windows-10-th1-64",
+     "windows-10-th2-64",
+     "windows-11-21h2-64",
+     "windows-11-22h2-64",
+     "windows-11-23h2-64",
+     "windows-11-24h2-64",
+     "windows-11-25h2-64",
+     "windows-11-26h2-64"
+    ]
+   },
+   {
+    "Category": "Bluetooth",
+    "Version": "24.90.0.3",
+    "VersionDisplayMask": null,
+    "VersionComparisonMask": null,
+    "RevisionDate": "1970-01-01T00:00:00Z",
+    "DetectionType": "Default",
+    "DetectionValues": [
+     "VID_8087&PID_0025",
+     "VID_8087&PID_0026",
+     "VID_8087&PID_0032",
+     "VID_8087&PID_0033",
+     "VID_8087&PID_0043",
+     "VID_8087&PID_0AAA"
+    ],
+    "DchDriver": false,
+    "OperatingSystemOverrides": [
+     "windows-10-19h1-64",
+     "windows-10-19h2-64",
+     "windows-10-20h1-64",
+     "windows-10-20h2-64",
+     "windows-10-21h1-64",
+     "windows-10-21h2-64",
+     "windows-10-22h2-64",
+     "windows-10-rs1-64",
+     "windows-10-rs2-64",
+     "windows-10-rs3-64",
+     "windows-10-rs4-64",
+     "windows-10-rs5-64",
+     "windows-10-th1-64",
+     "windows-10-th2-64",
+     "windows-11-21h2-64",
+     "windows-11-22h2-64",
+     "windows-11-23h2-64",
+     "windows-11-24h2-64",
+     "windows-11-25h2-64",
+     "windows-11-26h2-64"
+    ]
+   },
+   {
+    "Category": "Bluetooth",
+    "Version": "24.90.0.3",
+    "VersionDisplayMask": null,
+    "VersionComparisonMask": null,
+    "RevisionDate": "1970-01-01T00:00:00Z",
+    "DetectionType": "Default",
+    "DetectionValues": [
+     "VID_8087&PID_0036",
+     "VID_8087&PID_0037",
+     "VID_8087&PID_0038"
+    ],
+    "DchDriver": false,
+    "OperatingSystemOverrides": [
+     "windows-10-19h1-64",
+     "windows-10-19h2-64",
+     "windows-10-20h1-64",
+     "windows-10-20h2-64",
+     "windows-10-21h1-64",
+     "windows-10-21h2-64",
+     "windows-10-22h2-64",
+     "windows-10-rs1-64",
+     "windows-10-rs2-64",
+     "windows-10-rs3-64",
+     "windows-10-rs4-64",
+     "windows-10-rs5-64",
+     "windows-10-th1-64",
+     "windows-10-th2-64",
+     "windows-11-21h2-64",
+     "windows-11-22h2-64",
+     "windows-11-23h2-64",
+     "windows-11-24h2-64",
+     "windows-11-25h2-64",
+     "windows-11-26h2-64"
+    ]
+   }
+  ]
+ },
+ {
+  "Id": 932855,
+  "Version": "24.90.0",
+  "DisplayReleaseDate": "2026-12-08T07:00:00Z",
+  "Name": "Intel® Wireless Wi-Fi Drivers for Windows® 10 and Windows 11*",
+  "Url": "https://www.intel.com/content/www/us/en/download/19351/932855/intel-wireless-wi-fi-drivers-for-windows-10-and-windows-11.html",
+  "IntelSystemOnly": false,
+  "ForceReboot": false,
+  "InstallOptions": "",
+  "GroupId": "19351",
+  "AllowSilentInstallation": false,
+  "AllowAutomaticInstallation": false,
+  "IsCritical": false,
+  "IsBeta": false,
+  "BoardNumbers": [],
+  "ModelNumbers": [],
+  "Files": [
+   {
+    "Url": "https://downloadmirror.intel.com/932855/WiFi-24.90.0-Driver64-Win10-Win11.exe",
+    "Hash": "69c6d8d98950759bc141a3744641a13b8c182c75",
+    "Size": 66323056,
+    "OperatingSystems": [
+     "windows-10-19h1-64",
+     "windows-10-19h2-64",
+     "windows-10-20h1-64",
+     "windows-10-20h2-64",
+     "windows-10-21h1-64",
+     "windows-10-21h2-64",
+     "windows-10-22h2-64",
+     "windows-10-rs1-64",
+     "windows-10-rs2-64",
+     "windows-10-rs3-64",
+     "windows-10-rs4-64",
+     "windows-10-rs5-64",
+     "windows-10-th1-64",
+     "windows-10-th2-64",
+     "windows-11-21h2-64",
+     "windows-11-22h2-64",
+     "windows-11-23h2-64",
+     "windows-11-24h2-64",
+     "windows-11-25h2-64",
+     "windows-11-26h2-64"
+    ]
+   }
+  ],
+  "Components": [
+   {
+    "Category": "Wireless",
+    "Version": "24.90.0.3",
+    "VersionDisplayMask": null,
+    "VersionComparisonMask": null,
+    "RevisionDate": "1970-01-01T00:00:00Z",
+    "DetectionType": "Default",
+    "DetectionValues": [
+     "VEN_8086&DEV_02F0&SUBSYS_*8086",
+     "VEN_8086&DEV_06F0&SUBSYS_*8086",
+     "VEN_8086&DEV_2526&SUBSYS_*8086",
+     "VEN_8086&DEV_2725&SUBSYS_*8086",
+     "VEN_8086&DEV_272B&SUBSYS_*8086",
+     "VEN_8086&DEV_30DC&SUBSYS_*8086",
+     "VEN_8086&DEV_31DC&SUBSYS_*8086",
+     "VEN_8086&DEV_34F0&SUBSYS_*8086",
+     "VEN_8086&DEV_3DF0&SUBSYS_*8086",
+     "VEN_8086&DEV_43F0&SUBSYS_*8086",
+     "VEN_8086&DEV_4D40&SUBSYS_*8086",
+     "VEN_8086&DEV_4DF0&SUBSYS_*8086"
+    ],
+    "DchDriver": false,
+    "OperatingSystemOverrides": [
+     "windows-10-19h1-64",
+     "windows-10-19h2-64",
+     "windows-10-20h1-64",
+     "windows-10-20h2-64",
+     "windows-10-21h1-64",
+     "windows-10-21h2-64",
+     "windows-10-22h2-64",
+     "windows-10-rs1-64",
+     "windows-10-rs2-64",
+     "windows-10-rs3-64",
+     "windows-10-rs4-64",
+     "windows-10-rs5-64",
+     "windows-10-th1-64",
+     "windows-10-th2-64",
+     "windows-11-21h2-64",
+     "windows-11-22h2-64",
+     "windows-11-23h2-64",
+     "windows-11-24h2-64",
+     "windows-11-25h2-64",
+     "windows-11-26h2-64"
+    ]
+   }
+  ]
+ },
+ {
+  "Id": 933045,
+  "Version": "50.26.1103.2762",
+  "DisplayReleaseDate": "2026-12-08T00:00:00Z",
+  "Name": "Intel® Killer™ Performance Suite",
+  "Url": "https://www.intel.com/content/www/us/en/download/19779/933045/intel-killer-performance-suite.html",
+  "IntelSystemOnly": false,
+  "ForceReboot": false,
+  "InstallOptions": "",
+  "GroupId": "19779",
+  "AllowSilentInstallation": false,
+  "AllowAutomaticInstallation": false,
+  "IsCritical": false,
+  "IsBeta": false,
+  "BoardNumbers": [],
+  "ModelNumbers": [],
+  "Files": [
+   {
+    "Url": "https://downloadmirror.intel.com/933045/KillerPerformanceSuite_50.26.1103.2762_UWD_x64.exe",
+    "Hash": "1ef06a4c46be64eabf1fe3d745d5560eb6b21f58",
+    "Size": 203518232,
+    "OperatingSystems": [
+     "windows-11-21h2-64",
+     "windows-11-22h2-64",
+     "windows-11-23h2-64",
+     "windows-11-24h2-64",
+     "windows-11-25h2-64",
+     "windows-11-26h2-64"
+    ]
+   }
+  ],
+  "Components": [
+   {
+    "Category": "OtherDownloads",
+    "Version": "50.26.1103",
+    "VersionDisplayMask": null,
+    "VersionComparisonMask": null,
+    "RevisionDate": "1970-01-01T00:00:00Z",
+    "DetectionType": "Guid",
+    "DetectionValues": [
+     "A523549E-6218-494F-AFD9-67122B3DA898"
+    ],
+    "DchDriver": false,
+    "OperatingSystemOverrides": [
+     "windows-11-21h2-64",
+     "windows-11-22h2-64",
+     "windows-11-23h2-64",
+     "windows-11-24h2-64",
+     "windows-11-25h2-64",
+     "windows-11-26h2-64"
+    ]
+   },
+   {
+    "Category": "LAN",
+    "Version": "1168.31.50.603",
+    "VersionDisplayMask": null,
+    "VersionComparisonMask": null,
+    "RevisionDate": "1970-01-01T00:00:00Z",
+    "DetectionType": "Default",
+    "DetectionValues": [
+     "VEN_10EC&DEV_2502",
+     "VEN_10EC&DEV_2600"
+    ],
+    "DchDriver": false,
+    "OperatingSystemOverrides": [
+     "windows-11-21h2-64",
+     "windows-11-22h2-64",
+     "windows-11-23h2-64",
+     "windows-11-24h2-64",
+     "windows-11-25h2-64",
+     "windows-11-26h2-64"
+    ]
+   },
+   {
+    "Category": "LAN",
+    "Version": "1125.31.50.603",
+    "VersionDisplayMask": null,
+    "VersionComparisonMask": null,
+    "RevisionDate": "1970-01-01T00:00:00Z",
+    "DetectionType": "Default",
+    "DetectionValues": [
+     "VEN_10EC&DEV_3000"
+    ],
+    "DchDriver": false,
+    "OperatingSystemOverrides": [
+     "windows-11-21h2-64",
+     "windows-11-22h2-64",
+     "windows-11-23h2-64",
+     "windows-11-24h2-64",
+     "windows-11-25h2-64",
+     "windows-11-26h2-64"
+    ]
+   },
+   {
+    "Category": "Wireless",
+    "Version": "24.90.0.3",
+    "VersionDisplayMask": null,
+    "VersionComparisonMask": null,
+    "RevisionDate": "1970-01-01T00:00:00Z",
+    "DetectionType": "Default",
+    "DetectionValues": [
+     "VEN_8086&DEV_02F0&SUBSYS_*1A56",
+     "VEN_8086&DEV_06F0&SUBSYS_*1A56",
+     "VEN_8086&DEV_2526&SUBSYS_*1A56",
+     "VEN_8086&DEV_2725&SUBSYS_*1A56",
+     "VEN_8086&DEV_272B&SUBSYS_*1A56",
+     "VEN_8086&DEV_30DC&SUBSYS_*1A56",
+     "VEN_8086&DEV_31DC&SUBSYS_*1A56",
+     "VEN_8086&DEV_34F0&SUBSYS_*1A56",
+     "VEN_8086&DEV_3DF0&SUBSYS_*1A56",
+     "VEN_8086&DEV_43F0&SUBSYS_*1A56",
+     "VEN_8086&DEV_4D40&SUBSYS_*1A56",
+     "VEN_8086&DEV_4DF0&SUBSYS_*1A56"
+    ],
+    "DchDriver": false,
+    "OperatingSystemOverrides": [
+     "windows-11-21h2-64",
+     "windows-11-22h2-64",
+     "windows-11-23h2-64",
+     "windows-11-24h2-64",
+     "windows-11-25h2-64",
+     "windows-11-26h2-64"
+    ]
+   }
+  ]
+ }
+]

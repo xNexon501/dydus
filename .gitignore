@@ -503,6 +503,10 @@ secrets.json
 # Certificates only, never keys.
 !/tests/fixtures/signers/*.cer
 
+# Exception: small stand-ins for Intel's packages, made for the tests. Nothing in them is Intel's.
+!/tests/fixtures/intel/*.cab
+!/tests/fixtures/intel/*.msi
+
 # Local Claude Code settings
 .claude/settings.local.json
 

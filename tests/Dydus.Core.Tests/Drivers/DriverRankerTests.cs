@@ -86,6 +86,29 @@ public class DriverRankerTests
         Assert.Same(catalog, DriverRanker.Check(Ax210(), _win11, [wua, catalog]).Best!.Candidate);
     }
 
+    /// <summary>Intel's list names only the day a package was published, which is always later than the driver's own date.</summary>
+    [Fact]
+    public void APublishedDate_NeverWinsATie_ButTheHigherVersionDoes()
+    {
+        var intel = FromSource("Intel", makerPackage: true) with { Date = new DateOnly(2026, 12, 8), DateIsRelease = true };
+        var catalog = FromSource("Microsoft Update Catalog");
+        var older = FromSource("Microsoft Update Catalog", "24.60.0.9") with { Date = new DateOnly(2027, 1, 1) };
+
+        Assert.Same(catalog, DriverRanker.Check(Ax210(), _win11, [intel, catalog]).Best!.Candidate);
+        Assert.Same(intel, DriverRanker.Check(Ax210(), _win11, [intel, older]).Best!.Candidate);
+        Assert.Same(intel, DriverRanker.Check(Ax210(), _win11, [intel]).Best!.Candidate);
+    }
+
+    [Fact]
+    public void TwoMakers_AreComparedByVersion_NotByWhichIdTheyName()
+    {
+        var dell = FromSource("Dell", "24.90.0.1", makerPackage: true) with { HardwareIds = ["PCI\\VEN_8086&DEV_2725&CC_0280"] };
+        var intel = FromSource("Intel", "24.80.0.1", makerPackage: true);
+        var device = Ax210() with { Driver = null };
+
+        Assert.Same(dell, DriverRanker.Check(device, _win11, [intel, dell]).Best!.Candidate);
+    }
+
     [Fact]
     public void AMakersNewerPackageOnAGeneralId_BeatsAnOlderExactOne()
     {

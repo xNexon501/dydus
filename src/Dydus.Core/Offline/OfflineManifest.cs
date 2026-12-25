@@ -56,6 +56,10 @@ public sealed record OfflineCandidate
     /// <summary><c>yyyy-MM-dd</c>.</summary>
     public required string Date { get; init; }
 
+    /// <summary>See <see cref="DriverCandidate.DateIsRelease"/>. Missing in folders written before it existed, which have none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool DateIsRelease { get; init; }
+
     public string? Provider { get; init; }
     public string? Manufacturer { get; init; }
     public string? Class { get; init; }
@@ -79,6 +83,7 @@ public sealed record OfflineCandidate
             Title = candidate.Title,
             Version = candidate.Version.ToString(),
             Date = candidate.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            DateIsRelease = candidate.DateIsRelease,
             Provider = candidate.Provider,
             Manufacturer = candidate.Manufacturer,
             Class = candidate.Class,
@@ -126,6 +131,7 @@ public sealed record OfflineCandidate
             Title = Title,
             Version = version,
             Date = date,
+            DateIsRelease = DateIsRelease,
             Provider = Provider,
             Manufacturer = Manufacturer,
             Class = Class,

@@ -8,6 +8,7 @@ public class MakerRefusalTests
 {
     private const string DeviceId = @"ACPI\INTC1025\0";
     private const string Installed = "1.10.0.0";
+    private static readonly DateTimeOffset _now = new(2026, 12, 5, 12, 0, 0, TimeSpan.Zero);
 
     private static DriverCandidate Candidate(string id = "sp144427", string source = "HP") => new()
     {
@@ -47,7 +48,7 @@ public class MakerRefusalTests
     {
         var entry = Entry();
 
-        Assert.Same(entry, MakerRefusal.Find([entry], Device(Installed), Candidate()));
+        Assert.Same(entry, MakerRefusal.Find([entry], Device(Installed), Candidate(), _now));
     }
 
     /// <summary>Only an offer in the place of Windows' general driver can be older than what is installed: see <see cref="CatalogRefusal"/>.</summary>
@@ -61,14 +62,14 @@ public class MakerRefusalTests
     {
         var older = Candidate("sp100000", source) with { Version = DriverVersion.ParseOrNull(version)!.Value };
 
-        Assert.Equal(found, MakerRefusal.Find([Entry(old: "10.0.26100.1")], Device("10.0.26100.1"), older) is not null);
-        Assert.Null(MakerRefusal.Find([Entry()], Device(Installed), older));
+        Assert.Equal(found, MakerRefusal.Find([Entry(old: "10.0.26100.1")], Device("10.0.26100.1"), older, _now) is not null);
+        Assert.Null(MakerRefusal.Find([Entry()], Device(Installed), older, _now));
     }
 
     [Fact]
     public void InstanceIdCase_DoesNotMatter()
     {
-        Assert.NotNull(MakerRefusal.Find([Entry(device: DeviceId.ToLowerInvariant())], Device(Installed), Candidate()));
+        Assert.NotNull(MakerRefusal.Find([Entry(device: DeviceId.ToLowerInvariant())], Device(Installed), Candidate(), _now));
     }
 
     [Fact]
@@ -77,7 +78,7 @@ public class MakerRefusalTests
         var older = Entry(id: "a");
         var newer = Entry(id: "b");
 
-        Assert.Same(newer, MakerRefusal.Find([older, newer], Device(Installed), Candidate()));
+        Assert.Same(newer, MakerRefusal.Find([older, newer], Device(Installed), Candidate(), _now));
     }
 
     [Theory]
@@ -88,37 +89,56 @@ public class MakerRefusalTests
     public void OtherResults_AreNoRefusal(InstallResult result)
     {
         // A failure may be passing (network, disk); only "kept the current driver" says the package changes nothing.
-        Assert.Null(MakerRefusal.Find([Entry(result)], Device(Installed), Candidate()));
+        Assert.Null(MakerRefusal.Find([Entry(result)], Device(Installed), Candidate(), _now));
     }
 
     [Fact]
     public void ANewerReleaseOfThePackage_IsOfferedAgain()
     {
-        Assert.Null(MakerRefusal.Find([Entry(source: "HP sp140000")], Device(Installed), Candidate()));
+        Assert.Null(MakerRefusal.Find([Entry(source: "HP sp140000")], Device(Installed), Candidate(), _now));
     }
 
     [Fact]
     public void AnotherMakerWithTheSameId_IsNoRefusal()
     {
-        Assert.Null(MakerRefusal.Find([Entry(source: "Dell sp144427")], Device(Installed), Candidate()));
+        Assert.Null(MakerRefusal.Find([Entry(source: "Dell sp144427")], Device(Installed), Candidate(), _now));
     }
 
     [Fact]
     public void ADifferentInstalledDriver_GetsTheOfferAgain()
     {
         // The device's driver changed since the attempt (rolled back, Windows Update, another source).
-        Assert.Null(MakerRefusal.Find([Entry()], Device("1.12.0.0"), Candidate()));
+        Assert.Null(MakerRefusal.Find([Entry()], Device("1.12.0.0"), Candidate(), _now));
     }
 
     [Fact]
     public void AnotherDevice_IsNoRefusal()
     {
-        Assert.Null(MakerRefusal.Find([Entry(device: @"ACPI\INTC1025\1")], Device(Installed), Candidate()));
+        Assert.Null(MakerRefusal.Find([Entry(device: @"ACPI\INTC1025\1")], Device(Installed), Candidate(), _now));
     }
 
     [Fact]
-    public void ADeviceWithoutDriverVersion_IsNoRefusal()
+    public void ADeviceWithoutADriver_IsNotOfferedThePackageWithNothingForIt()
     {
-        Assert.Null(MakerRefusal.Find([Entry(old: null)], Device(null), Candidate()));
+        var entry = Entry(old: null);
+
+        Assert.Same(entry, MakerRefusal.Find([entry], Device(null), Candidate(), _now));
+
+        // It got a driver since, or it has one whose version is not known.
+        Assert.Null(MakerRefusal.Find([entry], Device(Installed), Candidate(), _now));
+        Assert.Null(MakerRefusal.Find([entry], Device(Installed) with { Driver = new InstalledDriver { Provider = "Intel" } }, Candidate(), _now));
+    }
+
+    /// <summary>A maker changed how its packages are built: the offer must not hide another source's driver at every check.</summary>
+    [Fact]
+    public void APackageThatFailedACheck_IsLeftOutForAWeek_InThisVersionOnly()
+    {
+        var entry = Entry(InstallResult.Failed) with { UnusableIn = ProductInfo.Version };
+
+        Assert.Same(entry, MakerRefusal.Find([entry], Device(Installed), Candidate(), _now));
+        Assert.Null(MakerRefusal.Find([entry], Device(Installed), Candidate(), entry.Time.AddDays(8)));
+        Assert.Null(MakerRefusal.Find([entry], Device(Installed), Candidate("sp150000"), _now));
+        Assert.Null(MakerRefusal.Find([entry with { UnusableIn = "0.1.0" }], Device(Installed), Candidate(), _now));
+        Assert.NotNull(MakerRefusal.Find([entry with { Old = entry.Old with { Version = null } }], Device(null), Candidate(), _now));
     }
 }

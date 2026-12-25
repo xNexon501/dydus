@@ -405,6 +405,53 @@ public sealed class SelfExtractingArchiveTests : IDisposable
         }
     }
 
+    [Fact]
+    public void ExtractResource_TakesTheArchiveOutOfTheProgram()
+    {
+        byte[] archive = Archive(("WLAN\\driver.inf", "inf"u8.ToArray()), ("Install.bat", "echo"u8.ToArray()));
+
+        Assert.Equal(["Install.bat", "WLAN\\driver.inf"], ExtractResource(archive, Out));
+        Assert.Equal("inf", File.ReadAllText(Path.Combine(Out, "WLAN", "driver.inf")));
+    }
+
+    [Fact]
+    public void ExtractResource_AnotherTypeOrNumber_IsRefused()
+    {
+        byte[] archive = Archive(("driver.inf", "inf"u8.ToArray()));
+
+        Assert.Throws<PackageVerificationException>(() => ExtractResource(archive, Out, type: "EXE"));
+        Assert.Throws<PackageVerificationException>(() => ExtractResource(archive, Out, number: 102));
+    }
+
+    [Fact]
+    public void ExtractResource_OneThatRunsPastItsSection_IsRefused()
+    {
+        byte[] archive = Archive(("driver.inf", "inf"u8.ToArray()));
+
+        Assert.Throws<PackageVerificationException>(() => ExtractResource(archive, Out, claimedSize: archive.Length + 1));
+        Assert.Throws<PackageVerificationException>(() => ExtractResource(archive, Out, claimedSize: archive.Length - 1));
+        Assert.Throws<PackageVerificationException>(() => ExtractResource("not an archive, but long enough for its header"u8.ToArray(), Out));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Out));
+    }
+
+    [Fact]
+    public void ExtractResource_AProgramWithoutResources_IsRefused()
+    {
+        string installer = WriteInstaller(Archive(("driver.inf", "inf"u8.ToArray())));
+        using var stream = new FileStream(installer, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        Assert.Throws<PackageVerificationException>(() => SelfExtractingArchive.ExtractResource(stream, "ZIP", 103, Out, CancellationToken.None));
+    }
+
+    private IReadOnlyList<string> ExtractResource(byte[] archive, string target, string type = "ZIP", int number = 103, int? claimedSize = null)
+    {
+        byte[] resources = TestPe.Resource("ZIP", 103, archive, TestPe.AddressOf(1), claimedSize);
+        string installer = Path.Combine(_dir, $"asus-{Guid.NewGuid():N}.exe");
+        File.WriteAllBytes(installer, TestPe.Build([(".text", new byte[64]), (".rsrc", resources)]));
+        using var stream = new FileStream(installer, FileMode.Open, FileAccess.Read, FileShare.Read);
+        return SelfExtractingArchive.ExtractResource(stream, type, number, target, CancellationToken.None);
+    }
+
     private static IReadOnlyList<string> Extract(string installer, IReadOnlyCollection<string> folders, string target)
     {
         using var stream = new FileStream(installer, FileMode.Open, FileAccess.Read, FileShare.Read);

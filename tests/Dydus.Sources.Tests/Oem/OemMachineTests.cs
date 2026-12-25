@@ -52,6 +52,16 @@ public class OemMachineTests
     }
 
     [Fact]
+    public void Asus_UsesTheBaseboardProduct()
+    {
+        Assert.Equal(new OemMachine(OemVendor.Asus, "GA403UV"), OemMachine.From(System("ASUSTeK COMPUTER INC.", "ROG Zephyrus G14 GA403UV_GA403UV", board: " ga403uv ")));
+        Assert.Null(OemMachine.From(System("ASUSTeK COMPUTER INC.", "ROG Zephyrus G14 GA403UV_GA403UV")));
+
+        // A PC built by hand on an ASUS board.
+        Assert.Null(OemMachine.From(System("ASUS", "System Product Name", board: "TUF GAMING B650-PLUS WIFI")));
+    }
+
+    [Fact]
     public void OtherMakers_AreNotLookedUp()
     {
         // The dev PC: a Gigabyte board in a self-built desktop.

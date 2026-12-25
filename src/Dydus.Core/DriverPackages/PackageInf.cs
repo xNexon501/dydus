@@ -79,6 +79,7 @@ public sealed record PackageInf(
         {
             Version = version,
             Date = date,
+            DateIsRelease = false,
             Provider = Inf.Provider,
             Class = Inf.Class,
             Architectures = [platform.Architecture],

@@ -79,16 +79,20 @@ public static class DriverRanker
         // WHY the version before the date, unlike Windows: a maker's older branch can get a later date than its newest one.
         // WHY a PC maker's package apart, and against the others by version only: its catalog often names just the general ID
         // while the INF inside lists the exact one, so its match says little, and the package was made for this very model.
+        // Intel's list names general IDs too. WHY each of these sources by itself: one of them may name an ID the other leaves out.
         var bySource = offers
-            .GroupBy(o => o.Candidate.Download is not null)
+            .GroupBy(o => o.Candidate.Download is not null ? o.Candidate.Source : null)
             .Select(g => g
                 .OrderBy(o => o.MatchIndex)
                 .ThenByDescending(o => o.Candidate.Version)
                 .ThenByDescending(o => o.Candidate.Date)
                 .ThenBy(o => TiePriority(o.Candidate))
                 .First());
+
+        // WHY a published date last among equal versions: it would win every time. The other source also names a stronger hash.
         var best = bySource
             .OrderByDescending(o => o.Candidate.Version)
+            .ThenBy(o => o.Candidate.DateIsRelease)
             .ThenByDescending(o => o.Candidate.Date)
             .ThenBy(o => TiePriority(o.Candidate))
             .FirstOrDefault();
@@ -189,7 +193,7 @@ public static class DriverRanker
     private static bool IsMakerFirst(Device device) => device.ClassGuid is { } cls && MakerFirstClasses.Contains(cls);
 
     /// <summary>The installed driver ships with Windows, is Microsoft's and matched an ID that names no maker.</summary>
-    private static bool RunsGeneric(Device device) =>
+    public static bool RunsGeneric(Device device) =>
         device.Driver is { InfPath: { } inf, MatchingDeviceId: { } installedId } driver
         && !WindowsPath.FileName(inf).StartsWith("oem", StringComparison.OrdinalIgnoreCase)
         && IsMicrosoft(driver.Provider)

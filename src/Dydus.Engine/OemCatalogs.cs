@@ -3,6 +3,7 @@ using Dydus.Core.Hardware;
 using Dydus.Core.Inf;
 using Dydus.Sources;
 using Dydus.Sources.Download;
+using Dydus.Sources.Intel;
 using Dydus.Sources.Oem;
 using Dydus.Windows;
 using Dydus.Windows.Trust;
@@ -15,8 +16,9 @@ namespace Dydus.Engine;
 public sealed record OemCatalog(string Source, string Model, IReadOnlyList<DriverCandidate> Candidates, string? Note = null);
 
 /// <summary>
-/// The PC makers' own driver catalogs (Dell, HP, Lenovo): which maker and model this PC is, fetching and checking
-/// the model's catalog, and, per source, where its packages may come from and who must have signed them.
+/// The PC makers' own driver catalogs (Dell, HP, Lenovo, ASUS): which maker and model this PC is, fetching and checking
+/// the model's catalog, and, per source, where its packages may come from and who must have signed them. The last two also for
+/// Intel's own list, whose packages are handled like a PC maker's.
 /// </summary>
 public static class OemCatalogs
 {
@@ -35,6 +37,7 @@ public static class OemCatalogs
         OemVendor.Hp => HpCatalog.SourceName,
         OemVendor.Lenovo => LenovoCatalog.SourceName,
         OemVendor.Acer => AcerCatalog.SourceName,
+        OemVendor.Asus => AsusCatalog.SourceName,
         _ => null,
     };
 
@@ -45,6 +48,8 @@ public static class OemCatalogs
         HpCatalog.SourceName => HpCatalog.Hosts,
         LenovoCatalog.SourceName => LenovoCatalog.Hosts,
         AcerCatalog.SourceName => AcerCatalog.Hosts,
+        AsusCatalog.SourceName => AsusCatalog.Hosts,
+        IntelDriverList.SourceName => IntelDriverList.Hosts,
         _ => throw new ArgumentOutOfRangeException(nameof(source), source, "Not a PC maker's catalog."),
     };
 
@@ -57,6 +62,8 @@ public static class OemCatalogs
         DellCatalog.SourceName => [ExpectedSigner.Dell, ExpectedSigner.DellLegacy],
         HpCatalog.SourceName => [ExpectedSigner.Hp],
         LenovoCatalog.SourceName => [ExpectedSigner.Lenovo],
+        AsusCatalog.SourceName => [ExpectedSigner.Asus],
+        IntelDriverList.SourceName => [ExpectedSigner.Intel],
         _ => throw new ArgumentOutOfRangeException(nameof(source), source, "Not a PC maker's catalog."),
     };
 
@@ -86,6 +93,15 @@ public static class OemCatalogs
         if (machine.Vendor == OemVendor.Lenovo)
         {
             return await LoadLenovoAsync(machine.Id, system, platform, deviceIds, log, ct).ConfigureAwait(false);
+        }
+
+        if (machine.Vendor == OemVendor.Asus)
+        {
+            // WHY no work folder and no signature here: the answer is read in memory. Its trust is HTTPS to ASUS' host, and it only
+            // proposes: the package's SHA-256, ASUS' signature and Microsoft's on the driver are checked before anything is used.
+            var asus = await AsusCatalog.FetchAsync(machine.Id, platform, log, ct).ConfigureAwait(false);
+            log?.Invoke(asus is null ? $"{source}: nothing listed for {machine.Id} on this Windows version" : $"{source}: {asus.Count} driver entries for {machine.Id}");
+            return asus is null ? null : new OemCatalog(source, machine.Id, asus);
         }
 
         DirectoryInfo? work = null;

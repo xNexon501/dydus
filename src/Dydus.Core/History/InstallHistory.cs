@@ -78,6 +78,10 @@ public sealed record HistoryOption(string Option, IReadOnlyList<HistoryValue> Va
 /// Who signed the package, as its certificate says it: only when DYDUŚ checked that signature right before the install.
 /// Missing otherwise, and in files written before it existed.
 /// </param>
+/// <param name="UnusableIn">
+/// Only when a maker's package was downloaded and then failed a check: the version of DYDUŚ that refused it. Missing otherwise, and
+/// in files written before it existed.
+/// </param>
 public sealed record HistoryEntry(
     string Id,
     DateTimeOffset Time,
@@ -98,7 +102,8 @@ public sealed record HistoryEntry(
     bool? RestartNeeded = null,
     HistoryOption? Option = null,
     string? Session = null,
-    string? Signer = null)
+    string? Signer = null,
+    string? UnusableIn = null)
 {
     /// <summary>The entry is about the device's driver, not about an add-on or an option next to it.</summary>
     [JsonIgnore]
@@ -117,15 +122,26 @@ public sealed record HistoryEntry(
         Result == InstallResult.KeptCurrent
         || (Result == InstallResult.Failed && Message?.StartsWith(StillOldDriver, StringComparison.Ordinal) == true);
 
+    /// <summary>How long a package that failed a check is left out.</summary>
+    public static readonly TimeSpan UnusableFor = TimeSpan.FromDays(7);
+
     /// <summary>
-    /// The attempt showed that the catalog update <paramref name="updateId"/> holds no driver for the device: only an add-on, or
-    /// one that leaves this device out. WHY by update and not by version: a maker can give its driver and the add-on for it the
+    /// This version of DYDUŚ could not use the package a few days ago. WHY left out for now: a maker can change how its packages are built or
+    /// signed, and the offer would hide a driver of another source that goes in. WHY not for good: the maker may repair it, and a newer
+    /// DYDUŚ may know the new kind.
+    /// </summary>
+    public bool IsUnusableNow(DateTimeOffset now) =>
+        Result == InstallResult.Failed && UnusableIn == ProductInfo.Version && (now - Time).Duration() < UnusableFor;
+
+    /// <summary>
+    /// The attempt showed that the catalog update <paramref name="updateId"/> holds no driver for the device: only an add-on or
+    /// firmware, or one that leaves this device out. WHY by update and not by version: a maker can give its driver and the add-on for it the
     /// same version.
     /// </summary>
     public bool WasNotForDevice(string updateId) =>
         Result == InstallResult.Failed
         && Message is { } why
-        && (why.Contains(PackageCheck.AddonNotDriver, StringComparison.Ordinal) || why.Contains(PackageCheck.LeavesDeviceOut, StringComparison.Ordinal))
+        && (why.Contains(PackageCheck.AddonNotDriver, StringComparison.Ordinal) || why.Contains(PackageCheck.LeavesDeviceOut, StringComparison.Ordinal) || why.Contains(PackageCheck.FirmwareNotDriver, StringComparison.Ordinal))
         && Source.EndsWith(" " + updateId, StringComparison.OrdinalIgnoreCase);
 }
 

@@ -2,6 +2,7 @@ using Dydus.Core.DriverPackages;
 using Dydus.Core.Drivers;
 using Dydus.Core.Hardware;
 using Dydus.Core.Inf;
+using Dydus.Sources.Intel;
 using Dydus.Sources.Oem;
 using Dydus.Windows;
 using Dydus.Windows.Trust;
@@ -9,10 +10,10 @@ using Dydus.Windows.Trust;
 namespace Dydus.Engine;
 
 /// <summary>
-/// A PC maker's driver package (a Dell Update Package, an HP SoftPaq or a Lenovo package): the package's own installer
-/// and the catalog's install command never run. The verified, maker-signed EXE is unpacked into the admin-only work
-/// folder, and the INF for the device goes in the Windows PnP way, like any other driver update. Dell and HP archives
-/// are read in process; Lenovo's (Inno Setup) are not readable by any .NET library, so the Lenovo EXE itself runs,
+/// A PC maker's driver package (a Dell Update Package, an HP SoftPaq, a Lenovo or an ASUS package), or one of Intel's for Wi-Fi and
+/// Bluetooth: the package's own installer and the catalog's install command never run. The verified, maker-signed EXE is unpacked into the
+/// admin-only work folder, and the INF for the device goes in the Windows PnP way, like any other driver update. All archives
+/// are read in process but one kind: Lenovo's (Inno Setup) are not readable by any .NET library, so the Lenovo EXE itself runs,
 /// only to unpack (<see cref="UnpackLenovo"/>).
 /// </summary>
 internal static class OemPackage
@@ -56,9 +57,13 @@ internal static class OemPackage
             throw new PackageVerificationException($"{name}: {mismatch}");
         }
 
-        var files = source == LenovoCatalog.SourceName
-            ? UnpackLenovo(installerPath, packageDirectory, ct)
-            : SelfExtractingArchive.ExtractAll(installer, packageDirectory, ct);
+        var files = source switch
+        {
+            LenovoCatalog.SourceName => UnpackLenovo(installerPath, packageDirectory, ct),
+            AsusCatalog.SourceName => SelfExtractingArchive.ExtractResource(installer, "ZIP", 103, packageDirectory, ct),
+            IntelDriverList.SourceName => IntelPackage.ExtractDrivers(installer, packageDirectory, WorkFolderFor(packageDirectory), ct),
+            _ => SelfExtractingArchive.ExtractAll(installer, packageDirectory, ct),
+        };
         var infs = PackageVerifier.ReadInfs(packageDirectory, files, platform, out var unreadable);
         return Choose(packageDirectory, files, infs, unreadable, device, offer, platform, ct, out notAnUpdate);
     }
@@ -97,7 +102,9 @@ internal static class OemPackage
             // the device only for another Windows version stays a failure: the package doesn't fit this system.
             var ids = DriverRanker.UsableIds(device);
             bool named = infs.Where(i => PackageCheck.CanBeTheDriver(i.Inf)).Any(i => i.Inf.AllDeviceIds().Overlaps(ids));
+            bool firmware = !named && infs.Any(i => PackageCheck.IsFirmware(i.Inf) && i.Inf.AllDeviceIds().Overlaps(ids));
             notAnUpdate = noUpdate ? reason
+                : firmware ? $"{source}'s package only has {PackageCheck.FirmwareNotDriver} for this device; DYDUŚ never installs firmware"
                 : !named ? $"{source}'s package has no driver of its own (INF) for this device; {source}'s setup installs it, and DYDUŚ doesn't run that"
                 : throw new PackageVerificationException(reason!);
             return null;
@@ -106,6 +113,10 @@ internal static class OemPackage
         PackageVerifier.VerifyImported(packageDirectory, choice.Inf, infs, files, unreadable, ExpectedSigner.MicrosoftWhql, ct, acceptRevocationOffline);
         return new VerifiedPackage(Path.Combine(packageDirectory, choice.Inf.RelativePath), choice.Offer, packageDirectory);
     }
+
+    /// <summary>A folder next to the package's, below the run's admin-only work folder, for what is in between.</summary>
+    private static string WorkFolderFor(string packageDirectory) =>
+        Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(packageDirectory)))!, "temp")).FullName;
 
     /// <summary>
     /// Runs a verified Lenovo package with our own fixed arguments to unpack it into <paramref name="packageDirectory"/>
@@ -136,7 +147,7 @@ internal static class OemPackage
             throw new PackageVerificationException($"Extraction folder is not empty: {root}");
         }
 
-        string temp = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(root)!, "temp")).FullName;
+        string temp = WorkFolderFor(root);
         var run = InstallerProcess.RunUnpacker(
             Path.GetFullPath(installerPath),
             ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", $"/DIR={root}", "/EXTRACT=YES"],

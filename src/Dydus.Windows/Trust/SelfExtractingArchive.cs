@@ -9,8 +9,8 @@ namespace Dydus.Windows.Trust;
 
 /// <summary>
 /// Reads files out of a vendor's signed self-extracting installer: a PE file with a 7z archive appended after its last
-/// section (AMD's and NVIDIA's driver packages, current Dell Update Packages, HP SoftPaqs) or a ZIP archive there
-/// (older Dell Update Packages). Used instead of running the installer, so only the driver gets installed. Run it only on a file that already passed WinVerifyTrust and the expected signer check
+/// section (AMD's and NVIDIA's driver packages, current Dell Update Packages, HP SoftPaqs), a ZIP archive there
+/// (older Dell Update Packages), or a 7z archive as a resource (ASUS). Used instead of running the installer, so only the driver gets installed. Run it only on a file that already passed WinVerifyTrust and the expected signer check
 /// and is held open so nobody can change it: Authenticode covers the appended archive, so that check covers it too.
 /// </summary>
 public static class SelfExtractingArchive
@@ -32,7 +32,6 @@ public static class SelfExtractingArchive
     private static ReadOnlySpan<byte> SevenZipSignature => [(byte)'7', (byte)'z', 0xBC, 0xAF, 0x27, 0x1C];
 
     private const int SignatureHeaderSize = 32;
-    private const int SecurityDirectoryIndex = 4;
 
     /// <summary>
     /// Extracts every file below the given archive folders (e.g. <c>Packages/Drivers/Display</c>, either slash,
@@ -128,6 +127,35 @@ public static class SelfExtractingArchive
 
             var (sevenZipStart, length) = SevenZipAt(file, start, certificates, fileLength);
             return ExtractSevenZip(file, sevenZipStart, length, _ => true, root, ct);
+        });
+    }
+
+    /// <summary>
+    /// Extracts the 7z archive a signed program carries as a resource (ASUS' laptop packages: type "ZIP", number 103) into
+    /// <paramref name="targetDirectory"/>, an existing empty folder. Same checks, limits and return value as <see cref="ExtractFolders"/>.
+    /// Resources are part of a section, so the program's signature covers them.
+    /// </summary>
+    /// <exception cref="PackageVerificationException">No such resource, not an archive we accept, a bad name, a limit exceeded, or the data is broken.</exception>
+    /// <exception cref="IOException">Writing the output failed (e.g. the disk is full): a local problem, not the package's.</exception>
+    /// <exception cref="UnauthorizedAccessException">Writing the output was denied.</exception>
+    public static IReadOnlyList<string> ExtractResource(FileStream installer, string type, int number, string targetDirectory, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(installer);
+        ArgumentException.ThrowIfNullOrEmpty(type);
+        string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(targetDirectory)) + Path.DirectorySeparatorChar;
+        if (Directory.EnumerateFileSystemEntries(root).Any())
+        {
+            throw new PackageVerificationException($"Extraction folder is not empty: {root}");
+        }
+
+        return Run(installer, root, () =>
+        {
+            var file = installer.SafeFileHandle;
+            long fileLength = RandomAccess.GetLength(file);
+            var (offset, size) = PeHeaders.Read(file, 0, fileLength).FindResource(type, number)
+                ?? throw new PackageVerificationException("The installer carries no package archive.");
+            var (start, length) = SevenZipAt(file, offset, offset + size, fileLength);
+            return ExtractSevenZip(file, start, length, _ => true, root, ct);
         });
     }
 
@@ -364,63 +392,20 @@ public static class SelfExtractingArchive
     internal static (long SectionsEnd, long Certificates, long FileLength) Overlay(SafeFileHandle file)
     {
         long fileLength = RandomAccess.GetLength(file);
-        Span<byte> dos = stackalloc byte[64];
-        ReadExactly(file, dos, 0);
-        if (dos[0] != 'M' || dos[1] != 'Z')
-        {
-            throw new PackageVerificationException("The installer is not a Windows executable.");
-        }
-
-        long pe = BinaryPrimitives.ReadUInt32LittleEndian(dos[0x3C..]);
-        Span<byte> coff = stackalloc byte[24];
-        ReadExactly(file, coff, pe, fileLength);
-        if (!coff[..4].SequenceEqual("PE\0\0"u8))
-        {
-            throw new PackageVerificationException("The installer is not a Windows executable.");
-        }
-
-        int sections = BinaryPrimitives.ReadUInt16LittleEndian(coff[6..]);
-        int optionalSize = BinaryPrimitives.ReadUInt16LittleEndian(coff[20..]);
-        long optionalStart = pe + 24;
-        byte[] optional = new byte[optionalSize];
-        ReadExactly(file, optional, optionalStart, fileLength);
-
-        // PE32 has the data directories at 96, PE32+ at 112; both have NumberOfRvaAndSizes right before them.
-        int directories = optionalSize >= 2 ? BinaryPrimitives.ReadUInt16LittleEndian(optional) switch
-        {
-            0x10b => 96,
-            0x20b => 112,
-            _ => -1,
-        } : -1;
-        int securityEntry = directories + (SecurityDirectoryIndex * 8);
-        if (directories < 0 || optionalSize < securityEntry + 8
-            || BinaryPrimitives.ReadUInt32LittleEndian(optional.AsSpan(directories - 4)) <= SecurityDirectoryIndex)
+        var headers = PeHeaders.Read(file, 0, fileLength);
+        if (headers.Directory(PeHeaders.SecurityDirectory) is not { } security)
         {
             throw new PackageVerificationException("The installer's headers have no signature entry.");
         }
 
         // The security directory holds a file offset, not an RVA.
-        long certificates = BinaryPrimitives.ReadUInt32LittleEndian(optional.AsSpan(securityEntry));
-        long certificatesSize = BinaryPrimitives.ReadUInt32LittleEndian(optional.AsSpan(securityEntry + 4));
-        if (certificatesSize == 0 || certificates + certificatesSize > fileLength)
+        long certificates = security.Address;
+        if (security.Size == 0 || certificates + security.Size > fileLength)
         {
             throw new PackageVerificationException("The installer has no signature.");
         }
 
-        long sectionsEnd = 0;
-        byte[] table = new byte[sections * 40];
-        ReadExactly(file, table, optionalStart + optionalSize, fileLength);
-        for (int i = 0; i < sections; i++)
-        {
-            var section = table.AsSpan(i * 40, 40);
-            long size = BinaryPrimitives.ReadUInt32LittleEndian(section[16..]);
-            long pointer = BinaryPrimitives.ReadUInt32LittleEndian(section[20..]);
-            if (size > 0)
-            {
-                sectionsEnd = Math.Max(sectionsEnd, pointer + size);
-            }
-        }
-
+        long sectionsEnd = headers.SectionsEnd;
         if (sectionsEnd + SignatureHeaderSize > certificates)
         {
             throw new PackageVerificationException("The installer carries no package archive.");
@@ -429,11 +414,11 @@ public static class SelfExtractingArchive
         return (sectionsEnd, certificates, fileLength);
     }
 
-    /// <summary>The 7z archive that must start at <paramref name="start"/> and end before the certificate table.</summary>
-    private static (long Start, long Length) SevenZipAt(SafeFileHandle file, long start, long certificates, long fileLength)
+    /// <summary>The 7z archive that must start at <paramref name="start"/> and end before <paramref name="end"/> (the certificate table, or the end of the resource).</summary>
+    private static (long Start, long Length) SevenZipAt(SafeFileHandle file, long start, long end, long fileLength)
     {
         Span<byte> header = stackalloc byte[SignatureHeaderSize];
-        if (start + SignatureHeaderSize > certificates)
+        if (start + SignatureHeaderSize > end)
         {
             throw new PackageVerificationException("The installer carries no package archive.");
         }
@@ -448,10 +433,10 @@ public static class SelfExtractingArchive
         // both counted from the end of these 32 bytes.
         ulong nextOffset = BinaryPrimitives.ReadUInt64LittleEndian(header[12..]);
         ulong nextSize = BinaryPrimitives.ReadUInt64LittleEndian(header[20..]);
-        ulong room = (ulong)(certificates - start - SignatureHeaderSize);
+        ulong room = (ulong)(end - start - SignatureHeaderSize);
         if (nextOffset > room || nextSize > room - nextOffset)
         {
-            throw new PackageVerificationException("The package archive runs past the installer's signature.");
+            throw new PackageVerificationException("The package archive runs past its place in the installer.");
         }
 
         return (start, SignatureHeaderSize + (long)nextOffset + (long)nextSize);

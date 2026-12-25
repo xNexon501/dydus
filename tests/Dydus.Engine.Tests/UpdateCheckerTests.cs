@@ -200,13 +200,37 @@ public class UpdateCheckerTests
 
     /// <summary>Runs the replacement of one Windows Update offer (2.0) for a device that has 1.0.</summary>
     private async Task<UpdateChecker.Findings> ResolveAsync(
-        Device device, Func<string, DriverVersion, Task<DriverCandidate?>> findExact, UpdateChecker.Findings? catalog = null, InstallHistory? history = null)
+        Device device, Func<string, DriverVersion, Task<DriverCandidate?>> findExact, UpdateChecker.Findings? catalog = null, InstallHistory? history = null, DriverCandidate? other = null)
     {
         var windowsUpdate = new UpdateChecker.Findings();
         windowsUpdate.Of(device).Add(Candidate(device.InstanceId, DriverCandidate.WindowsUpdateSourceName, new DriverVersion(2, 0, 0, 0)));
         var found = new UpdateChecker.CatalogFindings(catalog ?? new UpdateChecker.Findings(), new Dictionary<Device, SourceException>(), UpdateChecker.CatalogReach.Asked);
-        _resolved = await UpdateChecker.ResolveWindowsUpdateAsync(windowsUpdate, found, findExact, _win11, history, log: null);
+        _resolved = await UpdateChecker.ResolveWindowsUpdateAsync(windowsUpdate, found, findExact, _ => other is null ? [] : [other], _win11, history, log: null);
         return windowsUpdate;
+    }
+
+    /// <summary>What a PC maker's or Intel's list has, with one package that Windows already refused on the device as it is.</summary>
+    [Fact]
+    public void AddMakers_APackageThatKeptTheDriver_IsNotOfferedAgain()
+    {
+        var device = Dev("TEST_DEV_1", "1.0.0.0");
+        var refused = Candidate(device.InstanceId, "Intel", new DriverVersion(3, 0, 0, 0)) with { Id = "932829" };
+        var other = refused with { Id = "874350", Version = new DriverVersion(2, 0, 0, 0) };
+        var kept = new HistoryEntry(
+            "1", DateTimeOffset.Now, device.InstanceId, "Device", device.InstanceId, new("1.0.0.0", null, null, "oem1.inf"), new("3.0.0.0", null, null, null), null,
+            "Intel 932829", InstallResult.KeptCurrent, "not better", null);
+        var history = InstallHistory.Empty with { Entries = [kept] };
+
+        var found = new UpdateChecker.Findings();
+        UpdateChecker.AddMakers(found, device, [refused, refused, other], history);
+
+        Assert.Equal([other], found.Of(device));
+        Assert.Contains("Intel 932829", Assert.Single(found.Notes), StringComparison.Ordinal);
+
+        // With another driver on the device it is a new question.
+        var changed = Dev("TEST_DEV_1", "1.5.0.0");
+        UpdateChecker.AddMakers(found, changed, [refused], history);
+        Assert.Equal([refused], found.Of(changed));
     }
 
     private static Task<DriverCandidate?> NotThere(string id, DriverVersion version) => Task.FromResult<DriverCandidate?>(null);
@@ -254,6 +278,27 @@ public class UpdateCheckerTests
         // Without a working driver it stays: its row says that Windows Update has one.
         var broken = device with { ProblemCode = 28 };
         Assert.Single((await ResolveAsync(broken, NotThere)).Of(broken));
+    }
+
+    /// <summary>
+    /// A device without a working driver keeps an offer that nobody can download, so that its failed install says who has one. But not when
+    /// another source has a driver that goes in: seen with Intel's Bluetooth driver, the same version in Windows Update and not in the catalog.
+    /// </summary>
+    [Fact]
+    public async Task ResolveWindowsUpdate_OfferNobodyCanDownload_NeverHidesOneThatGoesIn()
+    {
+        var broken = Dev("TEST_DEV_1", "1.0.0.0") with { ProblemCode = 10 };
+        var fromIntel = Candidate(broken.InstanceId, "Intel", new DriverVersion(2, 0, 0, 0)) with { DateIsRelease = true };
+        var catalog = new UpdateChecker.Findings();
+        catalog.Of(broken).Add(Candidate(broken.InstanceId, "Microsoft Update Catalog", new DriverVersion(1, 5, 0, 0)));
+
+        Assert.Single((await ResolveAsync(broken, NotThere)).Of(broken));
+        Assert.Single((await ResolveAsync(broken, NotThere, other: fromIntel with { Version = new DriverVersion(1, 0, 0, 0) })).Of(broken));
+
+        var resolved = await ResolveAsync(broken, NotThere, other: fromIntel);
+        Assert.Empty(resolved.Of(broken));
+        Assert.Contains("only Windows Update itself can install it", Assert.Single(resolved.Notes), StringComparison.Ordinal);
+        Assert.Empty((await ResolveAsync(broken, NotThere, catalog)).Of(broken));
     }
 
     [Fact]

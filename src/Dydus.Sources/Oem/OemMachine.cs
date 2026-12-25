@@ -8,6 +8,7 @@ public enum OemVendor
     Hp,
     Lenovo,
     Acer,
+    Asus,
 }
 
 /// <summary>
@@ -19,6 +20,8 @@ public enum OemVendor
 /// HP: the baseboard product (4 hex digits, lower case, as HP's reference file URLs spell it).
 /// Lenovo: the machine type, the first 4 characters of the product name (upper case).
 /// Acer: the product name as SMBIOS gives it (e.g. "TravelMate P614-53"), which Acer's catalog uses as the model name.
+/// ASUS: the baseboard product (e.g. "GA403UV"), the model name on ASUS' support pages. Its product name has more in it
+/// ("ROG Zephyrus G14 GA403UV_GA403UV").
 /// </param>
 public sealed record OemMachine(OemVendor Vendor, string Id)
 {
@@ -49,6 +52,13 @@ public sealed record OemMachine(OemVendor Vendor, string Id)
         if (maker.Equals("Acer", StringComparison.OrdinalIgnoreCase))
         {
             return system.SystemProductName?.Trim() is { Length: > 0 } product ? new OemMachine(OemVendor.Acer, product) : null;
+        }
+
+        // WHY the whole company name: a PC built by hand on an ASUS board says "ASUS" or "System manufacturer", and the list has no
+        // hardware IDs for boards.
+        if (maker.StartsWith("ASUSTeK", StringComparison.OrdinalIgnoreCase))
+        {
+            return system.BaseBoardProduct?.Trim() is { Length: > 2 and <= 64 } model ? new OemMachine(OemVendor.Asus, model.ToUpperInvariant()) : null;
         }
 
         return null;

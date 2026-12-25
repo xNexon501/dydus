@@ -237,7 +237,7 @@ public static class AcerPacks
         var results = new List<DeviceResult>();
         foreach (var device in devices)
         {
-            if (history is not null && MakerRefusal.Find(history.Entries, device, template) is { } earlier)
+            if (history is not null && MakerRefusal.Find(history.Entries, device, template, DateTimeOffset.Now) is { } earlier)
             {
                 notes.Add($"{earlier.Source} for {device.DisplayName} not offered again: an earlier attempt kept the current driver {earlier.Old.Version} ({earlier.Message ?? "no reason recorded"}).");
                 results.Add(new DeviceResult(device, DriverRanker.Check(device, platform, []), null, false));

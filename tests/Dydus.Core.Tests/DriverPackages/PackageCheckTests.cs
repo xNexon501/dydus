@@ -73,6 +73,33 @@ public class PackageCheckTests
         return DriverRanker.Check(Ax210(), _win11, [candidate]).Best!;
     }
 
+    private static string FirmwareInf() => Inf()
+        .Replace("Class       = Net", "Class       = Firmware", StringComparison.Ordinal)
+        .Replace("4d36e972-e325-11ce-bfc1-08002be10318", "f2e7dd72-6468-4e36-b6f1-6488f42c1b52", StringComparison.Ordinal);
+
+    /// <summary>A device gets the firmware class from the very INF, so a list can offer it like any other driver.</summary>
+    [Fact]
+    public void Firmware_IsNeverInstalled()
+    {
+        var inf = Read(FirmwareInf());
+
+        Assert.Null(Choose(inf, out string? reason));
+        Assert.Contains("firmware", reason, StringComparison.Ordinal);
+        Assert.False(PackageCheck.CanBeTheDriver(inf.Inf));
+        Assert.Null(PackageCheck.ChooseUpdate([inf], _files, Ax210(), CatalogOffer().Candidate, _win11, out _, out _));
+    }
+
+    [Fact]
+    public void TheInfsOwnDate_IsNoPublishedDate()
+    {
+        var listed = CatalogOffer().Candidate with { Date = new DateOnly(2026, 12, 8), DateIsRelease = true };
+
+        var choice = PackageCheck.ChooseUpdate([Read(Inf())], _files, Ax210(), listed, _win11, out _, out _)!;
+
+        Assert.Equal(new DateOnly(2026, 6, 1), choice.Offer.Candidate.Date);
+        Assert.False(choice.Offer.Candidate.DateIsRelease);
+    }
+
     private static PackageChoice? Choose(PackageInf inf, out string? reason, DriverOffer? offer = null, string[]? files = null) =>
         PackageCheck.Choose([inf], files ?? _files, Ax210(), offer ?? CatalogOffer(), _win11, out reason);
 

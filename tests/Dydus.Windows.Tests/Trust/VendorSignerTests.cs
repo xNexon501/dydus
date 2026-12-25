@@ -130,6 +130,29 @@ public sealed class VendorSignerTests
     }
 
     [Fact]
+    public void Asus_PackageChain_Fits()
+    {
+        // Intel Bluetooth 24.70.0.4 from dlcdnets.asus.com, 2026-12-25.
+        var asus = Chain("asus");
+
+        Assert.Null(ExpectedSigner.Asus.Mismatch(asus));
+        Assert.NotNull(ExpectedSigner.Hp.Mismatch(asus));
+        Assert.NotNull(ExpectedSigner.Asus.Mismatch(Chain("hp")));
+    }
+
+    [Fact]
+    public void Intel_PackageChain_Fits_AlsoThroughTheCrossCertificate()
+    {
+        // Bluetooth 24.90.0 from downloadmirror.intel.com, 2026-12-25. Its root is the one AMD's certificate has.
+        var intel = Chain("intel");
+
+        Assert.Null(ExpectedSigner.Intel.Mismatch(intel));
+        Assert.Null(ExpectedSigner.Intel.Mismatch([intel[0], intel[1], Load("amd-crossroot"), Load("amd-oldroot")]));
+        Assert.NotNull(ExpectedSigner.Amd.Mismatch(intel));
+        Assert.NotNull(ExpectedSigner.Intel.Mismatch(Chain("amd")));
+    }
+
+    [Fact]
     public void RightLeafUnderAnotherRoot_IsRefused()
     {
         var nvidia = Chain("nvidia");

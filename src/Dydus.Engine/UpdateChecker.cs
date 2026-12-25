@@ -9,6 +9,7 @@ using Dydus.Core.Offline;
 using Dydus.Sources;
 using Dydus.Sources.Chipset;
 using Dydus.Sources.Download;
+using Dydus.Sources.Intel;
 using Dydus.Sources.MicrosoftCatalog;
 using Dydus.Sources.Oem;
 using Dydus.Sources.Realtek;
@@ -119,8 +120,8 @@ public sealed record CheckRun(
 }
 
 /// <summary>
-/// The read-only update check: Windows Update, the PC maker's catalog, AMD's chipset package, the Microsoft Update Catalog
-/// and Realtek's page, all at the same time. Never installs anything, and downloads no driver package but
+/// The read-only update check: Windows Update, the PC maker's catalog, Intel's own list, AMD's chipset package, the Microsoft Update
+/// Catalog and Realtek's page, all at the same time. Never installs anything, and downloads no driver package but
 /// two kinds that have to be read from their inside: AMD's chipset package, and a small one for a wired Realtek adapter.
 /// </summary>
 public static class UpdateChecker
@@ -192,22 +193,33 @@ public static class UpdateChecker
             : Task.Run(() => AskAmdChipsetAsync(dump.Devices, devices, platform, known, progress, log, stop.Token), CancellationToken.None);
         var microsoft = Task.Run(() => AskCatalogAsync(catalog, CatalogQueue(devices, networkFirst: fromDump), platform, known, progress, log, stop.Token), CancellationToken.None);
         var realtek = Task.Run(() => AskRealtekLanAsync(only is null ? devices : [], log, stop.Token), CancellationToken.None);
-        Task[] all = [windowsUpdate, maker, chipset, microsoft, realtek];
+        var intel = Task.Run(() => AskIntelAsync(devices, platform, known, log, stop.Token), CancellationToken.None);
+        Task[] all = [windowsUpdate, maker, chipset, microsoft, realtek, intel];
         await AllOrStopAsync(all, stop).ConfigureAwait(false);
 
         var answer = await windowsUpdate.ConfigureAwait(false);
         var (fromWindowsUpdate, wuaFailed) = answer;
         var (fromMaker, acerPack) = await maker.ConfigureAwait(false);
         var fromCatalog = await microsoft.ConfigureAwait(false);
-        fromCatalog = await ResolveWindowsUpdateAsync(fromWindowsUpdate, fromCatalog, (id, version) => catalog.FindExactAsync(id, version, platform, ct), platform, known, log).ConfigureAwait(false);
+        var fromChipset = await chipset.ConfigureAwait(false);
+        var fromIntel = await intel.ConfigureAwait(false);
+        fromCatalog = await ResolveWindowsUpdateAsync(
+            fromWindowsUpdate,
+            fromCatalog,
+            (id, version) => catalog.FindExactAsync(id, version, platform, ct),
+            d => [.. fromMaker.Of(d), .. fromChipset.Of(d), .. fromIntel.Of(d)],
+            platform,
+            known,
+            log).ConfigureAwait(false);
         var (realtekNotes, fromRealtek) = await realtek.ConfigureAwait(false);
 
         // The order the sources are listed in is also the order of the notes.
-        Findings[] sources = [fromWindowsUpdate, fromMaker, await chipset.ConfigureAwait(false), fromCatalog.Findings, fromRealtek];
+        Findings[] sources = [fromWindowsUpdate, fromMaker, fromChipset, fromCatalog.Findings, fromRealtek, fromIntel];
         var candidates = devices.ToDictionary(d => d, d => sources.SelectMany(f => f.Of(d)).ToList());
         var notes = sources.SelectMany(f => f.Notes).Distinct(StringComparer.Ordinal).ToList();
         var results = Results(devices, platform, candidates, fromCatalog, notCheckedWhenUnreachable: wuaFailed);
-        bool makerAnswered = OemCatalogs.SourceFor(dump.System) is { } source && !notes.Any(n => n.StartsWith($"{source} failed", StringComparison.Ordinal));
+        bool makerAnswered = fromIntel.Devices.Count > 0
+            || (OemCatalogs.SourceFor(dump.System) is { } source && !notes.Any(n => n.StartsWith($"{source} failed", StringComparison.Ordinal)));
 
         // WHY not from a dump: checking the pack works only on the PC it runs on (it ranks against this PC's devices).
         return new CheckRun(results, notes, wuaFailed, gpus, components)
@@ -328,7 +340,7 @@ public static class UpdateChecker
             known.RemoveAll(c => c.Source == WindowsUpdateSource.SourceName);
         }
 
-        found = await ResolveWindowsUpdateAsync(windowsUpdate, found, (id, version) => catalog.FindExactAsync(id, version, platform, ct), platform, history, log).ConfigureAwait(false);
+        found = await ResolveWindowsUpdateAsync(windowsUpdate, found, (id, version) => catalog.FindExactAsync(id, version, platform, ct), d => candidates[d], platform, history, log).ConfigureAwait(false);
         foreach (var (device, known) in candidates)
         {
             known.AddRange(windowsUpdate.Of(device));
@@ -460,16 +472,19 @@ public static class UpdateChecker
     /// Puts the catalog's package in the place of each Windows Update offer, and takes out the offers the catalog doesn't
     /// have. WHY: Windows Update names no download address, so its driver is always installed from the catalog. An offer
     /// that isn't there could only fail at the install, at every check again, and it hid what the catalog does have.
-    /// An offer stays as it is when the catalog can't be asked now, and for a device without a working driver: there its
-    /// failed install tells the user that Windows Update itself has a driver.
+    /// An offer stays as it is when the catalog can't be asked now, and for a device without a working driver that nobody else has
+    /// one for: there its failed install tells the user that Windows Update itself has a driver.
     /// </summary>
     /// <param name="findExact">See <see cref="MicrosoftUpdateCatalogSource.FindExactAsync"/>.</param>
+    /// <param name="others">What the sources besides Microsoft's have for a device. WHY asked: an offer that can only fail must not hide one
+    /// that goes in (seen with Intel's Bluetooth driver, in Windows Update weeks before the catalog had it).</param>
     /// <returns><paramref name="fromCatalog"/>, with the devices the catalog was too busy for among its errors, so that they
     /// are asked about again.</returns>
     internal static async Task<CatalogFindings> ResolveWindowsUpdateAsync(
         Findings windowsUpdate,
         CatalogFindings fromCatalog,
         Func<string, DriverVersion, Task<DriverCandidate?>> findExact,
+        Func<Device, IReadOnlyList<DriverCandidate>> others,
         TargetPlatform platform,
         InstallHistory? history,
         Action<string>? log)
@@ -506,7 +521,13 @@ public static class UpdateChecker
 
         foreach (var ((device, offer), (known, exact, asked)) in offers.Zip(answers))
         {
-            if (!asked || (!known && exact is null && (device.Driver is null || device.ProblemCode is > 0)))
+            if (!asked)
+            {
+                continue;
+            }
+
+            bool goesIn = known || exact is not null || DriverRanker.Check(device, platform, [.. fromCatalog.Findings.Of(device), .. others(device)]).Best is not null;
+            if (!goesIn && (device.Driver is null || device.ProblemCode is > 0))
             {
                 continue;
             }
@@ -560,7 +581,7 @@ public static class UpdateChecker
     }
 
     /// <summary>
-    /// The PC maker's catalog for this model (Dell, HP, Lenovo). A failure is a note, not a device error: the other sources
+    /// The PC maker's catalog for this model (Dell, HP, Lenovo, ASUS). A failure is a note, not a device error: the other sources
     /// still checked every device.
     /// </summary>
     /// <param name="allDevices">Every device of the dump, also those not checked here (GPUs): Lenovo's conditions ask
@@ -615,26 +636,79 @@ public static class UpdateChecker
 
         foreach (var device in devices)
         {
-            var ids = DriverRanker.UsableIds(device);
-            var skipped = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var candidate in catalog.Candidates.Where(c => c.HardwareIds.Any(id => ids.Contains(id, StringComparer.OrdinalIgnoreCase))))
-            {
-                if (history is not null && MakerRefusal.Find(history.Entries, device, candidate) is { } earlier)
-                {
-                    // One note per package and device, even when the package lists the device more than once.
-                    if (skipped.Add(earlier.Source))
-                    {
-                        found.Notes.Add($"{earlier.Source} for {device.DisplayName} not offered again: an earlier attempt kept the current driver {earlier.Old.Version} ({earlier.Message ?? "no reason recorded"}).");
-                    }
-
-                    continue;
-                }
-
-                found.Of(device).Add(candidate);
-            }
+            var ids = DriverRanker.UsableIds(device).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            IReadOnlyList<DriverCandidate> listed = [.. catalog.Candidates.Where(c => c.HardwareIds.Any(ids.Contains))];
+            AddMakers(found, device, source == AsusCatalog.SourceName ? AsusCatalog.OwnLine(device, listed) : listed, history);
         }
 
         return (found, null);
+    }
+
+    /// <summary>
+    /// Adds what a maker's own list has for the device, without the packages an earlier attempt showed are not installed on it
+    /// (<see cref="MakerRefusal"/>); for each of those a note.
+    /// </summary>
+    internal static void AddMakers(Findings found, Device device, IEnumerable<DriverCandidate> candidates, InstallHistory? history)
+    {
+        var skipped = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var candidate in candidates)
+        {
+            if (history is not null && MakerRefusal.Find(history.Entries, device, candidate, DateTimeOffset.Now) is { } earlier)
+            {
+                // One note per package and device, even when the package lists the device more than once.
+                if (skipped.Add(earlier.Source))
+                {
+                    found.Notes.Add(MakerRefused(earlier, device));
+                }
+
+                continue;
+            }
+
+            found.Of(device).Add(candidate);
+        }
+    }
+
+    private static string MakerRefused(HistoryEntry earlier, Device device)
+    {
+        string why = earlier.Message ?? "no reason recorded";
+        return earlier.UnusableIn is not null
+            ? $"{earlier.Source} for {device.DisplayName} not offered for now: its package could not be used ({why}). It is tried again after a week or with a newer DYDUŚ."
+            : earlier.Old.Version is null
+                ? $"{earlier.Source} for {device.DisplayName} not offered again: an earlier attempt found no driver for it ({why})."
+                : $"{earlier.Source} for {device.DisplayName} not offered again: an earlier attempt kept the current driver {earlier.Old.Version} ({why}).";
+    }
+
+    /// <summary>
+    /// Intel's own list, only when the PC has a Wi-Fi or Bluetooth adapter it may have a driver for. A failure is a note: the
+    /// other sources check these devices too.
+    /// </summary>
+    private static async Task<Findings> AskIntelAsync(List<Device> devices, TargetPlatform platform, InstallHistory? history, Action<string>? log, CancellationToken ct)
+    {
+        var found = new Findings();
+        var wireless = devices.Where(IntelDriverList.MayList).ToList();
+        if (wireless.Count == 0)
+        {
+            return found;
+        }
+
+        IReadOnlyList<IntelListing> packages;
+        try
+        {
+            packages = await IntelDriverList.FetchAsync(platform, log, ct).ConfigureAwait(false);
+        }
+        catch (SourceException ex)
+        {
+            found.Notes.Add($"{IntelDriverList.SourceName} failed: {ex.Message}");
+            return found;
+        }
+
+        foreach (var device in wireless)
+        {
+            AddMakers(found, device, IntelDriverList.For(device, packages, platform), history);
+        }
+
+        log?.Invoke($"{IntelDriverList.SourceName}: {packages.Count} Wi-Fi and Bluetooth packages; {string.Join(", ", found.Devices.Select(d => $"{d.DisplayName}: {found.Of(d).Max(c => c.Version)}"))}");
+        return found;
     }
 
     /// <summary>
@@ -680,9 +754,9 @@ public static class UpdateChecker
         int offers = 0;
         foreach (var device in devices)
         {
-            if (history is not null && MakerRefusal.Find(history.Entries, device, package.Template) is { } earlier)
+            if (history is not null && MakerRefusal.Find(history.Entries, device, package.Template, DateTimeOffset.Now) is { } earlier)
             {
-                found.Notes.Add($"{earlier.Source} for {device.DisplayName} not offered again: an earlier attempt kept the current driver {earlier.Old.Version} ({earlier.Message ?? "no reason recorded"}).");
+                found.Notes.Add(MakerRefused(earlier, device));
                 continue;
             }
 

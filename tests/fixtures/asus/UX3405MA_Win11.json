@@ -1,0 +1,458 @@
+{
+ "Status": "SUCCESS",
+ "Message": "SUCCESS",
+ "Result": {
+  "Count": 55,
+  "Model": "UX3405MA",
+  "Obj": [
+   {
+    "LangOptions": null,
+    "Name": "Networking",
+    "Count": 2,
+    "Files": [
+     {
+      "Id": "3@1845@0@1@52@67@LAN_DCH_Realtek_Z_V1153.10.20.1104_31509_1.exe",
+      "Version": "V1153.10.20.1104",
+      "Title": "Realtek Ethernet Controller Driver",
+      "FileSize": "4.41 MB",
+      "ReleaseDate": "2022/12/09",
+      "IsRelease": "1",
+      "DownloadUrl": {
+       "Global": "/pub/ASUS/nb/Image/Driver/Networking/31509/LAN_DCH_Realtek_Z_V1153.10.20.1104_31509_1.exe",
+       "China": null
+      },
+      "HardwareInfoList": [],
+      "sha256": "22F1F58019EA9D7F5CAF217652A8A1FF4F9DFB25DC2879E8950A0E19E72109BD"
+     },
+     {
+      "Id": "3@1845@0@1@52@67@WirelessLan_PIE_DCH_Intel_Z_V24.70.0.3_52034.exe",
+      "Version": "V24.70.0.3",
+      "Title": "Intel WLAN Driver",
+      "FileSize": "25.5 MB",
+      "ReleaseDate": "2026/10/12",
+      "IsRelease": "1",
+      "DownloadUrl": {
+       "Global": "/pub/ASUS/nb/Image/Driver/Networking/52034/WirelessLan_PIE_DCH_Intel_Z_V24.70.0.3_52034.exe",
+       "China": null
+      },
+      "HardwareInfoList": [
+       {
+        "hardwareid": "PCI\\VEN_8086&DEV_2725&SUBSYS_00208086",
+        "date": "07-29-2026",
+        "version": "24.70.0.3"
+       },
+       {
+        "hardwareid": "PCI\\VEN_8086&DEV_2725&SUBSYS_00248086",
+        "date": "07-29-2026",
+        "version": "24.70.0.3"
+       },
+       {
+        "hardwareid": "PCI\\VEN_8086&DEV_2725&SUBSYS_16731A56",
+        "date": "07-29-2026",
+        "version": "24.70.0.3"
+       },
+       {
+        "hardwareid": "PCI\\VEN_8086&DEV_2725&SUBSYS_16741A56",
+        "date": "07-29-2026",
+        "version": "24.70.0.3"
+       }
+      ],
+      "sha256": "D5C521EAFE3B33A74301E68FDA20B9CC1C726602C951BFACDC8966B2AD6BD095"
+     }
+    ],
+    "IsDescShow": false
+   },
+   {
+    "LangOptions": null,
+    "Name": "Audio",
+    "Count": 1,
+    "Files": [
+     {
+      "Id": "3@1845@0@1@52@4@Realtek Codec Console Application",
+      "Version": "latest version at the MS store",
+      "Title": "Realtek Codec Console Application",
+      "FileSize": "9.13 MB",
+      "ReleaseDate": "2022/09/07",
+      "IsRelease": "1",
+      "DownloadUrl": {
+       "Global": "https://www.microsoft.com/store/apps/9p2b8mcsvpln?tp=RHJpdmVyTm90ZWJvb2s=",
+       "China": "https://www.microsoft.com/store/apps/9p2b8mcsvpln?tp=RHJpdmVyTm90ZWJvb2s="
+      },
+      "HardwareInfoList": [],
+      "sha256": "8BBA97C6B45088AC319CEAF6AD9CF969A1B69B4A3917AB218A244474D704CDAD"
+     }
+    ],
+    "IsDescShow": false
+   },
+   {
+    "LangOptions": null,
+    "Name": "Graphics",
+    "Count": 1,
+    "Files": [
+     {
+      "Id": "3@1845@0@1@52@68@Graphic_IGCC_DCH_Intel_Z_V32.0.101.8860Sub1_51249.exe",
+      "Version": "V32.0.101.8860",
+      "Title": "Intel Graphics Driver",
+      "FileSize": "576.18 MB",
+      "ReleaseDate": "2026/09/01",
+      "IsRelease": "1",
+      "DownloadUrl": {
+       "Global": "/pub/ASUS/nb/Image/Driver/Graphics/51249/Graphic_IGCC_DCH_Intel_Z_V32.0.101.8860Sub1_51249.exe",
+       "China": null
+      },
+      "HardwareInfoList": [
+       {
+        "hardwareid": "PCI\\VEN_8086&DEV_6420&SUBSYS_10A41043",
+        "date": "06-25-2026",
+        "version": "32.0.101.8860"
+       },
+       {
+        "hardwareid": "PCI\\VEN_8086&DEV_6420&SUBSYS_10C41043",
+        "date": "06-25-2026",
+        "version": "32.0.101.8860"
+       },
+       {
+        "hardwareid": "PCI\\VEN_8086&DEV_6420&SUBSYS_11541043",
+        "date": "06-25-2026",
+        "version": "32.0.101.8860"
+       },
+       {
+        "hardwareid": "PCI\\VEN_8086&DEV_6420&SUBSYS_1E131043",
+        "date": "06-25-2026",
+        "version": "32.0.101.8860"
+       }
+      ],
+      "sha256": "41A760E709E83A4A7D95D0DC44858EFF004C96661A4571361D57C81A82C38F0F"
+     }
+    ],
+    "IsDescShow": false
+   },
+   {
+    "LangOptions": null,
+    "Name": "Pointing Device",
+    "Count": 1,
+    "Files": [
+     {
+      "Id": "3@1845@0@1@52@10@PrecisionTouchPad_DCH_ASUS_Z_V16.0.0.41_47015.exe",
+      "Version": "V16.0.0.41",
+      "Title": "ASUS Precision TouchPad Driver",
+      "FileSize": "5.79 MB",
+      "ReleaseDate": "2025/11/28",
+      "IsRelease": "1",
+      "DownloadUrl": {
+       "Global": "/pub/ASUS/nb/Image/Driver/PointingDevice/47015/PrecisionTouchPad_DCH_ASUS_Z_V16.0.0.41_47015.exe",
+       "China": null
+      },
+      "HardwareInfoList": [
+       {
+        "hardwareid": "HID\\ASCE1200&COL02",
+        "date": "11-26-2025",
+        "version": "16.0.0.41"
+       },
+       {
+        "hardwareid": "HID\\ASCE1201&COL02",
+        "date": "11-26-2025",
+        "version": "16.0.0.41"
+       },
+       {
+        "hardwareid": "HID\\ASCE1202&COL02",
+        "date": "11-26-2025",
+        "version": "16.0.0.41"
+       },
+       {
+        "hardwareid": "HID\\ASCE1203&COL02",
+        "date": "11-26-2025",
+        "version": "16.0.0.41"
+       }
+      ],
+      "sha256": "D8468EEB99C09518AD2F67807728DD38FD3F7A7B7FB43F5222EDCD4704F722D3"
+     }
+    ],
+    "IsDescShow": false
+   },
+   {
+    "LangOptions": null,
+    "Name": "Bluetooth",
+    "Count": 2,
+    "Files": [
+     {
+      "Id": "3@1845@0@1@52@27@Bluetooth_DCH_Intel_Z_V24.70.0.4_52030.exe",
+      "Version": "V24.70.0.4",
+      "Title": "Intel Bluetooth Driver",
+      "FileSize": "25.5 MB",
+      "ReleaseDate": "2026/10/12",
+      "IsRelease": "1",
+      "DownloadUrl": {
+       "Global": "/pub/ASUS/nb/Image/Driver/Bluetooth/52030/Bluetooth_DCH_Intel_Z_V24.70.0.4_52030.exe",
+       "China": null
+      },
+      "HardwareInfoList": [
+       {
+        "hardwareid": "IBTLEBPDODEVICE\\HCIH4",
+        "date": "07-31-2026",
+        "version": "24.70.0.4"
+       },
+       {
+        "hardwareid": "IBTPDODEVICE\\HCIH4",
+        "date": "07-31-2026",
+        "version": "24.70.0.4"
+       },
+       {
+        "hardwareid": "IDBTLEBPDODEVICE\\HCIH4",
+        "date": "07-31-2026",
+        "version": "24.70.0.4"
+       },
+       {
+        "hardwareid": "PCI\\VEN_8086&DEV_4D76&SUBSYS_00118086",
+        "date": "07-31-2026",
+        "version": "24.70.0.4"
+       }
+      ],
+      "sha256": "0794817F1D5D08F104454D43B309ABE70E90DC72A4C27FAD4088DB0B4BAB7C3F"
+     },
+     {
+      "Id": "3@1845@0@1@52@27@Bluetooth_DCH_Intel_Z_V24.30.1.1_49126.exe",
+      "Version": "V24.30.1.1",
+      "Title": "Intel Bluetooth Driver",
+      "FileSize": "26.09 MB",
+      "ReleaseDate": "2026/05/07",
+      "IsRelease": "1",
+      "DownloadUrl": {
+       "Global": "/pub/ASUS/nb/Image/Driver/Bluetooth/49126/Bluetooth_DCH_Intel_Z_V24.30.1.1_49126.exe",
+       "China": null
+      },
+      "HardwareInfoList": [
+       {
+        "hardwareid": "IBTPCI\\PCIDEVICE",
+        "date": "03-04-2026",
+        "version": "24.30.1.1"
+       },
+       {
+        "hardwareid": "IBTPCIBUS\\HCIH4",
+        "date": "03-04-2026",
+        "version": "24.30.1.1"
+       },
+       {
+        "hardwareid": "PCI\\VEN_8086&DEV_4D76&SUBSYS_00118086",
+        "date": "03-04-2026",
+        "version": "24.30.1.1"
+       },
+       {
+        "hardwareid": "PCI\\VEN_8086&DEV_4D76&SUBSYS_01118086",
+        "date": "03-04-2026",
+        "version": "24.30.1.1"
+       }
+      ],
+      "sha256": "450F3AF8B04094FE7F6442AE82702A2D6E7B2BD4F9ED5BAFA5503454B4E1BEFE"
+     }
+    ],
+    "IsDescShow": false
+   },
+   {
+    "LangOptions": null,
+    "Name": "Software and Utility",
+    "Count": 9,
+    "Files": [
+     {
+      "Id": "3@1845@0@1@52@14@ScreenXpert",
+      "Version": "latest version at the MS store",
+      "Title": "ScreenXpert",
+      "FileSize": "66.01 MB",
+      "ReleaseDate": "2022/09/05",
+      "IsRelease": "1",
+      "DownloadUrl": {
+       "Global": "https://www.microsoft.com/store/apps/9N5RFFGFHHP6?tp=U29mdHdhcmVOb3RlYm9vaw==",
+       "China": "https://www.microsoft.com/store/apps/9N5RFFGFHHP6?tp=U29mdHdhcmVOb3RlYm9vaw=="
+      },
+      "HardwareInfoList": [],
+      "sha256": "837183A5F5BBC7DD170533FDC54B2FCE6EDDEDC6A983E4D9C77C664EAEAC4E45"
+     },
+     {
+      "Id": "3@1845@0@1@52@14@MyASUS",
+      "Version": "latest version at the MS store",
+      "Title": "MyASUS",
+      "FileSize": "97.91 MB",
+      "ReleaseDate": "2022/09/08",
+      "IsRelease": "1",
+      "DownloadUrl": {
+       "Global": "https://www.microsoft.com/store/apps/9N7R5S6B0ZZH?tp=U29mdHdhcmVOb3RlYm9vaw==",
+       "China": "https://www.microsoft.com/store/apps/9N7R5S6B0ZZH?tp=U29mdHdhcmVOb3RlYm9vaw=="
+      },
+      "HardwareInfoList": [],
+      "sha256": "893FC7BCACC6334271C187B6F1FB31CD880D838C7F01A27A0F677D9A461C5C72"
+     },
+     {
+      "Id": "3@1845@0@1@52@14@MyASUSSplendid_ASUS_Z_V4.0.0.625_38691_1.exe",
+      "Version": "V4.0.0.625",
+      "Title": "MyASUS Splendid",
+      "FileSize": "4.11 MB",
+      "ReleaseDate": "2024/06/26",
+      "IsRelease": "1",
+      "DownloadUrl": {
+       "Global": "/pub/ASUS/nb/Image/Driver/SoftwareandUtility/38691/MyASUSSplendid_ASUS_Z_V4.0.0.625_38691_1.exe",
+       "China": null
+      },
+      "HardwareInfoList": [
+       {
+        "hardwareid": "MONITOR\\BOE0BC7",
+        "date": "06-19-2024",
+        "version": "4.0.0.625"
+       },
+       {
+        "hardwareid": "MONITOR\\SDC419D",
+        "date": "06-19-2024",
+        "version": "4.0.0.625"
+       },
+       {
+        "hardwareid": "MONITOR\\SDC41A0",
+        "date": "06-19-2024",
+        "version": "4.0.0.625"
+       }
+      ],
+      "sha256": "3E7A32F1136A1257BDA87DB1D9E5C110D3EE156F715C6DF236E18E5D7E206FC0"
+     },
+     {
+      "Id": "3@1845@0@1@52@14@MyASUSSplendid_ASUS_Z_V3.0.0.537_35952_1.exe",
+      "Version": "V3.0.0.537",
+      "Title": "MyASUS Splendid",
+      "FileSize": "4.11 MB",
+      "ReleaseDate": "2023/11/08",
+      "IsRelease": "1",
+      "DownloadUrl": {
+       "Global": "/pub/ASUS/nb/Image/Driver/SoftwareandUtility/35952/MyASUSSplendid_ASUS_Z_V3.0.0.537_35952_1.exe",
+       "China": null
+      },
+      "HardwareInfoList": [
+       {
+        "hardwareid": "MONITOR\\BOE0BC7",
+        "date": "10-18-2023",
+        "version": "3.0.0.537"
+       },
+       {
+        "hardwareid": "MONITOR\\SDC419D",
+        "date": "10-18-2023",
+        "version": "3.0.0.537"
+       },
+       {
+        "hardwareid": "MONITOR\\SDC41A0",
+        "date": "10-18-2023",
+        "version": "3.0.0.537"
+       }
+      ],
+      "sha256": "3ED1983E51203331D5B86465E603AB3E97188ECA565E602A470D36EB2B10D33D"
+     },
+     {
+      "Id": "3@1845@0@1@52@14@MSFT_MEP_DCH_Microsoft_Z_V1.0.41.0_39274_1.exe",
+      "Version": "V1.0.41.0",
+      "Title": "Microsoft Effect Pack(MEP) driver",
+      "FileSize": "18.76 MB",
+      "ReleaseDate": "2024/08/06",
+      "IsRelease": "1",
+      "DownloadUrl": {
+       "Global": "/pub/ASUS/nb/Image/Driver/SoftwareandUtility/39274/MSFT_MEP_DCH_Microsoft_Z_V1.0.41.0_39274_1.exe",
+       "China": null
+      },
+      "HardwareInfoList": [
+       {
+        "hardwareid": "SWC\\MEP_VEN_8086_DEV_7D1D",
+        "date": "06-21-2024",
+        "version": "1.0.41.0"
+       },
+       {
+        "hardwareid": "SWC\\MEP_VEN_8086_DEV_AD1D",
+        "date": "06-21-2024",
+        "version": "1.0.41.0"
+       }
+      ],
+      "sha256": "A5BCA4E4DD8E7A3FDF6DA597E917E2018FCB77A71AD445513369DE0336040E97"
+     },
+     {
+      "Id": "3@1845@0@1@52@14@MSFT_MEP_DCH_Microsoft_Z_V1.0.31.0Sub1_36374_1.exe",
+      "Version": "V1.0.31.0",
+      "Title": "Microsoft Effect Pack(MEP) driver",
+      "FileSize": "19.5 MB",
+      "ReleaseDate": "2023/12/06",
+      "IsRelease": "1",
+      "DownloadUrl": {
+       "Global": "/pub/ASUS/nb/Image/Driver/SoftwareandUtility/36374/MSFT_MEP_DCH_Microsoft_Z_V1.0.31.0Sub1_36374_1.exe",
+       "China": null
+      },
+      "HardwareInfoList": [
+       {
+        "hardwareid": "SWC\\MEP_VEN_8086_DEV_7D1D",
+        "date": "11-16-2023",
+        "version": "1.0.31.0"
+       }
+      ],
+      "sha256": "78ECB521F0D3CD9067D5A39B84A542FC29FA00E060AA5392552E92B6B9BD6E4F"
+     },
+     {
+      "Id": "3@1845@0@1@52@14@Intel_MEP_EINF_DCH_Intel_Z_V32.0.100.2381_38109_1.exe",
+      "Version": "V32.0.100.2381",
+      "Title": "Intel MEP Extension Driver",
+      "FileSize": "4.1 MB",
+      "ReleaseDate": "2024/06/21",
+      "IsRelease": "1",
+      "DownloadUrl": {
+       "Global": "/pub/ASUS/nb/Image/Driver/SoftwareandUtility/38109/Intel_MEP_EINF_DCH_Intel_Z_V32.0.100.2381_38109_1.exe",
+       "China": null
+      },
+      "HardwareInfoList": [
+       {
+        "hardwareid": "PCI\\VEN_8086&DEV_7D1D&SUBSYS_20BF1043",
+        "date": "04-11-2024",
+        "version": "32.0.100.2381"
+       },
+       {
+        "hardwareid": "PCI\\VEN_8086&DEV_AD1D&SUBSYS_20BF1043",
+        "date": "04-11-2024",
+        "version": "32.0.100.2381"
+       }
+      ],
+      "sha256": "FD3B0A26E605F6DD067939E5A0EC16AD6841BEFAD24EFFDACDF0297C8850B907"
+     },
+     {
+      "Id": "3@1845@0@1@52@14@Intel_MEP_EINF_DCH_Intel_Z_V31.0.100.1688_36306_1.exe",
+      "Version": "V31.0.100.1688",
+      "Title": "Intel MEP Extension Driver",
+      "FileSize": "4.1 MB",
+      "ReleaseDate": "2023/11/21",
+      "IsRelease": "1",
+      "DownloadUrl": {
+       "Global": "/pub/ASUS/nb/Image/Driver/SoftwareandUtility/36306/Intel_MEP_EINF_DCH_Intel_Z_V31.0.100.1688_36306_1.exe",
+       "China": null
+      },
+      "HardwareInfoList": [
+       {
+        "hardwareid": "PCI\\VEN_8086&DEV_7D1D&SUBSYS_20BF1043",
+        "date": "10-31-2023",
+        "version": "31.0.100.1688"
+       },
+       {
+        "hardwareid": "PCI\\VEN_8086&DEV_AD1D&SUBSYS_20BF1043",
+        "date": "10-31-2023",
+        "version": "31.0.100.1688"
+       }
+      ],
+      "sha256": "02C1EFB07154ADDD96EA527A80339128C9D6FDB7427EA686A6C5989A9CA65946"
+     },
+     {
+      "Id": "3@1845@0@1@52@14@GlideX",
+      "Version": "latest version at the MS store",
+      "Title": "GlideX",
+      "FileSize": "39.95 MB",
+      "ReleaseDate": "2021/12/23",
+      "IsRelease": "1",
+      "DownloadUrl": {
+       "Global": "https://www.microsoft.com/store/apps/9PLH2SV1DVK5?tp=U29mdHdhcmVOb3RlYm9vaw==",
+       "China": "https://www.microsoft.com/store/apps/9PLH2SV1DVK5?tp=U29mdHdhcmVOb3RlYm9vaw=="
+      },
+      "HardwareInfoList": [],
+      "sha256": "B2476C6B9E3E1811104D6D748E1D0CAC1A1D6EE0A29B064558AFC20122E89F4E"
+     }
+    ],
+    "IsDescShow": false
+   }
+  ]
+ }
+}

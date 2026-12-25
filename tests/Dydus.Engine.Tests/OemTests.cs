@@ -2,6 +2,7 @@ using Dydus.Core.DriverPackages;
 using Dydus.Core.Drivers;
 using Dydus.Core.Hardware;
 using Dydus.Core.Inf;
+using Dydus.Sources.Intel;
 using Dydus.Sources.Oem;
 using Dydus.Windows.Trust;
 
@@ -34,6 +35,7 @@ public class OemTests
         Assert.Equal(HpCatalog.SourceName, OemCatalogs.SourceFor(System("HP", board: "8A7F")));
         Assert.Equal(LenovoCatalog.SourceName, OemCatalogs.SourceFor(System("LENOVO", product: "20XWCTO1WW")));
         Assert.Equal(AcerCatalog.SourceName, OemCatalogs.SourceFor(System("Acer", product: "TravelMate P614-53")));
+        Assert.Equal(AsusCatalog.SourceName, OemCatalogs.SourceFor(System("ASUSTeK COMPUTER INC.", board: "GA403UV")));
     }
 
     [Fact]
@@ -54,6 +56,8 @@ public class OemTests
         Assert.Same(HpCatalog.Hosts, OemCatalogs.Hosts(HpCatalog.SourceName));
         Assert.Same(LenovoCatalog.Hosts, OemCatalogs.Hosts(LenovoCatalog.SourceName));
         Assert.Same(AcerCatalog.Hosts, OemCatalogs.Hosts(AcerCatalog.SourceName));
+        Assert.Same(AsusCatalog.Hosts, OemCatalogs.Hosts(AsusCatalog.SourceName));
+        Assert.Same(IntelDriverList.Hosts, OemCatalogs.Hosts(IntelDriverList.SourceName));
         Assert.Throws<ArgumentOutOfRangeException>(() => OemCatalogs.Hosts("Microsoft Update Catalog"));
     }
 
@@ -63,6 +67,8 @@ public class OemTests
         Assert.Equal([ExpectedSigner.Dell, ExpectedSigner.DellLegacy], OemCatalogs.PackageSigners(DellCatalog.SourceName));
         Assert.Equal([ExpectedSigner.Hp], OemCatalogs.PackageSigners(HpCatalog.SourceName));
         Assert.Equal([ExpectedSigner.Lenovo], OemCatalogs.PackageSigners(LenovoCatalog.SourceName));
+        Assert.Equal([ExpectedSigner.Asus], OemCatalogs.PackageSigners(AsusCatalog.SourceName));
+        Assert.Equal([ExpectedSigner.Intel], OemCatalogs.PackageSigners(IntelDriverList.SourceName));
     }
 
     [Fact]
