@@ -207,7 +207,7 @@ public static class PackageVerifier
             throw new PackageVerificationException($"{what}: {check.Describe()}");
         }
 
-        if (signer.Mismatch(check.Chain) is { } mismatch)
+        if (signer.Mismatch(check) is { } mismatch)
         {
             throw new PackageVerificationException($"{what}: {mismatch}");
         }

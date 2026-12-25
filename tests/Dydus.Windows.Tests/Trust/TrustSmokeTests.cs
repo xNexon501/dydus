@@ -21,6 +21,7 @@ public sealed class TrustSmokeTests : IDisposable
         Assert.True(check.IsTrusted, check.Describe());
         Assert.Contains("Microsoft Corporation", check.Chain[0].Subject, StringComparison.Ordinal);
         Assert.Equal(check.Chain[^1].Subject, check.Chain[^1].Issuer);
+        Assert.Equal(RootTrust.Microsoft, check.Root);
     }
 
     [Fact]
@@ -46,6 +47,7 @@ public sealed class TrustSmokeTests : IDisposable
 
         var check = SignatureVerifier.VerifyCatalogMember(package.Cat!, package.Inf!);
         Assert.True(check.IsTrusted, $"{package.Inf}: {check.Describe()}");
+        Assert.Equal(RootTrust.Microsoft, check.Root);
 
         string tampered = Path.Combine(_dir, Path.GetFileName(package.Inf!));
         File.WriteAllBytes(tampered, [.. File.ReadAllBytes(package.Inf!), (byte)'\n']);

@@ -362,7 +362,7 @@ public static class AmdChipset
             throw new PackageVerificationException($"{name}: {check.Describe()}");
         }
 
-        if (ExpectedSigner.Amd.Mismatch(check.Chain) is { } mismatch)
+        if (ExpectedSigner.Amd.Mismatch(check) is { } mismatch)
         {
             throw new PackageVerificationException($"{name}: {mismatch}");
         }

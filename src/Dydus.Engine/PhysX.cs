@@ -40,9 +40,9 @@ internal static class PhysX
         }
 
         var check = SignatureVerifier.VerifyFile(library, acceptRevocationOffline: true);
-        if (!check.IsTrusted || ExpectedSigner.Nvidia.Mismatch(check.Chain) is not null)
+        if (!check.IsTrusted || ExpectedSigner.Nvidia.Mismatch(check) is not null)
         {
-            throw new PackageVerificationException($"NVIDIA's uninstaller was refused: {(check.IsTrusted ? ExpectedSigner.Nvidia.Mismatch(check.Chain) : check.Describe())}");
+            throw new PackageVerificationException($"NVIDIA's uninstaller was refused: {(check.IsTrusted ? ExpectedSigner.Nvidia.Mismatch(check) : check.Describe())}");
         }
 
         var temp = SecureDirectory.CreateUnique("work");

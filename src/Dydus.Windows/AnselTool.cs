@@ -90,7 +90,7 @@ public static class AnselTool
 
         var signature = SignatureVerifier.VerifyFile(tool);
         return !signature.IsTrusted ? throw new IOException($"the signature of NVIDIA's tool for Ansel is {signature.Describe()}")
-            : ExpectedSigner.Nvidia.Mismatch(signature.Chain) is { } mismatch ? throw new IOException($"the tool for Ansel is not signed by NVIDIA: {mismatch}")
+            : ExpectedSigner.Nvidia.Mismatch(signature) is { } mismatch ? throw new IOException($"the tool for Ansel is not signed by NVIDIA: {mismatch}")
             : tool;
     }
 }

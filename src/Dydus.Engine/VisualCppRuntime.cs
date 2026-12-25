@@ -101,7 +101,7 @@ internal static class VisualCppRuntime
     private static string? Problem(string path, bool acceptRevocationOffline)
     {
         var check = SignatureVerifier.VerifyFile(path, acceptRevocationOffline);
-        string? problem = check.IsTrusted ? ExpectedSigner.Microsoft.Mismatch(check.Chain) : check.Describe();
+        string? problem = check.IsTrusted ? ExpectedSigner.Microsoft.Mismatch(check) : check.Describe();
         return problem is null ? null : $"{Path.GetFileName(path)} was refused: {problem}";
     }
 }

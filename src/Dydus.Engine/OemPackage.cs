@@ -52,7 +52,7 @@ internal static class OemPackage
             throw new PackageVerificationException($"{name}: {check.Describe()}");
         }
 
-        if (ExpectedSigner.MismatchAll(OemCatalogs.PackageSigners(source), check.Chain) is { } mismatch)
+        if (ExpectedSigner.MismatchAll(OemCatalogs.PackageSigners(source), check) is { } mismatch)
         {
             throw new PackageVerificationException($"{name}: {mismatch}");
         }

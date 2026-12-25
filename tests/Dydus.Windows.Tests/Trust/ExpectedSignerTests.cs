@@ -7,13 +7,13 @@ namespace Dydus.Windows.Tests.Trust;
 public sealed class ExpectedSignerTests : IDisposable
 {
     private const string WhqlEku = "1.3.6.1.4.1.311.10.3.5";
+    private const string Whql = "CN=Microsoft Windows Hardware Compatibility Publisher, O=Microsoft Corporation, L=Redmond, S=Washington, C=US";
 
     private readonly X509Certificate2 _root = SelfSigned("CN=Test Root");
 
     public void Dispose() => _root.Dispose();
 
-    private ExpectedSigner Policy() =>
-        ExpectedSigner.MicrosoftWhql with { RootThumbprints = new HashSet<string>([_root.Thumbprint], StringComparer.OrdinalIgnoreCase) };
+    private static SignatureCheck Signed(params X509Certificate2[] chain) => new(0, chain) { Root = RootTrust.Microsoft };
 
     private static X509Certificate2 SelfSigned(string subject)
     {
@@ -42,48 +42,63 @@ public sealed class ExpectedSignerTests : IDisposable
     }
 
     [Fact]
-    public void WhqlSignerWithPinnedRoot_Fits()
+    public void WhqlSignerUnderMicrosoftsRoot_Fits()
     {
-        using var leaf = Leaf("CN=Microsoft Windows Hardware Compatibility Publisher, O=Microsoft Corporation, L=Redmond, S=Washington, C=US", WhqlEku);
+        using var leaf = Leaf(Whql, WhqlEku);
 
-        Assert.Null(Policy().Mismatch([leaf, _root]));
+        Assert.Null(ExpectedSigner.MicrosoftWhql.Mismatch(Signed(leaf, _root)));
     }
 
     [Theory]
-    [InlineData("CN=Microsoft Windows Hardware Compatibility Publisher Evil, O=Microsoft Corporation")]
-    [InlineData("CN=Microsoft Windows Hardware Compatibility Publisher, O=Evil Corp")]
-    [InlineData("CN=Microsoft Windows Hardware Compatibility Publisher, O=Evil Corp, O=Microsoft Corporation")]
-    [InlineData("CN=Intel Corporation, O=Intel Corporation")]
+    [InlineData("CN=Microsoft Windows Hardware Compatibility Publisher Evil, O=Microsoft Corporation, C=US")]
+    [InlineData("CN=Microsoft Windows Hardware Compatibility Publisher, O=Evil Corp, C=US")]
+    [InlineData("CN=Microsoft Windows Hardware Compatibility Publisher, O=Evil Corp, O=Microsoft Corporation, C=US")]
+    [InlineData("CN=Intel Corporation, O=Intel Corporation, C=US")]
     public void OtherSubject_DoesNotFit(string subject)
     {
         using var leaf = Leaf(subject, WhqlEku);
 
-        Assert.NotNull(Policy().Mismatch([leaf, _root]));
+        Assert.NotNull(ExpectedSigner.MicrosoftWhql.Mismatch(Signed(leaf, _root)));
     }
 
     [Fact]
     public void LeafWithoutWhqlUsage_DoesNotFit()
     {
-        using var leaf = Leaf("CN=Microsoft Windows Hardware Compatibility Publisher, O=Microsoft Corporation", "1.3.6.1.5.5.7.3.3");
+        using var leaf = Leaf(Whql, ExpectedSigner.CodeSigningEku);
 
-        Assert.NotNull(Policy().Mismatch([leaf, _root]));
+        Assert.NotNull(ExpectedSigner.MicrosoftWhql.Mismatch(Signed(leaf, _root)));
     }
 
-    [Fact]
-    public void OtherRoot_DoesNotFit()
+    [Theory]
+    [InlineData(RootTrust.ThisPcOnly)]
+    [InlineData(RootTrust.MicrosoftsList)]
+    public void RootThatIsNotMicrosofts_DoesNotFit(RootTrust root)
     {
-        using var leaf = Leaf("CN=Microsoft Windows Hardware Compatibility Publisher, O=Microsoft Corporation", WhqlEku);
+        using var leaf = Leaf(Whql, WhqlEku);
 
-        Assert.NotNull(ExpectedSigner.MicrosoftWhql.Mismatch([leaf, _root]));
+        Assert.NotNull(ExpectedSigner.MicrosoftWhql.Mismatch(Signed(leaf, _root) with { Root = root }));
     }
 
     [Fact]
     public void ChainNotEndingInASelfSignedRoot_DoesNotFit()
     {
-        using var leaf = Leaf("CN=Microsoft Windows Hardware Compatibility Publisher, O=Microsoft Corporation", WhqlEku);
-        var policy = Policy() with { RootThumbprints = new HashSet<string>([leaf.Thumbprint], StringComparer.OrdinalIgnoreCase) };
+        using var leaf = Leaf(Whql, WhqlEku);
 
-        Assert.NotNull(policy.Mismatch([leaf, leaf]));
-        Assert.NotNull(policy.Mismatch([leaf]));
+        Assert.NotNull(ExpectedSigner.MicrosoftWhql.Mismatch(Signed(leaf, leaf)));
+        Assert.NotNull(ExpectedSigner.MicrosoftWhql.Mismatch(Signed(leaf)));
+    }
+
+    [Theory]
+    [InlineData("CN=Advanced Micro Devices, O=Advanced Micro Devices, C=US", true)]
+    [InlineData("CN=\"Advanced Micro Devices, Inc.\", O=\"Advanced Micro Devices, Inc.\", C=US", true)]
+    [InlineData("CN=Advanced Micro Devices, O=Advanced Micro Devices, C=PL", false)]
+    [InlineData("CN=Advanced Micro Devices, O=Advanced Micro Devices", false)]
+    [InlineData("CN=Advanced Micro Devices Ltd, O=Advanced Micro Devices Ltd, C=US", false)]
+    [InlineData("CN=advanced micro devices, O=advanced micro devices, C=US", false)]
+    public void Maker_IsNamedWithItsCountry(string subject, bool fits)
+    {
+        using var leaf = Leaf(subject, ExpectedSigner.CodeSigningEku);
+
+        Assert.Equal(fits, ExpectedSigner.Amd.Mismatch(Signed(leaf, _root) with { Root = RootTrust.MicrosoftsList }) is null);
     }
 }

@@ -4,7 +4,7 @@ using Dydus.Windows.Trust;
 namespace Dydus.Windows.Tests.Trust;
 
 /// <summary>
-/// The vendor signer pins against the real certificate chains of the installers (public certificates only, read from
+/// The expected signers against the real certificate chains of the installers (public certificates only, read from
 /// the installers' Authenticode signatures on 2026-11-30, in <c>tests/fixtures/signers/</c>).
 /// </summary>
 public sealed class VendorSignerTests
@@ -26,6 +26,14 @@ public sealed class VendorSignerTests
 
     private static X509Certificate2[] Chain(string vendor) => [.. _parts.Select(part => Load($"{vendor}-{part}"))];
 
+    /// <summary>What <see cref="SignatureVerifier"/> says of the chain: the roots of the recorded ones are on Microsoft's list, one is not any more.</summary>
+    private static SignatureCheck Signed(IReadOnlyList<X509Certificate2> chain) => new(0, chain)
+    {
+        Root = chain[^1].Subject.Contains("CN=Microsoft Root", StringComparison.Ordinal) ? RootTrust.Microsoft
+            : chain[^1].Subject.Contains("AAA Certificate Services", StringComparison.Ordinal) ? RootTrust.ThisPcOnly
+            : RootTrust.MicrosoftsList,
+    };
+
     [Theory]
     [InlineData("nvidia")]
     [InlineData("amd")]
@@ -34,7 +42,7 @@ public sealed class VendorSignerTests
         var chain = Chain(vendor);
         var signer = vendor == "nvidia" ? ExpectedSigner.Nvidia : ExpectedSigner.Amd;
 
-        Assert.Null(signer.Mismatch(chain));
+        Assert.Null(signer.Mismatch(Signed(chain)));
     }
 
     [Fact]
@@ -44,8 +52,8 @@ public sealed class VendorSignerTests
         var chain = Chain("nvidia");
         X509Certificate2[] crossSigned = [chain[0], chain[1], Load("nvidia-crossroot"), Load("nvidia-oldroot")];
 
-        Assert.Null(ExpectedSigner.Nvidia.Mismatch(crossSigned));
-        Assert.NotNull(ExpectedSigner.Amd.Mismatch(crossSigned));
+        Assert.Null(ExpectedSigner.Nvidia.Mismatch(Signed(crossSigned)));
+        Assert.NotNull(ExpectedSigner.Amd.Mismatch(Signed(crossSigned)));
     }
 
     [Fact]
@@ -56,10 +64,10 @@ public sealed class VendorSignerTests
         X509Certificate2[] userTrust = [chain[0], chain[1], Load("amd-crossroot"), Load("amd-oldroot")];
         X509Certificate2[] aaa = [chain[0], chain[1], Load("amd-aaacrossroot"), Load("amd-aaaroot")];
 
-        Assert.Null(ExpectedSigner.Amd.Mismatch(userTrust));
-        Assert.NotNull(ExpectedSigner.Nvidia.Mismatch(userTrust));
-        Assert.NotNull(ExpectedSigner.Amd.Mismatch(aaa));
-        Assert.NotNull(ExpectedSigner.Amd.Mismatch(userTrust[..3]));
+        Assert.Null(ExpectedSigner.Amd.Mismatch(Signed(userTrust)));
+        Assert.NotNull(ExpectedSigner.Nvidia.Mismatch(Signed(userTrust)));
+        Assert.NotNull(ExpectedSigner.Amd.Mismatch(Signed(aaa)));
+        Assert.NotNull(ExpectedSigner.Amd.Mismatch(Signed(userTrust[..3])));
     }
 
     [Fact]
@@ -67,17 +75,17 @@ public sealed class VendorSignerTests
     {
         var chain = Chain("microsoft");
 
-        Assert.Null(ExpectedSigner.Microsoft.Mismatch(chain));
-        Assert.NotNull(ExpectedSigner.MicrosoftWhql.Mismatch(chain));
-        Assert.NotNull(ExpectedSigner.Microsoft.Mismatch(Chain("amd")));
+        Assert.Null(ExpectedSigner.Microsoft.Mismatch(Signed(chain)));
+        Assert.NotNull(ExpectedSigner.MicrosoftWhql.Mismatch(Signed(chain)));
+        Assert.NotNull(ExpectedSigner.Microsoft.Mismatch(Signed(Chain("amd"))));
     }
 
     [Fact]
     public void EachVendorRefusesTheOthersInstaller()
     {
-        Assert.NotNull(ExpectedSigner.Nvidia.Mismatch(Chain("amd")));
-        Assert.NotNull(ExpectedSigner.Amd.Mismatch(Chain("nvidia")));
-        Assert.NotNull(ExpectedSigner.MicrosoftWhql.Mismatch(Chain("nvidia")));
+        Assert.NotNull(ExpectedSigner.Nvidia.Mismatch(Signed(Chain("amd"))));
+        Assert.NotNull(ExpectedSigner.Amd.Mismatch(Signed(Chain("nvidia"))));
+        Assert.NotNull(ExpectedSigner.MicrosoftWhql.Mismatch(Signed(Chain("nvidia"))));
     }
 
     [Fact]
@@ -86,9 +94,9 @@ public sealed class VendorSignerTests
         // XPS 13 9340 platform catalog, 2026-12-02.
         var dell = Chain("dell");
 
-        Assert.Null(ExpectedSigner.Dell.Mismatch(dell));
-        Assert.NotNull(ExpectedSigner.DellLegacy.Mismatch(dell));
-        Assert.NotNull(ExpectedSigner.Nvidia.Mismatch(dell));
+        Assert.Null(ExpectedSigner.Dell.Mismatch(Signed(dell)));
+        Assert.NotNull(ExpectedSigner.DellLegacy.Mismatch(Signed(dell)));
+        Assert.NotNull(ExpectedSigner.Nvidia.Mismatch(Signed(dell)));
     }
 
     [Fact]
@@ -97,10 +105,10 @@ public sealed class VendorSignerTests
         // Goodix fingerprint driver HRXRJ (2023): Dell Inc under Entrust, four certificates.
         X509Certificate2[] legacy = [Load("dellinc-leaf"), Load("dellinc-ca"), Load("dellinc-crossca"), Load("dellinc-root")];
 
-        Assert.Null(ExpectedSigner.DellLegacy.Mismatch(legacy));
-        Assert.NotNull(ExpectedSigner.Dell.Mismatch(legacy));
-        Assert.Null(ExpectedSigner.MismatchAll([ExpectedSigner.Dell, ExpectedSigner.DellLegacy], legacy));
-        Assert.NotNull(ExpectedSigner.MismatchAll([ExpectedSigner.Dell], legacy));
+        Assert.Null(ExpectedSigner.DellLegacy.Mismatch(Signed(legacy)));
+        Assert.NotNull(ExpectedSigner.Dell.Mismatch(Signed(legacy)));
+        Assert.Null(ExpectedSigner.MismatchAll([ExpectedSigner.Dell, ExpectedSigner.DellLegacy], Signed(legacy)));
+        Assert.NotNull(ExpectedSigner.MismatchAll([ExpectedSigner.Dell], Signed(legacy)));
     }
 
     [Fact]
@@ -110,10 +118,10 @@ public sealed class VendorSignerTests
         var catalog = Chain("hp");
         X509Certificate2[] softPaq = [Load("hpsoftpaq-leaf"), catalog[1], catalog[2]];
 
-        Assert.Null(ExpectedSigner.Hp.Mismatch(catalog));
-        Assert.Null(ExpectedSigner.Hp.Mismatch(softPaq));
-        Assert.NotNull(ExpectedSigner.Dell.Mismatch(catalog));
-        Assert.NotNull(ExpectedSigner.Hp.Mismatch(Chain("dell")));
+        Assert.Null(ExpectedSigner.Hp.Mismatch(Signed(catalog)));
+        Assert.Null(ExpectedSigner.Hp.Mismatch(Signed(softPaq)));
+        Assert.NotNull(ExpectedSigner.Dell.Mismatch(Signed(catalog)));
+        Assert.NotNull(ExpectedSigner.Hp.Mismatch(Signed(Chain("dell"))));
     }
 
     [Theory]
@@ -124,9 +132,9 @@ public sealed class VendorSignerTests
         // nz8w827w (2026, DigiCert Trusted Root G4) and n32li04w (2021, DigiCert Assured ID Root CA), 2026-12-04.
         var chain = Chain(name);
 
-        Assert.Null(ExpectedSigner.Lenovo.Mismatch(chain));
-        Assert.NotNull(ExpectedSigner.Hp.Mismatch(chain));
-        Assert.NotNull(ExpectedSigner.Lenovo.Mismatch(Chain("hp")));
+        Assert.Null(ExpectedSigner.Lenovo.Mismatch(Signed(chain)));
+        Assert.NotNull(ExpectedSigner.Hp.Mismatch(Signed(chain)));
+        Assert.NotNull(ExpectedSigner.Lenovo.Mismatch(Signed(Chain("hp"))));
     }
 
     [Fact]
@@ -135,9 +143,9 @@ public sealed class VendorSignerTests
         // Intel Bluetooth 24.70.0.4 from dlcdnets.asus.com, 2026-12-25.
         var asus = Chain("asus");
 
-        Assert.Null(ExpectedSigner.Asus.Mismatch(asus));
-        Assert.NotNull(ExpectedSigner.Hp.Mismatch(asus));
-        Assert.NotNull(ExpectedSigner.Asus.Mismatch(Chain("hp")));
+        Assert.Null(ExpectedSigner.Asus.Mismatch(Signed(asus)));
+        Assert.NotNull(ExpectedSigner.Hp.Mismatch(Signed(asus)));
+        Assert.NotNull(ExpectedSigner.Asus.Mismatch(Signed(Chain("hp"))));
     }
 
     [Fact]
@@ -146,18 +154,33 @@ public sealed class VendorSignerTests
         // Bluetooth 24.90.0 from downloadmirror.intel.com, 2026-12-25. Its root is the one AMD's certificate has.
         var intel = Chain("intel");
 
-        Assert.Null(ExpectedSigner.Intel.Mismatch(intel));
-        Assert.Null(ExpectedSigner.Intel.Mismatch([intel[0], intel[1], Load("amd-crossroot"), Load("amd-oldroot")]));
-        Assert.NotNull(ExpectedSigner.Amd.Mismatch(intel));
-        Assert.NotNull(ExpectedSigner.Intel.Mismatch(Chain("amd")));
+        Assert.Null(ExpectedSigner.Intel.Mismatch(Signed(intel)));
+        Assert.Null(ExpectedSigner.Intel.Mismatch(Signed([intel[0], intel[1], Load("amd-crossroot"), Load("amd-oldroot")])));
+        Assert.NotNull(ExpectedSigner.Amd.Mismatch(Signed(intel)));
+        Assert.NotNull(ExpectedSigner.Intel.Mismatch(Signed(Chain("amd"))));
     }
 
     [Fact]
-    public void RightLeafUnderAnotherRoot_IsRefused()
+    public void RightLeafUnderARootOnlyThisPcTrusts_IsRefused()
     {
+        var chain = Chain("nvidia");
+
+        Assert.Contains("Microsoft's list", ExpectedSigner.Nvidia.Mismatch(new SignatureCheck(0, chain) { Root = RootTrust.ThisPcOnly }), StringComparison.Ordinal);
+        Assert.NotNull(ExpectedSigner.Nvidia.Mismatch(new SignatureCheck(0, chain)));
+        Assert.NotNull(ExpectedSigner.Nvidia.Mismatch(new SignatureCheck(SignatureCheck.RevocationFailure, chain) { Root = RootTrust.MicrosoftsList }));
+    }
+
+    [Fact]
+    public void Microsoft_ProgramUnderARootOfSomebodyElse_IsRefused() =>
+        Assert.Contains("not Microsoft's", ExpectedSigner.Microsoft.Mismatch(new SignatureCheck(0, Chain("microsoft")) { Root = RootTrust.MicrosoftsList }), StringComparison.Ordinal);
+
+    [Fact]
+    public void MakerThatMovedToAnotherCertificateAuthority_StillFits()
+    {
+        // NVIDIA's certificate as if Sectigo had issued it.
         var nvidia = Chain("nvidia");
         var amd = Chain("amd");
 
-        Assert.Contains("expected root", ExpectedSigner.Nvidia.Mismatch([nvidia[0], nvidia[1], amd[2]]), StringComparison.Ordinal);
+        Assert.Null(ExpectedSigner.Nvidia.Mismatch(Signed([nvidia[0], amd[1], amd[2]])));
     }
 }

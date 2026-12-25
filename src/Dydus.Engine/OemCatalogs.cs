@@ -249,7 +249,7 @@ public static class OemCatalogs
                 throw new PackageVerificationException($"{download.FileName}: {check.Describe()}");
             }
 
-            if (signer.Mismatch(check.Chain) is { } mismatch)
+            if (signer.Mismatch(check) is { } mismatch)
             {
                 throw new PackageVerificationException($"{download.FileName}: {mismatch}");
             }

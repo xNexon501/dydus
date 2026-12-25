@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.Win32.SafeHandles;
 using Windows.Win32;
@@ -8,6 +10,22 @@ using Windows.Win32.Security.Cryptography.Catalog;
 using Windows.Win32.Security.WinTrust;
 
 namespace Dydus.Windows.Trust;
+
+/// <summary>Who vouches for the root certificate a chain ends in.</summary>
+public enum RootTrust
+{
+    /// <summary>
+    /// Only this PC. WHY never enough: a program without administrator rights can add a certificate of its own for its user, and
+    /// Windows then trusts what is signed with it, also in a program that runs as administrator.
+    /// </summary>
+    ThisPcOnly,
+
+    /// <summary>Microsoft's list of certificate authorities, which every Windows keeps up to date by itself.</summary>
+    MicrosoftsList,
+
+    /// <summary>It is one of Microsoft's own.</summary>
+    Microsoft,
+}
 
 /// <summary>Outcome of one WinVerifyTrust call.</summary>
 /// <param name="Status">0 when trusted, otherwise the HRESULT WinVerifyTrust returned (e.g. TRUST_E_NOSIGNATURE).</param>
@@ -32,6 +50,8 @@ public sealed record SignatureCheck(int Status, IReadOnlyList<X509Certificate2> 
     /// <summary>CRYPT_E_NO_REVOCATION_CHECK: the revocation function could not check the certificate.</summary>
     public const int NoRevocationCheck = unchecked((int)0x80092012);
 
+    public RootTrust Root { get; init; }
+
     public bool IsTrusted => Status == 0 && Chain.Count > 0;
 
     /// <summary>
@@ -55,6 +75,8 @@ public sealed record SignatureCheck(int Status, IReadOnlyList<X509Certificate2> 
 /// </summary>
 public static unsafe class SignatureVerifier
 {
+    private static readonly ConcurrentDictionary<string, byte> _onMicrosoftsList = new(StringComparer.Ordinal);
+
     /// <summary>
     /// Verifies the embedded signature of <paramref name="path"/> (CAB, .cat, PE). <paramref name="acceptRevocationOffline"/>
     /// works as for <see cref="VerifyCatalogMember"/>: only a failure to find out the revocation state is retried
@@ -255,7 +277,7 @@ public static unsafe class SignatureVerifier
             {
                 // WHY "== 0": the docs say no value other than zero means success.
                 int status = PInvoke.WinVerifyTrust(HWND.Null, &action, pData);
-                return status == 0 ? new SignatureCheck(0, ReadChain(data.hWVTStateData)) : new SignatureCheck(status, []);
+                return status == 0 ? ReadSigner(data.hWVTStateData) : new SignatureCheck(status, []);
             }
         }
         finally
@@ -272,18 +294,18 @@ public static unsafe class SignatureVerifier
     /// The primary signer's chain from the verify state. The certificates are copied (X509Certificate2 duplicates the
     /// context), because the state and everything it points to is freed by the close action.
     /// </summary>
-    private static List<X509Certificate2> ReadChain(HANDLE state)
+    private static SignatureCheck ReadSigner(HANDLE state)
     {
         var provData = WTHelperProvDataFromStateData(state);
         if (provData is null)
         {
-            return [];
+            return new SignatureCheck(0, []);
         }
 
         var signer = WTHelperGetProvSignerFromChain(provData, 0, false, 0);
         if (signer is null || signer->pasCertChain is null)
         {
-            return [];
+            return new SignatureCheck(0, []);
         }
 
         var chain = new List<X509Certificate2>((int)signer->csCertChain);
@@ -296,7 +318,71 @@ public static unsafe class SignatureVerifier
             }
         }
 
-        return chain;
+        return new SignatureCheck(0, chain)
+        {
+            Root = IsMicrosoftRoot(signer->pChainContext) ? RootTrust.Microsoft
+                : chain.Count > 0 && IsOnMicrosoftsList(chain[^1]) ? RootTrust.MicrosoftsList
+                : RootTrust.ThisPcOnly,
+        };
+    }
+
+    /// <summary>
+    /// Windows' own answer, so a new root of Microsoft's is known as soon as Windows knows it. WHY asked twice: with the flag it looks
+    /// for the root of Microsoft's programs (2011) instead of the one of Windows and its drivers (2010).
+    /// </summary>
+    private static bool IsMicrosoftRoot(CERT_CHAIN_CONTEXT* chain)
+    {
+        if (chain is null)
+        {
+            return false;
+        }
+
+        foreach (var flags in (CERT_CHAIN_POLICY_FLAGS[])[0, CERT_CHAIN_POLICY_FLAGS.MICROSOFT_ROOT_CERT_CHAIN_POLICY_CHECK_APPLICATION_ROOT_FLAG])
+        {
+            var wanted = new CERT_CHAIN_POLICY_PARA { cbSize = (uint)sizeof(CERT_CHAIN_POLICY_PARA), dwFlags = flags };
+            var status = new CERT_CHAIN_POLICY_STATUS { cbSize = (uint)sizeof(CERT_CHAIN_POLICY_STATUS) };
+            if (PInvoke.CertVerifyCertificateChainPolicy(PInvoke.CERT_CHAIN_POLICY_MICROSOFT_ROOT, chain, &wanted, &status) && status.dwError == 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether Windows has the root from Microsoft's Trusted Root Program ("Third-Party Root Certification Authorities"). WHY the PC's
+    /// store and not the user's: only the system and administrators can write there. A root an administrator added by hand is in
+    /// another store.
+    /// </summary>
+    private static bool IsOnMicrosoftsList(X509Certificate2 root)
+    {
+        string key = root.GetCertHashString(HashAlgorithmName.SHA256);
+        if (_onMicrosoftsList.ContainsKey(key))
+        {
+            return true;
+        }
+
+        using var store = new X509Store(StoreName.AuthRoot, StoreLocation.LocalMachine);
+        store.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly);
+        var listed = store.Certificates;
+        try
+        {
+            if (!listed.Any(c => c.RawDataMemory.Span.SequenceEqual(root.RawDataMemory.Span)))
+            {
+                return false;
+            }
+
+            _onMicrosoftsList.TryAdd(key, 0);
+            return true;
+        }
+        finally
+        {
+            foreach (var certificate in listed)
+            {
+                certificate.Dispose();
+            }
+        }
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows10.0")]

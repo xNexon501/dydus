@@ -110,7 +110,7 @@ internal static class AmdBugReportTool
     private static void RequireAmd(string path)
     {
         var check = SignatureVerifier.VerifyFile(path, acceptRevocationOffline: true);
-        string? problem = check.IsTrusted ? ExpectedSigner.Amd.Mismatch(check.Chain) : check.Describe();
+        string? problem = check.IsTrusted ? ExpectedSigner.Amd.Mismatch(check) : check.Describe();
         if (problem is not null)
         {
             throw new PackageVerificationException($"{Path.GetFileName(path)} was refused: {problem}");

@@ -418,7 +418,7 @@ internal static class AmdSoftware
     private static string? SignerProblem(string path, bool acceptRevocationOffline)
     {
         var check = SignatureVerifier.VerifyFile(path, acceptRevocationOffline);
-        string? problem = check.IsTrusted ? ExpectedSigner.Amd.Mismatch(check.Chain) : check.Describe();
+        string? problem = check.IsTrusted ? ExpectedSigner.Amd.Mismatch(check) : check.Describe();
         return problem is null ? null : $"{Path.GetFileName(path)} was refused: {problem}";
     }
 }

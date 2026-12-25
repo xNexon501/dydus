@@ -124,7 +124,7 @@ public static class GpuUpdater
             return $"the installer's signature is {signature.Describe()}";
         }
 
-        if (InstallerSigner(offer.Vendor).Mismatch(signature.Chain) is { } mismatch)
+        if (InstallerSigner(offer.Vendor).Mismatch(signature) is { } mismatch)
         {
             return $"the installer is not signed by {offer.Vendor}: {mismatch}";
         }
