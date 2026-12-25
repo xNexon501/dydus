@@ -239,7 +239,8 @@ internal sealed class VendorHttpClient : IDisposable
         new($"{_vendor} answered with more than {_maxResponseBytes} bytes: {uri}");
 
     private static bool IsTransient(Exception ex, CancellationToken cancellationToken) =>
-        ex is HttpRequestException or HttpIOException
+        // IOException: the connection was reset while the body was being read. InvalidDataException: its compressed data broke off.
+        ex is HttpRequestException or IOException or InvalidDataException
         || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested);
 
     public void Dispose() => _http.Dispose();
