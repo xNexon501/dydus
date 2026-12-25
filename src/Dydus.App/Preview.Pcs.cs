@@ -7,6 +7,7 @@ using Dydus.Core.Hardware;
 using Dydus.Core.History;
 using Dydus.Core.Settings;
 using Dydus.Engine;
+using Dydus.Sources.Intel;
 using Dydus.Sources.Oem;
 
 namespace Dydus.App;
@@ -85,6 +86,7 @@ internal static partial class Preview
     {
         "new-pc" => NewPc(),
         "laptop" => LaptopPc(),
+        "asus" => AsusPc(),
         "up-to-date" => UpToDatePc(),
         "offline" => OfflinePc(),
         "cards" => CardsPc(),
@@ -283,6 +285,34 @@ internal static partial class Preview
                 Past("20261201-094000-1", "2026-12-01 09:40", dock, "6.3.9600.2352", "6.4.0.2430", InstallResult.Failed, "the download timed out"),
                 Past("20261201-094000-2", "2026-12-01 09:41", wifi, "3.3.0.633", "3.4.1.1002", InstallResult.Failed, Updater.CancelledReason),
             ],
+        };
+    }
+
+    /// <summary>A laptop with drivers from its maker, from Intel's own list and from the catalog.</summary>
+    private static Pc AsusPc()
+    {
+        const string Asus = AsusCatalog.SourceName;
+        var intel = New("24.90.0.3", "2026-12-08", "Intel", IntelDriverList.SourceName, 68.7, "Bluetooth") with
+        {
+            Id = "932829",
+            Title = "Intel\u00ae Wireless Bluetooth\u00ae Drivers for Windows\u00ae 10 and Windows 11",
+            ReleaseNotes = new Uri("https://www.intel.com/content/www/us/en/download/18649/932829/intel-wireless-bluetooth-drivers-for-windows-10-and-windows-11.html"),
+        };
+        return new Pc(
+            Machine("ASUSTeK COMPUTER INC.", "Zenbook 14 UX3405MA"),
+            [
+                new(Dev("Intel(R) Wireless Bluetooth(R)", "Bluetooth", @"USB\VID_8087&PID_0033", "24.30.1.1", "2026-03-04", "Intel Corporation")) { Newer = intel },
+                new(Dev("Intel(R) Wi-Fi 6E AX211 160MHz", "Net", @"PCI\VEN_8086&DEV_7E40&SUBSYS_00948086", "24.30.1.1", "2026-03-03", "Intel")) { Newer = New("24.90.0.3", "2026-10-25", "Intel", Catalog, 23.4, "Net") },
+                new(Dev("ASUS Precision Touchpad", "Mouse", @"HID\ASCE1200&COL02", "16.0.0.31", "2024-08-22", "ASUS")) { Newer = New("16.0.0.41", "2025-11-26", "ASUS", Asus, 5.8) with { Title = "ASUS Precision TouchPad Driver" } },
+                new(Dev("ASUS System Control Interface v3", "System", @"ACPI\ASUS2018", "3.1.38.0", "2025-02-11", "ASUS")) { Newer = New("3.1.75.0", "2026-12-02", "ASUS", Asus, 16.9) with { Title = "ASUS System Control Interface v3" } },
+                new(Dev("Realtek(R) Audio", "MEDIA", @"HDAUDIO\FUNC_01&VEN_10EC&DEV_0294&SUBSYS_10431E63", "6.0.9629.1", "2024-01-16", "Realtek Semiconductor Corp.")) { Newer = New("6.0.9780.1", "2024-12-10", "Realtek Semiconductor Corp.", Asus, 228.5) with { Title = "Realtek Audio Driver" } },
+                .. UpToDateRows().Take(2),
+                .. Plain(88),
+            ],
+            [])
+        {
+            Laptop = true,
+            Maker = Asus,
         };
     }
 
