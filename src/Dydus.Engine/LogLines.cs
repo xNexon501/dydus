@@ -80,6 +80,7 @@ public static class LogLines
         {
             BackupLeftOut.Graphics => "part of a graphics card's driver",
             BackupLeftOut.Printer => "a printer driver",
+            BackupLeftOut.Firmware => "firmware, not a driver",
             BackupLeftOut.WindowsDriverAddon => "an add-on of a driver that comes with Windows",
             _ => "used only by a device that a program makes",
         };

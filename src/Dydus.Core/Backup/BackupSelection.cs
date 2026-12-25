@@ -23,6 +23,12 @@ public enum BackupLeftOut
     /// <summary>A printer driver: Windows installs those through the print spooler, not by hardware ID.</summary>
     Printer,
 
+    /// <summary>
+    /// A firmware update that Windows installed like a driver. WHY not saved: DYDUŚ never installs firmware, also not from a backup, and
+    /// a reinstalled Windows does not change what is written in the device.
+    /// </summary>
+    Firmware,
+
     /// <summary>An extension INF or a component that belongs to a driver built into Windows.</summary>
     WindowsDriverAddon,
 
@@ -97,6 +103,10 @@ public static class BackupSelection
                 if (IsPrinter(own))
                 {
                     Omit(own, BackupLeftOut.Printer);
+                }
+                else if (PackageCheck.IsFirmware(own.Inf))
+                {
+                    Omit(own, BackupLeftOut.Firmware);
                 }
                 else if (isGraphics)
                 {

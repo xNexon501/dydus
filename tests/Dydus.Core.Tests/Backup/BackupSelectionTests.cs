@@ -14,7 +14,7 @@ public class BackupSelectionTests
     private static BackupChoice Find(IReadOnlyList<StorePackage> packages, IReadOnlyCollection<Device> present, IReadOnlyCollection<Device> notPresent) =>
         BackupSelection.Find(packages, present, notPresent, _windows);
 
-    private static StorePackage Package(string published, string cls = "System") => new()
+    private static StorePackage Package(string published, string cls = "System", string classGuid = "{4d36e97d-e325-11ce-bfc1-08002be10318}") => new()
     {
         PublishedName = published,
         OriginalName = published.Replace("oem", "driver", StringComparison.Ordinal),
@@ -22,6 +22,7 @@ public class BackupSelectionTests
             [Version]
             Signature = "$WINDOWS NT$"
             Class     = {cls}
+            ClassGuid = {classGuid}
             Provider  = Contoso
             DriverVer = 01/15/2026,1.0.0.0
             """)),
@@ -226,5 +227,14 @@ public class BackupSelectionTests
 
         Assert.Empty(choice.Items);
         Assert.Equal(BackupLeftOut.Printer, Assert.Single(choice.Omissions).Reason);
+    }
+
+    [Fact]
+    public void Firmware_IsLeftOut()
+    {
+        var choice = Find([Package("oem1.inf", "Firmware", "{f2e7dd72-6468-4e36-b6f1-6488f42c1b52}")], [Device(@"UEFI\RES_{1}\0", "oem1.inf", "System Firmware")], []);
+
+        Assert.Empty(choice.Items);
+        Assert.Equal(BackupLeftOut.Firmware, Assert.Single(choice.Omissions).Reason);
     }
 }

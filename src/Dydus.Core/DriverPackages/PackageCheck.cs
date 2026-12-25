@@ -54,6 +54,12 @@ public static class PackageCheck
             return null;
         }
 
+        if (listing.RemoveAll(i => IsFirmware(i.Inf)) > 0 && listing.Count == 0)
+        {
+            reason = $"the package only has {FirmwareNotDriver} for {offer.MatchedId}";
+            return null;
+        }
+
         if (listing.Count > 1)
         {
             // WHY refuse instead of picking one: Windows would rank them itself, and guessing which one it takes
@@ -70,8 +76,14 @@ public static class PackageCheck
     /// <summary>The class of extension INFs (Microsoft Learn, "Using an Extension INF File").</summary>
     private static readonly Guid _extensionClass = new("e2f84ce7-8efa-411c-aa69-97454ca4cb57");
 
+    /// <summary>The class of firmware updates (Microsoft Learn, "System-Defined Device Setup Classes Available to Vendors").</summary>
+    private static readonly Guid _firmwareClass = new("f2e7dd72-6468-4e36-b6f1-6488f42c1b52");
+
     /// <summary>In the reason when a package brings no driver for the device, only an extension INF.</summary>
     public const string AddonNotDriver = "an add-on, not a driver,";
+
+    /// <summary>In the reason when a package brings no driver for the device, only firmware.</summary>
+    public const string FirmwareNotDriver = "firmware, not a driver,";
 
     /// <summary>In the reason when the driver's maker excluded this very device from a driver that fits its chip.</summary>
     public const string LeavesDeviceOut = "leaves this device out";
@@ -84,14 +96,25 @@ public static class PackageCheck
     }
 
     /// <summary>
-    /// True for an INF <see cref="Choose"/> and <see cref="ChooseUpdate"/> may pick as a device's driver: validly signed and not an extension INF.
+    /// True for an INF that writes firmware into a device. WHY looked for in the INF too: such a device is left out by its class,
+    /// but it gets that from this very INF, and a maker's list may call the package a driver (ASUS: "Parade Retimer Driver"). Firmware
+    /// that fails halfway can leave a device that no longer works, and no restore point or rollback takes it back.
+    /// </summary>
+    public static bool IsFirmware(DriverInf inf)
+    {
+        ArgumentNullException.ThrowIfNull(inf);
+        return inf.ClassGuid == _firmwareClass;
+    }
+
+    /// <summary>
+    /// True for an INF <see cref="Choose"/> and <see cref="ChooseUpdate"/> may pick as a device's driver: validly signed, not an extension INF and not firmware.
     /// WHY no extension INFs: Windows installs one on top of the device's driver, never as it, so it is no second
     /// candidate for the device (HP's SoftPaqs ship one next to the base INF, for the same hardware ID).
     /// </summary>
     public static bool CanBeTheDriver(DriverInf inf)
     {
         ArgumentNullException.ThrowIfNull(inf);
-        return inf.HasValidSignature && !IsExtension(inf);
+        return inf.HasValidSignature && !IsExtension(inf) && !IsFirmware(inf);
     }
 
     /// <summary>
