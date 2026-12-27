@@ -151,8 +151,8 @@ foreach ($required in 'Dydus.exe', 'dydus-notifier.exe', 'dotnet/hostfxr.dll', '
 # .NET doesn't look whether a file of its own is there, except when DOTNET_SHARED_STORE is set: then it takes a missing one from
 # the folder named there. So every file a program expects in dotnet\ has to ship.
 foreach ($list in Get-ChildItem $packages -Recurse -Filter '*.deps.json') {
-    $libraries = (Get-Content -Raw $list.FullName | ConvertFrom-Json).targets.PSObject.Properties.Value.PSObject.Properties
-    $runtime = @($libraries | Where-Object Name -like 'runtimepack.Microsoft.NETCore.App.Runtime.*')
+    $json = Get-Content -Raw $list.FullName | ConvertFrom-Json
+    $runtime = @($json.targets.($json.runtimeTarget.name).PSObject.Properties | Where-Object Name -like 'runtimepack.Microsoft.NETCore.App.Runtime.*')
     if ($runtime.Count -ne 1) { throw "$($list.Name) names $($runtime.Count) versions of .NET, expected 1" }
     $expected = @(foreach ($kind in 'runtime', 'native') { if ($runtime[0].Value.PSObject.Properties[$kind]) { $runtime[0].Value.$kind.PSObject.Properties.Name } })
     $missing = @($expected | Where-Object { $_ -notmatch '^(\.\./)?dotnet/[^/]+$' -or -not (Test-Path (Join-Path $installed "dotnet/$(Split-Path -Leaf $_)")) })
