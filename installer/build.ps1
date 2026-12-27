@@ -57,6 +57,60 @@ function Assert-FindsWinUI([string] $Path) {
     }
 }
 
+# Follows the references from our code through every library a program is published from, and stops the build when one of them
+# is not published, or when a library holds the name of one that src/Directory.Build.targets leaves out (.NET loads some by
+# their name). WHY: the compiler doesn't know that list. Code or a newer package that needs such a library would build and
+# pass the tests, and the program would fail on the user's PC.
+$leftOut = @(([xml] (Get-Content -Raw (Join-Path $root 'src/Directory.Build.targets'))).SelectNodes('//LeftOutLibrary') |
+        ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_.Include) })
+$references = @{} # by path: the programs share most libraries
+function Get-References([string] $Path) {
+    if ($references.ContainsKey($Path)) { return $references[$Path] }
+    $bytes = [IO.File]::ReadAllBytes($Path)
+    $latin1 = [Text.Encoding]::GetEncoding(28591) # one char per byte
+    $text = $latin1.GetString($bytes)
+    foreach ($name in $leftOut) {
+        # A text in code (UTF-16), or a type in an attribute ("type, library, Version=").
+        if ($text.Contains($latin1.GetString([Text.Encoding]::Unicode.GetBytes($name))) -or $text.Contains(", $name,")) {
+            throw "$Path names $name, which src/Directory.Build.targets leaves out"
+        }
+    }
+    $reader = [Reflection.PortableExecutable.PEReader]::new([IO.MemoryStream]::new($bytes))
+    $metadata = [Reflection.Metadata.PEReaderExtensions]::GetMetadataReader($reader)
+    $names = @(foreach ($handle in $metadata.AssemblyReferences) { $metadata.GetString($metadata.GetAssemblyReference($handle).Name) })
+    $references[$Path] = $names
+    return $names
+}
+
+function Assert-NothingMissing([string] $PublishedFiles) {
+    if ($PSVersionTable.PSEdition -ne 'Core') {
+        # Windows PowerShell can't read a library's references. The release workflow runs in PowerShell 7.
+        Write-Warning "Not checked for missing libraries: $PublishedFiles"
+        return
+    }
+    Add-Type -AssemblyName System.Reflection.Metadata
+    $published = @{}
+    foreach ($path in Get-Content $PublishedFiles | Where-Object { $_ -like '*.dll' }) { $published[[IO.Path]::GetFileNameWithoutExtension($path)] = $path }
+    $ours = @($published.Keys | Where-Object { $_ -like 'dydus*' })
+    if ($ours.Count -lt 5) { throw "$PublishedFiles names only $($ours.Count) libraries of ours" }
+    foreach ($name in $leftOut) { if ($published.ContainsKey($name)) { throw "$PublishedFiles still has $name, which src/Directory.Build.targets should leave out" } }
+    # .NET's core library loads StackTrace by its name, for the lines in a crash log.
+    $neededBy = @{ 'System.Diagnostics.StackTrace' = 'System.Private.CoreLib' }
+    foreach ($name in $ours) { $neededBy[$name] = 'the program' }
+    $open = [Collections.Generic.Queue[string]]::new([string[]] @($neededBy.Keys))
+    while ($open.Count -gt 0) {
+        $name = $open.Dequeue()
+        if (-not $published.ContainsKey($name)) { throw "$($neededBy[$name]) needs $name, which is not published (left out in src/Directory.Build.targets?)" }
+        foreach ($reference in Get-References $published[$name]) {
+            if (-not $neededBy.ContainsKey($reference)) {
+                $neededBy[$reference] = $name
+                $open.Enqueue($reference)
+            }
+        }
+    }
+    Write-Host "$([IO.Path]::GetFileNameWithoutExtension($PublishedFiles)): $($neededBy.Count) of $($published.Count) libraries are needed, all are published"
+}
+
 [xml] $props = Get-Content -Raw (Join-Path $root 'Directory.Build.props')
 $version = $props.SelectSingleNode("/Project/PropertyGroup/Version").InnerText.Trim()
 if ($version -notmatch '^(\d+\.\d+\.\d+)(-[0-9A-Za-z.-]+)?$') { throw "Unexpected version '$version'" }
@@ -77,10 +131,11 @@ $common = @('-c', 'Release', '-r', 'win-x64', '-p:DebugType=none', '--nologo')
 # Installed form: the app and the notifier, each as one exe with our code, next to the signed files of .NET and the
 # Windows App SDK that both share (src/OneExe.targets; the same file names must have the same content), and the CLI as
 # one file in cli\ (dydus.exe and Dydus.exe are the same name on Windows).
-Invoke-Checked dotnet (@('publish', (Join-Path $root 'src/Dydus.App/Dydus.App.csproj'), '-o', "$publish/app", '-p:PublishSingleFile=true') + $common)
-Invoke-Checked dotnet (@('publish', (Join-Path $root 'src/Dydus.Notifier/Dydus.Notifier.csproj'), '-o', "$publish/notifier", '-p:PublishSingleFile=true') + $common)
+Invoke-Checked dotnet (@('publish', (Join-Path $root 'src/Dydus.App/Dydus.App.csproj'), '-o', "$publish/app", '-p:PublishSingleFile=true', "-p:PublishedFilesList=$publish/app.txt") + $common)
+Invoke-Checked dotnet (@('publish', (Join-Path $root 'src/Dydus.Notifier/Dydus.Notifier.csproj'), '-o', "$publish/notifier", '-p:PublishSingleFile=true', "-p:PublishedFilesList=$publish/notifier.txt") + $common)
 Invoke-Checked dotnet (@('publish', (Join-Path $root 'src/Dydus.Cli/Dydus.Cli.csproj'), '-o', "$publish/cli", '--self-contained',
-        '-p:PublishSingleFile=true', '-p:EnableCompressionInSingleFile=true') + $common)
+        '-p:PublishSingleFile=true', '-p:EnableCompressionInSingleFile=true', "-p:PublishedFilesList=$publish/cli.txt") + $common)
+foreach ($program in 'app', 'notifier', 'cli') { Assert-NothingMissing "$publish/$program.txt" }
 
 # For the SBOM: the package lists that a single-file publish puts inside the exe files, where no scanner finds them.
 $packages = Join-Path $Out 'packages'
