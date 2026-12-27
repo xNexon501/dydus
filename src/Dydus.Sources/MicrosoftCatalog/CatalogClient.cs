@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -17,6 +18,14 @@ internal sealed class CatalogClient : IDisposable
     /// WHY six: 51 searches took 8 s with six and 6 s with ten (measured 2026-12-22), so more would only be less polite.
     /// </summary>
     public const int MaxConcurrentRequests = 6;
+
+    /// <summary>
+    /// Requests sent over one connection before a new one takes its place. WHY not one: opening it takes 0.35 s, and the first
+    /// answer on it 0.1 s longer, nearly half of the time of a search (measured 2026-12-27). WHY so few: the address stands for about
+    /// ten servers that count requests on their own, and a connection always talks to the same one, which is busy after about 20
+    /// (measured 2026-12-22). New connections go to the servers in turn, so the requests still spread out.
+    /// </summary>
+    internal const int RequestsPerConnection = 4;
 
     /// <summary>How often one request is sent before it counts as busy for now.</summary>
     internal const int MaxTries = 4;
@@ -51,7 +60,8 @@ internal sealed class CatalogClient : IDisposable
     private static readonly TimeSpan _defaultTimeout = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan _minBlockWait = TimeSpan.FromSeconds(1);
 
-    private readonly HttpClient _http;
+    private readonly Func<HttpMessageHandler> _newHandler;
+    private readonly ConcurrentStack<Connection> _idle = new();
     private readonly ResponseCache? _cache;
     private readonly SemaphoreSlim _gate = new(MaxConcurrentRequests);
     private readonly TimeSpan _slowdown;
@@ -66,8 +76,9 @@ internal sealed class CatalogClient : IDisposable
     private volatile bool _answered;
     private volatile SourceException? _unreachable;
 
+    /// <param name="newHandler">For tests: called for every new connection.</param>
     public CatalogClient(
-        HttpMessageHandler? handler = null,
+        Func<HttpMessageHandler>? newHandler = null,
         ResponseCache? cache = null,
         TimeSpan? slowdown = null,
         CatalogPace? pace = null,
@@ -76,26 +87,7 @@ internal sealed class CatalogClient : IDisposable
         TimeSpan? firstTimeout = null,
         TimeSpan? timeout = null)
     {
-        // WHY no redirects: a redirect could leave the allowlisted host; the catalog doesn't redirect
-        // normal pages, so any 3xx is treated as an error.
-        // WHY a new connection for every request: the address stands for about ten servers that count requests on their
-        // own. A kept connection always talks to the same one, which is busy after about 20 (measured 2026-12-22); with
-        // new ones the requests spread out, and a retry reaches another server.
-        handler ??= new SocketsHttpHandler
-        {
-            AllowAutoRedirect = false,
-            UseCookies = false,
-            AutomaticDecompression = HttpBody.Compression,
-            PooledConnectionLifetime = TimeSpan.Zero,
-            ConnectTimeout = ConnectTimeout,
-        };
-        _http = new HttpClient(handler, disposeHandler: true)
-        {
-            Timeout = _defaultTimeout,
-        };
-
-        // A plain product token: no machine, user or contact details (no telemetry).
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd($"{ProductInfo.AsciiName}/{ProductInfo.Version}");
+        _newHandler = newHandler ?? NewHandler;
         _cache = cache;
         _slowdown = slowdown ?? DefaultSlowdown;
         _firstTimeout = firstTimeout ?? DefaultFirstTimeout;
@@ -103,6 +95,39 @@ internal sealed class CatalogClient : IDisposable
         _pace = pace ?? new CatalogPace();
         _log = log;
         _waitWhileBlocked = waitWhileBlocked;
+    }
+
+    /// <summary>
+    /// WHY no redirects: a redirect could leave the allowlisted host; the catalog doesn't redirect normal pages, so any 3xx is
+    /// treated as an error.
+    /// </summary>
+    internal static SocketsHttpHandler NewHandler() => new()
+    {
+        AllowAutoRedirect = false,
+        UseCookies = false,
+        AutomaticDecompression = HttpBody.Compression,
+        ConnectTimeout = ConnectTimeout,
+    };
+
+    /// <summary>
+    /// One connection to the catalog. WHY a handler of its own for each: a shared one doesn't say which connection a request goes
+    /// out on, and neither the count of <see cref="RequestsPerConnection"/> nor "again on another one" could be kept.
+    /// </summary>
+    private sealed class Connection : IDisposable
+    {
+        public Connection(HttpMessageHandler handler)
+        {
+            Http = new HttpClient(handler, disposeHandler: true) { Timeout = _defaultTimeout };
+
+            // A plain product token: no machine, user or contact details (no telemetry).
+            Http.DefaultRequestHeaders.UserAgent.ParseAdd($"{ProductInfo.AsciiName}/{ProductInfo.Version}");
+        }
+
+        public HttpClient Http { get; }
+
+        public int Requests { get; set; }
+
+        public void Dispose() => Http.Dispose();
     }
 
     /// <summary>
@@ -170,7 +195,7 @@ internal sealed class CatalogClient : IDisposable
             }
 
             string? html = await FetchAsync(uri, form, cancellationToken).ConfigureAwait(false);
-            if (html is null || Read(CatalogParser.IsBusyPage, html, uri))
+            if (html is null)
             {
                 if (Interlocked.Increment(ref _busyInARow) >= BlockAfterBusyAnswers)
                 {
@@ -200,7 +225,7 @@ internal sealed class CatalogClient : IDisposable
         throw new SourceBusyException("Microsoft Update Catalog is busy for this request.");
     }
 
-    /// <summary>One request, once it is allowed to go out. Null when the server answered that it is busy (HTTP 429 or 503).</summary>
+    /// <summary>One request, once it is allowed to go out. Null when the server answered that it is busy.</summary>
     private async Task<string?> FetchAsync(Uri uri, IReadOnlyList<KeyValuePair<string, string>>? form, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -219,39 +244,7 @@ internal sealed class CatalogClient : IDisposable
                 _log?.Invoke($"{(form is null ? "GET" : "POST")} {uri}");
                 try
                 {
-                    // WHY our own deadline: with ResponseHeadersRead, HttpClient.Timeout only covers the headers.
-                    using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                    deadline.CancelAfter(attempt == 1 ? _firstTimeout : _timeout);
-                    using var request = new HttpRequestMessage(form is null ? HttpMethod.Get : HttpMethod.Post, uri);
-                    if (form is not null)
-                    {
-                        request.Content = new FormUrlEncodedContent(form);
-                    }
-
-                    using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
-                    if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
-                    {
-                        _log?.Invoke($"HTTP {(int)response.StatusCode}: {uri}");
-                        return null;
-                    }
-
-                    if (IsErrorPageRedirect(response, uri))
-                    {
-                        // WHY skip instead of fail: the search still lists some updates whose details page is gone
-                        // (seen 2026-11-29 for an old Intel chipset package). That says nothing about the device,
-                        // and asking again on every run would only ask for the same dead page.
-                        _pace.Skip(uri.AbsoluteUri);
-                        _log?.Invoke($"no longer served (redirect to the error page), skipping it for {CatalogPace.SkipDuration.TotalHours:0} h: {uri}");
-                        throw new CatalogRequestSkippedException($"Microsoft Update Catalog no longer serves {uri}.");
-                    }
-
-                    if (response.StatusCode != HttpStatusCode.OK)
-                    {
-                        throw new SourceException($"Microsoft Update Catalog answered {(int)response.StatusCode} for {uri}") { Status = response.StatusCode };
-                    }
-
-                    using var body = await HttpBody.ReadAsync(response.Content, MaxResponseBytes, $"Microsoft Update Catalog ({uri})", deadline.Token).ConfigureAwait(false);
-                    return CharsetOf(response.Content).GetString(body.GetBuffer(), 0, (int)body.Length);
+                    return await AskAsync(uri, form, attempt == 1 ? _firstTimeout : _timeout, onNewConnection: attempt > 1, cancellationToken).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (attempt < 2 && IsTransient(ex, cancellationToken))
                 {
@@ -274,6 +267,71 @@ internal sealed class CatalogClient : IDisposable
         finally
         {
             _gate.Release();
+        }
+    }
+
+    /// <summary>The page, or null when the server answered that it is busy (a busy page, HTTP 429 or 503).</summary>
+    /// <param name="onNewConnection">WHY for a second try: what broke one kept connection (the PC slept, the network changed) broke all of them.</param>
+    private async Task<string?> AskAsync(
+        Uri uri, IReadOnlyList<KeyValuePair<string, string>>? form, TimeSpan timeout, bool onNewConnection, CancellationToken cancellationToken)
+    {
+        // WHY our own deadline: with ResponseHeadersRead, HttpClient.Timeout only covers the headers.
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(timeout);
+        var connection = !onNewConnection && _idle.TryPop(out var idle) ? idle : new Connection(_newHandler());
+        bool good = false;
+        try
+        {
+            connection.Requests++;
+            using var request = new HttpRequestMessage(form is null ? HttpMethod.Get : HttpMethod.Post, uri);
+            if (form is not null)
+            {
+                request.Content = new FormUrlEncodedContent(form);
+            }
+
+            using var response = await connection.Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
+            if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
+            {
+                _log?.Invoke($"HTTP {(int)response.StatusCode}: {uri}");
+                return null;
+            }
+
+            if (IsErrorPageRedirect(response, uri))
+            {
+                // WHY skip instead of fail: the search still lists some updates whose details page is gone
+                // (seen 2026-11-29 for an old Intel chipset package). That says nothing about the device,
+                // and asking again on every run would only ask for the same dead page.
+                _pace.Skip(uri.AbsoluteUri);
+                _log?.Invoke($"no longer served (redirect to the error page), skipping it for {CatalogPace.SkipDuration.TotalHours:0} h: {uri}");
+                throw new CatalogRequestSkippedException($"Microsoft Update Catalog no longer serves {uri}.");
+            }
+
+            if (response.StatusCode != HttpStatusCode.OK)
+            {
+                throw new SourceException($"Microsoft Update Catalog answered {(int)response.StatusCode} for {uri}") { Status = response.StatusCode };
+            }
+
+            using var body = await HttpBody.ReadAsync(response.Content, MaxResponseBytes, $"Microsoft Update Catalog ({uri})", deadline.Token).ConfigureAwait(false);
+            string html = CharsetOf(response.Content).GetString(body.GetBuffer(), 0, (int)body.Length);
+            if (Read(CatalogParser.IsBusyPage, html, uri))
+            {
+                return null;
+            }
+
+            good = true;
+            return html;
+        }
+        finally
+        {
+            // WHY only after a real page: after a busy one the same server would be busy again, and after an error the connection may be dead.
+            if (good && connection.Requests < RequestsPerConnection)
+            {
+                _idle.Push(connection);
+            }
+            else
+            {
+                connection.Dispose();
+            }
         }
     }
 
@@ -367,7 +425,11 @@ internal sealed class CatalogClient : IDisposable
 
     public void Dispose()
     {
-        _http.Dispose();
+        while (_idle.TryPop(out var connection))
+        {
+            connection.Dispose();
+        }
+
         _gate.Dispose();
     }
 }

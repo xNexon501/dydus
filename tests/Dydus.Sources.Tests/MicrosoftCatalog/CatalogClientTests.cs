@@ -9,7 +9,7 @@ public class CatalogClientTests
     /// <summary>No waits between tries, so tests stay fast.</summary>
     private static CatalogClient FastClient(
         HttpMessageHandler handler, ResponseCache? cache = null, CatalogPace? pace = null, Func<TimeSpan, CancellationToken, Task>? waitWhileBlocked = null) =>
-        new(handler, cache, TimeSpan.Zero, pace, waitWhileBlocked: waitWhileBlocked);
+        new(() => handler, cache, TimeSpan.Zero, pace, waitWhileBlocked: waitWhileBlocked);
 
     private static Task<IReadOnlyList<CatalogSearchRow>> Search(CatalogClient client, string query) =>
         client.GetAsync($"Search.aspx?q={query}", CatalogParser.ParseSearch, TestContext.Current.CancellationToken);
@@ -150,12 +150,127 @@ public class CatalogClientTests
         Assert.Single(handler.Requests);
     });
 
+    /// <summary>Hands out a connection for each handler asked for, and counts what is sent over it.</summary>
+    private sealed class Connections(Func<string, HttpResponseMessage> answer)
+    {
+        private readonly Func<string, HttpResponseMessage> _answer = answer;
+
+        /// <summary>The searches sent over each connection, in the order the connections were opened.</summary>
+        public List<List<string>> Sent { get; } = [];
+
+        public int Closed { get; private set; }
+
+        public HttpMessageHandler Open()
+        {
+            var sent = new List<string>();
+            Sent.Add(sent);
+            return new One(this, sent);
+        }
+
+        private sealed class One(Connections all, List<string> sent) : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                string query = request.RequestUri!.Query["?q=".Length..];
+                sent.Add(query);
+                return Task.FromResult(all._answer(query));
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                all.Closed++;
+                base.Dispose(disposing);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Connection_TakesAFewRequestsAndIsReplaced()
+    {
+        var connections = new Connections(_ => FakeHandler.Html("ok"));
+        using (var client = new CatalogClient(connections.Open, slowdown: TimeSpan.Zero))
+        {
+            for (int i = 0; i < (2 * CatalogClient.RequestsPerConnection) + 1; i++)
+            {
+                await Get(client, $"{i}");
+            }
+
+            Assert.Equal([CatalogClient.RequestsPerConnection, CatalogClient.RequestsPerConnection, 1], connections.Sent.Select(s => s.Count));
+            Assert.Equal(2, connections.Closed);
+        }
+
+        Assert.Equal(3, connections.Closed);
+    }
+
+    [Theory]
+    [InlineData("busy page")]
+    [InlineData("busy status")]
+    [InlineData("lost")]
+    public async Task ConnectionThatBroughtNoPage_IsNotUsedAgain(string trouble)
+    {
+        int asked = 0;
+        var connections = new Connections(query => query != "trouble" || ++asked > 1
+            ? FakeHandler.Html("ok")
+            : trouble switch
+            {
+                "busy page" => FakeHandler.Html(Fixtures.SearchBusy),
+                "busy status" => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable),
+                _ => throw new HttpRequestException("reset"),
+            });
+        using var client = new CatalogClient(connections.Open, slowdown: TimeSpan.Zero);
+
+        await Get(client, "first");
+        Assert.Equal("ok", await Get(client, "trouble"));
+        await Get(client, "last");
+
+        Assert.Equal([["first", "trouble"], ["trouble", "last"]], connections.Sent);
+    }
+
+    [Fact]
+    public async Task SecondTryAfterALostConnection_TakesANewOne_NotAnotherKeptOne()
+    {
+        // Two connections are kept; then the network changes, and both are dead.
+        bool changed = false;
+        var both = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int opened = 0, waiting = 0;
+        using var client = new CatalogClient(
+            () =>
+            {
+                bool old = ++opened <= 2;
+                return new AsyncHandler(async () =>
+                {
+                    if (!old)
+                    {
+                        return;
+                    }
+
+                    if (changed)
+                    {
+                        throw new HttpRequestException("reset");
+                    }
+
+                    if (++waiting == 2)
+                    {
+                        both.SetResult();
+                    }
+
+                    await both.Task;
+                });
+            },
+            slowdown: TimeSpan.Zero);
+        await Task.WhenAll(Get(client, "1"), Get(client, "2"));
+        changed = true;
+
+        Assert.Equal("ok", await Get(client, "3"));
+        Assert.Equal(3, opened);
+    }
+
     [Fact]
     public async Task RequestsRunSideBySideUpToTheLimit()
     {
         int inFlight = 0, most = 0;
         var full = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var client = FastClient(new WaitingHandler(async () =>
+        using var client = FastClient(new AsyncHandler(async () =>
         {
             int now = Interlocked.Increment(ref inFlight);
             lock (full)
@@ -179,7 +294,7 @@ public class CatalogClientTests
         Assert.Equal(CatalogClient.MaxConcurrentRequests, most);
     }
 
-    private sealed class WaitingHandler(Func<Task> work) : HttpMessageHandler
+    private sealed class AsyncHandler(Func<Task> work) : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -260,7 +375,7 @@ public class CatalogClientTests
     public async Task ServerThatNeverAnswers_IsLeftForAnotherConnectionSoon()
     {
         using var handler = new StallingHandler();
-        using var client = new CatalogClient(handler, slowdown: TimeSpan.Zero, firstTimeout: TimeSpan.FromMilliseconds(50));
+        using var client = new CatalogClient(() => handler, slowdown: TimeSpan.Zero, firstTimeout: TimeSpan.FromMilliseconds(50));
 
         Assert.Equal("ok", await Get(client).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
         Assert.Equal(2, handler.Calls);
@@ -271,7 +386,7 @@ public class CatalogClientTests
     {
         int calls = 0;
         using var handler = new SilentHandler(() => calls++);
-        using var client = new CatalogClient(handler, slowdown: TimeSpan.Zero, firstTimeout: TimeSpan.FromMilliseconds(20), timeout: TimeSpan.FromMilliseconds(20));
+        using var client = new CatalogClient(() => handler, slowdown: TimeSpan.Zero, firstTimeout: TimeSpan.FromMilliseconds(20), timeout: TimeSpan.FromMilliseconds(20));
         var ct = TestContext.Current.CancellationToken;
 
         var first = await Assert.ThrowsAsync<SourceException>(() => client.GetAsync("Search.aspx?q=1", s => s, ct));
