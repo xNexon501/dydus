@@ -12,9 +12,10 @@
             <ResourceDictionary Source="PanelExpanders.xaml" />
         </ResourceDictionary.MergedDictionaries>
 
-        <!-- A device or a graphics card. WHY fixed widths for the columns: versions and dates stand in line over all rows. -->
+        <!-- A device or a graphics card. WHY fixed widths for the columns: versions and dates stand in line over all rows. WHY a scroll
+             anchor: rows that come in later must not move the ones the user is looking at. -->
         <DataTemplate x:Key="DriverTemplate" x:DataType="local:DriverRow">
-            <Border Style="{StaticResource PanelRow}">
+            <Border Style="{StaticResource PanelRow}" CanBeScrollAnchor="True">
                 <Expander Style="{StaticResource PanelExpander}" Expanding="{x:Bind local:DetailsTable.OnRowExpanding}" AutomationProperties.Name="{x:Bind Name}">
                     <Expander.Header>
                         <Grid Padding="0,8" MinHeight="62">
@@ -84,7 +85,7 @@
 
         <!-- A card that can't be ticked here, Acer's driver pack, Realtek's page: a button of its own. -->
         <DataTemplate x:Key="ActionTemplate" x:DataType="local:ActionRow">
-            <Border Style="{StaticResource PanelRow}">
+            <Border Style="{StaticResource PanelRow}" CanBeScrollAnchor="True">
                 <Grid Padding="16,8" MinHeight="62" ToolTipService.ToolTip="{x:Bind Tip}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
@@ -353,9 +354,9 @@
                                                 </Grid.ColumnDefinitions>
                                                 <StackPanel Spacing="2" VerticalAlignment="Center">
                                                     <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" AutomationProperties.HeadingLevel="Level2">
-                                                        <Run Text="{x:Bind Title}" /><Run Text="  " /><Run Text="{x:Bind Count}" FontWeight="Normal" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                        <Run Text="{x:Bind Title}" /><Run Text="  " /><Run Text="{x:Bind Count, Mode=OneWay}" FontWeight="Normal" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                                     </TextBlock>
-                                                    <TextBlock Text="{x:Bind Note}" Visibility="{x:Bind NoteVisibility}" Style="{StaticResource QuietText}" TextWrapping="Wrap" />
+                                                    <TextBlock Text="{x:Bind Note, Mode=OneWay}" Visibility="{x:Bind NoteVisibility, Mode=OneWay}" Style="{StaticResource QuietText}" TextWrapping="Wrap" />
                                                 </StackPanel>
                                                 <TextBlock Grid.Column="1" x:Uid="Column_Now" Style="{StaticResource ColumnTitle}" Visibility="{x:Bind local:RowLayout.OnWide(local:RowLayout.Current.IsNarrow, HasNew), Mode=OneWay}" />
                                                 <TextBlock Grid.Column="2" x:Uid="Column_New" Style="{StaticResource ColumnTitle}" Visibility="{x:Bind local:RowLayout.OnWide(local:RowLayout.Current.IsNarrow, HasNew), Mode=OneWay}" />
@@ -365,7 +366,7 @@
                                             <Expander Visibility="{x:Bind FoldedVisibility}" Style="{StaticResource PanelExpander}" Background="Transparent" Padding="0" AutomationProperties.Name="{x:Bind Title}">
                                                 <Expander.Header>
                                                     <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}">
-                                                        <Run Text="{x:Bind Title}" /><Run Text="  " /><Run Text="{x:Bind Count}" FontWeight="Normal" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                        <Run Text="{x:Bind Title}" /><Run Text="  " /><Run Text="{x:Bind Count, Mode=OneWay}" FontWeight="Normal" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                                     </TextBlock>
                                                 </Expander.Header>
                                                 <ItemsControl ItemsSource="{x:Bind FoldedRows}" ItemTemplateSelector="{StaticResource RowTemplates}" IsTabStop="False" />

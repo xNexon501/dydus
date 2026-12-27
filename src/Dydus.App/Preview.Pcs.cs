@@ -27,6 +27,9 @@ internal static partial class Preview
     {
         public DriverCandidate? Newer { get; init; }
 
+        /// <summary>What the other sources have when <see cref="Newer"/> comes from Windows Update.</summary>
+        public DriverCandidate? Others { get; init; }
+
         /// <summary>A source has drivers for it, none newer.</summary>
         public bool Current { get; init; }
 
@@ -209,6 +212,7 @@ internal static partial class Preview
             new(Dev("Intel(R) Ethernet Controller (3) I225-V", "Net", @"PCI\VEN_8086&DEV_15F3&SUBSYS_E0001458", "1.1.3.28", "2022-07-12", "Intel"))
             {
                 Newer = New("2.1.5.7", "2026-05-06", "Intel", WindowsUpdate, 0.7),
+                Others = New("2.1.4.3", "2024-10-21", "Intel", Catalog, 0.7),
                 Ending = new Ending(InstallResult.Installed, "Windows reports a problem with the device now (Code 10: device cannot start). Restart Windows; if the problem stays, roll back this update"),
             },
             new(Dev("Intel(R) PCI Express Root Port #1 - 7A38", "System", @"PCI\VEN_8086&DEV_7A38", "10.0.26100.1150", "2006-06-21", "Microsoft"))

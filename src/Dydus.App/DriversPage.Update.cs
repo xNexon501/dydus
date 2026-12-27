@@ -54,6 +54,8 @@ public sealed partial class DriversPage
     /// <returns>A run was made, whatever came of it.</returns>
     private async Task<bool> InstallTickedAsync(RestartSummary? after)
     {
+        using var hold = HoldAnswer();
+
         // WHY before the ticks are read: what is read here is what gets installed.
         await (Graphics?.OptionsRead ?? Task.CompletedTask);
         if (_results is not { } results)
@@ -204,8 +206,9 @@ public sealed partial class DriversPage
             DiscardAcerPack();
         }
 
-        // WHY not after a stopped run or one from a folder: the user did not want the rest, or not from the internet.
-        var leftOut = outcome.Stop == UpdateStop.Completed && results.Source == ResultSource.Scan ? LeftOut() : null;
+        // WHY not after a stopped run or one from a folder: the user did not want the rest, or not from the internet. WHY not before
+        // Windows Update has answered: after the restart its drivers would go in although the user never saw them.
+        var leftOut = outcome.Stop == UpdateStop.Completed && results is { Source: ResultSource.Scan, WaitsForWindowsUpdate: false } ? LeftOut() : null;
         bool withoutPoint = _withoutRestorePoint || after?.Note.WithoutRestorePoint == true;
         bool goesOn = await Task.Run(() => EngineCalls.Current.RememberForRestart(leftOut, withoutPoint, onlyMissing));
         ShowSummary(outcome, history.Current, runLog.Path, goesOn);
@@ -566,6 +569,7 @@ public sealed partial class DriversPage
         }
 
         FillSummary();
+        using var hold = HoldAnswer();
         if (_updating || _results is null || !await TakeOverAsync() || _results is not { } results)
         {
             return;

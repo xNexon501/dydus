@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text.Json;
 using Dydus.Core.Background;
@@ -18,11 +19,7 @@ namespace Dydus.App;
 /// <summary>The results screen: the headline, the list, what is ticked.</summary>
 public sealed partial class DriversPage
 {
-    private List<ResultListGroup> _groups = [];
-
-    /// <summary>What the list shows now; null to fill it again in any case.</summary>
-    private string? _shownList;
-
+    private readonly ObservableCollection<ResultListGroup> _groups = [];
     private CheckResults? _results;
     private bool _updatingSelection;
 
@@ -59,6 +56,9 @@ public sealed partial class DriversPage
         /// </summary>
         public InstallHistory? History { get; init; }
 
+        /// <summary>Windows Update has not answered yet. Its answer goes into these results, see <see cref="WaitForWindowsUpdate"/>.</summary>
+        public bool WaitsForWindowsUpdate { get; init; }
+
         /// <summary>A graphics card could not be checked in this scan. WHY kept: the later rounds save the same log again.</summary>
         public bool CardFailed { get; init; }
 
@@ -81,7 +81,7 @@ public sealed partial class DriversPage
         public bool RoundFailed { get; init; }
 
         /// <summary>Devices the background catalog rounds still have to check.</summary>
-        public int Pending => RoundFailed ? 0 : Unchecked;
+        public int Pending => RoundFailed || WaitsForWindowsUpdate ? 0 : Unchecked;
 
         /// <summary>Devices the catalog was not asked about.</summary>
         public int Unchecked => Source == ResultSource.Scan && !Run.Offline ? Run.Results.Count(r => r.CatalogPending) : 0;
@@ -126,11 +126,16 @@ public sealed partial class DriversPage
     {
         // WHY not for the same ones: after a run they are shown again, and the choice still stands.
         _onlyMissing &= ReferenceEquals(_results, results);
+        if (!ReferenceEquals(_results?.Log, results.Log))
+        {
+            StopWaiting();
+        }
+
         _results = results;
         _olderClosed = false;
 
         // WHY: new results are always shown anew, with their default ticks, also when they list the same drivers.
-        _shownList = null;
+        _groups.Clear();
         BuildList(keepSelection: ticks);
 
         // WHY no report of the Acer pack's or a folder's results: they compare the devices with the pack or the folder
@@ -221,6 +226,9 @@ public sealed partial class DriversPage
 
         bool offline = results.Run.Offline;
         var groups = new List<ResultListGroup>();
+
+        // WHY: until Windows Update has answered, nobody knows whether these devices really have no newer driver.
+        string Note(string key) => Strings.Get(results.WaitsForWindowsUpdate ? "Results_WaitingForWindowsUpdate" : key);
         void Add(string title, List<ResultRow> list, bool folded = false, string note = "")
         {
             if (list.Count > 0 && !offline)
@@ -233,32 +241,33 @@ public sealed partial class DriversPage
         Add("Group_MissingDriver", rows[ResultGroup.MissingDriver]);
         Add("Group_Updates", rows[ResultGroup.Updates]);
         Add("Group_MissingAddon", rows[ResultGroup.MissingAddon]);
-        Add("Group_NotWorking", rows[ResultGroup.NotWorking], note: Strings.Get("Group_NotWorkingNote"));
-        Add("Group_NoDriverFound", rows[ResultGroup.NoDriverFound], note: Strings.Get(results.Run.Failures.Count > 0 ? "Group_NoDriverFoundNotAll" : "Group_NoDriverFoundNote"));
+        Add("Group_NotWorking", rows[ResultGroup.NotWorking], note: Note("Group_NotWorkingNote"));
+        Add("Group_NoDriverFound", rows[ResultGroup.NoDriverFound], note: Note(results.Run.Failures.Count > 0 ? "Group_NoDriverFoundNotAll" : "Group_NoDriverFoundNote"));
         Add("Group_Elsewhere", elsewhere);
         Add("Group_NotInstallable", rows[ResultGroup.NotInstallable]);
-        Add("Group_UpToDate", rows[ResultGroup.UpToDate], folded: true);
+        if (!results.WaitsForWindowsUpdate)
+        {
+            // WHY not before: the group says about each of them that nobody has a newer driver.
+            Add("Group_UpToDate", rows[ResultGroup.UpToDate], folded: true);
+        }
+
         Add("Group_Ignored", rows[ResultGroup.Ignored], folded: true);
 
-        // WHY compared: a background round or the graphics card tab often changes nothing here, and a list that is
-        // filled again loses its place and closes the rows the user opened.
-        string shown = string.Join("\n\n", groups.Select(g => g.Signature));
-        if (shown != _shownList)
+        foreach (var row in Rows.Concat(CardRows))
         {
-            _shownList = shown;
-            _groups = groups;
-            DriverRow.LinkPartners([.. Rows.Where(r => r.IsSelectable), .. CardRows]);
-            if (_onlyMissing)
-            {
-                TickOnlyMissing(tick: false);
-            }
+            row.SelectionChanged -= OnRowTicked;
+        }
 
-            foreach (var row in Rows.Concat(CardRows))
-            {
-                row.SelectionChanged += (_, _) => UpdateSelection();
-            }
+        ResultListGroup.Update(_groups, groups);
+        DriverRow.LinkPartners(Tickable());
+        if (_onlyMissing)
+        {
+            TickOnlyMissing(tick: false);
+        }
 
-            SectionsList.ItemsSource = _groups;
+        foreach (var row in Rows.Concat(CardRows))
+        {
+            row.SelectionChanged += OnRowTicked;
         }
 
         int installable = rows[ResultGroup.MissingDriver].Count + rows[ResultGroup.Updates].Count + rows[ResultGroup.MissingAddon].Count;
@@ -271,6 +280,7 @@ public sealed partial class DriversPage
         bool current = installable == 0 && ResultsSummary.Text == Strings.Get("Results_AllCurrent");
         CurrentPanel.Visibility = current ? Visibility.Visible : Visibility.Collapsed;
         CurrentRestart.Visibility = Activity.RestartDue ? Visibility.Visible : Visibility.Collapsed;
+        SaveReportItem.IsEnabled = !results.WaitsForWindowsUpdate; // It would call a driver only Windows Update has "not found".
         CurrentTime.Text = Strings.Format("Results_CheckedAt", results.Time.ToLocalTime().ToString("g", CultureInfo.CurrentCulture));
 
         // WHY hidden: with nothing to tick it is only a dead button.
@@ -328,7 +338,7 @@ public sealed partial class DriversPage
         // date" after a failed source or device: that would claim too much.
         return parts.Count > 0 ? string.Join(", ", parts)
             : results.Source == ResultSource.Folder ? Strings.Get("Results_FolderNoUpdates")
-            : results.Unchecked > 0 ? Strings.Get("Results_NothingYet")
+            : results.Unchecked > 0 || results.WaitsForWindowsUpdate ? Strings.Get("Results_NothingYet")
             : unsolved > 0 || results.Source == ResultSource.AcerPack || results.Run.Failures.Count > 0 || results.Run.Results.Any(r => r.Status == DeviceStatus.Error) ? Strings.Get("Results_NothingToInstall")
             : Strings.Get("Results_AllCurrent");
     }
@@ -368,6 +378,11 @@ public sealed partial class DriversPage
             parts.Add(_round is { } round
                 ? Strings.Format("Results_CheckingRest", round.Done, round.Total)
                 : Strings.Count("Results_LaterMinute", pending, Math.Max(1, (int)Math.Ceiling(_continueWait.TotalMinutes))));
+        }
+
+        if (results.WaitsForWindowsUpdate)
+        {
+            parts.Add(Strings.Get("Results_WaitingForWindowsUpdate"));
         }
 
         if (results.FoundLater > 0)
@@ -693,6 +708,8 @@ public sealed partial class DriversPage
             ShowRunError(Fault.Of("Error_SaveSettings", error));
         }
     }
+
+    private void OnRowTicked(object? sender, EventArgs e) => UpdateSelection();
 
     private void UpdateSelection()
     {

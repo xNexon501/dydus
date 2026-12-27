@@ -2140,6 +2140,9 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   <data name="Results_NothingYet" xml:space="preserve">
     <value>Na razie nic nowego</value>
   </data>
+  <data name="Results_WaitingForWindowsUpdate" xml:space="preserve">
+    <value>Windows Update jeszcze sprawdza.</value>
+  </data>
   <data name="Results_NothingToInstall" xml:space="preserve">
     <value>Nic nowego do zainstalowania</value>
   </data>

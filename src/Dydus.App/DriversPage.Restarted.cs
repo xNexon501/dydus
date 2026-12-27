@@ -45,7 +45,7 @@ public sealed partial class DriversPage
             return;
         }
 
-        if (!await ScanAsync(tickFound: false) || _results is not { } results)
+        if (!await ScanAsync(tickFound: false, waitForAll: true) || _results is not { } results)
         {
             // Cancelled, or an error the page shows.
             ShowRestarted(summary, "");

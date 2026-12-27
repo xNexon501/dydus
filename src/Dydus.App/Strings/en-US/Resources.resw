@@ -2137,6 +2137,9 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   <data name="Results_NothingYet" xml:space="preserve">
     <value>Nothing new so far</value>
   </data>
+  <data name="Results_WaitingForWindowsUpdate" xml:space="preserve">
+    <value>Still waiting for Windows Update.</value>
+  </data>
   <data name="Results_NothingToInstall" xml:space="preserve">
     <value>Nothing new to install</value>
   </data>
