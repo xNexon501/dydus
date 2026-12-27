@@ -34,6 +34,10 @@ jobs:
         with:
           global-json-file: global.json
 
+      # The runner's C: is several times slower to write to than the disk of the workspace, and the packages are 1.2 GB.
+      - name: Put the packages on the fast disk
+        run: '"NUGET_PACKAGES=$env:RUNNER_TEMP\nuget" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV'
+
       - name: Restore
         run: dotnet restore Dydus.slnx
 
@@ -56,6 +60,9 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+
+      - name: Put the packages on the fast disk
+        run: '"NUGET_PACKAGES=$env:RUNNER_TEMP\nuget" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV'
 
       - name: Restore
         run: dotnet restore Dydus.slnx
