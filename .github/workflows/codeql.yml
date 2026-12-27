@@ -68,8 +68,13 @@ jobs:
           queries: security-extended
 
       # UseSharedCompilation=false: CodeQL must see every compiler call, a shared compiler server would hide them.
+      # RunAnalyzers=false: the analyzers' warnings are ci.yml's job, CodeQL doesn't use them. Source generators still
+      # run, so CodeQL sees the same files.
+      # TieredPGO=0: compiler and extractor live too short to earn back what the runtime spends on profiling them.
       - name: Build
-        run: dotnet build Dydus.slnx --configuration Release -p:UseSharedCompilation=false
+        env:
+          DOTNET_TieredPGO: "0"
+        run: dotnet build Dydus.slnx --configuration Release -p:UseSharedCompilation=false -p:RunAnalyzers=false
 
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
