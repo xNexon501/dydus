@@ -97,6 +97,7 @@ internal static partial class Preview
         "asus" => AsusPc(),
         "intel" => IntelPc(),
         "up-to-date" => UpToDatePc(),
+        "nothing-new" => UpToDatePc() with { Cards = [] },
         "offline" => OfflinePc(),
         "failures" => FailuresPc(),
         "cards" => CardsPc(),
