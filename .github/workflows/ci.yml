@@ -43,6 +43,23 @@ jobs:
       - name: Test
         run: dotnet test --solution Dydus.slnx --configuration Release --no-build
 
+  # Next to the build, not after it: the check reads the sources itself and needs nothing from a build, only the
+  # restored packages. Windows because of the WinUI 3 app.
+  format:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore Dydus.slnx
+
       - name: Format check
         run: dotnet format Dydus.slnx --verify-no-changes --no-restore
 
