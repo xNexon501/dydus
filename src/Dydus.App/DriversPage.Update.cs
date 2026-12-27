@@ -194,7 +194,7 @@ public sealed partial class DriversPage
         UpdateStatus.Text = Strings.Get("Update_Finishing");
         if (cards.Count > 0)
         {
-            await Graphics!.TakeOverAsync(folder is null ? cards : [], outcome, history.Current);
+            await MakeGraphics().TakeOverAsync(folder is null ? cards : [], outcome, history.Current);
         }
 
         await UpdateResultsAsync(results, outcome, history.Current);
@@ -251,7 +251,7 @@ public sealed partial class DriversPage
         foreach (var card in cards)
         {
             string what = Strings.Format("Confirm_Item", GpuRow.VersionOf(card.Check), card.Check.Offer!.Name, card.Check.Offer.DownloadFrom);
-            Add(GpuRow.CardName(card.Check.Gpu), Graphics!.AboutInstall(card, [.. cards.Select(c => c.Check)], _results is { } shown ? CardsOfFolder(shown) : null) is { Length: > 0 } about ? $"{what}\n{about}" : what);
+            Add(GpuRow.CardName(card.Check.Gpu), MakeGraphics().AboutInstall(card, [.. cards.Select(c => c.Check)], _results is { } shown ? CardsOfFolder(shown) : null) is { Length: > 0 } about ? $"{what}\n{about}" : what);
         }
 
         foreach (var item in items)

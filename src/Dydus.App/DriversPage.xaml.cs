@@ -92,8 +92,14 @@ public sealed partial class DriversPage : Page
     /// <summary>The user asked to put back the driver a history entry (by ID) replaced.</summary>
     internal event EventHandler<string>? RestoreRequested;
 
-    /// <summary>The Graphics card tab: a scan checks the cards there, and their result is part of this tab's list.</summary>
+    /// <summary>
+    /// The Graphics card tab: a scan checks the cards there, and their result is part of this tab's list. Null until the tab was
+    /// opened or <see cref="MakeGraphics"/> was called.
+    /// </summary>
     internal GpuPage? Graphics { get; set; }
+
+    /// <summary>Gives the Graphics card tab, and makes it (<see cref="Graphics"/>) when it was not needed so far.</summary>
+    internal Func<GpuPage> MakeGraphics { get; set; } = () => throw new InvalidOperationException("The window sets it.");
 
     private void OnScanClick(object sender, RoutedEventArgs e) => Scan(tickFound: false);
 
@@ -152,13 +158,13 @@ public sealed partial class DriversPage : Page
             var log = LogTo(steps.View);
             var history = await Task.Run(() => EngineCalls.Current.OpenHistory(out _)?.Current, cancel.Token);
             Activity.ReadRestartDue(history);
-            if (Graphics is { } graphics && GpuDevices.Find(dump.Devices) is { Count: > 0 } cards)
+            if (GpuDevices.Find(dump.Devices) is { Count: > 0 } cards)
             {
                 // WHY part of the scan: the results say whether the card waits for a driver. It is asked about at the same
                 // time as everything else, so it takes no time of its own.
                 steps.View.Start(steps.Graphics, Strings.Format("Step_GraphicsRunning", string.Join(", ", cards.Select(g => GpuRow.VendorName(g.Vendor)).Distinct())));
                 steps.View.Log("Graphics cards: checking the makers' packages");
-                cardCheck = CheckCardsAsync(graphics, dump.Devices, steps, cancel.Token);
+                cardCheck = CheckCardsAsync(MakeGraphics(), dump.Devices, steps, cancel.Token);
             }
 
             var run = await Task.Run(() => EngineCalls.Current.Check(dump, platform, history, progress, log, cancel.Token), cancel.Token);
