@@ -41,7 +41,11 @@ jobs:
       - name: Restore
         run: dotnet restore Dydus.slnx
 
+      # TieredPGO=0: the compiler lives too short to earn back what the runtime spends on profiling it. Only for the
+      # tools: the tests run with the runtime's defaults, like the app.
       - name: Build
+        env:
+          DOTNET_TieredPGO: "0"
         run: dotnet build Dydus.slnx --configuration Release --no-restore
 
       - name: Test
@@ -68,6 +72,8 @@ jobs:
         run: dotnet restore Dydus.slnx
 
       - name: Format check
+        env:
+          DOTNET_TieredPGO: "0"
         run: dotnet format Dydus.slnx --verify-no-changes --no-restore
 
   # Dydus.Core is net10.0 so it can be tested anywhere. Running its tests on Linux keeps it that way:
