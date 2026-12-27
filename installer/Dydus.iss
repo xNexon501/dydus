@@ -55,6 +55,10 @@ WizardStyle=modern dynamic
 ShowLanguageDialog=auto
 Compression=lzma2/max
 SolidCompression=yes
+; WHY more than the 8 MB of "max": the app's and the notifier's exe hold the same .NET core and the same 20 MB of libraries,
+; 30 MB apart. A dictionary that reaches back that far stores them once: the setup is 10 MB smaller. 32 MB would just do
+; today, 64 MB still does when the files grow. Setup needs that much memory while it unpacks.
+LZMADictionarySize=65536
 OutputBaseFilename=Dydus-{#AppVersion}-setup
 
 [Languages]
