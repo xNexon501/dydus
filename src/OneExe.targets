@@ -1,5 +1,6 @@
 <Project>
-  <!-- How the app and the notifier are published for a release (installer/build.ps1, PublishSingleFile=true).
+  <!-- How the app, the notifier and the installed command line are published for a release (installer/build.ps1,
+       PublishSingleFile=true).
        WHY: a freshly installed Windows 11 has Smart App Control check every file of a program when it is first loaded. A
        file without a signature that its cloud doesn't know can be held for up to 10 seconds, and DYDUŚ is not signed yet.
        So our own code goes into one exe, and the files Microsoft signed stay next to it as they are: they are known, and
@@ -19,6 +20,33 @@
     <ItemGroup>
       <RuntimePackAsset Remove="@(RuntimePackAsset)" Condition="'%(Filename)' == 'createdump' or '%(Filename)' == 'mscordbi'
         or $([System.String]::Copy('%(Filename)').StartsWith('mscordaccore')) or $([System.String]::Copy('%(Filename)').StartsWith('Microsoft.DiaSymReader'))" />
+    </ItemGroup>
+  </Target>
+
+  <!-- The installed form: AppHostRelativeDotNet is the folder with .NET, seen from the exe. The app, the notifier and the command
+       line share the one there instead of carrying a copy each (131 MB of the 233 MB installed).
+       WHY they stay SelfContained: a framework-dependent program reads DOTNET_ADDITIONAL_DEPS, a variable any program of the user
+       can set, and loads what it names in the place of .NET's own libraries, here into an elevated process. A self-contained one
+       ignores it, and with AppHostRelativeDotNet it takes .NET from that folder alone: not from where DOTNET_ROOT points, not
+       from a .NET installed on the PC. -->
+  <Target Name="UseHostWithoutRuntime" BeforeTargets="_GetAppHostCreationConfiguration" Condition="'$(AppHostRelativeDotNet)' != ''">
+    <!-- Without this path the SDK takes the ordinary host for the one exe. The other one has the runtime built into it. -->
+    <PropertyGroup>
+      <SingleFileHostSourcePath></SingleFileHostSourcePath>
+    </PropertyGroup>
+  </Target>
+
+  <!-- Only when publishing: the build output keeps .NET next to the exe. -->
+  <Target Name="ShareRuntime" BeforeTargets="_ResolveCopyLocalAssetsForPublish;GeneratePublishDependencyFile" Condition="'$(AppHostRelativeDotNet)' != ''">
+    <ItemGroup>
+      <!-- All but the two spare garbage collectors, which only a setting would load: those stay marked as not to be shipped. -->
+      <RuntimePackAsset Condition="$([System.String]::Copy('%(RuntimePackAsset.NuGetPackageId)').StartsWith('Microsoft.NETCore.App.Runtime'))
+        and '%(Filename)' != 'clrgc' and '%(Filename)' != 'clrgcexp'">
+        <DestinationSubDirectory>$(AppHostRelativeDotNet)\</DestinationSubDirectory>
+        <DestinationSubPath>$(AppHostRelativeDotNet)\%(Filename)%(Extension)</DestinationSubPath>
+        <DropFromSingleFile>false</DropFromSingleFile>
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </RuntimePackAsset>
     </ItemGroup>
   </Target>
 

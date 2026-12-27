@@ -17,4 +17,7 @@
     <ProjectReference Include="..\Dydus.Engine\Dydus.Engine.csproj" />
   </ItemGroup>
 
+  <!-- Only the installed form shares .NET with the app. The command line on its own carries everything it needs. -->
+  <Import Project="..\OneExe.targets" Condition="'$(AppHostRelativeDotNet)' != ''" />
+
 </Project>

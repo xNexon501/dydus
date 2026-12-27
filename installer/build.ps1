@@ -57,6 +57,36 @@ function Assert-FindsWinUI([string] $Path) {
     }
 }
 
+# One program as one exe. WHY the package lists of the publish before are deleted: the SDK writes a new one only when an input
+# it knows has changed, and where .NET's files lie is not one of them. The exe would look for them in the wrong folder.
+function Publish-Program([string] $Name, [string] $Folder, [string[]] $Options) {
+    $built = Join-Path $root "src/$Name/obj/Release"
+    if (Test-Path $built) { Get-ChildItem $built -Recurse -Filter '*.deps.json' | Remove-Item }
+    Invoke-Checked dotnet (@('publish', (Join-Path $root "src/$Name/$Name.csproj"), '-o', $Folder, '-p:PublishSingleFile=true') + $Options + $common)
+}
+
+# The installed programs run with administrator rights and share the .NET in their own folder. Any program of the user can set
+# these variables: DOTNET_ROOT names another .NET (here a folder without one), DOTNET_ADDITIONAL_DEPS more libraries (here a
+# file nobody can read). A program that looks at one of them does not start.
+function Assert-IgnoresVariables([string] $Path, [string] $Expected) {
+    $trap = Join-Path $Out 'trap'
+    New-Item -ItemType Directory -Force $trap | Out-Null
+    [IO.File]::WriteAllText((Join-Path $trap 'trap.deps.json'), 'not a package list')
+    $variables = @{
+        DOTNET_ROOT = $trap; DOTNET_ROOT_X64 = $trap; DOTNET_SHARED_STORE = $trap
+        DOTNET_ADDITIONAL_DEPS = Join-Path $trap 'trap.deps.json'; DOTNET_STARTUP_HOOKS = Join-Path $trap 'trap.dll'
+    }
+    $before = @(Get-ChildItem Env: | Where-Object Name -in $variables.Keys)
+    try {
+        foreach ($name in $variables.Keys) { Set-Item "Env:$name" $variables[$name] }
+        $answer = & $Path --version
+        if ($LASTEXITCODE -ne 0 -or $answer -notlike "*$Expected") { throw "$Path does not start on its own .NET alone (exit code $LASTEXITCODE): $answer" }
+    } finally {
+        foreach ($name in $variables.Keys) { Remove-Item "Env:$name" }
+        foreach ($variable in $before) { Set-Item "Env:$($variable.Name)" $variable.Value }
+    }
+}
+
 [xml] $props = Get-Content -Raw (Join-Path $root 'Directory.Build.props')
 $version = $props.SelectSingleNode("/Project/PropertyGroup/Version").InnerText.Trim()
 if ($version -notmatch '^(\d+\.\d+\.\d+)(-[0-9A-Za-z.-]+)?$') { throw "Unexpected version '$version'" }
@@ -74,13 +104,13 @@ New-Item -ItemType Directory -Force $publish, $installed, $release | Out-Null
 # No PDBs in what users download: stack traces in crash logs still name the methods.
 $common = @('-c', 'Release', '-r', 'win-x64', '-p:DebugType=none', '--nologo')
 
-# Installed form: the app and the notifier, each as one exe with our code, next to the signed files of .NET and the
-# Windows App SDK that both share (src/OneExe.targets; the same file names must have the same content), and the CLI as
-# one file in cli\ (dydus.exe and Dydus.exe are the same name on Windows).
-Invoke-Checked dotnet (@('publish', (Join-Path $root 'src/Dydus.App/Dydus.App.csproj'), '-o', "$publish/app", '-p:PublishSingleFile=true') + $common)
-Invoke-Checked dotnet (@('publish', (Join-Path $root 'src/Dydus.Notifier/Dydus.Notifier.csproj'), '-o', "$publish/notifier", '-p:PublishSingleFile=true') + $common)
-Invoke-Checked dotnet (@('publish', (Join-Path $root 'src/Dydus.Cli/Dydus.Cli.csproj'), '-o', "$publish/cli", '--self-contained',
-        '-p:PublishSingleFile=true', '-p:EnableCompressionInSingleFile=true') + $common)
+# Installed form: the app, the notifier and the CLI, each as one exe with our code, on one .NET in dotnet\ (src/OneExe.targets).
+# The app and the notifier also share the signed files of the Windows App SDK next to them. The CLI is in cli\ (dydus.exe and
+# Dydus.exe are the same name on Windows), so its publish folder has the layout of the app's folder too: cli\ and dotnet\.
+# .NET's version is the one that comes with the SDK in global.json: a newer SDK there brings its security updates.
+Publish-Program 'Dydus.App' "$publish/app" @('-p:AppHostRelativeDotNet=dotnet')
+Publish-Program 'Dydus.Notifier' "$publish/notifier" @('-p:AppHostRelativeDotNet=dotnet')
+Publish-Program 'Dydus.Cli' "$publish/cli/cli" @('--self-contained', '-p:AppHostRelativeDotNet=..\dotnet', '-p:AllInOneExe=true')
 
 # For the SBOM: the package lists that a single-file publish puts inside the exe files, where no scanner finds them.
 $packages = Join-Path $Out 'packages'
@@ -92,32 +122,47 @@ foreach ($project in 'Dydus.App', 'Dydus.Notifier', 'Dydus.Cli') {
     Copy-Item $lists[0].FullName "$packages/$project/"
 }
 
-foreach ($exe in 'app/Dydus.exe', 'notifier/dydus-notifier.exe', 'cli/dydus.exe') { Set-EmbeddedExeName (Join-Path $publish $exe) }
+foreach ($exe in 'app/Dydus.exe', 'notifier/dydus-notifier.exe', 'cli/cli/dydus.exe') { Set-EmbeddedExeName (Join-Path $publish $exe) }
 
 Assert-FindsWinUI "$publish/app/Dydus.exe"
 
+# The same file names must have the same content, .NET's above all: the three programs load the same files.
 Copy-Item -Recurse "$publish/app/*" $installed
-$appFolder = (Resolve-Path "$publish/app").Path
-$notifierFolder = (Resolve-Path "$publish/notifier").Path
-foreach ($file in Get-ChildItem -Recurse -File $notifierFolder) {
-    $relative = $file.FullName.Substring($notifierFolder.Length + 1)
-    $target = Join-Path $installed $relative
-    if (Test-Path $target) {
-        if ((Get-FileHash $target).Hash -ne (Get-FileHash $file.FullName).Hash) {
-            throw "App and notifier ship different files named $relative"
+foreach ($program in 'notifier', 'cli') {
+    $folder = (Resolve-Path "$publish/$program").Path
+    foreach ($file in Get-ChildItem -Recurse -File $folder) {
+        $relative = $file.FullName.Substring($folder.Length + 1)
+        $target = Join-Path $installed $relative
+        if (Test-Path $target) {
+            if ((Get-FileHash $target).Hash -ne (Get-FileHash $file.FullName).Hash) {
+                throw "The app and the $program ship different files named $relative"
+            }
+        } else {
+            New-Item -ItemType Directory -Force (Split-Path -Parent $target) | Out-Null
+            Copy-Item $file.FullName $target
         }
-    } else {
-        New-Item -ItemType Directory -Force (Split-Path -Parent $target) | Out-Null
-        Copy-Item $file.FullName $target
     }
 }
-$cliFiles = @(Get-ChildItem -File "$publish/cli")
-if ($cliFiles.Count -ne 1 -or $cliFiles[0].Name -ne 'dydus.exe') { throw "The CLI publish is not one dydus.exe: $($cliFiles.Name)" }
-New-Item -ItemType Directory -Force "$installed/cli" | Out-Null
-Copy-Item $cliFiles[0].FullName "$installed/cli/"
-foreach ($required in 'Dydus.exe', 'dydus-notifier.exe', 'cli/dydus.exe') {
+$cliFiles = @(Get-ChildItem -Recurse -File "$installed/cli")
+if ($cliFiles.Count -ne 1 -or $cliFiles[0].Name -ne 'dydus.exe') { throw "The installed CLI is not one dydus.exe: $($cliFiles.Name)" }
+foreach ($required in 'Dydus.exe', 'dydus-notifier.exe', 'dotnet/hostfxr.dll', 'dotnet/hostpolicy.dll', 'dotnet/coreclr.dll', 'dotnet/System.Private.CoreLib.dll') {
     if (-not (Test-Path (Join-Path $installed $required))) { throw "$required is missing from the installed form" }
 }
+# .NET doesn't look whether a file of its own is there, except when DOTNET_SHARED_STORE is set: then it takes a missing one from
+# the folder named there. So every file a program expects in dotnet\ has to ship.
+foreach ($list in Get-ChildItem $packages -Recurse -Filter '*.deps.json') {
+    $json = Get-Content -Raw $list.FullName | ConvertFrom-Json
+    $runtime = @($json.targets.($json.runtimeTarget.name).PSObject.Properties | Where-Object Name -like 'runtimepack.Microsoft.NETCore.App.Runtime.*')
+    if ($runtime.Count -ne 1) { throw "$($list.Name) names $($runtime.Count) versions of .NET, expected 1" }
+    $expected = @(foreach ($kind in 'runtime', 'native') { if ($runtime[0].Value.PSObject.Properties[$kind]) { $runtime[0].Value.$kind.PSObject.Properties.Name } })
+    $missing = @($expected | Where-Object { $_ -notmatch '^(\.\./)?dotnet/[^/]+$' -or -not (Test-Path (Join-Path $installed "dotnet/$(Split-Path -Leaf $_)")) })
+    if ($expected.Count -lt 100 -or $missing.Count) { throw "$($list.Name) names $($expected.Count) files of .NET, not in dotnet\: $missing" }
+    Write-Host "$($list.Name): $($runtime[0].Name), $($expected.Count) files in dotnet\"
+}
+foreach ($binary in Get-ChildItem -File "$installed/dotnet") {
+    if ((Get-AuthenticodeSignature $binary.FullName).Status -ne 'Valid') { throw "$($binary.Name) in dotnet\ has no valid signature" }
+}
+Assert-IgnoresVariables "$installed/cli/dydus.exe" $version
 # Every file the installed form ships, relative to the app's folder: after an update the installer deletes the files
 # of an earlier version that are not listed (Dydus.iss).
 $shippedList = 'dydus-files.txt'
@@ -127,8 +172,7 @@ $shipped = @(Get-ChildItem -Recurse -File $installedFolder | ForEach-Object { $_
 
 # Portable form: the app as one exe (no notifier, so no background check). First a publish with all .NET code inside the
 # exe: what is left next to it is what Windows loads from a folder. The second one carries those files as a ZIP.
-$portable = @('publish', (Join-Path $root 'src/Dydus.App/Dydus.App.csproj'), '-p:PublishSingleFile=true', '-p:AllInOneExe=true') + $common
-Invoke-Checked dotnet ($portable + @('-o', "$publish/portable-files"))
+Publish-Program 'Dydus.App' "$publish/portable-files" @('-p:AllInOneExe=true')
 Remove-Item "$publish/portable-files/Dydus.exe"
 $looseFolder = (Resolve-Path "$publish/portable-files").Path
 $loose = @(Get-ChildItem -Recurse -File $looseFolder)
@@ -139,15 +183,20 @@ foreach ($binary in $loose | Where-Object Extension -in '.dll', '.exe') {
 $portableZip = Join-Path $Out 'portable-files.zip'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory($looseFolder, $portableZip, [IO.Compression.CompressionLevel]::Optimal, $false)
-Invoke-Checked dotnet ($portable + @('-o', "$publish/portable", "-p:PortableFiles=$portableZip"))
+Publish-Program 'Dydus.App' "$publish/portable" @('-p:AllInOneExe=true', "-p:PortableFiles=$portableZip")
 $again = @(Get-ChildItem -Recurse -File "$publish/portable" | Where-Object Name -ne 'Dydus.exe')
 if ($loose.Count -lt 30 -or ($loose.Name -join '|') -cne ($again.Name -join '|')) { throw "The portable app needs $($again.Count) files, its ZIP has $($loose.Count)" }
 Set-EmbeddedExeName "$publish/portable/Dydus.exe"
 Assert-FindsWinUI "$publish/portable/Dydus.exe"
 Copy-Item "$publish/portable/Dydus.exe" (Join-Path $release "Dydus-$version-portable.exe")
 
-# The command line on its own, the same file as in the installed form: it is one exe that needs nothing next to it.
-Copy-Item $cliFiles[0].FullName (Join-Path $release "Dydus-$version-cli.exe")
+# The command line on its own: one exe with .NET inside, so that it needs nothing next to it.
+Publish-Program 'Dydus.Cli' "$publish/cli-alone" @('--self-contained', '-p:EnableCompressionInSingleFile=true')
+$alone = @(Get-ChildItem -Recurse -File "$publish/cli-alone")
+if ($alone.Count -ne 1 -or $alone[0].Name -ne 'dydus.exe') { throw "The CLI publish is not one dydus.exe: $($alone.Name)" }
+Set-EmbeddedExeName $alone[0].FullName
+Assert-IgnoresVariables $alone[0].FullName $version
+Copy-Item $alone[0].FullName (Join-Path $release "Dydus-$version-cli.exe")
 
 Invoke-Checked $Iscc @('/Q', "/DAppVersion=$version", "/DAppNumericVersion=$numeric", "/DSourceDir=$installed", "/O$release",
     (Join-Path $root 'installer/Dydus.iss'))
@@ -158,4 +207,8 @@ $sums = foreach ($file in Get-ChildItem -File $release | Sort-Object Name) {
 }
 [IO.File]::WriteAllText((Join-Path $release 'SHA256SUMS'), (($sums -join "`n") + "`n"))
 
+foreach ($part in 'dotnet', 'cli', '.') {
+    $files = @(Get-ChildItem -Recurse -File (Join-Path $installed $part))
+    Write-Host ("Installed, {0}: {1} files, {2:n1} MB" -f $part, $files.Count, (($files | Measure-Object Length -Sum).Sum / 1MB))
+}
 Get-ChildItem -File $release | Format-Table Name, Length -AutoSize | Out-String | Write-Host

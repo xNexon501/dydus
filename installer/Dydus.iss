@@ -1,7 +1,7 @@
 ; DYDUŚ installer (Inno Setup 7). Built by installer/build.ps1, which passes:
 ;   /DAppVersion=<version>          e.g. 0.1.0 or 0.2.0-beta.1
 ;   /DAppNumericVersion=<a.b.c>     the numeric part, for the file version
-;   /DSourceDir=<folder>            the installed form: app + notifier folder publish, CLI in cli\
+;   /DSourceDir=<folder>            the installed form: app and notifier, CLI in cli\, the .NET all three share in dotnet\
 ; Setup's own extra switch: /LAUNCH=1 starts the installed app at the end of a silent install.
 ; Installs per machine into Program Files only. WHY only there: the app runs elevated and the background check can
 ; start it without the user watching (a notification's "Install now"), so its files must sit in a folder only
