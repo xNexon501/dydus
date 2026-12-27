@@ -34,16 +34,46 @@ jobs:
         with:
           global-json-file: global.json
 
+      # The runner's C: is several times slower to write to than the disk of the workspace, and the packages are 1.2 GB.
+      - name: Put the packages on the fast disk
+        run: '"NUGET_PACKAGES=$env:RUNNER_TEMP\nuget" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV'
+
       - name: Restore
         run: dotnet restore Dydus.slnx
 
+      # TieredPGO=0: the compiler lives too short to earn back what the runtime spends on profiling it. Only for the
+      # tools: the tests run with the runtime's defaults, like the app.
       - name: Build
+        env:
+          DOTNET_TieredPGO: "0"
         run: dotnet build Dydus.slnx --configuration Release --no-restore
 
       - name: Test
         run: dotnet test --solution Dydus.slnx --configuration Release --no-build
 
+  # Next to the build, not after it: the check reads the sources itself and needs nothing from a build, only the
+  # restored packages. Windows because of the WinUI 3 app.
+  format:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Put the packages on the fast disk
+        run: '"NUGET_PACKAGES=$env:RUNNER_TEMP\nuget" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV'
+
+      - name: Restore
+        run: dotnet restore Dydus.slnx
+
       - name: Format check
+        env:
+          DOTNET_TieredPGO: "0"
         run: dotnet format Dydus.slnx --verify-no-changes --no-restore
 
   # Dydus.Core is net10.0 so it can be tested anywhere. Running its tests on Linux keeps it that way:
