@@ -46,6 +46,13 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
     public static readonly IReadOnlySet<string> DownloadHosts =
         new HashSet<string>(["catalog.s.download.windowsupdate.com"], StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Devices searched for at the same time. WHY not all: they are done in the order they come in, the most valuable ones first,
+    /// and the descriptions of those are fetched while the others are still searched for. WHY this many: about twice the
+    /// catalog's <see cref="CatalogClient.MaxConcurrentRequests"/>, so that there is always a search waiting to be sent.
+    /// </summary>
+    internal const int DevicesAtOnce = 12;
+
     private readonly CatalogClient _client;
     private readonly SyncServiceClient _service;
     private readonly PackageInside _packages;
@@ -53,11 +60,18 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
     private readonly ResponseCache? _cache;
     private readonly DateOnly _today;
 
-    // Within one run, each unique query and update is fetched once even when many devices share it.
-    private readonly ConcurrentDictionary<string, Task<SearchAnswer>> _searches = new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConcurrentDictionary<Guid, Task<CatalogUpdateDetails?>> _details = new();
+    // Within one run, each unique query and update is fetched once even when many devices share it. WHY Lazy: two devices can ask
+    // at the same moment, and GetOrAdd alone would then send both requests.
+    private readonly ConcurrentDictionary<string, Lazy<Task<SearchAnswer>>> _searches = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<Guid, Lazy<Task<CatalogUpdateDetails?>>> _details = new();
     private readonly ConcurrentDictionary<Guid, DriverMetadata> _descriptions = new();
     private readonly ConcurrentDictionary<string, byte> _unreadable = new(StringComparer.Ordinal);
+
+    // The updates to describe next, by whichever devices, and their request; the one before it is still on its way.
+    private readonly Lock _batchLock = new();
+    private HashSet<Guid> _batchIds = [];
+    private Task<SourceException?>? _batch;
+    private Task _batchBefore = Task.CompletedTask;
 
     /// <param name="pace">What is known about the catalog being busy (<see cref="CatalogPace.Shared"/>); in memory when null.</param>
     /// <param name="log">Receives one line per request and per busy page (for --verbose).</param>
@@ -102,8 +116,8 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
     }
 
     /// <summary>
-    /// Looks up all <paramref name="devices"/> together. WHY together: their searches run side by side, and one request
-    /// describes the updates of many devices. One device's failure is in its own result and stops nothing.
+    /// Looks up all <paramref name="devices"/> together, the first ones first. WHY together: their searches run side by side, and one
+    /// request describes the updates of many devices. One device's failure is in its own result and stops nothing.
     /// </summary>
     /// <param name="leaveOut">
     /// Drivers the caller will not offer (Windows refused them before). They are in the result, but the search for one that
@@ -119,49 +133,68 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
     {
         ArgumentNullException.ThrowIfNull(devices);
         ArgumentNullException.ThrowIfNull(platform);
-        var lookups = await Task.WhenAll(devices.Distinct().Select(async device =>
+        Lookup[] lookups = [.. devices.Distinct().Select(d => new Lookup(d, leaveOut))];
+        var described = new ConcurrentBag<Task>();
+        var options = new ParallelOptions { MaxDegreeOfParallelism = DevicesAtOnce, CancellationToken = cancellationToken };
+        try
         {
-            var lookup = new Lookup(device, leaveOut);
-            try
+            await Parallel.ForEachAsync(lookups, options, async (lookup, _) =>
             {
-                await SearchAllAsync(lookup, platform, cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-            {
-                // WHY everything: an answer for one device that nobody thought of must not take the other hundred along.
-                _log?.Invoke($"{SourceName}: unexpected error for {device.DisplayName}: {ex}");
-                lookup.Error = ex as SourceException ?? new SourceException($"The look-up ended with an error of its own: {ex.Message}", ex);
-            }
+                await GuardAsync(lookup, () => SearchAllAsync(lookup, platform, cancellationToken), cancellationToken).ConfigureAwait(false);
+                searched?.Invoke(lookup.Device);
 
-            searched?.Invoke(device);
-            return lookup;
-        })).ConfigureAwait(false);
+                // WHY not waited for here: the place is for the next device's searches.
+                described.Add(GuardAsync(lookup, () => DescribeAllAsync(lookup, platform, cancellationToken), cancellationToken));
+            }).ConfigureAwait(false);
+        }
+        finally
+        {
+            // WHY also after a cancel: nothing may still be running when the caller closes the connections.
+            await Task.WhenAll(described).ConfigureAwait(false);
+        }
 
+        return lookups.ToDictionary(l => l.Device, l => new CatalogLookup(l.Candidates, l.Error));
+    }
+
+    private async Task GuardAsync(Lookup lookup, Func<Task> work, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await work().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            // WHY everything: an answer for one device that nobody thought of must not take the other hundred along.
+            _log?.Invoke($"{SourceName}: unexpected error for {lookup.Device.DisplayName}: {ex}");
+            lookup.Error = ex as SourceException ?? new SourceException($"The look-up ended with an error of its own: {ex.Message}", ex);
+        }
+    }
+
+    /// <summary>From the rows of a device's searches to the drivers they stand for.</summary>
+    private async Task DescribeAllAsync(Lookup lookup, TargetPlatform platform, CancellationToken ct)
+    {
         SourceException? serviceError = null;
-        var open = lookups.Where(l => l.Promising.Count > 0).ToList();
-        for (int from = 0; open.Count > 0; from = FirstDescriptions)
+        foreach (var part in (List<Row>[])[[.. lookup.Promising.Take(FirstDescriptions)], [.. lookup.Promising.Skip(FirstDescriptions)]])
         {
-            bool first = from == 0;
-            List<Row> Batch(Lookup l) => first ? [.. l.Promising.Take(FirstDescriptions)] : [.. l.Promising.Skip(FirstDescriptions)];
-            serviceError = await DescribeAsync(open.SelectMany(Batch), cancellationToken).ConfigureAwait(false) ?? serviceError;
-            foreach (var lookup in open)
+            if (part.Count > 0 && !lookup.HasUpdate(platform))
             {
-                lookup.Candidates.AddRange(Batch(lookup).SelectMany(r => Described(r, platform)));
+                serviceError = await DescribeAsync(part, ct).ConfigureAwait(false) ?? serviceError;
+                lookup.Candidates.AddRange(part.SelectMany(r => Described(r, platform)));
             }
-
-            open = [.. open.Where(l => !l.HasUpdate(platform) && first && l.Promising.Count > FirstDescriptions)];
         }
 
         // What the sync service could not describe: the catalog's own pages, for the updates most likely to win.
-        await Task.WhenAll(lookups.Select(l => ReadDetailsPagesAsync(l, platform, serviceError, cancellationToken))).ConfigureAwait(false);
-        await Task.WhenAll(lookups.Where(l => l.ForTheChip.Count > 0).Select(l => LookInsideAsync(l, platform, cancellationToken))).ConfigureAwait(false);
-        foreach (var lookup in lookups.Where(l => l.Skipped is not null && !l.HasUpdate(platform)))
+        await ReadDetailsPagesAsync(lookup, platform, serviceError, ct).ConfigureAwait(false);
+        if (lookup.ForTheChip.Count > 0)
+        {
+            await LookInsideAsync(lookup, platform, ct).ConfigureAwait(false);
+        }
+
+        if (lookup.Skipped is not null && !lookup.HasUpdate(platform))
         {
             // WHY said: "nothing found" would be a claim about an ID nobody could ask about.
             lookup.Error ??= lookup.Skipped;
         }
-
-        return lookups.ToDictionary(l => l.Device, l => new CatalogLookup(l.Candidates, l.Error));
     }
 
     /// <param name="Error">Set when only a part of the rows could be had.</param>
@@ -525,7 +558,7 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
     /// <summary>The first page of a search, newest date or highest version first. Asked for once per run.</summary>
     private Task<SearchAnswer> PageAsync(string query, bool byVersion, CancellationToken ct)
     {
-        return _searches.GetOrAdd(SearchUrl(query, byVersion), ReadAsync);
+        return _searches.GetOrAdd(SearchUrl(query, byVersion), url => new Lazy<Task<SearchAnswer>>(() => ReadAsync(url))).Value;
 
         async Task<SearchAnswer> ReadAsync(string url)
         {
@@ -557,7 +590,40 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
             }
         }
 
-        var (updates, error) = await _service.GetAsync(wanted, ct).ConfigureAwait(false);
+        return wanted.Count == 0 ? null : await AskTogetherAsync(wanted, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Asks the sync service, one request after the other; what is wanted while one is on its way goes out with the next. WHY: the
+    /// devices come here one by one, and a request for each would be a hundred small ones.
+    /// </summary>
+    private Task<SourceException?> AskTogetherAsync(List<Guid> wanted, CancellationToken ct)
+    {
+        lock (_batchLock)
+        {
+            _batchIds.UnionWith(wanted);
+            if (_batch is null)
+            {
+                _batchBefore = _batch = AskNextAsync(_batchBefore, ct);
+            }
+
+            return _batch;
+        }
+    }
+
+    private async Task<SourceException?> AskNextAsync(Task before, CancellationToken ct)
+    {
+        // WHY ForceYielding: the caller holds the lock. WHY without the errors of the one before: they belong to those who wait for it.
+        await before.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ForceYielding);
+        List<Guid> ids;
+        lock (_batchLock)
+        {
+            ids = [.. _batchIds.Where(id => !_descriptions.ContainsKey(id))];
+            _batchIds = [];
+            _batch = null;
+        }
+
+        var (updates, error) = await _service.GetAsync(ids, ct).ConfigureAwait(false);
         foreach (var update in updates)
         {
             _descriptions[update.Metadata.UpdateId] = update.Metadata;
@@ -620,7 +686,7 @@ public sealed class MicrosoftUpdateCatalogSource : IDriverSource, IDisposable
     }
 
     private Task<CatalogUpdateDetails?> DetailsAsync(Guid updateId, CancellationToken ct) =>
-        _details.GetOrAdd(updateId, id => DetailsOrSkipAsync(id, ct));
+        _details.GetOrAdd(updateId, id => new Lazy<Task<CatalogUpdateDetails?>>(() => DetailsOrSkipAsync(id, ct))).Value;
 
     /// <summary>Null when the catalog no longer serves the update: that row is just left out.</summary>
     private async Task<CatalogUpdateDetails?> DetailsOrSkipAsync(Guid updateId, CancellationToken ct)
