@@ -160,6 +160,12 @@ internal static class RunDialogs
             await Task.Delay(200);
         }
 
+        // WHY not before a shutdown: nothing goes on by itself after it.
+        if (after == AfterRun.Restart && !await WaitForWindowsUpdateAsync(page))
+        {
+            return;
+        }
+
         if (Activity.CloseWhenDone)
         {
             return;
@@ -198,7 +204,48 @@ internal static class RunDialogs
     /// restart button and the countdown come through here, and a restart in the middle of an install can leave a
     /// device half updated.
     /// </summary>
-    public static void Restart(Action<Fault> showError) => End("Restart", EngineCalls.Current.Restart, showError);
+    public static async void Restart(FrameworkElement page, Action<Fault> showError)
+    {
+        if (await WaitForWindowsUpdateAsync(page))
+        {
+            End("Restart", EngineCalls.Current.Restart, showError);
+        }
+    }
+
+    /// <summary>
+    /// Keeps a restart back until Windows Update has answered a check whose results are shown already. WHY: DYDUŚ goes on after the
+    /// restart only with what it knows before it.
+    /// </summary>
+    /// <returns>False when the user no longer wants the restart.</returns>
+    private static async Task<bool> WaitForWindowsUpdateAsync(FrameworkElement page)
+    {
+        var answer = Activity.WindowsUpdateAnswer;
+
+        // WHY a moment first: an answer that came during the run is only being written down, and a dialog would flash up.
+        if (await Task.WhenAny(answer, Task.Delay(300)) == answer)
+        {
+            return true;
+        }
+
+        await Dialogs.WaitUntilNoneOpenAsync();
+        var dialog = Dialogs.Create(page.XamlRoot, Strings.Get("Restart_Title"), Dialogs.Text(Strings.Get("Restart_WaitingForWindowsUpdate")), primary: null, secondary: null, close: Strings.Get("Dialog_Cancel"));
+        bool closed = false;
+        bool answered = false;
+
+        // WHY from here: Hide() is ignored while the dialog is still opening.
+        dialog.Opened += async (_, _) =>
+        {
+            await answer;
+            if (!closed)
+            {
+                answered = true;
+                dialog.Hide();
+            }
+        };
+        await Dialogs.ShowAsync(dialog);
+        closed = true;
+        return answered;
+    }
 
     /// <param name="texts">Whose error texts: "Restart" or "ShutDown".</param>
     private static void End(string texts, Func<string?> end, Action<Fault> showError)

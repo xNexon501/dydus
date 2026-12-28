@@ -606,6 +606,17 @@ public static class UpdateChecker
         }
     }
 
+    /// <summary>Instance IDs of the devices with an update in <paramref name="now"/> that had none in <paramref name="before"/>.</summary>
+    public static IReadOnlySet<string> NewOffers(CheckRun before, CheckRun now)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(now);
+        static IEnumerable<string> Offers(CheckRun run) => run.Results.Where(r => r.Status == DeviceStatus.UpdateAvailable).Select(r => r.Device.InstanceId);
+        var added = Offers(now).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        added.ExceptWith(Offers(before));
+        return added;
+    }
+
     /// <summary>The previous results with <paramref name="newer"/> in the place of the same devices' old ones.</summary>
     internal static CheckRun Merge(CheckRun previous, IEnumerable<DeviceResult> newer)
     {

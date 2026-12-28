@@ -59,6 +59,9 @@ public sealed partial class DriversPage
         /// <summary>Windows Update has not answered yet. Its answer goes into these results, see <see cref="WaitForWindowsUpdate"/>.</summary>
         public bool WaitsForWindowsUpdate { get; init; }
 
+        /// <summary>Instance IDs of the devices only Windows Update's late answer had a driver for.</summary>
+        public IReadOnlySet<string> CameLate { get; init; } = new HashSet<string>();
+
         /// <summary>A graphics card could not be checked in this scan. WHY kept: the later rounds save the same log again.</summary>
         public bool CardFailed { get; init; }
 
@@ -212,9 +215,11 @@ public sealed partial class DriversPage
 
         foreach (var list in rows.Values)
         {
-            // WHY the storage controllers last: they are the ones the user least likely wants.
+            // WHY the storage controllers last: they are the ones the user least likely wants. WHY what came late after them: it must
+            // not push away the rows the user is already reading.
             List<ResultRow> sorted = [.. list
-                .OrderBy(r => r is DriverRow { Section: ResultSection.Optional })
+                .OrderBy(r => r is DriverRow { Check: { } check } && results.CameLate.Contains(check.Device.InstanceId))
+                .ThenBy(r => r is DriverRow { Section: ResultSection.Optional })
                 .ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase)];
             list.Clear();
             list.AddRange(sorted);

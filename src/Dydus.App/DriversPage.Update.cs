@@ -206,17 +206,19 @@ public sealed partial class DriversPage
             DiscardAcerPack();
         }
 
-        // WHY not after a stopped run or one from a folder: the user did not want the rest, or not from the internet. WHY not before
-        // Windows Update has answered: after the restart its drivers would go in although the user never saw them.
-        var leftOut = outcome.Stop == UpdateStop.Completed && results is { Source: ResultSource.Scan, WaitsForWindowsUpdate: false } ? LeftOut() : null;
+        // WHY not after a stopped run or one from a folder: the user did not want the rest, or not from the internet.
+        var leftOut = outcome.Stop == UpdateStop.Completed && results.Source == ResultSource.Scan ? LeftOut() : null;
         bool withoutPoint = _withoutRestorePoint || after?.Note.WithoutRestorePoint == true;
-        bool goesOn = await Task.Run(() => EngineCalls.Current.RememberForRestart(leftOut, withoutPoint, onlyMissing));
+        Task<bool> RememberAsync(IReadOnlyCollection<string>? ids) => Task.Run(() => EngineCalls.Current.RememberForRestart(ids, withoutPoint, onlyMissing));
+        bool goesOn = await RememberAsync(results.WaitsForWindowsUpdate ? null : leftOut);
         ShowSummary(outcome, history.Current, runLog.Path, goesOn);
         if (after is not null && DoneCount(after) is > 0 and var before)
         {
             UpdateStatus.Text = string.Join(" ", new[] { Strings.Format("Restarted_Before", before), UpdateStatus.Text }.Where(t => t.Length > 0));
         }
 
+        GoOnOnceAnswered(leftOut, outcome, RememberAsync);
+        hold.Dispose();
         if (RunDialogs.IsDue(atTheEnd, outcome))
         {
             // WHY released here: a restart is refused while a run holds the lock, and this run has ended.
@@ -668,6 +670,7 @@ public sealed partial class DriversPage
             Failed = failed,
             NewDevices = now is null ? 0 : RunAftermath.NewDevices([.. results.Dump.Devices, .. outcome.LookedUp.Select(r => r.Device)], now),
             FoundLater = 0,
+            CameLate = new HashSet<string>(),
         };
     }
 
@@ -681,7 +684,7 @@ public sealed partial class DriversPage
         _cancel?.Cancel();
     }
 
-    private void OnRestartClick(object sender, RoutedEventArgs e) => RunDialogs.Restart(ShowRunError);
+    private void OnRestartClick(object sender, RoutedEventArgs e) => RunDialogs.Restart(this, ShowRunError);
 
     /// <summary>An error during or around a run; stays on the current panel (unlike <see cref="ShowError"/>).</summary>
     private void ShowRunError(Fault fault) => fault.ShowIn(ErrorBar, ErrorDetails);

@@ -291,6 +291,9 @@
   <data name="Restart_Countdown" xml:space="preserve">
     <value>Windows uruchomi się ponownie za {0} s, aby dokończyć aktualizację sterowników. Zapisz pracę w innych aplikacjach.</value>
   </data>
+  <data name="Restart_WaitingForWindowsUpdate" xml:space="preserve">
+    <value>Windows Update jeszcze sprawdza. Komputer uruchomi się ponownie, gdy skończy.</value>
+  </data>
   <data name="Restart_Now" xml:space="preserve">
     <value>Uruchom ponownie teraz</value>
   </data>

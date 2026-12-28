@@ -423,7 +423,7 @@ public sealed partial class HistoryPage : Page
     }
 
     private void OnRestartClick(object sender, RoutedEventArgs e) =>
-        RunDialogs.Restart(fault => ShowResult(fault, showRestart: true));
+        RunDialogs.Restart(this, fault => ShowResult(fault, showRestart: true));
 
     /// <summary>The run lock, or null when another run holds it or the work folder can't be trusted (shown in the bar).</summary>
     private IDisposable? TakeLock(out bool error)

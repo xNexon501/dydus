@@ -451,6 +451,23 @@ public class EarlyResultsTests
         Assert.Equal(DeviceStatus.UpdateAvailable, ResultOf(run, _only).Status);
     }
 
+    /// <summary>What nobody has seen before the restart: a device with its first offer, and one with a newer driver than the installed one.</summary>
+    [Fact]
+    public void NewOffers_AreTheDevicesThatHadNoneBefore()
+    {
+        DriverCandidate installed = Offer(_newer, Maker, 2), other = Offer(_older, Maker, 2);
+        var early = Run((_newer, [installed]), (_older, [other]), (_only, []));
+        var whole = Run((_newer, [installed, Offer(_newer, Catalog, 3)]), (_older, [other, Offer(_older, Catalog, 3)]), (_only, [Offer(_only, Catalog, 2)]));
+        var entry = Entry(_newer, "1.0.0.0", 2, InstallResult.Installed);
+        var shown = RunAftermath.Apply(early, [entry], now: null);
+
+        var run = UpdateChecker.Complete(early, shown, whole, _win11, InstallHistory.Empty.Add(entry));
+
+        Assert.Equal(["ONLY"], UpdateChecker.NewOffers(early, whole));
+        Assert.Equal(["NEWER", "ONLY"], UpdateChecker.NewOffers(shown, run).Order());
+        Assert.Empty(UpdateChecker.NewOffers(whole, whole));
+    }
+
     /// <summary>What Windows refused in the run, what the user undid, and a device that appeared in it.</summary>
     [Fact]
     public void Complete_DoesNotBringBackWhatWasDecidedSince()
