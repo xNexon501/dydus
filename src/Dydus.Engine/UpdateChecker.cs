@@ -586,15 +586,17 @@ public static class UpdateChecker
                 return now;
             }
 
-            // WHY by reference: all are about the devices of one scan, and a change since then brought a device of its own.
-            if (ReferenceEquals(now.Device, result.Device))
+            // WHY by reference: what a run or a rollback has touched got a result of its own. WHY not by the device: that one stays the
+            // same when it could not be read after the run, and a driver Windows has just refused would be offered again.
+            var was = before[now.Device.InstanceId];
+            if (ReferenceEquals(now, was))
             {
                 return result;
             }
 
             // WHY only what is new: the user, or Windows, has decided about the rest. WHY nothing after a rollback: a newer driver
             // is what was just undone.
-            var added = KnownCandidates(result).Except(KnownCandidates(before[now.Device.InstanceId])).ToList();
+            var added = KnownCandidates(result).Except(KnownCandidates(was)).ToList();
             if (added.Count == 0 || history?.Entries.LastOrDefault(e => string.Equals(e.DeviceInstanceId, now.Device.InstanceId, StringComparison.OrdinalIgnoreCase)) is { Result: InstallResult.RolledBack })
             {
                 return now;

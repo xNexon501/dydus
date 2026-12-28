@@ -469,8 +469,11 @@ public class EarlyResultsTests
     }
 
     /// <summary>What Windows refused in the run, what the user undid, and a device that appeared in it.</summary>
-    [Fact]
-    public void Complete_DoesNotBringBackWhatWasDecidedSince()
+    /// <param name="readAgain">The devices could be read after the run.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Complete_DoesNotBringBackWhatWasDecidedSince(bool readAgain)
     {
         var appeared = Dev("APPEARED");
         DriverCandidate first = Offer(_newer, Maker, 2), refused = Offer(_older, Catalog, 2), undone = Offer(_only, Maker, 2);
@@ -482,7 +485,7 @@ public class EarlyResultsTests
             Entry(_older, "1.0.0.0", 2, InstallResult.KeptCurrent),
             Entry(_only, "2.0.0.0", 1, InstallResult.RolledBack),
         ];
-        var shown = RunAftermath.Apply(early, entries, now: [_newer with { }, _older with { }, _only with { }]);
+        var shown = RunAftermath.Apply(early, entries, now: readAgain ? [_newer with { }, _older with { }, _only with { }] : null);
         shown = shown with { Results = [.. shown.Results, new DeviceResult(appeared, DriverRanker.Check(appeared, _win11, []), null, NotChecked: false)] };
         var history = entries.Aggregate(InstallHistory.Empty, (all, e) => all.Add(e));
 
