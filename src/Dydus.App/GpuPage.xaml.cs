@@ -954,7 +954,7 @@ public sealed partial class GpuPage : Page
         }
     }
 
-    private void OnRestartClick(object sender, RoutedEventArgs e) => RunDialogs.Restart(ShowError);
+    private void OnRestartClick(object sender, RoutedEventArgs e) => RunDialogs.Restart(this, ShowError);
 
     private void ShowError(Fault fault) => fault.ShowIn(ErrorBar, ErrorDetails);
 

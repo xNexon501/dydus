@@ -157,7 +157,24 @@ public static class UpdateChecker
         InstallHistory? history,
         IProgress<CheckEvent>? progress,
         Action<string>? log,
-        CancellationToken ct) => CheckAsync(dump, only: null, platform, fromDump, history, progress, log, ct);
+        CancellationToken ct) => CheckAsync(dump, only: null, platform, fromDump, history, early: null, progress, log, ct);
+
+    /// <summary>
+    /// The same check of this PC for a window that shows what there is before Windows Update has answered. WHY only that source: it
+    /// takes 5 to 80 seconds, all the others together about one.
+    /// </summary>
+    /// <param name="early">
+    /// Gets the results without Windows Update, once, when it is the only source still to answer. Not called when it answers first, and
+    /// not when the PC may have no internet: only Windows Update's answer can tell. The task's own result is the same with and without it.
+    /// </param>
+    public static Task<CheckRun> CheckAsync(
+        HardwareDump dump,
+        TargetPlatform platform,
+        InstallHistory? history,
+        Action<CheckRun>? early,
+        IProgress<CheckEvent>? progress,
+        Action<string>? log,
+        CancellationToken ct) => CheckAsync(dump, only: null, platform, fromDump: false, history, early, progress, log, ct);
 
     /// <summary>
     /// Checks only <paramref name="devices"/> of this PC again, at the end of an install run. WHY without Windows Update: its
@@ -165,7 +182,7 @@ public static class UpdateChecker
     /// </summary>
     internal static Task<CheckRun> CheckAgainAsync(
         HardwareDump dump, IReadOnlyList<Device> devices, TargetPlatform platform, InstallHistory? history, Action<string>? log, CancellationToken ct) =>
-        CheckAsync(dump, devices, platform, fromDump: false, history, progress: null, log, ct);
+        CheckAsync(dump, devices, platform, fromDump: false, history, early: null, progress: null, log, ct);
 
     /// <param name="only">The devices to check; null for all of them, with everything a whole check asks.</param>
     private static async Task<CheckRun> CheckAsync(
@@ -174,6 +191,7 @@ public static class UpdateChecker
         TargetPlatform platform,
         bool fromDump,
         InstallHistory? history,
+        Action<CheckRun>? early,
         IProgress<CheckEvent>? progress,
         Action<string>? log,
         CancellationToken ct)
@@ -204,47 +222,118 @@ public static class UpdateChecker
         var microsoft = Task.Run(() => AskCatalogAsync(catalog, CatalogQueue(devices, networkFirst: fromDump), platform, known, progress, log, stop.Token), CancellationToken.None);
         var realtek = Task.Run(() => AskRealtekLanAsync(only is null ? devices : [], log, stop.Token), CancellationToken.None);
         var intel = Task.Run(() => AskIntelAsync(devices, platform, known, log, stop.Token), CancellationToken.None);
-        Task[] all = [windowsUpdate, maker, chipset, microsoft, realtek, intel];
-        await AllOrStopAsync(all, stop).ConfigureAwait(false);
-
-        var answer = await windowsUpdate.ConfigureAwait(false);
-        var (fromWindowsUpdate, wuaFailed) = answer;
-        var (fromMaker, acerPack) = await maker.ConfigureAwait(false);
-        var fromCatalog = await microsoft.ConfigureAwait(false);
-        var fromChipset = await chipset.ConfigureAwait(false);
-        var fromIntel = await intel.ConfigureAwait(false);
-        fromCatalog = await ResolveWindowsUpdateAsync(
-            fromWindowsUpdate,
-            fromCatalog,
+        var run = await CollectAsync(
+            new Asked(windowsUpdate, maker, chipset, microsoft, realtek, intel),
+            devices,
+            platform,
+            known,
             (id, version) => catalog.FindExactAsync(id, version, platform, ct),
+            hasMaker: OemCatalogs.SourceFor(dump.System) is not null,
+            Connectivity.MayHaveInternet,
+            early is null ? null : found => early(Whole(found)),
+            log,
+            stop).ConfigureAwait(false);
+        return Whole(run);
+
+        // WHY the pack not from a dump: checking it works only on the PC it runs on (it ranks against this PC's devices).
+        CheckRun Whole(CheckRun found) => found with { Gpus = gpus, GpuComponents = components, AcerPack = fromDump ? null : found.AcerPack };
+    }
+
+    /// <summary>The sources of one check, each of them asked already. WHY as tasks: the tests let them answer in any order.</summary>
+    internal sealed record Asked(
+        Task<WindowsUpdateAnswer> WindowsUpdate,
+        Task<(Findings Findings, AcerPack? Pack)> Maker,
+        Task<Findings> Chipset,
+        Task<CatalogFindings> Catalog,
+        Task<(IReadOnlyList<RealtekLanNote> Newer, Findings Findings)> Realtek,
+        Task<Findings> Intel);
+
+    /// <summary>Waits for the sources and makes one result per device from what they found.</summary>
+    /// <param name="findExact">See <see cref="ResolveWindowsUpdateAsync"/>.</param>
+    /// <param name="hasMaker">The PC's maker has a catalog DYDUŚ can read.</param>
+    /// <param name="early">See <see cref="CheckAsync(HardwareDump, TargetPlatform, InstallHistory?, Action{CheckRun}?, IProgress{CheckEvent}?, Action{string}?, CancellationToken)"/>.</param>
+    /// <param name="stop">Stops the sources that still run when one of them throws.</param>
+    internal static async Task<CheckRun> CollectAsync(
+        Asked asked,
+        IReadOnlyList<Device> devices,
+        TargetPlatform platform,
+        InstallHistory? known,
+        Func<string, DriverVersion, Task<DriverCandidate?>> findExact,
+        bool hasMaker,
+        Func<bool> mayHaveInternet,
+        Action<CheckRun>? early,
+        Action<string>? log,
+        CancellationTokenSource stop)
+    {
+        Task[] others = [asked.Maker, asked.Chipset, asked.Catalog, asked.Realtek, asked.Intel];
+        bool shown = false;
+
+        // WHY one of the tasks waited for: the sources' findings are not made for two readers at a time, and an error in it ends the check like any other.
+        await AllOrStopAsync([asked.WindowsUpdate, .. others, .. early is null ? Array.Empty<Task>() : [ShowEarlyAsync()]], stop).ConfigureAwait(false);
+
+        var answer = await asked.WindowsUpdate.ConfigureAwait(false);
+        var fromMaker = (await asked.Maker.ConfigureAwait(false)).Findings;
+        var fromChipset = await asked.Chipset.ConfigureAwait(false);
+        var fromIntel = await asked.Intel.ConfigureAwait(false);
+        var fromCatalog = await ResolveWindowsUpdateAsync(
+            answer.Findings,
+            await asked.Catalog.ConfigureAwait(false),
+            findExact,
             d => [.. fromMaker.Of(d), .. fromChipset.Of(d), .. fromIntel.Of(d)],
             platform,
             known,
             log).ConfigureAwait(false);
-        var (realtekNotes, fromRealtek) = await realtek.ConfigureAwait(false);
+        return await RunOfAsync(answer, fromCatalog).ConfigureAwait(false);
 
-        // The order the sources are listed in is also the order of the notes.
-        Findings[] sources = [fromWindowsUpdate, fromMaker, fromChipset, fromCatalog.Findings, fromRealtek, fromIntel];
-        var candidates = devices.ToDictionary(d => d, d => sources.SelectMany(f => f.Of(d)).ToList());
-        var notes = sources.SelectMany(f => f.Notes).Distinct(StringComparer.Ordinal).ToList();
-        var results = Results(devices, platform, candidates, fromCatalog, notCheckedWhenUnreachable: wuaFailed);
-        bool makerAnswered = fromIntel.Devices.Count > 0 || (OemCatalogs.SourceFor(dump.System) is not null && fromMaker.Failure is null);
-
-        // WHY not from a dump: checking the pack works only on the PC it runs on (it ranks against this PC's devices).
-        return new CheckRun(results, notes, wuaFailed, gpus, components)
+        async Task ShowEarlyAsync()
         {
-            AcerPack = fromDump ? null : acerPack,
+            // WHY no exception here: a source that failed this way is dealt with above.
+            await Task.WhenAll(others).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            if (asked.WindowsUpdate.IsCompleted || !others.All(o => o.IsCompletedSuccessfully))
+            {
+                return;
+            }
 
-            // WHY not next to an offer: the catalog's driver goes in with one click; what Realtek has on top of it can be said after that.
-            RealtekLanNotes = [.. realtekNotes.Where(n => results.Any(r => r.Device == n.Device && r.Status != DeviceStatus.UpdateAvailable))],
+            var catalog = await asked.Catalog.ConfigureAwait(false);
+            if (!IsOffline(wuaFailed: true, await MakerAnsweredAsync().ConfigureAwait(false), catalog.Reach, mayHaveInternet))
+            {
+                var run = await RunOfAsync(new WindowsUpdateAnswer(new Findings(), Failed: false), catalog).ConfigureAwait(false);
+                shown = true;
+                early!(run);
+            }
+        }
 
-            Failures = [.. sources.Select(f => f.Failure).OfType<SourceFailure>().Select(f => WithoutPending(f, results, fromCatalog.Errors)).OfType<SourceFailure>()],
+        async Task<bool> MakerAnsweredAsync() =>
+            (await asked.Intel.ConfigureAwait(false)).Devices.Count > 0 || (hasMaker && (await asked.Maker.ConfigureAwait(false)).Findings.Failure is null);
 
-            // WHY not by Windows Update's answer: it may come from what the PC already knew.
-            InternetWorks = makerAnswered || fromCatalog.Reach == CatalogReach.Asked,
-            Offline = IsOffline(wuaFailed, makerAnswered, fromCatalog.Reach, Connectivity.MayHaveInternet),
-            WindowsUpdateDrivers = answer.Drivers,
-        };
+        async Task<CheckRun> RunOfAsync(WindowsUpdateAnswer windowsUpdate, CatalogFindings catalog)
+        {
+            var (maker, acerPack) = await asked.Maker.ConfigureAwait(false);
+            var (realtekNotes, realtek) = await asked.Realtek.ConfigureAwait(false);
+
+            // The order the sources are listed in is also the order of the notes.
+            Findings[] sources = [windowsUpdate.Findings, maker, await asked.Chipset.ConfigureAwait(false), catalog.Findings, realtek, await asked.Intel.ConfigureAwait(false)];
+            var candidates = devices.ToDictionary(d => d, d => sources.SelectMany(f => f.Of(d)).ToList());
+            var notes = sources.SelectMany(f => f.Notes).Distinct(StringComparer.Ordinal).ToList();
+            var results = Results(devices, platform, candidates, catalog, notCheckedWhenUnreachable: windowsUpdate.Failed);
+            bool makerAnswered = await MakerAnsweredAsync().ConfigureAwait(false);
+            return new CheckRun(results, notes, windowsUpdate.Failed, [], [])
+            {
+                AcerPack = acerPack,
+
+                // WHY not next to an offer: the catalog's driver goes in with one click; what Realtek has on top of it can be said after that.
+                RealtekLanNotes = [.. realtekNotes.Where(n => results.Any(r => r.Device == n.Device && r.Status != DeviceStatus.UpdateAvailable))],
+
+                Failures = [.. sources.Select(f => f.Failure).OfType<SourceFailure>().Select(f => WithoutPending(f, results, catalog.Errors)).OfType<SourceFailure>()],
+
+                // WHY not by Windows Update's answer: it may come from what the PC already knew.
+                InternetWorks = makerAnswered || catalog.Reach == CatalogReach.Asked,
+
+                // WHY never after early results: they are on the screen, and a connection lost since then is no reason to take them away.
+                Offline = !shown && IsOffline(windowsUpdate.Failed, makerAnswered, catalog.Reach, mayHaveInternet),
+                WindowsUpdateDrivers = windowsUpdate.Drivers,
+            };
+        }
     }
 
     /// <summary>What one source found: candidates per device, and notes. WHY one per source: the sources run side by side.</summary>
@@ -467,6 +556,69 @@ public static class UpdateChecker
         return known;
     }
 
+    /// <summary>
+    /// The whole check in the place of its early results, which the user may have installed from or undone something since: a device
+    /// they changed stays as it is now, and only gets an offer Windows Update has added for it.
+    /// </summary>
+    /// <param name="early">The early results as the check gave them.</param>
+    /// <param name="shown">The same as they are on the screen now.</param>
+    /// <param name="whole">The check with Windows Update's answer.</param>
+    /// <param name="history">The install history as it is now.</param>
+    public static CheckRun Complete(CheckRun early, CheckRun shown, CheckRun whole, TargetPlatform platform, InstallHistory? history)
+    {
+        ArgumentNullException.ThrowIfNull(early);
+        ArgumentNullException.ThrowIfNull(shown);
+        ArgumentNullException.ThrowIfNull(whole);
+        if (ReferenceEquals(early.Results, shown.Results))
+        {
+            return whole;
+        }
+
+        var before = early.Results.ToDictionary(r => r.Device.InstanceId, StringComparer.OrdinalIgnoreCase);
+        var after = whole.Results.ToDictionary(r => r.Device.InstanceId, StringComparer.OrdinalIgnoreCase);
+        return whole with { Results = [.. shown.Results.Select(ResultOf)] };
+
+        DeviceResult ResultOf(DeviceResult now)
+        {
+            // Appeared, or was made anew, since: the run has looked it up by itself.
+            if (!after.TryGetValue(now.Device.InstanceId, out var result))
+            {
+                return now;
+            }
+
+            // WHY by reference: what a run or a rollback has touched got a result of its own. WHY not by the device: that one stays the
+            // same when it could not be read after the run, and a driver Windows has just refused would be offered again.
+            var was = before[now.Device.InstanceId];
+            if (ReferenceEquals(now, was))
+            {
+                return result;
+            }
+
+            // WHY only what is new: the user, or Windows, has decided about the rest. WHY nothing after a rollback: a newer driver
+            // is what was just undone.
+            var added = KnownCandidates(result).Except(KnownCandidates(was)).ToList();
+            if (added.Count == 0 || history?.Entries.LastOrDefault(e => string.Equals(e.DeviceInstanceId, now.Device.InstanceId, StringComparison.OrdinalIgnoreCase)) is { Result: InstallResult.RolledBack })
+            {
+                return now;
+            }
+
+            List<DriverCandidate> all = [.. KnownCandidates(now), .. WithoutRefused(now.Device, added, history, [])];
+            var check = DriverRanker.Check(now.Device, platform, all);
+            return check.Status == UpdateStatus.UpdateAvailable ? now with { Check = check, Error = null, Found = now.NotChecked ? all : null } : now;
+        }
+    }
+
+    /// <summary>Instance IDs of the devices with an update in <paramref name="now"/> that had none in <paramref name="before"/>.</summary>
+    public static IReadOnlySet<string> NewOffers(CheckRun before, CheckRun now)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(now);
+        static IEnumerable<string> Offers(CheckRun run) => run.Results.Where(r => r.Status == DeviceStatus.UpdateAvailable).Select(r => r.Device.InstanceId);
+        var added = Offers(now).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        added.ExceptWith(Offers(before));
+        return added;
+    }
+
     /// <summary>The previous results with <paramref name="newer"/> in the place of the same devices' old ones.</summary>
     internal static CheckRun Merge(CheckRun previous, IEnumerable<DeviceResult> newer)
     {
@@ -500,7 +652,7 @@ public static class UpdateChecker
         DeviceKinds.Of(device.ClassGuid) == DeviceKind.Firmware || device.InstanceId.StartsWith(@"UEFI\", StringComparison.OrdinalIgnoreCase);
 
     /// <param name="Failed">Windows Update didn't answer.</param>
-    private sealed record WindowsUpdateAnswer(Findings Findings, bool Failed)
+    internal sealed record WindowsUpdateAnswer(Findings Findings, bool Failed)
     {
         /// <summary>See <see cref="CheckRun.WindowsUpdateDrivers"/>.</summary>
         public IReadOnlyDictionary<string, IReadOnlyList<WindowsUpdateDriver>> Drivers { get; init; } = new Dictionary<string, IReadOnlyList<WindowsUpdateDriver>>();

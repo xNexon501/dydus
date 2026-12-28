@@ -29,8 +29,8 @@ internal sealed record EngineCalls
 
     public Func<HardwareDump> TakeDump { get; init; } = UpdateChecker.TakeDump;
 
-    public Func<HardwareDump, TargetPlatform, InstallHistory?, IProgress<CheckEvent>, Action<string>, CancellationToken, Task<CheckRun>> Check { get; init; } =
-        (dump, platform, history, progress, log, ct) => UpdateChecker.CheckAsync(dump, platform, fromDump: false, history, progress, log, ct);
+    /// <summary>The check; the action, when there is one, gets the results before Windows Update has answered.</summary>
+    public Func<HardwareDump, TargetPlatform, InstallHistory?, Action<CheckRun>?, IProgress<CheckEvent>, Action<string>, CancellationToken, Task<CheckRun>> Check { get; init; } = UpdateChecker.CheckAsync;
 
     public Func<CheckRun, TargetPlatform, InstallHistory?, IProgress<CheckEvent>, Action<string>, CancellationToken, Task<CheckRun>> ContinueCheck { get; init; } = UpdateChecker.ContinueAsync;
 
