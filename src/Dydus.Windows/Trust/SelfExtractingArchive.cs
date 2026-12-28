@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using Microsoft.Win32.SafeHandles;
+using SharpCompress.Archives;
 using SharpCompress.Archives.Rar;
 using SharpCompress.Archives.SevenZip;
 using SharpCompress.Common;
@@ -34,7 +35,7 @@ public static class SelfExtractingArchive
     public const long MaxArchiveBytes = 32L << 30;
 
     /// <summary>Marks an exception that came from writing the output (disk full, access denied), not from the package.</summary>
-    private const string OutputFailure = "Dydus.ExtractionOutputFailure";
+    internal const string OutputFailure = "Dydus.ExtractionOutputFailure";
 
     private static ReadOnlySpan<byte> SevenZipSignature => [(byte)'7', (byte)'z', 0xBC, 0xAF, 0x27, 0x1C];
 
@@ -271,22 +272,30 @@ public static class SelfExtractingArchive
     {
         using var window = new BufferedStream(new WindowStream(file, start, length, ct), 1 << 20);
         using var archive = SevenZipArchive.OpenArchive(window, new ReaderOptions { LeaveStreamOpen = true });
-        if (archive.TotalUncompressedSize is < 0 or > MaxArchiveBytes)
+        var files = archive.Entries.Where(e => !e.IsDirectory).ToList();
+
+        // WHY our own sum: the library's one runs over, so four files of 2^62 bytes would count as none. This one throws then.
+        if (files.Any(e => e.Size < 0) || files.Sum(e => e.Size) > MaxArchiveBytes)
         {
             throw new PackageVerificationException($"The package unpacks to more than {MaxArchiveBytes} bytes.");
+        }
+
+        if (SevenZipLayout.Read(file, start, length, ct) is { } blocks && ExtractBlocks(file, blocks, files, selected, root, ct) is { } unpacked)
+        {
+            return unpacked;
         }
 
         // WHY stop after the last selected file: in a solid archive every file after it would still be decoded just
         // to be skipped (NVIDIA's 53 MB of INFs come out in 13 s, the whole package takes minutes). The header lists
         // the files in the order they are stored, so the count is known before reading.
-        int wanted = archive.Entries.Count(e => !e.IsDirectory && selected((e.Key ?? "").Replace('\\', '/')));
+        int wanted = files.Count(e => selected(KeyOf(e)));
         using var reader = archive.ExtractAllEntries();
         var output = new Output(root);
         while (output.Files.Count < wanted && reader.MoveToNextEntry())
         {
             ct.ThrowIfCancellationRequested();
             var entry = reader.Entry;
-            string key = (entry.Key ?? "").Replace('\\', '/');
+            string key = KeyOf(entry);
             if (entry.IsDirectory || !selected(key))
             {
                 // WHY no check on skipped entries: they are never written, and refusing a whole vendor package over
@@ -294,15 +303,71 @@ public static class SelfExtractingArchive
                 continue;
             }
 
-            if (entry.IsEncrypted || entry.LinkTarget is not null || IsLink(entry.Attrib))
-            {
-                throw new PackageVerificationException($"'{key}' in the package is encrypted or a link.");
-            }
-
+            RequirePlain(entry, key);
             output.Write(key, entry.Size, (uint)entry.Crc, reader.OpenEntryStream, ct);
         }
 
         return output.Files;
+    }
+
+    /// <summary>
+    /// The same on several threads, with the same checks for every file before anything is written. Null, with no file left, when the
+    /// archive is not laid out as <see cref="SolidUnpacker"/> needs it or could not be unpacked that way.
+    /// </summary>
+    private static HashSet<string>? ExtractBlocks(SafeFileHandle file, IReadOnlyList<SolidBlock> blocks, List<IArchiveEntry> entries, Func<string, bool> selected, string root, CancellationToken ct)
+    {
+        var output = new Output(root);
+        var empty = new List<PackedFile>();
+        var packed = new List<PackedFile>(entries.Count);
+        foreach (var entry in entries)
+        {
+            string key = KeyOf(entry);
+            string? target = null;
+            if (selected(key))
+            {
+                RequirePlain(entry, key);
+                target = output.Approve(key, entry.Size);
+            }
+
+            // An empty file has no place in a block.
+            (entry.Size == 0 ? empty : packed).Add(new PackedFile(key, target, entry.Size, (uint)entry.Crc));
+        }
+
+        try
+        {
+            if (!SolidUnpacker.TryUnpack(file, blocks, packed, ct))
+            {
+                return null;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && !ex.Data.Contains(OutputFailure))
+        {
+            // WHY again on one thread: the library has the last word on what is broken, so no package is refused only because of
+            // the faster way (something about it we don't know, or no memory for the threads).
+            foreach (var partly in packed.Where(f => File.Exists(f.Target)))
+            {
+                File.Delete(partly.Target!);
+            }
+
+            return null;
+        }
+
+        foreach (var nothing in empty.Where(f => f.Target is not null))
+        {
+            output.WriteApproved(nothing.Name, nothing.Target!, 0, nothing.Crc, () => Stream.Null, ct);
+        }
+
+        return output.Files;
+    }
+
+    private static string KeyOf(IEntry entry) => (entry.Key ?? "").Replace('\\', '/');
+
+    private static void RequirePlain(IEntry entry, string key)
+    {
+        if (entry.IsEncrypted || entry.LinkTarget is not null || IsLink(entry.Attrib))
+        {
+            throw new PackageVerificationException($"'{key}' in the package is encrypted or a link.");
+        }
     }
 
     /// <summary>
@@ -352,7 +417,11 @@ public static class SelfExtractingArchive
 
         public HashSet<string> Files { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-        public void Write(string key, long size, uint crc, Func<Stream> open, CancellationToken ct)
+        public void Write(string key, long size, uint crc, Func<Stream> open, CancellationToken ct) =>
+            WriteApproved(key, Approve(key, size), size, crc, open, ct);
+
+        /// <summary>Checks a file's name and the limits; returns the full path to write it to.</summary>
+        public string Approve(string key, long size)
         {
             string target = ExtractionPath.Resolve(root, key, out string? reason)
                 ?? throw new PackageVerificationException(reason!);
@@ -366,6 +435,11 @@ public static class SelfExtractingArchive
                 throw new PackageVerificationException($"The selected part of the package is larger than {MaxFiles} files or {MaxTotalBytes} bytes.");
             }
 
+            return target;
+        }
+
+        public void WriteApproved(string key, string target, long size, uint crc, Func<Stream> open, CancellationToken ct)
+        {
             FileStream output;
             try
             {
