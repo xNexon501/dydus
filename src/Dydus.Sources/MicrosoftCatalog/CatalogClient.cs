@@ -23,8 +23,8 @@ internal sealed class CatalogClient : IDisposable
     /// answer on it 0.1 s longer, nearly half of the time of a search (measured 2026-12-27). WHY so few: the address stands for about
     /// ten servers that count requests on their own, and a connection always talks to the same one, which is busy after about 20
     /// (measured 2026-12-22). How new connections are shared out among the servers is not known. That a used-up server showed in every
-    /// tenth answer (2026-12-22) looks as if they took turns, and then no server gets near 20. If it goes by chance, about 5 of the 138
-    /// searches of a first check get a busy page (simulated), and each of them is asked again on another connection.
+    /// tenth answer (2026-12-22) looks as if they took turns, and then none gets more than 16 of the 138 searches of a first check. If it
+    /// goes by chance, about 5 of them meet a busy server (both simulated), and each is asked again on another connection.
     /// </summary>
     internal const int RequestsPerConnection = 4;
 
