@@ -25,6 +25,14 @@ public sealed partial class MainWindow : Window
     /// <summary>The scaling the smallest window size was last set for.</summary>
     private double _limitedScale;
 
+    // Null until the page was needed for the first time.
+    private GpuPage? _gpu;
+    private HistoryPage? _history;
+    private ToolsPage? _tools;
+    private LogsPage? _logs;
+    private SettingsPage? _settings;
+    private AboutPage? _about;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -51,7 +59,7 @@ public sealed partial class MainWindow : Window
             Navigation.PaneClosed += (_, _) => ToolTipService.SetToolTip(item, text);
         }
 
-        DriversView.Graphics = GpuView;
+        DriversView.MakeGraphics = () => GpuView;
         DriversView.OpenGpuTabRequested += (_, _) => Navigation.SelectedItem = GpuItem;
         DriversView.OpenOfflineToolRequested += (_, _) =>
         {
@@ -64,34 +72,10 @@ public sealed partial class MainWindow : Window
             ToolsView.OpenCleanup();
         };
         DriversView.OpenSettingsRequested += (_, _) => Navigation.SelectedItem = Navigation.SettingsItem;
-        SettingsView.KeepOutChanged += (_, _) => DriversView.ShowOlderBar();
         DriversView.RestoreRequested += (_, entryId) =>
         {
             Navigation.SelectedItem = HistoryItem;
             HistoryView.Restore(entryId);
-        };
-        HistoryView.RolledBack += (_, outcome) =>
-        {
-            GpuView.OnRolledBack(outcome.Entry);
-            DriversView.OnRolledBack(outcome);
-        };
-        HistoryView.OptionUndone += (_, _) => GpuView.OnOptionUndone();
-        GpuView.OpenHistoryRequested += (_, _) => Navigation.SelectedItem = HistoryItem;
-        GpuView.Changed += (_, _) =>
-        {
-            DriversView.RebuildList();
-            ShowRuns();
-        };
-        ToolsView.CanOpenFolder = () => DriversView.CanOpenFolder && !Activity.Busy;
-        ToolsView.OpenOfflineFolderRequested += (_, folder) =>
-        {
-            Navigation.SelectedItem = DriversItem;
-            DriversView.OpenOfflineFolder(folder);
-        };
-        ToolsView.OpenBackupRequested += (_, backup) =>
-        {
-            Navigation.SelectedItem = DriversItem;
-            DriversView.OpenBackup(backup.Folder, backup.HasOlder);
         };
         LogsLink.Requested += (_, path) =>
         {
@@ -106,6 +90,15 @@ public sealed partial class MainWindow : Window
                 Navigation.SelectedItem = LogsItem;
             }
         };
+        AppConfig.Changed += (_, _) =>
+        {
+            // WHY: the settings are changed on other tabs too (a device is ignored), and it is this page that gives every change to the
+            // background check. Once it is made it hears of them itself.
+            if (_settings is null)
+            {
+                SettingsView.SyncBackgroundCopy();
+            }
+        };
         Activity.Changed += (_, _) =>
         {
             ShowRuns();
@@ -118,6 +111,58 @@ public sealed partial class MainWindow : Window
         };
     }
 
+    private GpuPage GpuView => _gpu ??= Add(new GpuPage(), page =>
+    {
+        DriversView.Graphics = page;
+        page.OpenHistoryRequested += (_, _) => Navigation.SelectedItem = HistoryItem;
+        page.Changed += (_, _) =>
+        {
+            DriversView.RebuildList();
+            ShowRuns();
+        };
+    });
+
+    private HistoryPage HistoryView => _history ??= Add(new HistoryPage(), page =>
+    {
+        page.RolledBack += (_, outcome) =>
+        {
+            _gpu?.OnRolledBack(outcome.Entry);
+            DriversView.OnRolledBack(outcome);
+        };
+        page.OptionUndone += (_, _) => _gpu?.OnOptionUndone();
+    });
+
+    private ToolsPage ToolsView => _tools ??= Add(new ToolsPage(), page =>
+    {
+        page.CanOpenFolder = () => DriversView.CanOpenFolder && !Activity.Busy;
+        page.OpenOfflineFolderRequested += (_, folder) =>
+        {
+            Navigation.SelectedItem = DriversItem;
+            DriversView.OpenOfflineFolder(folder);
+        };
+        page.OpenBackupRequested += (_, backup) =>
+        {
+            Navigation.SelectedItem = DriversItem;
+            DriversView.OpenBackup(backup.Folder, backup.HasOlder);
+        };
+    });
+
+    private LogsPage LogsView => _logs ??= Add(new LogsPage());
+
+    private SettingsPage SettingsView => _settings ??= Add(new SettingsPage(), page => page.KeepOutChanged += (_, _) => DriversView.ShowOlderBar());
+
+    private AboutPage AboutView => _about ??= Add(new AboutPage());
+
+    /// <summary>Puts a new page into the window, hidden: some are needed before their tab is opened.</summary>
+    private T Add<T>(T page, Action<T>? connect = null)
+        where T : Page
+    {
+        page.Visibility = Visibility.Collapsed;
+        connect?.Invoke(page);
+        Pages.Children.Add(page);
+        return page;
+    }
+
     private void OnPagesSizeChanged(object sender, SizeChangedEventArgs e) => RowLayout.Current.SetWidth(e.NewSize.Width);
 
     /// <summary>
@@ -126,16 +171,16 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private void ShowRuns()
     {
-        bool gpuRuns = GpuView.IsRunning;
+        bool gpuRuns = _gpu is { IsRunning: true };
         bool driversRun = Activity.Updating && !gpuRuns;
         _driversDone = DriversView.Visibility != Visibility.Visible && (_driversDone || (_driversRan && !driversRun));
-        _gpuDone = GpuView.Visibility != Visibility.Visible && (_gpuDone || (_gpuRan && !gpuRuns));
+        _gpuDone = _gpu is not { Visibility: Visibility.Visible } && (_gpuDone || (_gpuRan && !gpuRuns));
         _driversRan = driversRun;
         _gpuRan = gpuRuns;
         DriversRing.IsActive = driversRun;
         GpuRing.IsActive = gpuRuns;
         ShowDot(DriversItem, _driversDone && !driversRun);
-        ShowDot(GpuItem, (_gpuDone || GpuView.HasWaiting) && !gpuRuns);
+        ShowDot(GpuItem, (_gpuDone || _gpu is { HasWaiting: true }) && !gpuRuns);
     }
 
     private static void ShowDot(NavigationViewItem item, bool show)
@@ -194,7 +239,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        if (Activity.Busy || DriversView.IsChecking || GpuView.IsChecking || GpuView.IsRunning)
+        if (Activity.Busy || DriversView.IsChecking || _gpu is { IsChecking: true } or { IsRunning: true })
         {
             return;
         }
@@ -242,9 +287,9 @@ public sealed partial class MainWindow : Window
     /// <summary>A click on "Tools" while that tab is open: back from a tool to the tiles.</summary>
     private void OnNavigationItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
     {
-        if (!_switching && ReferenceEquals(args.InvokedItemContainer, ToolsItem) && ToolsView.Visibility == Visibility.Visible)
+        if (!_switching && ReferenceEquals(args.InvokedItemContainer, ToolsItem) && _tools is { Visibility: Visibility.Visible } tools)
         {
-            ToolsView.ShowTiles();
+            tools.ShowTiles();
         }
     }
 
@@ -256,21 +301,20 @@ public sealed partial class MainWindow : Window
         bool about = !settings && ReferenceEquals(args.SelectedItem, AboutItem);
         bool tools = !settings && ReferenceEquals(args.SelectedItem, ToolsItem);
         bool logs = !settings && ReferenceEquals(args.SelectedItem, LogsItem);
-        if (ToolsView.Visibility == Visibility.Visible)
+        if (_tools is { Visibility: Visibility.Visible } seen)
         {
-            ToolsView.CloseSeenResults();
+            seen.CloseSeenResults();
         }
 
         // WHY until the next turn: the menu raises ItemInvoked for the same click.
         _switching = true;
         DispatcherQueue.TryEnqueue(() => _switching = false);
-        DriversView.Visibility = !settings && !history && !gpu && !about && !tools && !logs ? Visibility.Visible : Visibility.Collapsed;
-        GpuView.Visibility = gpu ? Visibility.Visible : Visibility.Collapsed;
-        HistoryView.Visibility = history ? Visibility.Visible : Visibility.Collapsed;
-        ToolsView.Visibility = tools ? Visibility.Visible : Visibility.Collapsed;
-        LogsView.Visibility = logs ? Visibility.Visible : Visibility.Collapsed;
-        SettingsView.Visibility = settings ? Visibility.Visible : Visibility.Collapsed;
-        AboutView.Visibility = about ? Visibility.Visible : Visibility.Collapsed;
+        Page open = settings ? SettingsView : history ? HistoryView : gpu ? GpuView : about ? AboutView : tools ? ToolsView : logs ? LogsView : DriversView;
+        foreach (var page in Pages.Children)
+        {
+            page.Visibility = ReferenceEquals(page, open) ? Visibility.Visible : Visibility.Collapsed;
+        }
+
         ShowRuns();
         if (history)
         {
@@ -311,7 +355,7 @@ public sealed partial class MainWindow : Window
                 return;
             }
 
-            if (ToolsView.StopFolderStep() is { } stoppingFolder)
+            if (_tools?.StopFolderStep() is { } stoppingFolder)
             {
                 // WHY wait: a package or a driver backup half written to the folder is removed when it stops.
                 args.Cancel = true;
@@ -335,8 +379,8 @@ public sealed partial class MainWindow : Window
         {
             // One install or device fix that can't be stopped halfway: wait for it, then close.
             Activity.CloseWhenDone = true;
-            HistoryView.ShowClosingNote();
-            ToolsView.ShowClosingNote();
+            _history?.ShowClosingNote();
+            _tools?.ShowClosingNote();
             return;
         }
 
@@ -378,9 +422,9 @@ public sealed partial class MainWindow : Window
         Activity.CloseWhenDone = true;
         if (Activity.Busy)
         {
-            if (GpuView.IsRunning)
+            if (_gpu is { IsRunning: true } card)
             {
-                GpuView.StopUpdate();
+                card.StopUpdate();
             }
             else
             {

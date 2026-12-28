@@ -94,7 +94,7 @@ public sealed partial class ToolsPage : Page
 
         if (fix == DeviceFix.RestartWindows)
         {
-            RunDialogs.Restart(fault => ShowResult(fault));
+            RunDialogs.Restart(this, fault => ShowResult(fault));
             return;
         }
 

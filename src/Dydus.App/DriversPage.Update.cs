@@ -54,6 +54,8 @@ public sealed partial class DriversPage
     /// <returns>A run was made, whatever came of it.</returns>
     private async Task<bool> InstallTickedAsync(RestartSummary? after)
     {
+        using var hold = HoldAnswer();
+
         // WHY before the ticks are read: what is read here is what gets installed.
         await (Graphics?.OptionsRead ?? Task.CompletedTask);
         if (_results is not { } results)
@@ -194,7 +196,7 @@ public sealed partial class DriversPage
         UpdateStatus.Text = Strings.Get("Update_Finishing");
         if (cards.Count > 0)
         {
-            await Graphics!.TakeOverAsync(folder is null ? cards : [], outcome, history.Current);
+            await MakeGraphics().TakeOverAsync(folder is null ? cards : [], outcome, history.Current);
         }
 
         await UpdateResultsAsync(results, outcome, history.Current);
@@ -207,17 +209,22 @@ public sealed partial class DriversPage
         // WHY not after a stopped run or one from a folder: the user did not want the rest, or not from the internet.
         var leftOut = outcome.Stop == UpdateStop.Completed && results.Source == ResultSource.Scan ? LeftOut() : null;
         bool withoutPoint = _withoutRestorePoint || after?.Note.WithoutRestorePoint == true;
-        bool goesOn = await Task.Run(() => EngineCalls.Current.RememberForRestart(leftOut, withoutPoint, onlyMissing));
+        bool Remember(IReadOnlyCollection<string>? ids) => EngineCalls.Current.RememberForRestart(ids, withoutPoint, onlyMissing);
+        bool goesOn = await Task.Run(() => Remember(results.WaitsForWindowsUpdate ? null : leftOut));
         ShowSummary(outcome, history.Current, runLog.Path, goesOn);
         if (after is not null && DoneCount(after) is > 0 and var before)
         {
             UpdateStatus.Text = string.Join(" ", new[] { Strings.Format("Restarted_Before", before), UpdateStatus.Text }.Where(t => t.Length > 0));
         }
 
+        _goOn = results.WaitsForWindowsUpdate && leftOut is not null ? GoOnOnceAnswered(leftOut, outcome, history.Current, Remember) : null;
+
+        // WHY released here, and in this order: this run has ended, and both the note for the restart and the restart itself are refused
+        // while a run holds the lock.
+        runLock.Dispose();
+        hold.Dispose();
         if (RunDialogs.IsDue(atTheEnd, outcome))
         {
-            // WHY released here: a restart is refused while a run holds the lock, and this run has ended.
-            runLock.Dispose();
             await RunDialogs.CountdownAsync(this, atTheEnd, ShowRunError);
         }
 
@@ -251,7 +258,7 @@ public sealed partial class DriversPage
         foreach (var card in cards)
         {
             string what = Strings.Format("Confirm_Item", GpuRow.VersionOf(card.Check), card.Check.Offer!.Name, card.Check.Offer.DownloadFrom);
-            Add(GpuRow.CardName(card.Check.Gpu), Graphics!.AboutInstall(card, [.. cards.Select(c => c.Check)], _results is { } shown ? CardsOfFolder(shown) : null) is { Length: > 0 } about ? $"{what}\n{about}" : what);
+            Add(GpuRow.CardName(card.Check.Gpu), MakeGraphics().AboutInstall(card, [.. cards.Select(c => c.Check)], _results is { } shown ? CardsOfFolder(shown) : null) is { Length: > 0 } about ? $"{what}\n{about}" : what);
         }
 
         foreach (var item in items)
@@ -566,6 +573,7 @@ public sealed partial class DriversPage
         }
 
         FillSummary();
+        using var hold = HoldAnswer();
         if (_updating || _results is null || !await TakeOverAsync() || _results is not { } results)
         {
             return;
@@ -664,6 +672,7 @@ public sealed partial class DriversPage
             Failed = failed,
             NewDevices = now is null ? 0 : RunAftermath.NewDevices([.. results.Dump.Devices, .. outcome.LookedUp.Select(r => r.Device)], now),
             FoundLater = 0,
+            CameLate = new HashSet<string>(),
         };
     }
 
@@ -677,7 +686,7 @@ public sealed partial class DriversPage
         _cancel?.Cancel();
     }
 
-    private void OnRestartClick(object sender, RoutedEventArgs e) => RunDialogs.Restart(ShowRunError);
+    private void OnRestartClick(object sender, RoutedEventArgs e) => RunDialogs.Restart(this, ShowRunError);
 
     /// <summary>An error during or around a run; stays on the current panel (unlike <see cref="ShowError"/>).</summary>
     private void ShowRunError(Fault fault) => fault.ShowIn(ErrorBar, ErrorDetails);

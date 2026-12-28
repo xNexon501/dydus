@@ -30,6 +30,7 @@ public sealed partial class DriversPage : Page
     public DriversPage()
     {
         InitializeComponent();
+        SectionsList.ItemsSource = _groups;
         _continueTimer = DispatcherQueue.CreateTimer();
         _continueTimer.Interval = TimeSpan.FromSeconds(1);
         _continueTimer.Tick += (_, _) => OnContinueTick();
@@ -92,8 +93,14 @@ public sealed partial class DriversPage : Page
     /// <summary>The user asked to put back the driver a history entry (by ID) replaced.</summary>
     internal event EventHandler<string>? RestoreRequested;
 
-    /// <summary>The Graphics card tab: a scan checks the cards there, and their result is part of this tab's list.</summary>
+    /// <summary>
+    /// The Graphics card tab: a scan checks the cards there, and their result is part of this tab's list. Null until the tab was
+    /// opened or <see cref="MakeGraphics"/> was called.
+    /// </summary>
     internal GpuPage? Graphics { get; set; }
+
+    /// <summary>Gives the Graphics card tab, and makes it (<see cref="Graphics"/>) when it was not needed so far.</summary>
+    internal Func<GpuPage> MakeGraphics { get; set; } = () => throw new InvalidOperationException("The window sets it.");
 
     private void OnScanClick(object sender, RoutedEventArgs e) => Scan(tickFound: false);
 
@@ -114,11 +121,15 @@ public sealed partial class DriversPage : Page
         }
     }
 
-    /// <param name="tickFound">Tick the updates the last background check notified (see <see cref="FoundTicks"/>).</param>
-    private async void Scan(bool tickFound) => await ScanAsync(tickFound);
+    /// <param name="tickFound">
+    /// Tick the updates the last background check notified (see <see cref="FoundTicks"/>). WHY it then waits for Windows Update: they are
+    /// ticked once, and some may come from there.
+    /// </param>
+    private async void Scan(bool tickFound) => await ScanAsync(tickFound, waitForAll: tickFound);
 
+    /// <param name="waitForAll">Shows the results only when Windows Update has answered too, for what goes on from them by itself.</param>
     /// <returns>The scan ended and its results are shown.</returns>
-    private async Task<bool> ScanAsync(bool tickFound)
+    private async Task<bool> ScanAsync(bool tickFound, bool waitForAll)
     {
         if (!await TakeOverAsync())
         {
@@ -128,9 +139,11 @@ public sealed partial class DriversPage : Page
         CloseOldMessages();
         var steps = ShowScanSteps();
         FindNewRelease(steps.View);
-        using var cancel = new CancellationTokenSource();
+        var cancel = new CancellationTokenSource();
         _cancel = cancel;
         Task<bool>? cardCheck = null;
+        Task<CheckRun>? check = null;
+        bool handedOver = false;
         try
         {
             steps.View.Run(steps.Scan);
@@ -152,18 +165,29 @@ public sealed partial class DriversPage : Page
             var log = LogTo(steps.View);
             var history = await Task.Run(() => EngineCalls.Current.OpenHistory(out _)?.Current, cancel.Token);
             Activity.ReadRestartDue(history);
-            if (Graphics is { } graphics && GpuDevices.Find(dump.Devices) is { Count: > 0 } cards)
+            if (GpuDevices.Find(dump.Devices) is { Count: > 0 } cards)
             {
                 // WHY part of the scan: the results say whether the card waits for a driver. It is asked about at the same
                 // time as everything else, so it takes no time of its own.
                 steps.View.Start(steps.Graphics, Strings.Format("Step_GraphicsRunning", string.Join(", ", cards.Select(g => GpuRow.VendorName(g.Vendor)).Distinct())));
                 steps.View.Log("Graphics cards: checking the makers' packages");
-                cardCheck = CheckCardsAsync(graphics, dump.Devices, steps, cancel.Token);
+                cardCheck = CheckCardsAsync(MakeGraphics(), dump.Devices, steps, cancel.Token);
             }
 
-            var run = await Task.Run(() => EngineCalls.Current.Check(dump, platform, history, progress, log, cancel.Token), cancel.Token);
+            var early = new TaskCompletionSource<CheckRun>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var whole = check = Task.Run(() => EngineCalls.Current.Check(dump, platform, history, waitForAll ? null : early.SetResult, progress, log, cancel.Token), cancel.Token);
+            if (await Task.WhenAny(whole, early.Task) == whole)
+            {
+                // Throws what stopped it.
+                await whole;
+            }
+
             bool cardFailed = cardCheck is not null && !await cardCheck;
             cancel.Token.ThrowIfCancellationRequested();
+
+            // WHY looked at only now: the card's maker can take longer than Windows Update.
+            bool waits = !whole.IsCompleted;
+            var run = waits ? await early.Task : await whole;
             if (run.Offline && cardCheck is not null)
             {
                 if (Graphics!.HeardFromMaker)
@@ -179,8 +203,17 @@ public sealed partial class DriversPage : Page
                 }
             }
 
-            steps.View.Finish();
-            LogOutcome(steps.View, run, cardFailed);
+            if (waits)
+            {
+                steps.View.Log("The results are shown, Windows Update is still searching");
+                steps.View.Save(LogResult.Partly, "Windows Update has not answered yet");
+            }
+            else
+            {
+                steps.View.Finish();
+                LogOutcome(steps.View, run, cardFailed);
+            }
+
             IReadOnlyDictionary<string, bool>? ticks = null;
             if (tickFound)
             {
@@ -194,7 +227,14 @@ public sealed partial class DriversPage : Page
             DiscardAcerPack();
             _folder = null;
             WindowsUpdateList.Show(run);
-            ShowResults(new CheckResults(dump, platform, run, steps.View, ResultSource.Scan, DateTimeOffset.Now) { History = history, CardFailed = cardFailed }, ticks);
+            var results = new CheckResults(dump, platform, run, steps.View, ResultSource.Scan, DateTimeOffset.Now) { History = history, CardFailed = cardFailed, WaitsForWindowsUpdate = waits };
+            ShowResults(results, ticks);
+            if (waits)
+            {
+                handedOver = true;
+                WaitForWindowsUpdate(results, whole, cancel);
+            }
+
             return true;
         }
         catch (OperationCanceledException)
@@ -224,6 +264,18 @@ public sealed partial class DriversPage : Page
                 // The drivers' check ended early; the card's must not go on behind the next one.
                 await cancel.CancelAsync();
                 await cardCheck;
+            }
+
+            if (!handedOver)
+            {
+                if (check is not null)
+                {
+                    // Cancelled after its early results came; that it was stopped is no news.
+                    await cancel.CancelAsync();
+                    await ((Task)check).ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
+                }
+
+                cancel.Dispose();
             }
 
             _cancel = null;

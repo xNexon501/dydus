@@ -355,7 +355,7 @@ public sealed partial class SettingsPage
     /// After the settings were saved: updates the copy the notifier reads when the check is on. WHY in the background:
     /// it asks Task Scheduler first.
     /// </summary>
-    private async void SyncBackgroundCopy()
+    internal async void SyncBackgroundCopy()
     {
         Exception? error = null;
         bool knownOff = _background is not { IsOn: true };

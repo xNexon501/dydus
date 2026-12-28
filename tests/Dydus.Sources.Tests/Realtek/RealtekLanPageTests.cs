@@ -80,9 +80,47 @@ public sealed class RealtekLanPageTests
     {
         var handler = new FakeHandler(_ => FakeHandler.Html(Page));
 
-        var releases = await RealtekLanPage.FetchAsync(handler, log: null, TestContext.Current.CancellationToken);
+        var releases = await RealtekLanPage.FetchAsync(handler, cache: null, log: null, TestContext.Current.CancellationToken);
 
         Assert.Equal(2, releases.Count);
         Assert.Equal([RealtekLanPage.PageUri], handler.Requests);
+    }
+
+    [Fact]
+    public async Task FetchAsync_AsksOnceADay_AndAgainWhenTheKeptPageIsNoUse()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "dydus-tests-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var cache = new ResponseCache(folder, TimeSpan.FromHours(1));
+            var handler = new FakeHandler(_ => FakeHandler.Html(Page));
+            Task<IReadOnlyList<RealtekLanRelease>> Fetch(ResponseCache from) => RealtekLanPage.FetchAsync(handler, from, log: null, TestContext.Current.CancellationToken);
+
+            var first = await Fetch(cache);
+            Assert.Equal(first, await Fetch(cache));
+            Assert.Single(handler.Requests);
+
+            cache.Set(RealtekLanPage.PageUri.AbsoluteUri, "<html>something else</html>");
+            Assert.Equal(first, await Fetch(cache));
+            Assert.Equal(2, handler.Requests.Count);
+
+            Assert.Equal(first, await Fetch(new ResponseCache(folder, TimeSpan.Zero)));
+            Assert.Equal(3, handler.Requests.Count);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task FetchAsync_KeepsNoPageItCanNotRead()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "dydus-tests-" + Guid.NewGuid().ToString("N"));
+        var handler = new FakeHandler(_ => FakeHandler.Html("<html>busy</html>"));
+
+        await Assert.ThrowsAsync<SourceException>(() => RealtekLanPage.FetchAsync(handler, new ResponseCache(folder, TimeSpan.FromHours(1)), log: null, TestContext.Current.CancellationToken));
+
+        Assert.False(Directory.Exists(folder));
     }
 }
