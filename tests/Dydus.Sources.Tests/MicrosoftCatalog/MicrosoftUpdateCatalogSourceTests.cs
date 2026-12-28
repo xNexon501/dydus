@@ -117,28 +117,159 @@ public sealed partial class MicrosoftUpdateCatalogSourceTests : IDisposable
         Assert.Equal(newest.ToString(), Best(device, found)?.Candidate.Id);
     }
 
-    [Fact]
-    public async Task ManyDevices_AreDescribedInOneRequest()
+    /// <summary>Devices with one ID each, and a newer driver for every one of them.</summary>
+    private List<Device> WithUpdates(int count)
     {
-        for (int i = 0; i < 8; i++)
+        var devices = Enumerable.Range(0, count).Select(i => new Device
         {
-            Driver($@"USB\VID_1234&PID_000{i}", "2.0", [$@"USB\VID_1234&PID_000{i}"]);
-        }
-
-        var devices = Enumerable.Range(0, 8).Select(i => new Device
-        {
-            InstanceId = $"{i}",
-            HardwareIds = [$@"USB\VID_1234&PID_000{i}"],
-            Driver = new InstalledDriver { Version = "1.0", InfPath = "oem1.inf", MatchingDeviceId = $@"USB\VID_1234&PID_000{i}" },
+            InstanceId = $"{i:00}",
+            HardwareIds = [$@"USB\VID_1234&PID_00{i:00}"],
+            Driver = new InstalledDriver { Version = "1.0", InfPath = "oem1.inf", MatchingDeviceId = $@"USB\VID_1234&PID_00{i:00}" },
         }).ToList();
+        devices.ForEach(d => Driver(d.HardwareIds[0], "2.0", [.. d.HardwareIds]));
+        return devices;
+    }
+
+    [Fact]
+    public async Task ManyDevices_AreDescribedTogether_WhileTheOthersAreStillSearchedFor()
+    {
+        // The service answers only when all searches are done: the first request is on its way that long, all others wait for the next.
+        var devices = WithUpdates(MicrosoftUpdateCatalogSource.DevicesAtOnce + 8);
+        var searchesDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _service.Held = searchesDone.Task;
         using var source = Source();
         var searched = new List<Device>();
 
-        var found = await source.FindAsync(devices, _win11, leaveOut: null, d => { lock (searched) { searched.Add(d); } }, Ct);
+        var found = await source.FindAsync(
+            devices,
+            _win11,
+            leaveOut: null,
+            d =>
+            {
+                lock (searched)
+                {
+                    searched.Add(d);
+                    if (searched.Count == devices.Count)
+                    {
+                        searchesDone.SetResult();
+                    }
+                }
+            },
+            Ct).WaitAsync(TimeSpan.FromSeconds(30), Ct);
 
         Assert.All(devices, d => Assert.NotNull(Best(d, found[d].Candidates)));
-        Assert.Equal(8, Assert.Single(_service.Asked).Ids.Count);
+        Assert.InRange(_service.Asked.Count, 1, devices.Count / 4);
+        Assert.Equal(devices.Count, _service.Asked.Sum(a => a.Ids.Count));
+        Assert.Equal(1, _service.Logins);
         Assert.Equal(devices.Select(d => d.InstanceId), searched.Select(d => d.InstanceId).Order());
+    }
+
+    [Fact]
+    public async Task FirstDevices_AreSearchedForFirst()
+    {
+        // Every device needs a second search. If all were started at once, that one would wait behind the first search of the last device.
+        var devices = WithUpdates(3 * MicrosoftUpdateCatalogSource.DevicesAtOnce);
+        devices.ForEach(d => _totals[d.HardwareIds[0]] = 1000);
+        int searched = 0, mostAhead = 0;
+        var arrival = new Lock();
+        using var catalog = new FakeHandler(uri =>
+        {
+            lock (arrival)
+            {
+                mostAhead = Math.Max(mostAhead, devices.FindIndex(d => d.HardwareIds[0] == Query(uri)) - searched);
+                return FakeHandler.Html(Page(Query(uri)));
+            }
+        });
+        using var source = Source(catalog);
+
+        await source.FindAsync(
+            devices,
+            _win11,
+            leaveOut: null,
+            _ =>
+            {
+                lock (arrival)
+                {
+                    searched++;
+                }
+            },
+            Ct);
+
+        Assert.Equal(devices.Count, searched);
+        Assert.InRange(mostAhead, 0, MicrosoftUpdateCatalogSource.DevicesAtOnce - 1);
+    }
+
+    [Fact]
+    public async Task UpdateSeveralDevicesShare_IsAskedForOnce()
+    {
+        var devices = WithUpdates(6);
+        var shared = _service.Add("Shared", "3.0", "2026-02-02", [.. devices.Select(d => d.HardwareIds[0])]);
+        devices.ForEach(d => Row(d.HardwareIds[0], shared, "Shared", "3.0"));
+        using var source = Source();
+
+        var found = await source.FindAsync(devices, _win11, leaveOut: null, searched: null, Ct);
+
+        Assert.All(devices, d => Assert.Equal(shared.ToString(), Best(d, found[d].Candidates)?.Candidate.Id));
+        Assert.Equal(1, _service.Asked.Sum(a => a.Ids.Count(id => id == shared)));
+    }
+
+    [Fact]
+    public async Task UpdateTheServiceDoesNotKnow_IsNotAskedForAgainForTheNextDevice()
+    {
+        var devices = WithUpdates(2);
+        var unknown = Guid.NewGuid();
+        devices.ForEach(d => Row(d.HardwareIds[0], unknown, "Unknown", "3.0"));
+        using var source = Source();
+
+        await source.FindAsync([devices[0]], _win11, leaveOut: null, searched: null, Ct);
+        int revisions = _service.Asked.Count(a => a.Ids.Contains(unknown));
+        var found = await source.FindAsync([devices[1]], _win11, leaveOut: null, searched: null, Ct);
+
+        Assert.NotEqual(0, revisions);
+        Assert.Equal(revisions, _service.Asked.Count(a => a.Ids.Contains(unknown)));
+        Assert.NotNull(Best(devices[1], found[devices[1]].Candidates));
+    }
+
+    [Fact]
+    public async Task UpdateTheServiceFailedFor_IsAskedForAgainForTheNextDevice()
+    {
+        var devices = WithUpdates(2);
+        var shared = _service.Add("Shared", "3.0", "2026-02-02", [.. devices.Select(d => d.HardwareIds[0])]);
+        devices.ForEach(d => Row(d.HardwareIds[0], shared, "Shared", "3.0"));
+        _service.Faults.Enqueue("Internal error");
+        _service.Faults.Enqueue("Internal error");
+        using var source = Source();
+
+        await source.FindAsync([devices[0]], _win11, leaveOut: null, searched: null, Ct);
+        Assert.Empty(_service.Asked);
+        var found = await source.FindAsync([devices[1]], _win11, leaveOut: null, searched: null, Ct);
+
+        Assert.Equal(shared.ToString(), Best(devices[1], found[devices[1]].Candidates)?.Candidate.Id);
+    }
+
+    [Fact]
+    public async Task Cancelled_WhileDescriptionsAreOnTheirWay_EndsAtOnce()
+    {
+        var devices = WithUpdates(4);
+        _service.Held = new TaskCompletionSource().Task;
+        using var source = Source();
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        int searched = 0;
+
+        var check = source.FindAsync(
+            devices,
+            _win11,
+            leaveOut: null,
+            _ =>
+            {
+                if (Interlocked.Increment(ref searched) == devices.Count)
+                {
+                    cancel.Cancel();
+                }
+            },
+            cancel.Token);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => check.WaitAsync(TimeSpan.FromSeconds(30), Ct));
     }
 
     [Fact]
