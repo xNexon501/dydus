@@ -86,15 +86,10 @@
                 </NavigationViewItem>
             </NavigationView.FooterMenuItems>
 
-            <!-- All pages stay alive: switching tabs must not drop a scan result or a running update. -->
-            <Grid SizeChanged="OnPagesSizeChanged">
+            <!-- The other pages are added when they are first needed, so that the window does not wait for them.
+                 Once made they stay alive: switching tabs must not drop a scan result or a running update. -->
+            <Grid x:Name="Pages" SizeChanged="OnPagesSizeChanged">
                 <local:DriversPage x:Name="DriversView" />
-                <local:GpuPage x:Name="GpuView" Visibility="Collapsed" />
-                <local:HistoryPage x:Name="HistoryView" Visibility="Collapsed" />
-                <local:ToolsPage x:Name="ToolsView" Visibility="Collapsed" />
-                <local:LogsPage x:Name="LogsView" Visibility="Collapsed" />
-                <local:SettingsPage x:Name="SettingsView" Visibility="Collapsed" />
-                <local:AboutPage x:Name="AboutView" Visibility="Collapsed" />
             </Grid>
         </NavigationView>
     </Grid>

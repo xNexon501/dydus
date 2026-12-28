@@ -18,23 +18,16 @@ public sealed record DetailFact(string Label, string Value);
 /// <param name="Copy">The whole as plain text, for "Copy all".</param>
 public sealed record DriverDetails(string OldTitle, string NewTitle, IReadOnlyList<DetailRow> Rows, IReadOnlyList<DetailFact> Facts, string Note, string Copy);
 
-/// <summary>
-/// Shows <see cref="DriverDetails"/>. WHY filled only when its row unfolds: a list has a hundred rows, and hardly any of them
-/// is ever unfolded.
-/// </summary>
+/// <summary>Shows <see cref="DriverDetails"/>.</summary>
 public sealed partial class DetailsTable : UserControl
 {
-    private bool _filled;
-
-    public DriverDetails? Details { get; set; }
-
-    /// <summary>For the row's <see cref="Expander.Expanding"/>: the table is the first thing in it.</summary>
-    public static void OnRowExpanding(Expander row, ExpanderExpandingEventArgs args)
+    public DriverDetails? Details
     {
-        if ((row?.Content as Panel)?.Children[0] is DetailsTable { _filled: false, Details: { } details } table)
+        get;
+        set
         {
-            table._filled = true;
-            table.Content = Layout(details);
+            field = value;
+            Content = value is null ? null : Layout(value);
         }
     }
 
