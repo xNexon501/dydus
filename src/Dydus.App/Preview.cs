@@ -22,7 +22,7 @@ namespace Dydus.App;
 /// <summary>
 /// Shows the app with made-up results, for screens that no single PC has (missing drivers, every notice at once, failed
 /// installs). Development builds only: a release build compiles none of this.
-/// <c>Dydus.exe --preview new-pc|laptop|asus|intel|up-to-date|offline|cards|twins|twins-refused|nvidia-twins|nvidia-mixed [--lang pl|en] [--theme light|dark] [--fast] [--restore-off] [--restarted] [--continue] [--new-version] [--updated] [--not-updated] [--download-fails]</c>.
+/// <c>Dydus.exe --preview new-pc|laptop|asus|intel|up-to-date|nothing-new|offline|cards|twins|twins-refused|nvidia-twins|nvidia-mixed [--lang pl|en] [--theme light|dark] [--fast] [--restore-off] [--restarted] [--continue] [--new-version] [--updated] [--not-updated] [--download-fails] [--late <seconds after the other sources that Windows Update answers>]</c>.
 /// WHY refused with admin rights: on the Tools tab only the list of devices is made up, and without admin rights Windows
 /// itself refuses to change a device or a driver. What needs no admin rights (the background check's task and its files in the user's
 /// profile) is made up too, or the preview would change the real ones. Start it with the environment variable <c>__COMPAT_LAYER=RunAsInvoker</c>.
@@ -32,6 +32,7 @@ internal static partial class Preview
     private static Pc _pc = null!;
     private static double _pace = 1;
     private static bool _restoreOff;
+    private static double? _late;
     private static string _folder = "";
 
     /// <summary>Drivers the preview "installed" or rolled back, by device: the next scan finds these.</summary>
@@ -59,6 +60,7 @@ internal static partial class Preview
         _pc = pc;
         _pace = rest.Contains("--fast") ? 0.1 : 1;
         _restoreOff = rest.Contains("--restore-off");
+        _late = double.TryParse(Value("--late"), CultureInfo.InvariantCulture, out double late) ? late : null;
         Theme = Value("--theme") switch
         {
             "light" => Microsoft.UI.Xaml.ElementTheme.Light,
@@ -260,39 +262,57 @@ internal static partial class Preview
     }
 
     private static async Task<CheckRun> CheckAsync(
-        HardwareDump dump, TargetPlatform platform, InstallHistory? history, IProgress<CheckEvent> progress, Action<string> log, CancellationToken ct)
+        HardwareDump dump, TargetPlatform platform, InstallHistory? history, Action<CheckRun>? early, IProgress<CheckEvent> progress, Action<string> log, CancellationToken ct)
     {
-        var notes = new List<string>();
-        var catalog = CheckCatalogAsync(progress, log, ct);
         progress.Report(new WindowsUpdateStarted(_pc.Rows.Count));
-        await Wait(_pc.Offline ? 3 : 12, ct).ConfigureAwait(false);
-        if (_pc.WindowsUpdateError is { } error)
+        var others = Task.WhenAll(CheckCatalogAsync(progress, log, ct), CheckMakerAsync(progress, ct));
+        if (_late is { } late)
         {
-            notes.Add($"Windows Update failed: {error}");
-            progress.Report(new WindowsUpdateFailed(error, SourceProblem.NoAnswer));
-        }
+            await others.ConfigureAwait(false);
+            if (!_pc.Offline)
+            {
+                early?.Invoke(RunOf(dump, windowsUpdate: false));
+            }
 
+            await Task.Delay(TimeSpan.FromSeconds(late), ct).ConfigureAwait(false);
+        }
         else
         {
-            progress.Report(new WindowsUpdateFinished(_pc.Rows.Count(r => r.Newer?.Source == DriverCandidate.WindowsUpdateSourceName)));
+            await Wait(_pc.Offline ? 3 : 12, ct).ConfigureAwait(false);
         }
 
+        progress.Report(_pc.WindowsUpdateError is { } error
+            ? new WindowsUpdateFailed(error, SourceProblem.NoAnswer)
+            : new WindowsUpdateFinished(_pc.Rows.Count(IsWindowsUpdates)));
+        await others.ConfigureAwait(false);
+        return RunOf(dump, windowsUpdate: true);
+    }
+
+    private static bool IsWindowsUpdates(Row row) => row.Newer?.Source == DriverCandidate.WindowsUpdateSourceName;
+
+    private static async Task CheckMakerAsync(IProgress<CheckEvent> progress, CancellationToken ct)
+    {
         if (_pc.Maker is { } maker)
         {
             progress.Report(new OemCatalogStarted(maker));
             await Wait(3, ct).ConfigureAwait(false);
             progress.Report(new OemCatalogFinished(maker, _pc.AcerPack?.Model ?? _pc.System.SystemProductName));
         }
+    }
 
-        await catalog.ConfigureAwait(false);
-        return new CheckRun([.. _pc.Rows.Select(r => ResultOf(r, catalogDone: false))], notes, _pc.WindowsUpdateError is not null, GpuDevices.Find(dump.Devices), _pc.CardParts)
+    /// <param name="windowsUpdate">With what Windows Update has; without it a device has what another source had for it, or nothing.</param>
+    private static CheckRun RunOf(HardwareDump dump, bool windowsUpdate)
+    {
+        var rows = _pc.Rows.Select(r => windowsUpdate || !IsWindowsUpdates(r) ? r : r with { Newer = r.Others });
+        bool failed = windowsUpdate && _pc.WindowsUpdateError is not null;
+        return new CheckRun([.. rows.Select(r => ResultOf(r, catalogDone: false))], failed ? [$"Windows Update failed: {_pc.WindowsUpdateError}"] : [], failed, GpuDevices.Find(dump.Devices), _pc.CardParts)
         {
             AcerPack = _pc.AcerPack,
             Offline = _pc.Offline,
-            Failures = _pc.Failures,
+            Failures = [.. _pc.Failures.Where(f => windowsUpdate || f.Source != DriverCandidate.WindowsUpdateSourceName)],
             InternetWorks = !_pc.Offline,
-            WindowsUpdateDrivers = _pc.WindowsUpdateError is not null ? new Dictionary<string, IReadOnlyList<WindowsUpdateDriver>>()
-                : _pc.Rows.Where(r => r.Newer?.Source == DriverCandidate.WindowsUpdateSourceName).Select(r => (r.Device, r.Newer!.Title))
+            WindowsUpdateDrivers = !windowsUpdate || failed ? new Dictionary<string, IReadOnlyList<WindowsUpdateDriver>>()
+                : _pc.Rows.Where(IsWindowsUpdates).Select(r => (r.Device, r.Newer!.Title))
                     .Concat(_pc.Cards.Select(c => (c.Device, Title: "NVIDIA - Display - 32.0.15.9186")))
                     .ToDictionary(r => r.Device.InstanceId, r => (IReadOnlyList<WindowsUpdateDriver>)[new($"preview {r.Device.InstanceId}", r.Title, IsHidden: false)]),
             RealtekLanNotes = _pc.Realtek is { } release

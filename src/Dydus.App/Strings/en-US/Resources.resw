@@ -292,6 +292,9 @@
   <data name="Restart_Countdown" xml:space="preserve">
     <value>Windows restarts in {0} seconds to finish the driver update. Save your work in other apps.</value>
   </data>
+  <data name="Restart_WaitingForWindowsUpdate" xml:space="preserve">
+    <value>Windows Update is still searching. Windows restarts when it has answered.</value>
+  </data>
   <data name="Restart_Now" xml:space="preserve">
     <value>Restart now</value>
   </data>
@@ -2136,6 +2139,9 @@ DYDUŚ downloads nothing here. For a newer driver, scan on the Drivers tab.</val
   </data>
   <data name="Results_NothingYet" xml:space="preserve">
     <value>Nothing new so far</value>
+  </data>
+  <data name="Results_WaitingForWindowsUpdate" xml:space="preserve">
+    <value>Still waiting for Windows Update.</value>
   </data>
   <data name="Results_NothingToInstall" xml:space="preserve">
     <value>Nothing new to install</value>

@@ -119,5 +119,5 @@ public sealed partial class ToolStatus : UserControl
     private void OnStopClick(object sender, RoutedEventArgs e) => StopRequested?.Invoke(this, EventArgs.Empty);
 
     private void OnRestartClick(object sender, RoutedEventArgs e) =>
-        RunDialogs.Restart(fault => ShowResult(fault));
+        RunDialogs.Restart(this, fault => ShowResult(fault));
 }

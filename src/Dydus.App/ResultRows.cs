@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using Dydus.Core.Drivers;
@@ -22,7 +23,7 @@ public abstract partial class ResultRow
 
     public required string Glyph { get; init; }
 
-    /// <summary>What the list shows of this row, to see whether a rebuilt list is any different.</summary>
+    /// <summary>What the list shows of this row, to see whether it is any different in a rebuilt list.</summary>
     internal abstract string Signature { get; }
 
     private protected static Visibility Show(bool show) => show ? Visibility.Visible : Visibility.Collapsed;
@@ -455,34 +456,54 @@ public sealed partial class DriverRow : ResultRow, INotifyPropertyChanged
     private static string Join(string separator, params string?[] parts) => string.Join(separator, parts.Where(p => !string.IsNullOrEmpty(p)));
 }
 
-/// <summary>One group of the result list with its title.</summary>
+/// <summary>One group of the result list with its title. Its rows can change while it is shown.</summary>
 /// <param name="title">The group's title.</param>
 /// <param name="note">A sentence under the title. Empty for none.</param>
 /// <param name="rows">The rows, in display order.</param>
 /// <param name="folded">Starts folded: it needs no action.</param>
 /// <param name="hasNew">Its rows have an offer, so the columns get their titles.</param>
-public sealed partial class ResultListGroup(string title, string note, IReadOnlyList<ResultRow> rows, bool folded, bool hasNew)
+public sealed partial class ResultListGroup(string title, string note, IReadOnlyList<ResultRow> rows, bool folded, bool hasNew) : INotifyPropertyChanged
 {
+    private readonly ObservableCollection<ResultRow> _rows = [.. rows];
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
     public bool HasNew => hasNew;
 
     public string Title { get; } = title;
 
-    public string Count => rows.Count.ToString(CultureInfo.CurrentCulture);
+    public string Count => _rows.Count.ToString(CultureInfo.CurrentCulture);
 
-    public string Note { get; } = note;
+    public string Note { get; private set; } = note;
 
     public Visibility NoteVisibility => Note.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-    internal IReadOnlyList<ResultRow> Rows => rows;
+    internal IReadOnlyList<ResultRow> Rows => _rows;
 
     /// <summary>The rows when the group is open, else none. WHY two lists: only a folded group has a frame around its rows.</summary>
-    public IReadOnlyList<ResultRow> OpenRows => folded ? [] : rows;
+    public IReadOnlyList<ResultRow> OpenRows => folded ? [] : _rows;
 
-    public IReadOnlyList<ResultRow> FoldedRows => folded ? rows : [];
+    public IReadOnlyList<ResultRow> FoldedRows => folded ? _rows : [];
 
     public Visibility OpenVisibility => folded ? Visibility.Collapsed : Visibility.Visible;
 
     public Visibility FoldedVisibility => folded ? Visibility.Visible : Visibility.Collapsed;
 
-    internal string Signature => Title + "\n" + string.Join('\n', rows.Select(r => r.Signature));
+    /// <summary>Puts <paramref name="next"/> in the place of the shown groups; what looks the same stays as it is, with its ticks.</summary>
+    internal static void Update(ObservableCollection<ResultListGroup> shown, IReadOnlyList<ResultListGroup> next)
+    {
+        ShownList.Update(shown, next, g => $"{g.Title}|{g.HasNew}");
+        foreach (var (group, now) in shown.Zip(next))
+        {
+            if (group != now)
+            {
+                group.Note = now.Note;
+                ShownList.Update(group._rows, now._rows, r => r.Signature);
+                foreach (string property in (string[])[nameof(Count), nameof(Note), nameof(NoteVisibility)])
+                {
+                    group.PropertyChanged?.Invoke(group, new PropertyChangedEventArgs(property));
+                }
+            }
+        }
+    }
 }
