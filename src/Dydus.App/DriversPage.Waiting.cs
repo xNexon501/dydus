@@ -1,3 +1,4 @@
+using Dydus.Core.History;
 using Dydus.Core.Logging;
 using Dydus.Engine;
 using Dydus.Sources;
@@ -17,6 +18,9 @@ public sealed partial class DriversPage
 
     private int _holds;
 
+    /// <summary>What the last run left to do for after the restart, see <see cref="GoOnOnceAnswered"/>; null for nothing.</summary>
+    private Func<Task>? _goOn;
+
     /// <param name="cancel">Stops the check that waits. Disposed once it has ended.</param>
     private sealed class AnswerWait(CancellationTokenSource cancel)
     {
@@ -24,9 +28,6 @@ public sealed partial class DriversPage
 
         /// <summary>Puts the answer into the results; null until it came.</summary>
         public Action? Take { get; set; }
-
-        /// <summary>What is left to do once the answer is in the results, see <see cref="GoOnOnceAnswered"/>.</summary>
-        public Func<Task>? Then { get; set; }
 
         /// <summary>Ends when all of that is done, or nobody waits for the answer any more.</summary>
         public TaskCompletionSource Over { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -78,11 +79,7 @@ public sealed partial class DriversPage
 
         _wait = null;
         take();
-        if (wait.Then is { } then)
-        {
-            await then();
-        }
-
+        await GoOnAsync();
         wait.Over.SetResult();
     }
 
@@ -107,7 +104,10 @@ public sealed partial class DriversPage
             FoundLater = results.FoundLater + late.Count,
             CameLate = late,
         };
-        BuildList(CurrentTicks());
+
+        // WHY without the ticks of these devices: they were about another driver, or there was none.
+        BuildList(Without(CurrentTicks(), late));
+        _ticksAfterRun = _ticksAfterRun is { } ticks ? Without(ticks, late) : null;
         if (ResultsPanel.Visibility == Visibility.Visible)
         {
             // Devices the catalog was too busy for wait until now, too.
@@ -136,28 +136,57 @@ public sealed partial class DriversPage
 
     /// <summary>
     /// After a run that ended before Windows Update answered: what is left may go in after the restart, but only once the answer is
-    /// known. WHY without what only came with it: nobody has seen that, and after the restart nobody is asked.
+    /// known. WHY without what was offered only since the run: nobody has agreed to that, and after the restart nobody is asked. A
+    /// device that was ticked gets the newest driver there is then, as always.
     /// </summary>
-    /// <param name="leftOut">What the user did not tick, see <see cref="LeftOut"/>; null when nothing may go on by itself.</param>
+    /// <param name="leftOut">What the user did not tick, see <see cref="LeftOut"/>.</param>
+    /// <param name="history">The history right after the run.</param>
     /// <param name="remember">Makes the note for the restart.</param>
-    private void GoOnOnceAnswered(IReadOnlyList<string>? leftOut, UpdateOutcome outcome, Func<IReadOnlyCollection<string>, Task<bool>> remember)
+    private Func<Task> GoOnOnceAnswered(IReadOnlyList<string> leftOut, UpdateOutcome outcome, InstallHistory history, Func<IReadOnlyCollection<string>, bool> remember)
     {
-        if (_wait is not { } wait)
-        {
-            return;
-        }
-
         var summary = _summary;
-        wait.Then = leftOut is null ? null : async () =>
+        var ended = _results!.Run;
+        string? newest = NewestOf(history);
+        return async () =>
         {
-            var late = _results is { } results ? FirstIds(results.Run.Results.Where(r => results.CameLate.Contains(r.Device.InstanceId)).Select(r => r.Device)) : [];
-            bool goesOn = await remember([.. leftOut, .. late]);
-            if (goesOn && ReferenceEquals(_summary, summary))
+            var run = _results!.Run;
+            var since = UpdateChecker.NewOffers(ended, run);
+            List<string> all = [.. leftOut, .. FirstIds(run.Results.Where(r => since.Contains(r.Device.InstanceId)).Select(r => r.Device))];
+            if (await Task.Run(Remember) && ReferenceEquals(_summary, summary))
             {
-                UpdateStatus.Text = RunText.NextStep(outcome, goesOn);
+                UpdateStatus.Text = RunText.NextStep(outcome, goesOn: true);
+            }
+
+            bool Remember()
+            {
+                try
+                {
+                    // WHY the lock and the history: a later install or rollback has taken the permission back, as it may have changed
+                    // what the user wants.
+                    using var runLock = EngineCalls.Current.TakeRunLock();
+                    return runLock is not null && EngineCalls.Current.OpenHistory(out _) is { } now && NewestOf(now.Current) == newest && remember(all);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    return false;
+                }
             }
         };
+
+        static string? NewestOf(InstallHistory all) => all.Entries is [.., var last] ? last.Id : null;
     }
+
+    private async Task GoOnAsync()
+    {
+        if (_goOn is { } goOn)
+        {
+            _goOn = null;
+            await goOn();
+        }
+    }
+
+    private static Dictionary<string, bool> Without(IReadOnlyDictionary<string, bool> ticks, IReadOnlySet<string> devices) =>
+        ticks.Where(t => !devices.Contains(t.Key)).ToDictionary(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Keeps the answer out of the results until the returned object is disposed. WHY: what is installed must be what the user saw in the

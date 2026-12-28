@@ -129,12 +129,19 @@ public sealed partial class DriversPage
     {
         // WHY not for the same ones: after a run they are shown again, and the choice still stands.
         _onlyMissing &= ReferenceEquals(_results, results);
-        if (!ReferenceEquals(_results?.Log, results.Log))
+        bool newCheck = !ReferenceEquals(_results?.Log, results.Log);
+        if (newCheck)
         {
             StopWaiting();
         }
 
         _results = results;
+        if (newCheck && results is { Source: ResultSource.Scan, Run.Offline: false, WaitsForWindowsUpdate: false })
+        {
+            // The answer the last run was waiting for: this check has it.
+            Activity.WindowsUpdateAnswer = GoOnAsync();
+        }
+
         _olderClosed = false;
 
         // WHY: new results are always shown anew, with their default ticks, also when they list the same drivers.

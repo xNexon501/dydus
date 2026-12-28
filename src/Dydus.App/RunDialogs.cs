@@ -155,16 +155,20 @@ internal static class RunDialogs
     public static async Task CountdownAsync(FrameworkElement page, AfterRun after, Action<Fault> showError)
     {
         string texts = after == AfterRun.ShutDown ? "ShutDown" : "Restart";
-        while (Dialogs.AnyOpen || !Activity.CanExit)
+        do
         {
-            await Task.Delay(200);
-        }
+            while (Dialogs.AnyOpen || !Activity.CanExit)
+            {
+                await Task.Delay(200);
+            }
 
-        // WHY not before a shutdown: nothing goes on by itself after it.
-        if (after == AfterRun.Restart && !await WaitForWindowsUpdateAsync(page))
-        {
-            return;
+            // WHY not before a shutdown: nothing goes on by itself after it.
+            if (after == AfterRun.Restart && !Activity.CloseWhenDone && !await WaitForWindowsUpdateAsync(page))
+            {
+                return;
+            }
         }
+        while (Dialogs.AnyOpen || !Activity.CanExit);
 
         if (Activity.CloseWhenDone)
         {
@@ -206,11 +210,30 @@ internal static class RunDialogs
     /// </summary>
     public static async void Restart(FrameworkElement page, Action<Fault> showError)
     {
-        if (await WaitForWindowsUpdateAsync(page))
+        // WHY only one at a time: Windows would be asked twice, and its refusal of the second would cancel what goes on after the first.
+        if (_restarting)
         {
-            End("Restart", EngineCalls.Current.Restart, showError);
+            return;
+        }
+
+        _restarting = true;
+        try
+        {
+            if (await WaitForWindowsUpdateAsync(page))
+            {
+                End("Restart", EngineCalls.Current.Restart, showError);
+            }
+        }
+        finally
+        {
+            _restarting = false;
         }
     }
+
+    private static bool _restarting;
+
+    /// <summary>No install, rollback or device fix is running, here or in another DYDUŚ process.</summary>
+    private static bool CanEnd => Activity.CanExit && RunLockFree();
 
     /// <summary>
     /// Keeps a restart back until Windows Update has answered a check whose results are shown already. WHY: DYDUŚ goes on after the
@@ -219,38 +242,52 @@ internal static class RunDialogs
     /// <returns>False when the user no longer wants the restart.</returns>
     private static async Task<bool> WaitForWindowsUpdateAsync(FrameworkElement page)
     {
-        var answer = Activity.WindowsUpdateAnswer;
-
-        // WHY a moment first: an answer that came during the run is only being written down, and a dialog would flash up.
-        if (await Task.WhenAny(answer, Task.Delay(300)) == answer)
+        // WHY again and again: a new check can take the place of the one waited for, and wait for Windows Update itself.
+        while (Activity.WindowsUpdateAnswer is { IsCompleted: false } answer)
         {
-            return true;
+            // WHY a moment first: an answer that came during a run is only being written down, and a dialog would flash up.
+            if (await Task.WhenAny(answer, Task.Delay(300)) == answer)
+            {
+                continue;
+            }
+
+            await Dialogs.WaitUntilNoneOpenAsync();
+            if (!CanEnd)
+            {
+                // WHY no wait: the answer is kept back until the install has ended, and the PC would restart the moment it does. The
+                // caller says that something is running, or waits for that.
+                return true;
+            }
+
+            var dialog = Dialogs.Create(page.XamlRoot, Strings.Get("Restart_Title"), Dialogs.Text(Strings.Get("Restart_WaitingForWindowsUpdate")), primary: null, secondary: null, close: Strings.Get("Dialog_Cancel"));
+            bool closed = false;
+            bool answered = false;
+
+            // WHY from here: Hide() is ignored while the dialog is still opening.
+            dialog.Opened += async (_, _) =>
+            {
+                await answer;
+                if (!closed)
+                {
+                    answered = true;
+                    dialog.Hide();
+                }
+            };
+            await Dialogs.ShowAsync(dialog);
+            closed = true;
+            if (!answered)
+            {
+                return false;
+            }
         }
 
-        await Dialogs.WaitUntilNoneOpenAsync();
-        var dialog = Dialogs.Create(page.XamlRoot, Strings.Get("Restart_Title"), Dialogs.Text(Strings.Get("Restart_WaitingForWindowsUpdate")), primary: null, secondary: null, close: Strings.Get("Dialog_Cancel"));
-        bool closed = false;
-        bool answered = false;
-
-        // WHY from here: Hide() is ignored while the dialog is still opening.
-        dialog.Opened += async (_, _) =>
-        {
-            await answer;
-            if (!closed)
-            {
-                answered = true;
-                dialog.Hide();
-            }
-        };
-        await Dialogs.ShowAsync(dialog);
-        closed = true;
-        return answered;
+        return true;
     }
 
     /// <param name="texts">Whose error texts: "Restart" or "ShutDown".</param>
     private static void End(string texts, Func<string?> end, Action<Fault> showError)
     {
-        if (!Activity.CanExit || !RunLockFree())
+        if (!CanEnd)
         {
             showError(new Fault(Strings.Get($"Error_{texts}Busy")));
         }
