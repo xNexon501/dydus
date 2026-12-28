@@ -36,12 +36,31 @@ public static partial class RealtekLanPage
 
     /// <exception cref="SourceException">The page could not be fetched or no longer has the expected layout.</exception>
     public static Task<IReadOnlyList<RealtekLanRelease>> FetchAsync(Action<string>? log, CancellationToken ct) =>
-        FetchAsync(handler: null, log, ct);
+        FetchAsync(handler: null, ResponseCache.Default("realtek"), log, ct);
 
-    internal static async Task<IReadOnlyList<RealtekLanRelease>> FetchAsync(HttpMessageHandler? handler, Action<string>? log, CancellationToken ct)
+    /// <param name="cache">
+    /// Keeps the page for a day. WHY: with the catalog's answers kept too, this one page was what the results waited for (0.6 of 1 s).
+    /// WHY on the disk, where any program of the user can change it: only a version and a date are read from it, for a note.
+    /// </param>
+    internal static async Task<IReadOnlyList<RealtekLanRelease>> FetchAsync(HttpMessageHandler? handler, ResponseCache? cache, Action<string>? log, CancellationToken ct)
     {
+        string key = PageUri.AbsoluteUri;
+        if (cache is not null && cache.TryGet(key, out string kept))
+        {
+            try
+            {
+                return Parse(kept);
+            }
+            catch (SourceException)
+            {
+                // Not a page this version can read: asked for again.
+            }
+        }
+
         using var client = new VendorHttpClient("Realtek", Hosts, MaxPageBytes, handler, log: log);
-        return await client.GetAsync(PageUri, Parse, ct).ConfigureAwait(false);
+        var (releases, page) = await client.GetAsync(PageUri, html => (Parse(html), html), ct).ConfigureAwait(false);
+        cache?.Set(key, page);
+        return releases;
     }
 
     /// <summary>

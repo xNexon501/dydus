@@ -165,6 +165,11 @@ internal static class Activity
     /// <summary>Takes over a restart an earlier start of the app still waits for.</summary>
     public static void ReadRestartDue(InstallHistory? history) => RestartDue |= history is not null && PendingRestart.IsDue(history, RunningWindows.Now);
 
+    /// <summary>
+    /// Ends when no shown check waits for Windows Update any more: its answer is in the results, or other results took their place.
+    /// </summary>
+    public static Task WindowsUpdateAnswer { get; set; } = Task.CompletedTask;
+
     /// <summary>The user closed the window while busy: it closes once the run ends; no automatic restart then.</summary>
     public static bool CloseWhenDone { get; set; }
 }

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Dydus.Core;
 using Dydus.Core.DriverPackages;
+using Dydus.Core.Hardware;
 using Dydus.Core.History;
 using Dydus.Engine;
 using Dydus.Windows;
@@ -45,7 +46,7 @@ public sealed partial class DriversPage
             return;
         }
 
-        if (!await ScanAsync(tickFound: false) || _results is not { } results)
+        if (!await ScanAsync(tickFound: false, waitForAll: true) || _results is not { } results)
         {
             // Cancelled, or an error the page shows.
             ShowRestarted(summary, "");
@@ -91,13 +92,11 @@ public sealed partial class DriversPage
     }
 
     /// <summary>Hardware IDs of what is offered but not ticked: it stays out after a restart too.</summary>
-    private List<string> LeftOut() =>
-    [
-        .. Rows.Where(r => r is { IsSelectable: true, IsSelected: false }).Select(r => r.Check!.Device)
-            .Concat(CardRows.Where(r => !r.IsSelected).Select(r => r.Card!.Gpu.Device))
-            .Where(d => d.HardwareIds.Count > 0)
-            .Select(d => d.HardwareIds[0]),
-    ];
+    private List<string> LeftOut() => FirstIds(
+        Rows.Where(r => r is { IsSelectable: true, IsSelected: false }).Select(r => r.Check!.Device)
+            .Concat(CardRows.Where(r => !r.IsSelected).Select(r => r.Card!.Gpu.Device)));
+
+    private static List<string> FirstIds(IEnumerable<Device> devices) => [.. devices.Where(d => d.HardwareIds.Count > 0).Select(d => d.HardwareIds[0])];
 
     private static int DoneCount(RestartSummary summary) =>
         summary.Entries.Count(e => e.Option is null && e.Result is InstallResult.Installed or InstallResult.RebootRequired);

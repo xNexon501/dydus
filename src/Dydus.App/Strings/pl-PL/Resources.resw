@@ -291,6 +291,9 @@
   <data name="Restart_Countdown" xml:space="preserve">
     <value>Windows uruchomi się ponownie za {0} s, aby dokończyć aktualizację sterowników. Zapisz pracę w innych aplikacjach.</value>
   </data>
+  <data name="Restart_WaitingForWindowsUpdate" xml:space="preserve">
+    <value>Windows Update jeszcze sprawdza. Komputer uruchomi się ponownie, gdy skończy.</value>
+  </data>
   <data name="Restart_Now" xml:space="preserve">
     <value>Uruchom ponownie teraz</value>
   </data>
@@ -2139,6 +2142,9 @@ DYDUŚ nic tu nie pobiera. Nowszego sterownika poszukasz skanem w zakładce Ster
   </data>
   <data name="Results_NothingYet" xml:space="preserve">
     <value>Na razie nic nowego</value>
+  </data>
+  <data name="Results_WaitingForWindowsUpdate" xml:space="preserve">
+    <value>Windows Update jeszcze sprawdza.</value>
   </data>
   <data name="Results_NothingToInstall" xml:space="preserve">
     <value>Nic nowego do zainstalowania</value>
