@@ -272,12 +272,14 @@ public static class SelfExtractingArchive
     {
         using var window = new BufferedStream(new WindowStream(file, start, length, ct), 1 << 20);
         using var archive = SevenZipArchive.OpenArchive(window, new ReaderOptions { LeaveStreamOpen = true });
-        if (archive.TotalUncompressedSize is < 0 or > MaxArchiveBytes)
+        var files = archive.Entries.Where(e => !e.IsDirectory).ToList();
+
+        // WHY our own sum: the library's one runs over, so four files of 2^62 bytes would count as none. This one throws then.
+        if (files.Any(e => e.Size < 0) || files.Sum(e => e.Size) > MaxArchiveBytes)
         {
             throw new PackageVerificationException($"The package unpacks to more than {MaxArchiveBytes} bytes.");
         }
 
-        var files = archive.Entries.Where(e => !e.IsDirectory).ToList();
         if (SevenZipLayout.Read(file, start, length, ct) is { } blocks && ExtractBlocks(file, blocks, files, selected, root, ct) is { } unpacked)
         {
             return unpacked;
@@ -309,10 +311,10 @@ public static class SelfExtractingArchive
     }
 
     /// <summary>
-    /// The same on several threads, with the same checks for every file before anything is written. Null, with nothing written, when the
-    /// archive is not laid out as <see cref="SolidUnpacker"/> needs it.
+    /// The same on several threads, with the same checks for every file before anything is written. Null, with no file left, when the
+    /// archive is not laid out as <see cref="SolidUnpacker"/> needs it or could not be unpacked that way.
     /// </summary>
-    private static HashSet<string>? ExtractBlocks(SafeFileHandle file, IReadOnlyList<SolidBlock> blocks, IReadOnlyList<IArchiveEntry> entries, Func<string, bool> selected, string root, CancellationToken ct)
+    private static HashSet<string>? ExtractBlocks(SafeFileHandle file, IReadOnlyList<SolidBlock> blocks, List<IArchiveEntry> entries, Func<string, bool> selected, string root, CancellationToken ct)
     {
         var output = new Output(root);
         var empty = new List<PackedFile>();
@@ -331,8 +333,22 @@ public static class SelfExtractingArchive
             (entry.Size == 0 ? empty : packed).Add(new PackedFile(key, target, entry.Size, (uint)entry.Crc));
         }
 
-        if (!SolidUnpacker.TryUnpack(file, blocks, packed, ct))
+        try
         {
+            if (!SolidUnpacker.TryUnpack(file, blocks, packed, ct))
+            {
+                return null;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && !ex.Data.Contains(OutputFailure))
+        {
+            // WHY again on one thread: the library has the last word on what is broken, so no package is refused only because of
+            // the faster way (something about it we don't know, or no memory for the threads).
+            foreach (var partly in packed.Where(f => File.Exists(f.Target)))
+            {
+                File.Delete(partly.Target!);
+            }
+
             return null;
         }
 

@@ -25,6 +25,9 @@ internal static class SevenZipLayout
 
     private const int MaxBlocks = 100_000;
 
+    /// <summary>LZMA2's property for 1.5 GB, the largest dictionary the library takes.</summary>
+    private const byte MaxDictionary = 37;
+
     private const ulong Lzma = 0x030101;
     private const ulong Lzma2 = 0x21;
     private const ulong X86 = 0x03030103;
@@ -85,7 +88,7 @@ internal static class SevenZipLayout
         {
             bool x86 = folder.Coders.Count == 2;
             var coder = folder.Coders[folder.Unpacker];
-            if (coder is not { Method: Lzma2, Properties: [<= 40 and var dictionary] }
+            if (coder is not { Method: Lzma2, Properties: [<= MaxDictionary and var dictionary] }
                 || (x86 && folder.Coders[1 - folder.Unpacker] is not { Method: X86 or X86Short, Properties: [] })
                 || !folder.IsWithin(headerOffset))
             {
@@ -164,10 +167,11 @@ internal static class SevenZipLayout
         {
             byte flags = reader.Byte();
 
-            // More than one stream in or out (BCJ2), or something newer than we know.
-            Require((flags & 0xD0) == 0);
+            // More than one stream in or out (BCJ2), or something newer than we know; no method has a number of more than 8 bytes.
+            int length = flags & 0x0F;
+            Require((flags & 0xD0) == 0 && length <= sizeof(ulong));
             ulong method = 0;
-            foreach (byte b in reader.Bytes(flags & 0x0F))
+            foreach (byte b in reader.Bytes(length))
             {
                 method = (method << 8) | b;
             }

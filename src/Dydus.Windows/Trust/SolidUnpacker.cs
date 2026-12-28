@@ -1,7 +1,10 @@
 using System.Runtime.ExceptionServices;
 using Microsoft.Win32.SafeHandles;
+using SharpCompress.Common;
 using SharpCompress.Compressors.LZMA;
 using SharpCompress.Compressors.Xz;
+using Windows.Win32;
+using Windows.Win32.System.SystemInformation;
 
 namespace Dydus.Windows.Trust;
 
@@ -22,14 +25,16 @@ internal sealed class SolidUnpacker : IDisposable
     /// <summary>Bytes unpacked and written at a time.</summary>
     private const int Chunk = 1 << 20;
 
-    /// <summary>WHY a limit for all dictionaries together: every thread keeps one, and a PC may have 4 GB of memory.</summary>
-    private const long MaxDictionaries = 256L << 20;
-
-    /// <summary>WHY half of the logical processors: an install may run next to it, and the second thread of a core adds little here.</summary>
-    private static readonly int _maxThreads = Math.Clamp(Environment.ProcessorCount / 2, 1, 8);
+    /// <summary>For the dictionaries of all threads that join a first one, in the whole process.</summary>
+    private const long MaxMoreMemory = 256L << 20;
 
     /// <summary>WHY for the whole process: a run checks up to four packages at the same time.</summary>
-    private static readonly SemaphoreSlim _slots = new(_maxThreads);
+    private static readonly SemaphoreSlim _slots = new(MaxThreads(Environment.ProcessorCount));
+
+    private static readonly Lock _memory = new();
+
+    /// <summary>What the joining threads of all packages may use now. Only touched under <see cref="_memory"/>.</summary>
+    private static long _memoryTaken;
 
     private readonly SafeFileHandle _archive;
     private readonly IReadOnlyList<(SolidBlock Block, Extent[] Files)> _blocks;
@@ -53,10 +58,10 @@ internal sealed class SolidUnpacker : IDisposable
     /// together; the library has to unpack the archive then.
     /// </summary>
     /// <param name="files">Every file of the archive with content, in the order they are stored.</param>
-    /// <param name="threads">0 for as many as the PC is good for.</param>
+    /// <param name="threads">0 for as many as the PC is good for (<see cref="MoreThreads"/>).</param>
     /// <param name="minRun">Shorter runs are unpacked together with the next one. WHY: each start needs a new dictionary.</param>
     /// <exception cref="PackageVerificationException">A file does not match its checksum.</exception>
-    /// <exception cref="InvalidDataException">The packed data is broken.</exception>
+    /// <exception cref="InvalidDataException">The packed data is broken; the library's decoder has more types for that.</exception>
     /// <exception cref="IOException">Writing failed; marked with <see cref="SelfExtractingArchive.OutputFailure"/>.</exception>
     public static bool TryUnpack(SafeFileHandle archive, IReadOnlyList<SolidBlock> blocks, IReadOnlyList<PackedFile> files, CancellationToken ct, int threads = 0, long minRun = 8 << 20)
     {
@@ -73,8 +78,14 @@ internal sealed class SolidUnpacker : IDisposable
             long at = 0;
             for (int i = 0; i < extents.Length; i++)
             {
-                extents[i] = new Extent(files[next++], at);
-                at += extents[i].File.Size;
+                var file = files[next++];
+                if (file.Size <= 0 || file.Size > block.Size - at)
+                {
+                    return false;
+                }
+
+                extents[i] = new Extent(file, at);
+                at += file.Size;
             }
 
             if (at != block.Size)
@@ -90,49 +101,126 @@ internal sealed class SolidUnpacker : IDisposable
             return false;
         }
 
-        long largest = parts.Where(p => p.Files.Any(f => f.File.Target is not null)).Select(p => DictionaryBytes(p.Block.Dictionary)).DefaultIfEmpty(1).Max();
         using var unpacker = new SolidUnpacker(archive, parts, minRun, ct);
-        unpacker.UnpackAll(threads > 0 ? threads : (int)Math.Clamp(MaxDictionaries / largest, 1, _maxThreads));
+        if (threads > 0)
+        {
+            unpacker.UnpackAll(threads, ct);
+            return true;
+        }
+
+        var needed = parts.Where(p => p.Files.Any(f => f.File.Target is not null)).Select(p => p.Block).ToList();
+        if (needed.Count == 0)
+        {
+            return true;
+        }
+
+        // WHY not more threads than there can be runs: most packages are small and have a single one.
+        long runs = needed.Sum(b => (b.Size / minRun) + 1);
+        long each = needed.Max(b => MemoryOfOne(Math.Min(DictionaryBytes(b.Dictionary), b.Size)));
+        int more;
+        lock (_memory)
+        {
+            more = (int)Math.Min(runs - 1, MoreThreads(Environment.ProcessorCount, FreeMemory(), _memoryTaken, each));
+            _memoryTaken += more * each;
+        }
+
+        try
+        {
+            unpacker.UnpackAll(1 + more, ct);
+        }
+        finally
+        {
+            lock (_memory)
+            {
+                _memoryTaken -= more * each;
+            }
+        }
+
         return true;
     }
 
-    /// <summary>As LZMA2 defines its property byte.</summary>
-    private static long DictionaryBytes(byte property) => property >= 40 ? uint.MaxValue : (2L | (uint)(property & 1)) << ((property / 2) + 11);
+    /// <summary>
+    /// How many threads may join the first one: a small PC gets none, and it is unpacked one run at a time, with the memory the library
+    /// takes too. WHY at most a quarter of what is free: the install, Defender and the file cache need the rest.
+    /// </summary>
+    /// <param name="free">Memory free now, in bytes.</param>
+    /// <param name="taken">What other packages were promised.</param>
+    /// <param name="each">What one thread needs.</param>
+    internal static int MoreThreads(int processors, long free, long taken, long each) =>
+        (int)Math.Clamp((Math.Min(MaxMoreMemory, free / 4) - taken) / each, 0, MaxThreads(processors) - 1);
 
-    private void UnpackAll(int threads)
+    /// <summary>WHY half of the logical processors: an install may run next to it, and the second thread of a core adds little here.</summary>
+    private static int MaxThreads(int processors) => Math.Clamp(processors / 2, 1, 8);
+
+    /// <summary>WHY twice the dictionary: the library doubles its buffer until the dictionary fits, and the smaller ones stay in the array pool.</summary>
+    private static long MemoryOfOne(long dictionary) => (2 * Math.Min(dictionary, DictionarySizeLimits.Lzma2)) + (2 * Chunk);
+
+    private static unsafe long FreeMemory()
     {
+        var status = new MEMORYSTATUSEX { dwLength = (uint)sizeof(MEMORYSTATUSEX) };
+
+        // WHY also what can be committed: with a small page file or none that runs out first, and then every program gets errors.
+        return PInvoke.GlobalMemoryStatusEx(ref status) ? (long)Math.Min(status.ullAvailPhys, status.ullAvailPageFile) : 0;
+    }
+
+    /// <summary>As LZMA2 defines its property byte.</summary>
+    private static long DictionaryBytes(byte property) => (2L | (uint)(property & 1)) << ((property / 2) + 11);
+
+    private void UnpackAll(int threads, CancellationToken ct)
+    {
+        // WHY threads of their own: the downloads' answers need the thread pool, and unpacking would hold it for seconds.
+        var others = new List<Thread>(threads - 1);
         try
         {
-            // WHY threads of their own: the downloads' answers need the thread pool, and unpacking would hold it for seconds.
-            var others = new Thread[threads - 1];
-            for (int i = 0; i < others.Length; i++)
+            while (others.Count < threads - 1)
             {
-                others[i] = new Thread(Work) { IsBackground = true, Name = "unpack" };
-                others[i].Start();
+                var other = new Thread(Work) { IsBackground = true, Name = "unpack" };
+                other.Start();
+                others.Add(other);
             }
 
             Work();
+        }
+        catch
+        {
+            // A thread could not be started (no memory).
+            _stop.Cancel();
+            throw;
+        }
+        finally
+        {
+            // WHY wait whatever happened: the caller deletes the files after an error, so nobody may still write to them.
             foreach (var other in others)
             {
                 other.Join();
             }
 
-            _failure?.Throw();
-        }
-        finally
-        {
             foreach (var file in _blocks.SelectMany(b => b.Files))
             {
                 file.Close();
             }
         }
+
+        if (_failure?.SourceException is OperationCanceledException)
+        {
+            ct.ThrowIfCancellationRequested();
+        }
+
+        _failure?.Throw();
+
+        // WHY: a file is checked when its last byte is written, so one that never got it was not checked at all.
+        if (_blocks.SelectMany(b => b.Files).FirstOrDefault(f => f.File.Target is not null && !f.IsChecked) is { } missing)
+        {
+            throw new InvalidDataException($"'{missing.File.Name}' was not unpacked completely.");
+        }
     }
 
     private void Work()
     {
-        byte[] buffer = new byte[Chunk + X86Calls.Longest];
+        // WHY nothing outside the try: an exception that leaves a thread ends the whole program.
         try
         {
+            byte[] buffer = new byte[Chunk + X86Calls.Longest];
             while (true)
             {
                 // WHY the place before the run: a run may have to wait for the one before it, which then has a place already.
@@ -408,6 +496,9 @@ internal sealed class SolidUnpacker : IDisposable
 
         public long End => start + file.Size;
 
+        /// <summary>Complete, with the right checksum.</summary>
+        public bool IsChecked { get; private set; }
+
         public void Write(long offset, ReadOnlySpan<byte> data)
         {
             try
@@ -463,6 +554,8 @@ internal sealed class SolidUnpacker : IDisposable
             {
                 throw new PackageVerificationException($"'{file.Name}' is damaged (checksum mismatch).");
             }
+
+            IsChecked = true;
         }
 
         public void Close()
