@@ -26,6 +26,9 @@ internal sealed class FakeSyncService : HttpMessageHandler
     /// <summary>Set: every request fails with this, as if nothing answered.</summary>
     public Exception? Unreachable { get; set; }
 
+    /// <summary>Set: a request for updates is answered only after this.</summary>
+    public Task? Held { get; set; }
+
     /// <summary>Every request that arrived, logins too.</summary>
     public int Requests { get; private set; }
 
@@ -84,6 +87,11 @@ internal sealed class FakeSyncService : HttpMessageHandler
     {
         Assert.Equal($"https://{SyncServiceClient.Host}", request.RequestUri!.GetLeftPart(UriPartial.Authority));
         string body = await request.Content!.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        if (Held is { } held && body.Contains("GetUpdateData", StringComparison.Ordinal))
+        {
+            await held.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         lock (_updates)
         {
             Requests++;

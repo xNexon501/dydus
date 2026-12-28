@@ -74,7 +74,7 @@ public class CatalogDownloadTests
         {
             var cache = new ResponseCache(dir, TimeSpan.FromHours(1));
             using var service = new FakeSyncService { Down = System.Net.HttpStatusCode.ServiceUnavailable };
-            using var source = new MicrosoftUpdateCatalogSource(new CatalogClient(handler, cache, TimeSpan.Zero), new SyncServiceClient(service), cache);
+            using var source = new MicrosoftUpdateCatalogSource(new CatalogClient(() => handler, cache, TimeSpan.Zero), new SyncServiceClient(service), cache);
 
             var first = await source.GetDownloadAsync(_dalId, TestContext.Current.CancellationToken);
             var second = await source.GetDownloadAsync(_dalId, TestContext.Current.CancellationToken);
