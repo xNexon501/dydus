@@ -3,6 +3,14 @@ name: CodeQL
 on:
   push:
     branches: [main]
+    # Only what no build, test or release file reads. LICENSE and THIRD-PARTY-NOTICES.txt are not here: the app shows
+    # the notices. Pull requests always run, so a check can be made a required one without blocking any of them.
+    paths-ignore:
+      - README.md
+      - .github/CONTRIBUTING.md
+      - .github/SECURITY.md
+      - .github/readme/**
+      - .github/releases/**
   pull_request:
     branches: [main]
   schedule:
