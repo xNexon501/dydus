@@ -12,9 +12,18 @@
                 <ResourceDictionary Source="PanelExpanders.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
+            <!-- Made when the row unfolds for the first time: hardly any ever is. -->
+            <DataTemplate x:Key="DetailsTemplate" x:DataType="local:HistoryRow">
+                <!-- WHY this margin: the details stand under the name, not under the icon. -->
+                <StackPanel Spacing="14" Margin="34,0,0,0">
+                    <local:DetailsTable Details="{x:Bind Details}" />
+                    <Button x:Uid="Details_CopyAll" Click="OnCopyDetailsClick" AutomationProperties.HelpText="{x:Bind Name}" />
+                </StackPanel>
+            </DataTemplate>
+
             <DataTemplate x:Key="RowTemplate" x:DataType="local:HistoryRow">
                 <Border Style="{StaticResource PanelRow}">
-                    <Expander Style="{StaticResource PanelExpander}" Expanding="{x:Bind local:DetailsTable.OnRowExpanding}" AutomationProperties.Name="{x:Bind Name}">
+                    <Expander Style="{StaticResource PanelExpander}" Content="{x:Bind}" ContentTemplate="{StaticResource DetailsTemplate}" AutomationProperties.Name="{x:Bind Name}">
                         <Expander.Header>
                             <Grid Padding="0,9" MinHeight="62">
                                 <Grid.ColumnDefinitions>
@@ -42,11 +51,6 @@
                                         Click="OnShowLogClick" AutomationProperties.HelpText="{x:Bind Name}" />
                             </Grid>
                         </Expander.Header>
-                        <!-- WHY this margin: the details stand under the name, not under the icon. -->
-                        <StackPanel Spacing="14" Margin="34,0,0,0">
-                            <local:DetailsTable Details="{x:Bind Details}" />
-                            <Button x:Uid="Details_CopyAll" Click="OnCopyDetailsClick" AutomationProperties.HelpText="{x:Bind Name}" />
-                        </StackPanel>
                     </Expander>
                 </Border>
             </DataTemplate>
