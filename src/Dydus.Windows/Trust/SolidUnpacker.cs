@@ -25,6 +25,12 @@ internal sealed class SolidUnpacker : IDisposable
     /// <summary>Bytes unpacked and written at a time.</summary>
     private const int Chunk = 1 << 20;
 
+    /// <summary>
+    /// How far into a file another thread may start. WHY: Windows fills what is skipped with zeros, and the data is written over them
+    /// later. AMD's package was written one and a half times that way, and on a slow SSD it took longer than on one thread (2026-12-28).
+    /// </summary>
+    private const long MaxGap = 8 << 20;
+
     /// <summary>For the dictionaries of all threads that join a first one, in the whole process.</summary>
     private const long MaxMoreMemory = 256L << 20;
 
@@ -39,18 +45,20 @@ internal sealed class SolidUnpacker : IDisposable
     private readonly SafeFileHandle _archive;
     private readonly IReadOnlyList<(SolidBlock Block, Extent[] Files)> _blocks;
     private readonly long _minRun;
+    private readonly long _maxGap;
     private readonly CancellationTokenSource _stop;
     private readonly Lock _next = new();
-    private readonly IEnumerator<Run> _runs;
+    private readonly IEnumerator<IReadOnlyList<Run>> _chains;
     private ExceptionDispatchInfo? _failure;
 
-    private SolidUnpacker(SafeFileHandle archive, IReadOnlyList<(SolidBlock Block, Extent[] Files)> blocks, long minRun, CancellationToken ct)
+    private SolidUnpacker(SafeFileHandle archive, IReadOnlyList<(SolidBlock Block, Extent[] Files)> blocks, long minRun, long maxGap, CancellationToken ct)
     {
         _archive = archive;
         _blocks = blocks;
         _minRun = minRun;
+        _maxGap = maxGap;
         _stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        _runs = Runs().GetEnumerator();
+        _chains = Chains().GetEnumerator();
     }
 
     /// <summary>
@@ -60,10 +68,11 @@ internal sealed class SolidUnpacker : IDisposable
     /// <param name="files">Every file of the archive with content, in the order they are stored.</param>
     /// <param name="threads">0 for as many as the PC is good for (<see cref="MoreThreads"/>).</param>
     /// <param name="minRun">Shorter runs are unpacked together with the next one. WHY: each start needs a new dictionary.</param>
+    /// <param name="maxGap">See <see cref="MaxGap"/>.</param>
     /// <exception cref="PackageVerificationException">A file does not match its checksum.</exception>
     /// <exception cref="InvalidDataException">The packed data is broken; the library's decoder has more types for that.</exception>
     /// <exception cref="IOException">Writing failed; marked with <see cref="SelfExtractingArchive.OutputFailure"/>.</exception>
-    public static bool TryUnpack(SafeFileHandle archive, IReadOnlyList<SolidBlock> blocks, IReadOnlyList<PackedFile> files, CancellationToken ct, int threads = 0, long minRun = 8 << 20)
+    public static bool TryUnpack(SafeFileHandle archive, IReadOnlyList<SolidBlock> blocks, IReadOnlyList<PackedFile> files, CancellationToken ct, int threads = 0, long minRun = 8 << 20, long maxGap = MaxGap)
     {
         var parts = new List<(SolidBlock Block, Extent[] Files)>(blocks.Count);
         int next = 0;
@@ -101,7 +110,7 @@ internal sealed class SolidUnpacker : IDisposable
             return false;
         }
 
-        using var unpacker = new SolidUnpacker(archive, parts, minRun, ct);
+        using var unpacker = new SolidUnpacker(archive, parts, minRun, maxGap, ct);
         if (threads > 0)
         {
             unpacker.UnpackAll(threads, ct);
@@ -223,22 +232,26 @@ internal sealed class SolidUnpacker : IDisposable
             byte[] buffer = new byte[Chunk + X86Calls.Longest];
             while (true)
             {
-                // WHY the place before the run: a run may have to wait for the one before it, which then has a place already.
+                // WHY the place before the runs, and kept for all of them: a run may have to wait for the one before it, and that one
+                // must never wait for a place in turn.
                 _slots.Wait(_stop.Token);
                 try
                 {
-                    Run run;
+                    IReadOnlyList<Run> chain;
                     lock (_next)
                     {
-                        if (!_runs.MoveNext())
+                        if (!_chains.MoveNext())
                         {
                             return;
                         }
 
-                        run = _runs.Current;
+                        chain = _chains.Current;
                     }
 
-                    Unpack(run, buffer);
+                    foreach (var run in chain)
+                    {
+                        Unpack(run, buffer);
+                    }
                 }
                 finally
                 {
@@ -254,7 +267,31 @@ internal sealed class SolidUnpacker : IDisposable
         }
     }
 
-    /// <summary>The runs that have to be unpacked, in the order they are stored. Only read under <see cref="_next"/>.</summary>
+    /// <summary>
+    /// The runs in groups for one thread each, in the order they are stored: a run that goes on in the middle of a file belongs to the
+    /// one before it (<see cref="MaxGap"/>). Only read under <see cref="_next"/>.
+    /// </summary>
+    private IEnumerable<IReadOnlyList<Run>> Chains()
+    {
+        var chain = new List<Run>();
+        foreach (var run in Runs())
+        {
+            if (chain.Count > 0 && !run.Files.Any(f => f.File.Target is not null && f.Start < run.Offset - _maxGap && f.End > run.Offset))
+            {
+                yield return chain;
+                chain = [];
+            }
+
+            chain.Add(run);
+        }
+
+        if (chain.Count > 0)
+        {
+            yield return chain;
+        }
+    }
+
+    /// <summary>The runs that have to be unpacked, in the order they are stored.</summary>
     private IEnumerable<Run> Runs()
     {
         foreach (var (block, files) in _blocks)
@@ -418,7 +455,7 @@ internal sealed class SolidUnpacker : IDisposable
 
     public void Dispose()
     {
-        _runs.Dispose();
+        _chains.Dispose();
         _stop.Dispose();
     }
 

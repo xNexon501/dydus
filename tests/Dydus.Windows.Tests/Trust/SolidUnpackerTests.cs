@@ -12,13 +12,20 @@ public sealed class SolidUnpackerTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("dydus-test-").FullName;
 
+    /// <summary>A gap no file is as long as.</summary>
+    private const long EveryRunAlone = 1L << 40;
+
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
+    /// <param name="maxGap">0: a file is written from its start to its end by one thread. The others share it.</param>
     [Theory]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(6)]
-    public void TryUnpack_GivesTheFilesTheLibraryGives(int threads)
+    [InlineData(1, EveryRunAlone)]
+    [InlineData(2, EveryRunAlone)]
+    [InlineData(6, EveryRunAlone)]
+    [InlineData(6, 600)]
+    [InlineData(2, 0)]
+    [InlineData(6, 0)]
+    public void TryUnpack_GivesTheFilesTheLibraryGives(int threads, long maxGap)
     {
         var random = new Random(7);
         for (int round = 0; round < 6; round++)
@@ -36,7 +43,7 @@ public sealed class SolidUnpackerTests : IDisposable
 
             var expected = ByTheLibrary(archive);
             Assert.All(blocks.SelectMany(b => b.Files), f => Assert.Equal(f.Data, expected[f.Name]));
-            AssertSame(expected, Unpack(archive, blocks, threads));
+            AssertSame(expected, Unpack(archive, blocks, threads, maxGap: maxGap));
         }
     }
 
@@ -384,18 +391,18 @@ public sealed class SolidUnpackerTests : IDisposable
     }
 
     /// <summary>With every run on its own, however short; no thread count of the PC, no fallback.</summary>
-    private bool TryUnpack(byte[] archive, Block[] blocks, string target, int threads = 1, Func<string, bool>? wanted = null, CancellationTokenSource? stop = null)
+    private bool TryUnpack(byte[] archive, Block[] blocks, string target, int threads = 1, Func<string, bool>? wanted = null, CancellationTokenSource? stop = null, long maxGap = EveryRunAlone)
     {
         var files = blocks.SelectMany(b => b.Files).Select(f =>
             new PackedFile(f.Name, wanted?.Invoke(f.Name) != false ? Path.Combine(target, f.Name) : null, f.Size ?? f.Data.Length, f.Crc ?? Checksum(f.Data))).ToList();
         using var file = File.OpenHandle(Save(archive));
-        return SolidUnpacker.TryUnpack(file, SevenZipLayout.Read(file, 0, archive.Length, CancellationToken.None)!, files, stop?.Token ?? CancellationToken.None, threads, minRun: 1);
+        return SolidUnpacker.TryUnpack(file, SevenZipLayout.Read(file, 0, archive.Length, CancellationToken.None)!, files, stop?.Token ?? CancellationToken.None, threads, minRun: 1, maxGap);
     }
 
-    private Dictionary<string, byte[]> Unpack(byte[] archive, Block[] blocks, int threads, Func<string, bool>? wanted = null, CancellationTokenSource? stop = null)
+    private Dictionary<string, byte[]> Unpack(byte[] archive, Block[] blocks, int threads, Func<string, bool>? wanted = null, CancellationTokenSource? stop = null, long maxGap = EveryRunAlone)
     {
         string target = NewTarget();
-        Assert.True(TryUnpack(archive, blocks, target, threads, wanted, stop));
+        Assert.True(TryUnpack(archive, blocks, target, threads, wanted, stop, maxGap));
         return Written().ToDictionary(f => Path.GetRelativePath(target, f).Replace('\\', '/'), File.ReadAllBytes);
     }
 
