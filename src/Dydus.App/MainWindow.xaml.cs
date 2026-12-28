@@ -90,6 +90,15 @@ public sealed partial class MainWindow : Window
                 Navigation.SelectedItem = LogsItem;
             }
         };
+        AppConfig.Changed += (_, _) =>
+        {
+            // WHY: the settings are changed on other tabs too (a device is ignored), and it is this page that gives every change to the
+            // background check. Once it is made it hears of them itself.
+            if (_settings is null)
+            {
+                SettingsView.SyncBackgroundCopy();
+            }
+        };
         Activity.Changed += (_, _) =>
         {
             ShowRuns();
