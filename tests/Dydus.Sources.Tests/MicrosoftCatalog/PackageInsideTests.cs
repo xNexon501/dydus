@@ -94,7 +94,7 @@ public sealed class PackageInsideTests : IDisposable
     {
         // Disposing the source would dispose the shared fakes, so it is left to the test's end.
         var source = new MicrosoftUpdateCatalogSource(
-            new CatalogClient(_catalog, cache, TimeSpan.Zero), new SyncServiceClient(_service), cache, new DateOnly(2026, 12, 24), new PackageInside(_downloads));
+            new CatalogClient(() => _catalog, cache, TimeSpan.Zero), new SyncServiceClient(_service), cache, new DateOnly(2026, 12, 24), new PackageInside(_downloads));
         var found = (await source.FindAsync([device], _win11, leaveOut: null, searched: null, TestContext.Current.CancellationToken))[device];
         Assert.Null(found.Error);
         return DriverRanker.Check(device, _win11, found.Candidates).Best;
@@ -208,7 +208,7 @@ public sealed class PackageInsideTests : IDisposable
         Package("1168.31.603.2026", [Board]);
         using var stalled = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new StalledStream()) });
         var source = new MicrosoftUpdateCatalogSource(
-            new CatalogClient(_catalog, null, TimeSpan.Zero), new SyncServiceClient(_service), null, new DateOnly(2026, 12, 24), new PackageInside(stalled, timeout: TimeSpan.FromMilliseconds(50)));
+            new CatalogClient(() => _catalog, null, TimeSpan.Zero), new SyncServiceClient(_service), null, new DateOnly(2026, 12, 24), new PackageInside(stalled, timeout: TimeSpan.FromMilliseconds(50)));
 
         var found = (await source.FindAsync([Lan()], _win11, leaveOut: null, searched: null, TestContext.Current.CancellationToken)).Values.Single();
 
