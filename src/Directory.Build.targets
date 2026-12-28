@@ -11,4 +11,37 @@
       <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)" Condition="'%(Filename)' == 'msquic'" />
     </ItemGroup>
   </Target>
+
+  <!-- Libraries of .NET that nothing DYDUŚ ships refers to, neither directly nor through another library, and that none of
+       them names in a text .NET could load it by. They took 10 MB in the app's folder, and room in the command line and the
+       portable app again. installer/build.ps1 checks both for every release build (Assert-NothingMissing) and stops when a
+       library is needed after all: then delete its line here. -->
+  <ItemGroup>
+    <LeftOutLibrary Include="Microsoft.CSharp.dll" />
+    <LeftOutLibrary Include="Microsoft.VisualBasic.Core.dll" />
+    <LeftOutLibrary Include="System.ComponentModel.Annotations.dll" />
+    <LeftOutLibrary Include="System.Data.Common.dll" />
+    <LeftOutLibrary Include="System.Formats.Tar.dll" />
+    <LeftOutLibrary Include="System.IO.Pipes.dll" />
+    <LeftOutLibrary Include="System.Linq.Parallel.dll" />
+    <LeftOutLibrary Include="System.Linq.Queryable.dll" />
+    <LeftOutLibrary Include="System.Net.HttpListener.dll" />
+    <LeftOutLibrary Include="System.Net.WebClient.dll" />
+    <LeftOutLibrary Include="System.Net.WebSockets.dll" />
+    <LeftOutLibrary Include="System.Private.DataContractSerialization.dll" />
+    <LeftOutLibrary Include="System.Threading.Tasks.Dataflow.dll" />
+    <LeftOutLibrary Include="System.Transactions.Local.dll" />
+  </ItemGroup>
+
+  <Target Name="LeaveOutLibraries" AfterTargets="ResolveRuntimePackAssets">
+    <ItemGroup>
+      <RuntimePackAsset Remove="@(LeftOutLibrary)" MatchOnMetadata="Filename" />
+      <ReferenceCopyLocalPaths Remove="@(LeftOutLibrary)" MatchOnMetadata="Filename" />
+    </ItemGroup>
+  </Target>
+
+  <!-- For that check: the files a program is published from, before they go into one exe. -->
+  <Target Name="ListPublishedFiles" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(PublishedFilesList)' != ''">
+    <WriteLinesToFile File="$(PublishedFilesList)" Lines="@(ResolvedFileToPublish->'%(FullPath)')" Overwrite="true" />
+  </Target>
 </Project>

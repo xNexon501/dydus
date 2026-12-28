@@ -28,6 +28,8 @@
       <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.mui'
         and !$([System.String]::Copy('%(RelativePath)').StartsWith('en-us', System.StringComparison.OrdinalIgnoreCase))
         and !$([System.String]::Copy('%(RelativePath)').StartsWith('pl-PL', System.StringComparison.OrdinalIgnoreCase))" />
+      <!-- Descriptions of the Windows App SDK's types for compilers and C++ apps. C# has them compiled in. -->
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.winmd'" />
     </ItemGroup>
     <ItemGroup Condition="'$(PublishSingleFile)' == 'true'">
       <!-- Sources of the pages and the manifest: compiled into resources.pri and the exe. Only a single-file publish copies them. -->
