@@ -41,7 +41,7 @@ public sealed partial class MicrosoftUpdateCatalogSourceTests : IDisposable
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private MicrosoftUpdateCatalogSource Source(HttpMessageHandler? catalog = null, ResponseCache? cache = null, CatalogPace? pace = null) =>
-        new(new CatalogClient(catalog ?? _catalog, cache, TimeSpan.Zero, pace), new SyncServiceClient(_service), cache, today: new DateOnly(2026, 12, 24));
+        new(new CatalogClient(() => catalog ?? _catalog, cache, TimeSpan.Zero, pace), new SyncServiceClient(_service), cache, today: new DateOnly(2026, 12, 24));
 
     /// <summary>"PCI\X" for a search by date, "PCI\X|version" for one by version.</summary>
     private static string Query(Uri uri)
