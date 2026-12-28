@@ -12,11 +12,28 @@
             <ResourceDictionary Source="PanelExpanders.xaml" />
         </ResourceDictionary.MergedDictionaries>
 
+        <!-- What a row shows when it is unfolded. WHY a template of its own: it is made when the row unfolds for the first time, and
+             hardly any row ever is. -->
+        <DataTemplate x:Key="DriverDetailsTemplate" x:DataType="local:DriverRow">
+            <StackPanel Spacing="14">
+                <local:DetailsTable Details="{x:Bind Details}" />
+                <local:WrapRow>
+                    <Button x:Uid="Details_CopyAll" Click="OnCopyDetailsClick" AutomationProperties.HelpText="{x:Bind Name}" />
+                    <Button x:Uid="Details_WhatChanged" Visibility="{x:Bind ReleaseNotesVisibility}" Click="OnWhatChangedClick" AutomationProperties.HelpText="{x:Bind Name}" />
+                    <Button x:Uid="Row_CopyId" Visibility="{x:Bind CopyIdVisibility}" Click="OnCopyIdClick" AutomationProperties.HelpText="{x:Bind Name}" />
+                    <Button x:Uid="Row_IgnoreDevice" Visibility="{x:Bind IgnoreVisibility}" Click="OnIgnoreDeviceClick" AutomationProperties.HelpText="{x:Bind Name}" />
+                    <Button Content="{x:Bind IgnoreVersionText}" Visibility="{x:Bind IgnoreVersionVisibility}" Click="OnIgnoreVersionClick" AutomationProperties.HelpText="{x:Bind Name}" />
+                    <Button Content="{x:Bind WindowsUpdateText, Mode=OneWay}" Visibility="{x:Bind local:ScreenText.WhenAny(WindowsUpdateText), Mode=OneWay}" Click="OnWindowsUpdateClick"
+                            AutomationProperties.HelpText="{x:Bind Name}" ToolTipService.ToolTip="{x:Bind WindowsUpdateTip, Mode=OneWay}" />
+                </local:WrapRow>
+            </StackPanel>
+        </DataTemplate>
+
         <!-- A device or a graphics card. WHY fixed widths for the columns: versions and dates stand in line over all rows. WHY a scroll
              anchor: rows that come in later must not move the ones the user is looking at. -->
         <DataTemplate x:Key="DriverTemplate" x:DataType="local:DriverRow">
             <Border Style="{StaticResource PanelRow}" CanBeScrollAnchor="True">
-                <Expander Style="{StaticResource PanelExpander}" Expanding="{x:Bind local:DetailsTable.OnRowExpanding}" AutomationProperties.Name="{x:Bind Name}">
+                <Expander Style="{StaticResource PanelExpander}" Content="{x:Bind}" ContentTemplate="{StaticResource DriverDetailsTemplate}" AutomationProperties.Name="{x:Bind Name}">
                     <Expander.Header>
                         <Grid Padding="0,8" MinHeight="62">
                             <Grid.ColumnDefinitions>
@@ -67,18 +84,6 @@
                                     Click="OnStopIgnoringClick" AutomationProperties.HelpText="{x:Bind Name}" />
                         </Grid>
                     </Expander.Header>
-                    <StackPanel Spacing="14">
-                        <local:DetailsTable Details="{x:Bind Details}" />
-                        <local:WrapRow>
-                            <Button x:Uid="Details_CopyAll" Click="OnCopyDetailsClick" AutomationProperties.HelpText="{x:Bind Name}" />
-                            <Button x:Uid="Details_WhatChanged" Visibility="{x:Bind ReleaseNotesVisibility}" Click="OnWhatChangedClick" AutomationProperties.HelpText="{x:Bind Name}" />
-                            <Button x:Uid="Row_CopyId" Visibility="{x:Bind CopyIdVisibility}" Click="OnCopyIdClick" AutomationProperties.HelpText="{x:Bind Name}" />
-                            <Button x:Uid="Row_IgnoreDevice" Visibility="{x:Bind IgnoreVisibility}" Click="OnIgnoreDeviceClick" AutomationProperties.HelpText="{x:Bind Name}" />
-                            <Button Content="{x:Bind IgnoreVersionText}" Visibility="{x:Bind IgnoreVersionVisibility}" Click="OnIgnoreVersionClick" AutomationProperties.HelpText="{x:Bind Name}" />
-                            <Button Content="{x:Bind WindowsUpdateText, Mode=OneWay}" Visibility="{x:Bind local:ScreenText.WhenAny(WindowsUpdateText), Mode=OneWay}" Click="OnWindowsUpdateClick"
-                                    AutomationProperties.HelpText="{x:Bind Name}" ToolTipService.ToolTip="{x:Bind WindowsUpdateTip, Mode=OneWay}" />
-                        </local:WrapRow>
-                    </StackPanel>
                 </Expander>
             </Border>
         </DataTemplate>
