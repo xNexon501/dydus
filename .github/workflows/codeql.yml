@@ -51,6 +51,24 @@ jobs:
         with:
           global-json-file: global.json
 
+      # The runner's C: is several times slower to write to than the disk of the workspace, and the job unpacks 3 GB
+      # of CodeQL tools and NuGet packages. Both go to the workspace's disk. The CodeQL action has no setting for that,
+      # so its folder in the tool cache becomes a link; the versions the runner image brings stay visible in it.
+      - name: Put the CodeQL tools and the packages on the fast disk
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          "NUGET_PACKAGES=$env:RUNNER_TEMP\nuget" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          $cache = "$env:RUNNER_TOOL_CACHE\CodeQL"
+          $fast = (New-Item -ItemType Directory "$env:RUNNER_TEMP\codeql-tools").FullName
+          if (Test-Path $cache) {
+            Rename-Item $cache 'CodeQL-image'
+            foreach ($version in Get-ChildItem "$cache-image" -Directory) {
+              New-Item -ItemType Junction -Path "$fast\$($version.Name)" -Target $version.FullName | Out-Null
+            }
+          }
+          New-Item -ItemType Junction -Path $cache -Target $fast | Out-Null
+
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: csharp
@@ -58,8 +76,13 @@ jobs:
           queries: security-extended
 
       # UseSharedCompilation=false: CodeQL must see every compiler call, a shared compiler server would hide them.
+      # RunAnalyzers=false: the analyzers' warnings are ci.yml's job, CodeQL doesn't use them. Source generators still
+      # run, so CodeQL sees the same files.
+      # TieredPGO=0: compiler and extractor live too short to earn back what the runtime spends on profiling them.
       - name: Build
-        run: dotnet build Dydus.slnx --configuration Release -p:UseSharedCompilation=false
+        env:
+          DOTNET_TieredPGO: "0"
+        run: dotnet build Dydus.slnx --configuration Release -p:UseSharedCompilation=false -p:RunAnalyzers=false
 
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
