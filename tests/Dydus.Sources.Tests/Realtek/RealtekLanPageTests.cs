@@ -36,10 +36,13 @@ public sealed class RealtekLanPageTests
         Assert.Equal([99, 99], RealtekLanPage.Parse(page).Where(r => !r.PowerSaving).Select(r => r.Line));
     }
 
-    [Fact]
-    public void Parse_WithoutTheNoPowerSavingRows_StillGivesTheOthers()
+    [Theory]
+    [InlineData(" - Not Support Power Saving</td>", " - Something else</td>")]
+    [InlineData(".20</td>", ".20a</td>")]
+    [InlineData(" - Not Support Power Saving</td>", " - Not Support Power Saving</td><td>x</td>")]
+    public void Parse_OddOrMissingNoPowerSavingRows_StillGiveTheOthers(string from, string to)
     {
-        string page = Page.Replace(" - Not Support Power Saving</td>", " - Something else</td>", StringComparison.Ordinal);
+        string page = Page.Replace(from, to, StringComparison.Ordinal);
 
         Assert.Equal(["10.80.50", "11.031.50"], RealtekLanPage.Parse(page).Select(r => r.PackageVersion));
     }

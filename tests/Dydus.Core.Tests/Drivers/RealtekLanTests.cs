@@ -195,6 +195,17 @@ public sealed class RealtekLanTests
         Assert.Equal("1168.34.1125.2026", DriverRanker.Check(with, _windows11, both).Best?.Candidate.Id);
     }
 
+    /// <summary>Once the package is unpacked, the name of its INF counts like that of the installed driver.</summary>
+    [Fact]
+    public void Check_AnInfOfTheOtherBuild_WithAnOrdinaryVersion_IsRecognized()
+    {
+        var with = WithoutPowerSaving("1168.31.603.2026", "rt68cx21x64.inf");
+        var package = Offered("1168.34.1125.2026") with { InfName = "rt68cx21x64sta.inf" };
+
+        Assert.NotNull(DriverRanker.Check(WithoutPowerSaving(), _windows11, [package]).Best);
+        Assert.Equal(RejectReason.OtherBuild, Assert.Single(DriverRanker.Check(with, _windows11, [package]).Rejected).Reason);
+    }
+
     [Fact]
     public void Check_NoDriverOrTheOneFromWindows_OrARestore_TakesEitherBuild()
     {

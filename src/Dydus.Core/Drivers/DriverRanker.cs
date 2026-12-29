@@ -134,7 +134,7 @@ public static class DriverRanker
             }
 
             // WHY not for a restore: a backup holds the build the PC ran before.
-            if (!replaceGeneric && RealtekLan.IsOtherBuild(device, c.Version))
+            if (!replaceGeneric && RealtekLan.IsOtherBuild(device, c.Version, c.InfName))
             {
                 return (RejectReason.OtherBuild, null);
             }

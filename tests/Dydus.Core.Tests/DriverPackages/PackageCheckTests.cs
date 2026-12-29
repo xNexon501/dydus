@@ -56,6 +56,10 @@ public class PackageCheckTests
     private static PackageInf Read(string text, string path = "netwtw.inf") =>
         PackageInf.Read(path, DriverInf.FromFile(InfFile.Parse(text)), _win11);
 
+    [Fact]
+    public void AsCandidate_NamesTheInfWithoutItsFolder() =>
+        Assert.Equal("rt68cx21x64sta.inf", Read(Inf(), "WIN11\\64\\rt68cx21x64sta.inf").AsCandidate(CatalogOffer().Candidate, _win11)?.InfName);
+
     /// <summary>The offer the catalog made, ranked the normal way against the real device.</summary>
     private static DriverOffer CatalogOffer(string version = "24.80.0.1", string date = "2026-06-01")
     {

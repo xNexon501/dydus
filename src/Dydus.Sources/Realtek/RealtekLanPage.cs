@@ -70,8 +70,9 @@ public static partial class RealtekLanPage
     }
 
     /// <summary>
-    /// The NDIS and the NetAdapterCx package from the page's Windows table: each row exactly once (the ones without power saving
-    /// may be missing, few PCs need them), with a version of its family's shape and a date. Anything else is a layout change DYDUŚ doesn't guess around.
+    /// The NDIS and the NetAdapterCx package from the page's Windows table: each row exactly once, with a version of
+    /// its family's shape and a date. A row without power saving that is not like that is left out. WHY: few PCs need it, and the
+    /// others must not lose their note because of it. Anything else is a layout change DYDUŚ doesn't guess around.
     /// </summary>
     /// <exception cref="SourceException">The Windows table or a row is missing, appears twice, or a field is unexpected.</exception>
     public static IReadOnlyList<RealtekLanRelease> Parse(string html)
@@ -98,39 +99,46 @@ public static partial class RealtekLanPage
         var releases = new List<RealtekLanRelease>();
         foreach (var (description, family, powerSaving) in _rows)
         {
-            var found = rows.Where(cells => cells.Count > 0 && cells[0] == description).ToList();
-            if (found.Count == 0 && !powerSaving)
+            try
             {
-                continue;
+                releases.Add(ReadRow(rows, description, family, powerSaving));
             }
-
-            if (found.Count != 1)
+            catch (SourceException) when (!powerSaving)
             {
-                throw new SourceException($"Realtek's LAN driver page lists '{description}' {found.Count} times.");
+                // Left out, see above.
             }
-
-            // Cells after the download cell: description, version, date, size.
-            var cells = found[0];
-            if (cells.Count != 4)
-            {
-                throw new SourceException($"Realtek's LAN driver page has {cells.Count} text fields for '{description}', not 4.");
-            }
-
-            var match = (family == RealtekLanFamily.Ndis ? NdisVersion() : NetAdapterCxVersion()).Match(cells[1]);
-            if (!match.Success || !int.TryParse(match.Groups["line"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int line))
-            {
-                throw new SourceException($"Realtek's LAN driver page gives an unexpected version for '{description}': '{cells[1]}'.");
-            }
-
-            if (!DateOnly.TryParseExact(cells[2], "yyyy/MM/dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
-            {
-                throw new SourceException($"Realtek's LAN driver page gives an unexpected date for '{description}': '{cells[2]}'.");
-            }
-
-            releases.Add(new RealtekLanRelease(family, cells[1], line, date, powerSaving));
         }
 
         return releases;
+    }
+
+    private static RealtekLanRelease ReadRow(List<List<string>> rows, string description, RealtekLanFamily family, bool powerSaving)
+    {
+        var found = rows.Where(cells => cells.Count > 0 && cells[0] == description).ToList();
+        if (found.Count != 1)
+        {
+            throw new SourceException($"Realtek's LAN driver page lists '{description}' {found.Count} times.");
+        }
+
+        // Cells after the download cell: description, version, date, size.
+        var cells = found[0];
+        if (cells.Count != 4)
+        {
+            throw new SourceException($"Realtek's LAN driver page has {cells.Count} text fields for '{description}', not 4.");
+        }
+
+        var match = (family == RealtekLanFamily.Ndis ? NdisVersion() : NetAdapterCxVersion()).Match(cells[1]);
+        if (!match.Success || !int.TryParse(match.Groups["line"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int line))
+        {
+            throw new SourceException($"Realtek's LAN driver page gives an unexpected version for '{description}': '{cells[1]}'.");
+        }
+
+        if (!DateOnly.TryParseExact(cells[2], "yyyy/MM/dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+        {
+            throw new SourceException($"Realtek's LAN driver page gives an unexpected date for '{description}': '{cells[2]}'.");
+        }
+
+        return new RealtekLanRelease(family, cells[1], line, date, powerSaving);
     }
 
     // WHY timeouts on every pattern: the page comes from the network.

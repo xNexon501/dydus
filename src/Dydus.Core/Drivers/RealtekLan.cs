@@ -122,12 +122,12 @@ public static class RealtekLan
         ArgumentNullException.ThrowIfNull(device);
         return IsWired(device)
             && device.Driver is { } driver
-            && (driver.OriginalInf?.EndsWith(NoPowerSavingInf, StringComparison.OrdinalIgnoreCase) == true
-                || (DriverVersion.ParseOrNull(driver.Version) is { } version && IsWithoutPowerSaving(version)));
+            && IsWithoutPowerSaving(DriverVersion.ParseOrNull(driver.Version), driver.OriginalInf);
     }
 
-    private static bool IsWithoutPowerSaving(DriverVersion version) =>
-        InstalledLine(version.ToString()) is not null && version.Build == NoPowerSavingBuild;
+    private static bool IsWithoutPowerSaving(DriverVersion? version, string? inf) =>
+        inf?.EndsWith(NoPowerSavingInf, StringComparison.OrdinalIgnoreCase) == true
+        || (version is { Build: NoPowerSavingBuild } known && InstalledLine(known.ToString()) is not null);
 
     /// <summary>
     /// Whether a driver is the other one of Realtek's two builds than the adapter runs. WHY never offered, however new: who has the one
@@ -135,11 +135,12 @@ public static class RealtekLan
     /// one with it. Its version number is higher even within one release (1168.31.603.2026 against 1168.31.20.603), so it looked like
     /// an update and turned power saving on again. A driver that came with Windows is neither of the two.
     /// </summary>
-    public static bool IsOtherBuild(Device device, DriverVersion offered)
+    /// <param name="inf">The name of its INF, null while the package is not unpacked: then only the version tells.</param>
+    public static bool IsOtherBuild(Device device, DriverVersion offered, string? inf = null)
     {
         ArgumentNullException.ThrowIfNull(device);
         return IsWired(device) && HasMakersDriver(device) && InstalledLine(offered.ToString()) is not null
-            && LacksPowerSaving(device) != IsWithoutPowerSaving(offered);
+            && LacksPowerSaving(device) != IsWithoutPowerSaving(offered, inf);
     }
 
     private static bool HasMakersDriver(Device device) =>

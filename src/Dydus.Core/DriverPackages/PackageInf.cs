@@ -85,6 +85,7 @@ public sealed record PackageInf(
             Architectures = [platform.Architecture],
             MinOsBuild = platform.Build,
             HardwareIds = HardwareIds,
+            InfName = WindowsPath.FileName(RelativePath),
         };
     }
 

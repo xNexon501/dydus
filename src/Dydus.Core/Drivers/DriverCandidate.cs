@@ -52,6 +52,9 @@ public sealed record DriverCandidate
     /// </summary>
     public bool ExactIds { get; init; }
 
+    /// <summary>The name of the package's INF. Only known once the package is unpacked, null before.</summary>
+    public string? InfName { get; init; }
+
     /// <summary>Approximate download size in bytes, when known.</summary>
     public long? SizeBytes { get; init; }
 
