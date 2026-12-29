@@ -81,6 +81,26 @@ public sealed class VendorSignerTests
     }
 
     [Fact]
+    public void CatalogCabinet_FromBefore2019_IsMicrosoftsOwn_ButItsDriverIsNot()
+    {
+        // The cabinet of Intel's chipset driver 10.1.5.1 of 2018 (issue #20), 2026-12-29: root "Microsoft Root Certificate Authority" of 2001.
+        var cabinet = Signed(Chain("microsoftcab"));
+
+        Assert.Null(ExpectedSigner.MismatchAll(ExpectedSigner.CatalogCabinet, cabinet));
+        Assert.NotNull(ExpectedSigner.MicrosoftWhql.Mismatch(cabinet));
+    }
+
+    [Fact]
+    public void CatalogCabinet_OfAnybodyElse_IsRefused()
+    {
+        var chain = Chain("microsoftcab");
+
+        Assert.NotNull(ExpectedSigner.MismatchAll(ExpectedSigner.CatalogCabinet, Signed(chain) with { Root = RootTrust.MicrosoftsList }));
+        Assert.NotNull(ExpectedSigner.MismatchAll(ExpectedSigner.CatalogCabinet, Signed(Chain("intel"))));
+        Assert.NotNull(ExpectedSigner.MismatchAll(ExpectedSigner.CatalogCabinet, Signed(chain) with { Status = unchecked((int)0x80096010) }));
+    }
+
+    [Fact]
     public void EachVendorRefusesTheOthersInstaller()
     {
         Assert.NotNull(ExpectedSigner.Nvidia.Mismatch(Signed(Chain("amd"))));

@@ -49,6 +49,13 @@ public sealed record ExpectedSigner(string CommonName, string Organization, stri
     public static ExpectedSigner Microsoft { get; } = Company("Microsoft Corporation") with { Root = RootTrust.Microsoft };
 
     /// <summary>
+    /// Whoever may have signed a cabinet of the Microsoft Update Catalog. WHY two: until about 2018 Microsoft signed the cabinet with
+    /// its own name and only the driver's catalog inside with the one for drivers (17 packages of 2010 to 2025 looked at on
+    /// 2026-12-29, 7 of them so). Only for the cabinet, the wrapping: the driver in it needs <see cref="MicrosoftWhql"/> either way.
+    /// </summary>
+    public static IReadOnlyList<ExpectedSigner> CatalogCabinet { get; } = [MicrosoftWhql, Microsoft];
+
+    /// <summary>
     /// Dell's catalogs and its current Dell Update Packages. Seen on CatalogIndexPC.cab, the XPS 13 9340 catalog and two 2026 packages
     /// (downloads.dell.com, 2026-12-02), under DigiCert.
     /// </summary>

@@ -33,7 +33,7 @@ public sealed record VerifiedPackage(string InfPath, DriverOffer Offer, string P
 }
 
 /// <summary>
-/// The full check of a downloaded CAB before installing it: the CAB's signature and signer, safe extraction, the INF
+/// The full check of a CAB from the Microsoft Update Catalog before installing it: the CAB's signature and signer, safe extraction, the INF
 /// that fits the device (<see cref="PackageCheck"/>), the catalog's signature and signer, and catalog coverage of the
 /// INF and every file it lists. Any failure throws and nothing of the package is used.
 /// </summary>
@@ -46,6 +46,7 @@ public static class PackageVerifier
     internal const int MaxInfs = 1024;
 
     /// <param name="packageDirectory">A new, empty, admin-only folder to extract into.</param>
+    /// <param name="signer">Who must have signed the driver itself; for the cabinet see <see cref="ExpectedSigner.CatalogCabinet"/>.</param>
     /// <exception cref="PackageVerificationException">Any check failed.</exception>
     public static VerifiedPackage Verify(
         string cabinetPath,
@@ -61,7 +62,7 @@ public static class PackageVerifier
         ArgumentNullException.ThrowIfNull(platform);
         ArgumentNullException.ThrowIfNull(signer);
 
-        RequireSigner(SignatureVerifier.VerifyFile(cabinetPath, acceptRevocationOffline), signer, Path.GetFileName(cabinetPath));
+        RequireSigner(SignatureVerifier.VerifyFile(cabinetPath, acceptRevocationOffline), ExpectedSigner.CatalogCabinet, Path.GetFileName(cabinetPath));
         var files = CabinetExtractor.Extract(cabinetPath, packageDirectory);
 
         // Another INF in the package may be the one for this device; an unreadable one is only fatal if none fits.
@@ -200,14 +201,16 @@ public static class PackageVerifier
         }
     }
 
-    private static void RequireSigner(SignatureCheck check, ExpectedSigner signer, string what)
+    private static void RequireSigner(SignatureCheck check, ExpectedSigner signer, string what) => RequireSigner(check, [signer], what);
+
+    private static void RequireSigner(SignatureCheck check, IReadOnlyList<ExpectedSigner> signers, string what)
     {
         if (!check.IsTrusted)
         {
             throw new PackageVerificationException($"{what}: {check.Describe()}");
         }
 
-        if (signer.Mismatch(check) is { } mismatch)
+        if (ExpectedSigner.MismatchAll(signers, check) is { } mismatch)
         {
             throw new PackageVerificationException($"{what}: {mismatch}");
         }
