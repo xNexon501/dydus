@@ -90,6 +90,7 @@ public class SystemReportTests
     {
         Assert.Equal("32.0 GB", SystemReport.FormatGigabytes(32UL * 1024 * 1024 * 1024, CultureInfo.InvariantCulture));
         Assert.Equal("31,8 GB", SystemReport.FormatGigabytes(34_100_000_000, CultureInfo.GetCultureInfo("pl-PL")));
+        Assert.Equal("31,8 ГБ", SystemReport.FormatGigabytes(34_100_000_000, CultureInfo.GetCultureInfo("ru-RU"), "ru"));
     }
 
     [Fact]

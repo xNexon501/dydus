@@ -124,9 +124,9 @@ public sealed partial class AboutPage : Page
             : string.Join(" + ", report.Processors));
         Add("About_Memory", (report.InstalledMemoryBytes, report.UsableMemoryBytes) switch
         {
-            ({ } installed, { } usable) => Strings.Format("About_MemoryValue", SystemReport.FormatGigabytes(installed, culture), SystemReport.FormatGigabytes(usable, culture)),
-            ({ } installed, null) => SystemReport.FormatGigabytes(installed, culture),
-            (null, { } usable) => Strings.Format("About_MemoryUsable", SystemReport.FormatGigabytes(usable, culture)),
+            ({ } installed, { } usable) => Strings.Format("About_MemoryValue", SystemReport.FormatGigabytes(installed, culture, Strings.Language), SystemReport.FormatGigabytes(usable, culture, Strings.Language)),
+            ({ } installed, null) => SystemReport.FormatGigabytes(installed, culture, Strings.Language),
+            (null, { } usable) => Strings.Format("About_MemoryUsable", SystemReport.FormatGigabytes(usable, culture, Strings.Language)),
             _ => null,
         });
         Group("About_Graphics", report.Graphics.Select(g =>

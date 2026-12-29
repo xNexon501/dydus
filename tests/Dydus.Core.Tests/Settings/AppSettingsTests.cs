@@ -1,3 +1,4 @@
+using System.Globalization;
 using Dydus.Core.Drivers;
 using Dydus.Core.Gpu;
 using Dydus.Core.Hardware;
@@ -125,6 +126,34 @@ public class AppSettingsTests
         Assert.Null(settings.UpdatingTo);
         Assert.Null(settings.ClosedRelease);
     }
+
+    /// <summary>A language added later must not change what the files people already have mean.</summary>
+    [Theory]
+    [InlineData("\"Windows\"", UiLanguage.Windows)]
+    [InlineData("\"English\"", UiLanguage.English)]
+    [InlineData("\"Polish\"", UiLanguage.Polish)]
+    [InlineData("\"Russian\"", UiLanguage.Russian)]
+    [InlineData("0", UiLanguage.Windows)]
+    [InlineData("1", UiLanguage.English)]
+    [InlineData("2", UiLanguage.Polish)]
+    [InlineData("3", UiLanguage.Russian)]
+    public void Language_ByNameAndByNumber(string saved, UiLanguage expected)
+    {
+        var settings = AppSettings.Deserialize($$"""{"schemaVersion": 1, "language": {{saved}}, "selectStorageDrivers": false, "ignored": []}""");
+
+        Assert.Equal(expected, settings.Language);
+        Assert.Equal(expected, AppSettings.Deserialize(settings.Serialize()).Language);
+    }
+
+    [Theory]
+    [InlineData(UiLanguage.Windows, "pl-PL", UiLanguage.Polish)]
+    [InlineData(UiLanguage.Windows, "ru-RU", UiLanguage.Russian)]
+    [InlineData(UiLanguage.Windows, "en-US", UiLanguage.English)]
+    [InlineData(UiLanguage.Windows, "uk-UA", UiLanguage.English)]
+    [InlineData(UiLanguage.English, "ru-RU", UiLanguage.English)]
+    [InlineData(UiLanguage.Russian, "en-US", UiLanguage.Russian)]
+    public void Shown_WindowsLanguageDecidesOnlyForWindows(UiLanguage setting, string windows, UiLanguage expected) =>
+        Assert.Equal(expected, setting.Shown(CultureInfo.GetCultureInfo(windows)));
 
     [Fact]
     public void Load_MissingFile_GivesDefaults()

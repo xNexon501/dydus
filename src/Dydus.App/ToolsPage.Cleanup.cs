@@ -278,5 +278,5 @@ public sealed partial class ToolsPage
 
     private void ShowCleanupResult(Fault fault) => CleanupStatus.ShowResult(fault);
 
-    private static string Size(long bytes) => StoreCleanup.FormatSize(bytes, CultureInfo.CurrentCulture);
+    private static string Size(long bytes) => Strings.Size(bytes);
 }

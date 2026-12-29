@@ -557,7 +557,7 @@ public sealed partial class ToolsPage
         List<long?> sizes = [.. chosen.Select((r, i) => r.Card?.Offer!.DownloadUrl is { } url && chosen.Take(i).Any(o => o.Card?.Offer!.DownloadUrl == url) ? 0 : r.Bytes)];
         long known = sizes.Sum(s => s ?? 0);
         bool someUnknown = sizes.Contains(null);
-        string size = StoreCleanup.FormatSize(known, CultureInfo.CurrentCulture);
+        string size = Strings.Size(known);
         OfflineTotalText.Text = !any ? "" : Strings.Format(someUnknown ? "Offline_TotalAtLeast" : "Offline_Total", chosen.Count, size);
         OfflineDownloadButton.IsEnabled = !FolderBusy && chosen.Count > 0;
     }

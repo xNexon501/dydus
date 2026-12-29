@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -8,12 +9,32 @@ namespace Dydus.Core.Settings;
 
 public enum UiLanguage
 {
-    /// <summary>Polish when the Windows UI language is Polish, English otherwise.</summary>
+    /// <summary>The language Windows is in when DYDUŚ has it, English otherwise.</summary>
     Windows,
 
     English,
 
     Polish,
+
+    Russian,
+}
+
+public static class UiLanguages
+{
+    /// <summary>
+    /// The language to show for this setting: never <see cref="UiLanguage.Windows"/>, for that one
+    /// <paramref name="windowsLanguage"/> decides.
+    /// </summary>
+    public static UiLanguage Shown(this UiLanguage setting, CultureInfo windowsLanguage)
+    {
+        ArgumentNullException.ThrowIfNull(windowsLanguage);
+        return setting != UiLanguage.Windows ? setting : windowsLanguage.TwoLetterISOLanguageName switch
+        {
+            "pl" => UiLanguage.Polish,
+            "ru" => UiLanguage.Russian,
+            _ => UiLanguage.English,
+        };
+    }
 }
 
 /// <summary>An update the user does not want offered: every update for a device, or one offered version on it.</summary>

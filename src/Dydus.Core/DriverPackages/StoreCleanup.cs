@@ -192,12 +192,19 @@ public static partial class StoreCleanup
     }
 
     /// <summary>Bytes as "840 KB", "12.5 MB" or "1.2 GB" (1024-based, like File Explorer).</summary>
-    public static string FormatSize(long bytes, IFormatProvider culture) => bytes switch
+    /// <param name="bytes">The size.</param>
+    /// <param name="culture">Writes the number.</param>
+    /// <param name="language">Two-letter code of the language the unit is written in.</param>
+    public static string FormatSize(long bytes, IFormatProvider culture, string language = "en")
     {
-        < 1024 * 1024 => string.Format(culture, "{0:0} KB", Math.Ceiling(bytes / 1024.0)),
-        < 1024L * 1024 * 1024 => string.Format(culture, "{0:0.0} MB", bytes / (1024.0 * 1024.0)),
-        _ => string.Format(culture, "{0:0.0} GB", bytes / (1024.0 * 1024.0 * 1024.0)),
-    };
+        var units = SizeUnits.In(language);
+        return bytes switch
+        {
+            < 1024 * 1024 => string.Format(culture, "{0:0} {1}", Math.Ceiling(bytes / 1024.0), units.Kilobytes),
+            < 1024L * 1024 * 1024 => string.Format(culture, "{0:0.0} {1}", bytes / (1024.0 * 1024.0), units.Megabytes),
+            _ => string.Format(culture, "{0:0.0} {1}", bytes / (1024.0 * 1024.0 * 1024.0), units.Gigabytes),
+        };
+    }
 
     /// <summary>
     /// Whether the package may be a candidate at all. Never: a package of a kept class (see <see cref="_keptClasses"/>

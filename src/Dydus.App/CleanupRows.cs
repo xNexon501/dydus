@@ -33,7 +33,7 @@ public sealed class CleanupRow
             inf.DriverDate?.ToString("d", CultureInfo.CurrentCulture),
             package.PublishedName,
         }.Where(s => !string.IsNullOrWhiteSpace(s)));
-        Size = package.Size is { } bytes ? StoreCleanup.FormatSize(bytes, CultureInfo.CurrentCulture) : Strings.Get("Cleanup_SizeUnknown");
+        Size = package.Size is { } bytes ? Strings.Size(bytes) : Strings.Get("Cleanup_SizeUnknown");
     }
 
     public CleanupCandidate Candidate { get; }

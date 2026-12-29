@@ -73,7 +73,7 @@ public abstract partial class FolderRow : INotifyPropertyChanged
     protected static string Join(params string?[] parts) => string.Join("  |  ", parts.Where(s => !string.IsNullOrWhiteSpace(s)));
 
     protected static string SizeText(long? bytes) =>
-        bytes is { } known ? StoreCleanup.FormatSize(known, CultureInfo.CurrentCulture) : Strings.Get("Cleanup_SizeUnknown");
+        bytes is { } known ? Strings.Size(known) : Strings.Get("Cleanup_SizeUnknown");
 
     private void OnPropertyChanged([CallerMemberName] string? name = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));

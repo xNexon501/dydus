@@ -153,8 +153,11 @@ public sealed record SystemReport
         DateOnly.TryParseExact(text, "MM/dd/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
 
     /// <summary>Gigabytes with one decimal, counted in 1024³ bytes like Windows Settings ("32.0 GB").</summary>
-    public static string FormatGigabytes(ulong bytes, IFormatProvider culture) =>
-        string.Format(culture, "{0:0.0} GB", bytes / (1024.0 * 1024.0 * 1024.0));
+    /// <param name="bytes">The size.</param>
+    /// <param name="culture">Writes the number.</param>
+    /// <param name="language">Two-letter code of the language the unit is written in.</param>
+    public static string FormatGigabytes(ulong bytes, IFormatProvider culture, string language = "en") =>
+        string.Format(culture, "{0:0.0} {1}", bytes / (1024.0 * 1024.0 * 1024.0), SizeUnits.In(language).Gigabytes);
 
     /// <summary>The report as plain English text, for a bug report.</summary>
     public string ToText()

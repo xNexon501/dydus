@@ -129,7 +129,7 @@ public sealed partial class DriversPage
             var (count, bytes) = await Task.Run(EngineCalls.Current.FindOldPackages);
             if (count > 0)
             {
-                RestartedOldText.Text = Strings.Format("Restarted_Old", count, StoreCleanup.FormatSize(bytes, CultureInfo.CurrentCulture));
+                RestartedOldText.Text = Strings.Format("Restarted_Old", count, Strings.Size(bytes));
                 RestartedOld.Opacity = 1;
                 RestartedCleanButton.IsEnabled = true;
             }

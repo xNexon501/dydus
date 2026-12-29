@@ -518,6 +518,15 @@ public class StoreCleanupTests
         Assert.Equal(expected, StoreCleanup.FormatSize(bytes, System.Globalization.CultureInfo.InvariantCulture));
     }
 
+    [Theory]
+    [InlineData(1L, "1 КБ")]
+    [InlineData(13107200L, "12,5 МБ")]
+    [InlineData(1288490189L, "1,2 ГБ")]
+    public void FormatSize_InRussian(long bytes, string expected)
+    {
+        Assert.Equal(expected, StoreCleanup.FormatSize(bytes, System.Globalization.CultureInfo.GetCultureInfo("ru-RU"), "ru"));
+    }
+
     [Fact]
     public void SameAs_ComparesNameVersionDateAndReason()
     {
