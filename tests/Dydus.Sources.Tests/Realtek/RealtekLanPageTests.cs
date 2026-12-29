@@ -12,7 +12,7 @@ public sealed class RealtekLanPageTests
     private static string Page => Fixtures.Oem("realtek", "lan-pcie.html");
 
     [Fact]
-    public void Parse_RecordedPage_GivesBothFamilies()
+    public void Parse_RecordedPage_GivesBothFamilies_WithAndWithoutPowerSaving()
     {
         var releases = RealtekLanPage.Parse(Page);
 
@@ -20,18 +20,37 @@ public sealed class RealtekLanPageTests
             [
                 new RealtekLanRelease(RealtekLanFamily.Ndis, "10.80.50", 80, new DateOnly(2026, 10, 5)),
                 new RealtekLanRelease(RealtekLanFamily.NetAdapterCx, "11.031.50", 31, new DateOnly(2026, 10, 5)),
+                new RealtekLanRelease(RealtekLanFamily.Ndis, "10.80.20", 80, new DateOnly(2026, 10, 5), PowerSaving: false),
+                new RealtekLanRelease(RealtekLanFamily.NetAdapterCx, "11.031.20", 31, new DateOnly(2026, 10, 5), PowerSaving: false),
             ],
             releases);
     }
 
     [Fact]
-    public void Parse_NoPowerSavingRowsAreNotRead()
+    public void Parse_NoPowerSavingRows_AreKeptApart()
     {
-        // The "Not Support Power Saving" rows come first; changing them must not change the result.
         string page = Page.Replace("<td>10.80.20</td>", "<td>10.99.20</td>", StringComparison.Ordinal)
             .Replace("<td>11.031.20</td>", "<td>11.099.20</td>", StringComparison.Ordinal);
 
-        Assert.Equal([80, 31], RealtekLanPage.Parse(page).Select(r => r.Line));
+        Assert.Equal([80, 31], RealtekLanPage.Parse(page).Where(r => r.PowerSaving).Select(r => r.Line));
+        Assert.Equal([99, 99], RealtekLanPage.Parse(page).Where(r => !r.PowerSaving).Select(r => r.Line));
+    }
+
+    [Fact]
+    public void Parse_WithoutTheNoPowerSavingRows_StillGivesTheOthers()
+    {
+        string page = Page.Replace(" - Not Support Power Saving</td>", " - Something else</td>", StringComparison.Ordinal);
+
+        Assert.Equal(["10.80.50", "11.031.50"], RealtekLanPage.Parse(page).Select(r => r.PackageVersion));
+    }
+
+    [Fact]
+    public void RowName_IsTheRowsTextOnThePage()
+    {
+        foreach (var release in RealtekLanPage.Parse(Page))
+        {
+            Assert.Contains($"<td>{RealtekLanPage.RowName(release)}</td>", Page, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -82,7 +101,7 @@ public sealed class RealtekLanPageTests
 
         var releases = await RealtekLanPage.FetchAsync(handler, cache: null, log: null, TestContext.Current.CancellationToken);
 
-        Assert.Equal(2, releases.Count);
+        Assert.Equal(4, releases.Count);
         Assert.Equal([RealtekLanPage.PageUri], handler.Requests);
     }
 

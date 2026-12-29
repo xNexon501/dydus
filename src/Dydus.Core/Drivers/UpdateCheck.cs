@@ -32,6 +32,9 @@ public enum RejectReason
 
     /// <summary>Matches a less specific ID than the installed driver (would replace an OEM/specific driver with a generic one).</summary>
     LessSpecificMatch,
+
+    /// <summary>The maker's other build of the driver, with other features (<see cref="RealtekLan.IsOtherBuild"/>).</summary>
+    OtherBuild,
 }
 
 /// <summary>A candidate that passed every rule.</summary>

@@ -7,7 +7,7 @@ using Dydus.Sources.Gpu;
 namespace Dydus.Sources.Realtek;
 
 /// <summary>
-/// Realtek's download page for its PCIe Ethernet controllers, read for the two Windows 10/11 driver packages it lists.
+/// Realtek's download page for its PCIe Ethernet controllers, read for the Windows 10/11 driver packages it lists.
 /// Read only for a note: every download on realtek.com goes through a captcha page, so DYDUŚ never fetches a file
 /// from there and only tells the user a newer driver exists.
 /// </summary>
@@ -23,16 +23,22 @@ public static partial class RealtekLanPage
     /// <summary>WHY 2 MiB: the page was 134 KB on 2026-12-09.</summary>
     public const int MaxPageBytes = 2 << 20;
 
-    /// <summary>The rows read, by their exact description. WHY exact: the same table also lists "Not Support Power
-    /// Saving" builds, DASH and diagnostic tools, and server builds, which are not the driver a PC normally runs.</summary>
-    private static readonly (string Description, RealtekLanFamily Family)[] _rows =
+    /// <summary>The rows read, by their exact description. WHY exact: the same table also lists DASH and
+    /// diagnostic tools and server builds, which are not the driver a PC normally runs.</summary>
+    private static readonly (string Description, RealtekLanFamily Family, bool PowerSaving)[] _rows =
     [
-        ("Win10/Win11 Auto Installation Program (NDIS)", RealtekLanFamily.Ndis),
-        ("Win11 Auto Installation Program (NetAdapterCx)", RealtekLanFamily.NetAdapterCx),
+        ("Win10/Win11 Auto Installation Program (NDIS)", RealtekLanFamily.Ndis, true),
+        ("Win11 Auto Installation Program (NetAdapterCx)", RealtekLanFamily.NetAdapterCx, true),
+        ("Win10/Win11 Auto Installation Program (NDIS) - Not Support Power Saving", RealtekLanFamily.Ndis, false),
+        ("Win11 Auto Installation Program (NetAdapterCx) - Not Support Power Saving", RealtekLanFamily.NetAdapterCx, false),
     ];
 
     /// <summary>The row's description on the page, so the user can find it there.</summary>
-    public static string RowName(RealtekLanFamily family) => _rows.Single(r => r.Family == family).Description;
+    public static string RowName(RealtekLanRelease release)
+    {
+        ArgumentNullException.ThrowIfNull(release);
+        return _rows.Single(r => r.Family == release.Family && r.PowerSaving == release.PowerSaving).Description;
+    }
 
     /// <exception cref="SourceException">The page could not be fetched or no longer has the expected layout.</exception>
     public static Task<IReadOnlyList<RealtekLanRelease>> FetchAsync(Action<string>? log, CancellationToken ct) =>
@@ -64,8 +70,8 @@ public static partial class RealtekLanPage
     }
 
     /// <summary>
-    /// The NDIS and the NetAdapterCx package from the page's Windows table: each row exactly once, with a version of
-    /// its family's shape and a date. Anything else is a layout change DYDUŚ doesn't guess around.
+    /// The NDIS and the NetAdapterCx package from the page's Windows table: each row exactly once (the ones without power saving
+    /// may be missing, few PCs need them), with a version of its family's shape and a date. Anything else is a layout change DYDUŚ doesn't guess around.
     /// </summary>
     /// <exception cref="SourceException">The Windows table or a row is missing, appears twice, or a field is unexpected.</exception>
     public static IReadOnlyList<RealtekLanRelease> Parse(string html)
@@ -90,9 +96,14 @@ public static partial class RealtekLanPage
             .ToList();
 
         var releases = new List<RealtekLanRelease>();
-        foreach (var (description, family) in _rows)
+        foreach (var (description, family, powerSaving) in _rows)
         {
             var found = rows.Where(cells => cells.Count > 0 && cells[0] == description).ToList();
+            if (found.Count == 0 && !powerSaving)
+            {
+                continue;
+            }
+
             if (found.Count != 1)
             {
                 throw new SourceException($"Realtek's LAN driver page lists '{description}' {found.Count} times.");
@@ -116,7 +127,7 @@ public static partial class RealtekLanPage
                 throw new SourceException($"Realtek's LAN driver page gives an unexpected date for '{description}': '{cells[2]}'.");
             }
 
-            releases.Add(new RealtekLanRelease(family, cells[1], line, date));
+            releases.Add(new RealtekLanRelease(family, cells[1], line, date, powerSaving));
         }
 
         return releases;

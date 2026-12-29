@@ -19,7 +19,8 @@ public enum RealtekLanFamily
 /// <summary>A driver package Realtek lists on its download page.</summary>
 /// <param name="PackageVersion">As the page shows it, e.g. <c>10.80.50</c>.</param>
 /// <param name="Line">The number that tells releases of one family apart (80 in <c>10.80.50</c>, 31 in <c>11.031.50</c>).</param>
-public sealed record RealtekLanRelease(RealtekLanFamily Family, string PackageVersion, int Line, DateOnly Date);
+/// <param name="PowerSaving">False for the "Not Support Power Saving" build of the release (<c>10.80.20</c>, <c>11.031.20</c>).</param>
+public sealed record RealtekLanRelease(RealtekLanFamily Family, string PackageVersion, int Line, DateOnly Date, bool PowerSaving = true);
 
 /// <summary>A Realtek LAN device whose installed driver is older than the package Realtek lists for its family.</summary>
 public sealed record RealtekLanNote(Device Device, string InstalledVersion, RealtekLanRelease Release);
@@ -35,6 +36,12 @@ public static class RealtekLan
 
     /// <summary>A driver this old, with nothing newer in its own line, may be replaced by the other line's.</summary>
     private const int OldYears = 2;
+
+    /// <summary>The third number of a build without power saving: package 11.031.20 holds driver 1168.31.20.603.</summary>
+    private const int NoPowerSavingBuild = 20;
+
+    /// <summary>What the INF names of the builds without power saving end with (<c>rt68cx21x64sta.inf</c>).</summary>
+    private const string NoPowerSavingInf = "sta.inf";
 
     /// <summary>In every hardware ID list of a wired PCI adapter: class 02 (network), subclass 00 (Ethernet). Wi-Fi has 80.</summary>
     private const string EthernetClass = "&CC_0200";
@@ -91,7 +98,7 @@ public static class RealtekLan
             return [];
         }
 
-        var newer = listed.Where(v => v > installed).ToList();
+        var newer = listed.Where(v => v > installed && !IsOtherBuild(device, v)).ToList();
         var own = newer.Where(v => v.Major == installed.Major).ToList();
         return Best(own.Count > 0 && HasMakersDriver(device) ? own : MayChangeLine(device, today) ? newer : []);
 
@@ -103,6 +110,36 @@ public static class RealtekLan
     {
         ArgumentNullException.ThrowIfNull(device);
         return !HasMakersDriver(device) || device.Driver!.Date is not { } date || date < today.AddYears(-OldYears);
+    }
+
+    /// <summary>
+    /// Whether the adapter runs one of Realtek's builds without power saving. Realtek publishes every release twice, with and without
+    /// it; the same chip, the same date, another INF. WHY the version too: a saved list of an older DYDUŚ has no INF name. The third
+    /// number is otherwise 50 or a month and day (<c>1168.31.603.2026</c>), so 20 can't be anything else.
+    /// </summary>
+    public static bool LacksPowerSaving(Device device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        return IsWired(device)
+            && device.Driver is { } driver
+            && (driver.OriginalInf?.EndsWith(NoPowerSavingInf, StringComparison.OrdinalIgnoreCase) == true
+                || (DriverVersion.ParseOrNull(driver.Version) is { } version && IsWithoutPowerSaving(version)));
+    }
+
+    private static bool IsWithoutPowerSaving(DriverVersion version) =>
+        InstalledLine(version.ToString()) is not null && version.Build == NoPowerSavingBuild;
+
+    /// <summary>
+    /// Whether a driver is the other one of Realtek's two builds than the adapter runs. WHY never offered, however new: who has the one
+    /// without power saving chose it on Realtek's site, mostly against lost connections, and the Microsoft Update Catalog only has the
+    /// one with it. Its version number is higher even within one release (1168.31.603.2026 against 1168.31.20.603), so it looked like
+    /// an update and turned power saving on again. A driver that came with Windows is neither of the two.
+    /// </summary>
+    public static bool IsOtherBuild(Device device, DriverVersion offered)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        return IsWired(device) && HasMakersDriver(device) && InstalledLine(offered.ToString()) is not null
+            && LacksPowerSaving(device) != IsWithoutPowerSaving(offered);
     }
 
     private static bool HasMakersDriver(Device device) =>
@@ -132,7 +169,7 @@ public static class RealtekLan
 
     /// <summary>
     /// A note for every Realtek LAN device whose installed driver belongs to a family the page lists, on an older
-    /// release line. Devices without a driver, with a driver of another shape, or already on the listed line get none.
+    /// release line of the same build (with or without power saving). Devices without a driver, with a driver of another shape, or already on the listed line get none.
     /// </summary>
     public static IReadOnlyList<RealtekLanNote> Compare(IEnumerable<Device> devices, IReadOnlyList<RealtekLanRelease> releases)
     {
@@ -147,7 +184,7 @@ public static class RealtekLan
                 continue;
             }
 
-            var release = releases.Where(r => r.Family == installed.Family).MaxBy(r => r.Line);
+            var release = releases.Where(r => r.Family == installed.Family && r.PowerSaving != LacksPowerSaving(device)).MaxBy(r => r.Line);
             if (release is not null && release.Line > installed.Line)
             {
                 notes.Add(new RealtekLanNote(device, version!, release));
@@ -162,6 +199,6 @@ public static class RealtekLan
     {
         ArgumentNullException.ThrowIfNull(release);
         string family = release.Family == RealtekLanFamily.Ndis ? "NDIS" : "NetAdapterCx";
-        return $"{family} {release.PackageVersion} ({release.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)})";
+        return $"{family}{(release.PowerSaving ? "" : " without power saving")} {release.PackageVersion} ({release.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)})";
     }
 }

@@ -74,6 +74,7 @@ public static partial class InstallReasons
         // WHY the reject reason in brackets first: the sentence before it is the same for every one of them.
         ($"({nameof(RejectReason.LessSpecificMatch)})", InstallReason.LessSpecific),
         ($"({nameof(RejectReason.NoIdMatch)})", InstallReason.NotForDevice),
+        ($"({nameof(RejectReason.OtherBuild)})", InstallReason.NotForDevice),
         ($"({nameof(RejectReason.WrongArchitecture)})", InstallReason.NotForDevice),
         ($"({nameof(RejectReason.UnsupportedOs)})", InstallReason.NotForDevice),
         (PackageCheck.LeavesDeviceOut, InstallReason.NotForDevice),

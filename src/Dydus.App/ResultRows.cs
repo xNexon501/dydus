@@ -393,7 +393,7 @@ public sealed partial class DriverRow : ResultRow, INotifyPropertyChanged
                 ("Details_Device", device.InstanceId),
                 ("Details_Class", device.ClassDescription ?? device.ClassName),
                 ("Details_MatchedId", matched),
-                ("Details_Inf", driver?.InfPath),
+                ("Details_Inf", InfOf(driver)),
                 ("Details_Package", candidate?.Title),
                 ("Details_Update", candidate?.Id),
                 ("Row_CheckError", error)),
@@ -414,11 +414,15 @@ public sealed partial class DriverRow : ResultRow, INotifyPropertyChanged
         var facts = Facts(
             ("Details_Device", check.Gpu.Device.InstanceId),
             ("Details_WindowsVersion", driver?.Version),
-            ("Details_Inf", driver?.InfPath),
+            ("Details_Inf", InfOf(driver)),
             ("Details_Package", offer.Name));
         string copy = string.Join('\n', rows.Select(r => $"{r.Label}: {Join(" -> ", r.Old, r.New)}").Concat(facts.Select(f => $"{f.Label}: {f.Value}")).Prepend(check.Gpu.Device.DisplayName));
         return new DriverDetails(Strings.Get("Details_Now"), Strings.Get("Details_New"), rows, facts, parts ?? "", copy);
     }
+
+    /// <summary><c>oem74.inf (rt68cx21x64sta.inf)</c>: the number is Windows', the name is the maker's.</summary>
+    private static string? InfOf(InstalledDriver? driver) =>
+        driver?.OriginalInf is { } original ? $"{driver.InfPath} ({original})" : driver?.InfPath;
 
     private static List<DetailFact> Facts(params (string Key, string? Value)[] facts) =>
         [.. facts.Where(f => !string.IsNullOrEmpty(f.Value)).Select(f => new DetailFact(Strings.Get(f.Key), f.Value!))];
@@ -435,7 +439,7 @@ public sealed partial class DriverRow : ResultRow, INotifyPropertyChanged
         lines.Add($"{Strings.Get("Details_Class")}: {device.ClassDescription ?? device.ClassName ?? "?"}");
         if (device.Driver is { } d)
         {
-            lines.Add($"{Strings.Get("Details_Installed")}: {Join(", ", d.Version, DeviceText.Date(d.Date), d.Provider, d.InfPath, d.MatchingDeviceId)}");
+            lines.Add($"{Strings.Get("Details_Installed")}: {Join(", ", d.Version, DeviceText.Date(d.Date), d.Provider, InfOf(d), d.MatchingDeviceId)}");
         }
 
         if (offer is not null)

@@ -357,7 +357,7 @@ internal static class CheckCommand
         {
             // WHY only a note: every download on realtek.com goes through a captcha, so DYDUŚ can't fetch it.
             Console.WriteLine($"Note: Realtek has a newer driver for {realtek.Device.DisplayName}: {realtek.Release.PackageVersion} ({Date(realtek.Release.Date)}), installed {realtek.InstalledVersion}. "
-                + $"Realtek's site asks for a captcha, so get it yourself: {RealtekLanPage.PageUri.AbsoluteUri}, Windows, \"{RealtekLanPage.RowName(realtek.Release.Family)}\".");
+                + $"Realtek's site asks for a captcha, so get it yourself: {RealtekLanPage.PageUri.AbsoluteUri}, Windows, \"{RealtekLanPage.RowName(realtek.Release)}\".");
         }
 
         if (gpus.Count > 0)
@@ -403,7 +403,7 @@ internal static class CheckCommand
             ManualOnly = r.Check?.ManualOnly == true ? true : null,
             Ignored = r.Check is { } ic && settings.IgnoreRuleFor(ic) is not null ? true : null,
             Installed = r.Device.Driver is { } d
-                ? new InstalledReport(d.Version, Date(d.Date), d.Provider, d.InfPath, d.MatchingDeviceId)
+                ? new InstalledReport(d.Version, Date(d.Date), d.Provider, d.InfPath, d.OriginalInf, d.MatchingDeviceId)
                 : null,
             Offer = r.Check?.Best is { } o ? ToCandidateReport(o.Candidate, o.MatchedId, null) : null,
             Rejected = r.Check is { Rejected.Count: > 0 } c
@@ -470,7 +470,7 @@ internal sealed record DeviceReport
     public IReadOnlyList<CandidateReport>? Rejected { get; init; }
 }
 
-internal sealed record InstalledReport(string? Version, string Date, string? Provider, string? InfPath, string? MatchingDeviceId);
+internal sealed record InstalledReport(string? Version, string Date, string? Provider, string? InfPath, string? OriginalInf, string? MatchingDeviceId);
 
 internal sealed record CandidateReport(
     string Source,

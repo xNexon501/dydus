@@ -133,6 +133,12 @@ public static class DriverRanker
                 return (RejectReason.NotNewerVersion, null);
             }
 
+            // WHY not for a restore: a backup holds the build the PC ran before.
+            if (!replaceGeneric && RealtekLan.IsOtherBuild(device, c.Version))
+            {
+                return (RejectReason.OtherBuild, null);
+            }
+
             if (installedIndex is { } current && index > current)
             {
                 return (RejectReason.LessSpecificMatch, null);

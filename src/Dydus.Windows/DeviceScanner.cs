@@ -54,6 +54,7 @@ public static class DeviceScanner
         }
 
         var classes = new Dictionary<Guid, ClassInfo>();
+        var infs = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         var devices = new List<Device>();
         for (uint index = 0; ; index++)
         {
@@ -69,7 +70,7 @@ public static class DeviceScanner
                 throw new Win32Exception((int)error, "SetupDiEnumDeviceInfo failed.");
             }
 
-            devices.Add(ReadDevice(set, data, classes));
+            devices.Add(ReadDevice(set, data, classes, infs));
         }
 
         return devices;
@@ -114,10 +115,10 @@ public static class DeviceScanner
                 : throw new Win32Exception((int)error, "SetupDiOpenDeviceInfo failed.");
         }
 
-        return ReadDevice(set, data, []);
+        return ReadDevice(set, data, [], []);
     }
 
-    private static Device ReadDevice(SafeHandle set, SP_DEVINFO_DATA data, Dictionary<Guid, ClassInfo> classes)
+    private static Device ReadDevice(SafeHandle set, SP_DEVINFO_DATA data, Dictionary<Guid, ClassInfo> classes, Dictionary<string, string?> infs)
     {
         bool driverUnread = false;
         byte[]? AboutDriver(DEVPROPKEY key, DEVPROPTYPE type)
@@ -159,7 +160,7 @@ public static class DeviceScanner
             ProblemCode = problemCode,
             IsHidden = hiddenByStatus || classInfo?.NoDisplayClass == true,
             LastConnected = ReadLastConnected(set, data),
-            Driver = ReadDriver(AboutDriver),
+            Driver = ReadDriver(AboutDriver, infs),
 
             // WHY: the only record of which extension INFs Windows applied (Windows 11; in the SDK's devpkey.h, no
             // Microsoft Learn page). pnputil /enum-devices /properties shows it as "Extension Driver Names".
@@ -186,9 +187,10 @@ public static class DeviceScanner
         return arrived is null || removed > arrived ? removed : arrived;
     }
 
-    private static InstalledDriver? ReadDriver(Func<DEVPROPKEY, DEVPROPTYPE, byte[]?> read)
+    private static InstalledDriver? ReadDriver(Func<DEVPROPKEY, DEVPROPTYPE, byte[]?> read, Dictionary<string, string?> infs)
     {
         string? text(DEVPROPKEY key) => read(key, DEVPROPTYPE.DEVPROP_TYPE_STRING) is { } raw ? PropertyDecoder.DecodeString(raw) : null;
+        string? inf = text(PInvoke.DEVPKEY_Device_DriverInfPath);
         var driver = new InstalledDriver
         {
             Version = text(PInvoke.DEVPKEY_Device_DriverVersion),
@@ -196,7 +198,8 @@ public static class DeviceScanner
                 ? PropertyDecoder.DecodeFileTimeDate(date)
                 : null,
             Provider = text(PInvoke.DEVPKEY_Device_DriverProvider),
-            InfPath = text(PInvoke.DEVPKEY_Device_DriverInfPath),
+            InfPath = inf,
+            OriginalInf = inf is null ? null : OriginalInf(inf, infs),
             InfSection = text(PInvoke.DEVPKEY_Device_DriverInfSection),
             MatchingDeviceId = text(PInvoke.DEVPKEY_Device_MatchingDeviceId),
             Rank = read(PInvoke.DEVPKEY_Device_DriverRank, DEVPROPTYPE.DEVPROP_TYPE_UINT32) is { } rank
@@ -206,6 +209,35 @@ public static class DeviceScanner
 
         // No INF and no version means no driver is installed (e.g. Code 28 devices).
         return driver.InfPath is null && driver.Version is null ? null : driver;
+    }
+
+    /// <summary>
+    /// The name an INF had before Windows renamed it to <c>oemNN.inf</c>: Windows keeps it in the driver store. Null for one that came
+    /// with Windows (its name never changed) and when Windows can't tell.
+    /// </summary>
+    /// <param name="known">WHY: many devices share an INF, and each question takes half a millisecond (28 INFs, 14 ms on 2026-12-29).</param>
+    private static string? OriginalInf(string inf, Dictionary<string, string?> known)
+    {
+        if (!inf.StartsWith("oem", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        if (!known.TryGetValue(inf, out string? original))
+        {
+            try
+            {
+                original = Path.GetFileName(DriverBackup.DriverStoreInf(inf));
+            }
+            catch (Win32Exception)
+            {
+                // Only a detail: the scan goes on without it.
+            }
+
+            known[inf] = original;
+        }
+
+        return original;
     }
 
     private static string ReadInstanceId(SafeHandle set, SP_DEVINFO_DATA data)

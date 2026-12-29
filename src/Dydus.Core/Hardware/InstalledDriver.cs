@@ -14,6 +14,12 @@ public sealed record InstalledDriver
     /// <summary>INF name in the driver store, e.g. <c>oem42.inf</c>.</summary>
     public string? InfPath { get; init; }
 
+    /// <summary>
+    /// The name the INF had before Windows renamed it, e.g. <c>rt68cx21x64.inf</c>, or null when it is not known (also in lists
+    /// saved by versions before 0.10.1). Tells builds of one release apart that differ in nothing else a scan can see.
+    /// </summary>
+    public string? OriginalInf { get; init; }
+
     public string? InfSection { get; init; }
 
     /// <summary>The hardware or compatible ID the installed driver matched on.</summary>

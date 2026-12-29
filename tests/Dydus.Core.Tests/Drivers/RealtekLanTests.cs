@@ -1,5 +1,6 @@
 using Dydus.Core.Drivers;
 using Dydus.Core.Hardware;
+using Dydus.Core.Inf;
 
 namespace Dydus.Core.Tests.Drivers;
 
@@ -136,6 +137,83 @@ public sealed class RealtekLanTests
         Assert.False(RealtekLan.IsWired(wifi));
         Assert.Equal(@"PCI\VEN_10EC&DEV_8168", RealtekLan.ChipId(wired));
         Assert.Null(RealtekLan.ChipId(Lan("1168.28.1224.2025")));
+    }
+
+    /// <summary>The adapter of issue #21: Realtek's build without power saving, from realtek.com.</summary>
+    private static Device WithoutPowerSaving(string version = "1168.31.20.603", string? originalInf = "rt68cx21x64sta.inf") => Lan(version) with
+    {
+        CompatibleIds = [@"PCI\VEN_10EC&DEV_8168", @"PCI\VEN_10EC&CC_0200"],
+        Driver = new InstalledDriver { Version = version, Date = new DateOnly(2026, 6, 3), InfPath = "oem74.inf", OriginalInf = originalInf, MatchingDeviceId = @"PCI\VEN_10EC&DEV_8168&SUBSYS_E0001458&REV_15" },
+    };
+
+    private static DriverCandidate Offered(string version) => new()
+    {
+        Source = "Microsoft Update Catalog",
+        Id = version,
+        Title = "Realtek Net Driver Update",
+        Provider = "Realtek",
+        Version = DriverVersion.ParseOrNull(version)!.Value,
+        Date = new DateOnly(2026, 11, 25),
+        Architectures = ["amd64"],
+        MinOsBuild = 26100,
+        HardwareIds = [@"PCI\VEN_10EC&DEV_8168&SUBSYS_E0001458&REV_15"],
+    };
+
+    private static readonly TargetPlatform _windows11 = new("amd64", 10, 0, 26200);
+
+    [Theory]
+    [InlineData("1168.31.20.603", "rt68cx21x64sta.inf", true)]
+    [InlineData("1168.31.20.603", null, true)]
+    [InlineData("1168.31.603.2026", "RT68CX21X64STA.INF", true)]
+    [InlineData("10.80.20.1003", null, true)]
+    [InlineData("1168.31.603.2026", "rt68cx21x64.inf", false)]
+    [InlineData("1168.31.50.603", null, false)]
+    [InlineData("9.1.20.2015", null, false)]
+    public void LacksPowerSaving_ByTheNameOfTheInfOrTheVersion(string version, string? originalInf, bool expected) =>
+        Assert.Equal(expected, RealtekLan.LacksPowerSaving(WithoutPowerSaving(version, originalInf)));
+
+    [Theory]
+    [InlineData("1168.31.603.2026")]
+    [InlineData("1168.34.1125.2026")]
+    [InlineData("1168.34.50.1125")]
+    public void Check_WithoutPowerSaving_IsNeverOfferedTheBuildWithIt(string offered)
+    {
+        var check = DriverRanker.Check(WithoutPowerSaving(), _windows11, [Offered(offered)]);
+
+        Assert.Equal(UpdateStatus.UpToDate, check.Status);
+        Assert.Equal(RejectReason.OtherBuild, Assert.Single(check.Rejected).Reason);
+        Assert.Empty(Worth(WithoutPowerSaving(), offered));
+    }
+
+    [Fact]
+    public void Check_EachBuildGetsItsOwnUpdate()
+    {
+        var with = WithoutPowerSaving("1168.31.603.2026", "rt68cx21x64.inf");
+        DriverCandidate[] both = [Offered("1168.34.20.1125"), Offered("1168.34.1125.2026")];
+
+        Assert.Equal("1168.34.20.1125", DriverRanker.Check(WithoutPowerSaving(), _windows11, both).Best?.Candidate.Id);
+        Assert.Equal("1168.34.1125.2026", DriverRanker.Check(with, _windows11, both).Best?.Candidate.Id);
+    }
+
+    [Fact]
+    public void Check_NoDriverOrTheOneFromWindows_OrARestore_TakesEitherBuild()
+    {
+        var none = WithoutPowerSaving() with { Driver = null };
+        var windows = WithoutPowerSaving() with { Driver = new InstalledDriver { Version = "10.0.1.1", InfPath = "rt640x64.inf" } };
+
+        Assert.NotNull(DriverRanker.Check(none, _windows11, [Offered("1168.34.20.1125")]).Best);
+        Assert.NotNull(DriverRanker.Check(windows, _windows11, [Offered("1168.34.20.1125")]).Best);
+        Assert.NotNull(DriverRanker.Check(WithoutPowerSaving(), _windows11, [Offered("1168.34.1125.2026")], replaceGeneric: true).Best);
+    }
+
+    [Fact]
+    public void Compare_WithoutPowerSaving_NamesTheRowOfThatBuild()
+    {
+        var same = new RealtekLanRelease(RealtekLanFamily.NetAdapterCx, "11.034.20", 34, new DateOnly(2026, 12, 23), PowerSaving: false);
+        var other = same with { PackageVersion = "11.035.50", Line = 35, PowerSaving = true };
+
+        Assert.Equal(same, Assert.Single(RealtekLan.Compare([WithoutPowerSaving()], [other, same])).Release);
+        Assert.Empty(RealtekLan.Compare([WithoutPowerSaving()], [other]));
     }
 
     [Fact]

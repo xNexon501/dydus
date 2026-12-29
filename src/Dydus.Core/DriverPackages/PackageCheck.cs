@@ -191,7 +191,7 @@ public static class PackageCheck
                 foreach (var why in check.Rejected.Where(r => r.Reason != RejectReason.NoIdMatch))
                 {
                     rejected ??= why;
-                    if (why.Reason is RejectReason.NotNewerVersion or RejectReason.OlderDate or RejectReason.LessSpecificMatch)
+                    if (why.Reason is RejectReason.NotNewerVersion or RejectReason.OlderDate or RejectReason.LessSpecificMatch or RejectReason.OtherBuild)
                     {
                         ranked ??= why;
                     }

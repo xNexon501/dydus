@@ -587,7 +587,7 @@ public sealed partial class DriversPage
             {
                 Name = note.Device.DisplayName,
                 Glyph = KindIcons.Of(DeviceKind.Network),
-                Text = Strings.Format("Results_RealtekText", $"\"{RealtekLanPage.RowName(note.Release.Family)}\""),
+                Text = Strings.Format("Results_RealtekText", $"\"{RealtekLanPage.RowName(note.Release)}\""),
                 Versions = Strings.Format("Results_RealtekLines", installed, note.Release.Line),
                 Source = $"realtek.com | {DeviceText.Date(note.Release.Date)}",
                 Button = Strings.Get("Results_RealtekButton"),
