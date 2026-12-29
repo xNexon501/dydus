@@ -1,0 +1,135 @@
+name: Source watch
+
+# Once a week every driver source is asked live, with the app's own classes and a few well-known devices and PCs
+# (tests/Dydus.Engine.Tests/SourceWatch.cs). While a source needs a look, one issue is open; it closes itself when all of them
+# answer again. A red run means that the watch itself is broken, not a source.
+#
+# GitHub turns scheduled workflows off after 60 days without activity in the repository. They are turned on again on the
+# Actions page ("Enable workflow") or with: gh workflow enable source-watch.yml
+on:
+  schedule:
+    # In the middle of the week, because servers are renewed at weekends, and not on the hour, when GitHub is busiest.
+    - cron: "41 9 * * 3"
+  workflow_dispatch:
+
+# Least privilege: nothing by default, each job asks for what it needs.
+permissions: {}
+
+concurrency:
+  group: source-watch
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
+
+jobs:
+  ask:
+    runs-on: windows-latest
+    # A source with a problem is asked again after 15 minutes.
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      look: ${{ steps.ask.outputs.look }}
+    steps:
+      # Actions are pinned to commit SHAs: a tag can be moved, a SHA cannot.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # The runner's C: is several times slower to write to than the disk of the workspace.
+      - name: Put the packages on the fast disk
+        run: '"NUGET_PACKAGES=$env:RUNNER_TEMP\nuget" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV'
+
+      - name: Build
+        run: dotnet build tests/Dydus.Engine.Tests/Dydus.Engine.Tests.csproj --configuration Release
+
+      - name: Ask the sources
+        id: ask
+        shell: pwsh
+        env:
+          SOURCE_WATCH_REPORT: ${{ github.workspace }}/source-watch.md
+          # Sources that turn GitHub's machines away, as the report names them, separated by semicolons. No answer from them
+          # is then no news.
+          SOURCE_WATCH_REFUSING: ""
+        run: |
+          dotnet run --project tests/Dydus.Engine.Tests --configuration Release --no-build -- -explicit only -method "*EverySource*" -showLiveOutput
+          $look = $LASTEXITCODE -ne 0
+          if (-not (Test-Path $env:SOURCE_WATCH_REPORT)) { throw 'There is no report: the watch itself is broken, not a source.' }
+          Get-Content -Raw -Encoding utf8 $env:SOURCE_WATCH_REPORT | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          "look=$("$look".ToLowerInvariant())" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
+          exit 0
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: source-watch
+          path: source-watch.md
+          if-no-files-found: error
+          retention-days: 30
+
+  # Separate job: the only one that may write (issues, nothing else), and it runs no build code.
+  tell:
+    needs: ask
+    # A try on another branch says nothing about the app people have.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: source-watch
+
+      # The report has text from other people's servers in it, so it is only ever passed on as a file.
+      - name: Open, renew or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUES: repos/${{ github.repository }}/issues
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          LOOK: ${{ needs.ask.outputs.look }}
+          TITLE: Driver sources need a look
+        run: |
+          # Only an issue this workflow opened: anybody can open one with the same title.
+          issue=$(gh api --method GET "$ISSUES" -f state=open -f 'creator=github-actions[bot]' -F per_page=100 \
+            --jq 'map(select(.title == env.TITLE)) | .[0].number // empty')
+
+          if [[ "$LOOK" == false ]]; then
+            if [[ -n "$issue" ]]; then
+              gh api "$ISSUES/$issue/comments" -f body="All driver sources answer as expected again: $RUN_URL" --jq .html_url
+              gh api --method PATCH "$ISSUES/$issue" -f state=closed --jq .html_url
+            fi
+            exit 0
+          fi
+
+          cat source-watch.md - > body.md <<EOF
+
+          Every request is in the log of [the run]($RUN_URL). The same from your own PC:
+
+              dotnet run --project tests/Dydus.Engine.Tests -- -explicit only -method "*EverySource*" -showLiveOutput
+
+          - It answers there: only GitHub's machines are turned away. Add the source to \`SOURCE_WATCH_REFUSING\` in \`source-watch.yml\`.
+          - The device or PC it is asked about is no longer supported: take a newer one in \`SourceWatch.cs\`.
+          - Otherwise the app has the same problem on every PC.
+
+          This text is renewed every week. The issue closes itself when all sources answer as expected again.
+          EOF
+
+          if [[ -z "$issue" ]]; then
+            gh api "$ISSUES" -f title="$TITLE" -F body=@body.md --jq .html_url
+            exit 0
+          fi
+
+          # The first line names the sources. A new text notifies nobody, a comment does: only when other sources are concerned.
+          before=$(gh api "$ISSUES/$issue" --jq '.body | split("\n")[0] | rtrimstr("\r")')
+          now=$(head -n 1 source-watch.md)
+          gh api --method PATCH "$ISSUES/$issue" -F body=@body.md --jq .html_url
+          if [[ "$now" != "$before" ]]; then
+            gh api "$ISSUES/$issue/comments" -f body="$now ($RUN_URL)" --jq .html_url
+          fi

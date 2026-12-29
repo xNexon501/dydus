@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Pure planning logic of the engine. Never touches the network and never installs anything. -->
+  <!-- Pure planning logic of the engine. Never installs anything, and never touches the network, except for the one
+       explicit test that no normal run starts (SourceWatchTests). -->
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
     <!-- xUnit v3 test projects are standalone executables. -->

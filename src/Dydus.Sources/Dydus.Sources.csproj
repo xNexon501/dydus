@@ -13,6 +13,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Dydus.Sources.Tests" />
+    <!-- Only for the weekly look at the live sources (SourceWatch), which must not be answered from the app's cache. -->
+    <InternalsVisibleTo Include="Dydus.Engine.Tests" />
   </ItemGroup>
 
   <ItemGroup>
