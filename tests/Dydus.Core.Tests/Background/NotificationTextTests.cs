@@ -18,12 +18,16 @@ public class NotificationTextTests
     {
         var polishWindows = CultureInfo.GetCultureInfo("pl-PL");
         var englishWindows = CultureInfo.GetCultureInfo("en-US");
+        var russianWindows = CultureInfo.GetCultureInfo("ru-RU");
 
         Assert.Same(NotificationText.Polish, NotificationText.For(UiLanguage.Windows, polishWindows));
+        Assert.Same(NotificationText.Russian, NotificationText.For(UiLanguage.Windows, russianWindows));
         Assert.Same(NotificationText.English, NotificationText.For(UiLanguage.Windows, englishWindows));
         Assert.Same(NotificationText.English, NotificationText.For(UiLanguage.Windows, CultureInfo.GetCultureInfo("de-DE")));
         Assert.Same(NotificationText.English, NotificationText.For(UiLanguage.English, polishWindows));
+        Assert.Same(NotificationText.English, NotificationText.For(UiLanguage.English, russianWindows));
         Assert.Same(NotificationText.Polish, NotificationText.For(UiLanguage.Polish, englishWindows));
+        Assert.Same(NotificationText.Russian, NotificationText.For(UiLanguage.Russian, englishWindows));
     }
 
     [Fact]
@@ -35,6 +39,9 @@ public class NotificationTextTests
         Assert.Equal(
             ["Dostępna aktualizacja sterownika", "Wi-Fi", "Pokaż aktualizację", "Pomiń tę wersję"],
             Flatten(NotificationText.Polish.Drivers([Driver("Wi-Fi")])));
+        Assert.Equal(
+            ["Доступно обновление драйвера", "Wi-Fi", "Показать обновление", "Пропустить эту версию"],
+            Flatten(NotificationText.Russian.Drivers([Driver("Wi-Fi")])));
     }
 
     [Fact]
@@ -42,12 +49,15 @@ public class NotificationTextTests
     {
         var english = NotificationText.English.Drivers([Driver("A"), Driver("B"), Driver("C")]);
         var polish = NotificationText.Polish.Drivers([Driver("A"), Driver("B"), Driver("C")]);
+        var russian = NotificationText.Russian.Drivers([Driver("A"), Driver("B"), Driver("C")]);
 
         Assert.Equal("3 driver updates available", english.Title);
         Assert.Equal("A, B, C", english.Body);
         Assert.Equal(["Show updates", "Skip these versions"], english.Buttons);
         Assert.Equal("Dostępne aktualizacje sterowników: 3", polish.Title);
         Assert.Equal(["Pokaż aktualizacje", "Pomiń te wersje"], polish.Buttons);
+        Assert.Equal("Доступны обновления драйверов: 3", russian.Title);
+        Assert.Equal(["Показать обновления", "Пропустить эти версии"], russian.Buttons);
     }
 
     [Fact]
@@ -57,6 +67,7 @@ public class NotificationTextTests
 
         Assert.Equal("A, B, C and 2 more", NotificationText.English.Drivers(five).Body);
         Assert.Equal("A, B, C i jeszcze 2", NotificationText.Polish.Drivers(five).Body);
+        Assert.Equal("A, B, C и ещё 2", NotificationText.Russian.Drivers(five).Body);
     }
 
     [Fact]
@@ -74,6 +85,9 @@ public class NotificationTextTests
         Assert.Equal(
             ["Dostępna aktualizacja sterownika karty graficznej", "NVIDIA GeForce RTX 4070: wersja 591.44", "Pokaż aktualizację", "Pomiń tę wersję", "Ignoruj"],
             Flatten(NotificationText.Polish.GraphicsCard(card)));
+        Assert.Equal(
+            ["Доступно обновление драйвера видеокарты", "NVIDIA GeForce RTX 4070: версия 591.44", "Показать обновление", "Пропустить эту версию", "Игнорировать"],
+            Flatten(NotificationText.Russian.GraphicsCard(card)));
     }
 
     [Fact]
@@ -85,13 +99,16 @@ public class NotificationTextTests
         Assert.Equal(
             ["Dostępna nowa wersja DYDUŚ: 0.3.0", "Masz wersję 0.2.1.", "Pokaż aktualizację", "Pomiń tę wersję", "Nigdy nie powiadamiaj"],
             Flatten(NotificationText.Polish.Release(_latest, _running)));
+        Assert.Equal(
+            ["Доступна новая версия DYDUŚ: 0.3.0", "У вас версия 0.2.1.", "Показать обновление", "Пропустить эту версию", "Никогда не уведомлять"],
+            Flatten(NotificationText.Russian.Release(_latest, _running)));
     }
 
     [Fact]
     public void NoDashesInAnyText()
     {
         var card = new FoundUpdate(FoundKind.GraphicsCard, "PCI\\1", "GPU", "1.0");
-        foreach (var text in new[] { NotificationText.English, NotificationText.Polish })
+        foreach (var text in new[] { NotificationText.English, NotificationText.Polish, NotificationText.Russian })
         {
             var all = Flatten(text.Drivers([Driver("A")]))
                 .Concat(Flatten(text.Drivers([Driver("A"), Driver("B"), Driver("C"), Driver("D")])))
@@ -110,6 +127,9 @@ public class NotificationTextTests
         Assert.Equal("Unknown device (ELAN)", NotificationText.English.NameOf(new DeviceNaming(null, Maker: "ELAN")));
         Assert.Equal("Nieznane urządzenie", NotificationText.Polish.NameOf(new DeviceNaming(null)));
         Assert.Equal("Karta graficzna NVIDIA", NotificationText.Polish.NamelessCard("NVIDIA"));
+        Assert.Equal("Сетевой адаптер (Intel)", NotificationText.Russian.NameOf(new DeviceNaming(null, DeviceKind.Network, "Intel")));
+        Assert.Equal("Неизвестное устройство", NotificationText.Russian.NameOf(new DeviceNaming(null)));
+        Assert.Equal("Видеокарта NVIDIA", NotificationText.Russian.NamelessCard("NVIDIA"));
     }
 
     [Fact]
@@ -119,6 +139,7 @@ public class NotificationTextTests
         {
             Assert.NotEqual("Own", NotificationText.English.NameOf(new DeviceNaming("Own", kind)));
             Assert.NotEqual("Own", NotificationText.Polish.NameOf(new DeviceNaming("Own", kind)));
+            Assert.NotEqual("Own", NotificationText.Russian.NameOf(new DeviceNaming("Own", kind)));
         }
     }
 
