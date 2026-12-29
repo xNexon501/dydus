@@ -29,7 +29,7 @@ public sealed class NotificationText
         [DeviceKind.System] = ("Chipset", "Chipset", "Чипсет"),
         [DeviceKind.Camera] = ("Camera", "Kamera", "Камера"),
         [DeviceKind.Scanner] = ("Scanner or camera", "Skaner lub kamera", "Сканер или камера"),
-        [DeviceKind.Input] = ("Keyboard, mouse or controls", "Klawiatura, mysz lub sterowanie", "Клавиатура, мышь или управление"),
+        [DeviceKind.Input] = ("Keyboard, mouse or controls", "Klawiatura, mysz lub sterowanie", "Устройство ввода"),
         [DeviceKind.Monitor] = ("Monitor", "Monitor", "Монитор"),
         [DeviceKind.Biometric] = ("Fingerprint or face sign-in", "Logowanie palcem lub twarzą", "Вход по отпечатку или лицу"),
         [DeviceKind.Firmware] = ("Firmware", "Firmware", "Встроенное ПО"),
