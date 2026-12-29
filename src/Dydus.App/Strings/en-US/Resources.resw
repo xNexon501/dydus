@@ -502,6 +502,9 @@
   <data name="Settings_LanguagePolish.Content" xml:space="preserve">
     <value>Polski</value>
   </data>
+  <data name="Settings_LanguageRussian.Content" xml:space="preserve">
+    <value>Русский</value>
+  </data>
   <data name="Settings_LanguageRestart.Message" xml:space="preserve">
     <value>The new language is used after DYDUŚ restarts.</value>
   </data>

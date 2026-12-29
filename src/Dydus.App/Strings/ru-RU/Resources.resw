@@ -1,0 +1,3307 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Start_Title.Text" xml:space="preserve">
+    <value>Свежие драйверы для вашего компьютера</value>
+  </data>
+  <data name="Start_Body.Text" xml:space="preserve">
+    <value>DYDUŚ читает список устройств этого компьютера и ищет для них более новые драйверы: в Центре обновления Windows, в Microsoft Update Catalog и у производителей компьютера, видеокарты и чипсета. Только официальные источники: перед установкой проверяется подпись каждого пакета.</value>
+  </data>
+  <data name="Start_ScanButton.Content" xml:space="preserve">
+    <value>Сканировать компьютер</value>
+  </data>
+  <data name="Start_Consent.Text" xml:space="preserve">
+    <value>Сканирование ничего не меняет. Без вашего согласия ничего не установится. Без телеметрии и рекламы.</value>
+  </data>
+  <data name="Common_Cancel.Content" xml:space="preserve">
+    <value>Отмена</value>
+  </data>
+  <data name="Results_ScanAgain.Content" xml:space="preserve">
+    <value>Сканировать снова</value>
+  </data>
+  <data name="Check_Cancelling" xml:space="preserve">
+    <value>Отмена...</value>
+  </data>
+  <data name="Warning_ComSecurity" xml:space="preserve">
+    <value>Не удалось подготовить параметры безопасности Windows для этого приложения, поэтому точка восстановления может не создаться.</value>
+  </data>
+  <data name="Error_Architecture" xml:space="preserve">
+    <value>Эта архитектура процессора ({0}) не поддерживается.</value>
+  </data>
+
+  <data name="Results_SelectAll.Content" xml:space="preserve">
+    <value>Выбрать рекомендуемые</value>
+  </data>
+  <data name="Results_OnlyMissing.Content" xml:space="preserve">
+    <value>Только недостающие</value>
+  </data>
+  <data name="Results_OnlyMissing.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Выбрать только устройства без драйвера</value>
+  </data>
+  <data name="Results_Selected" xml:space="preserve">
+    <value>Выбрано: {0}</value>
+  </data>
+  <data name="Row_NoDriver" xml:space="preserve">
+    <value>нет драйвера</value>
+  </data>
+  <data name="Row_SharedId" xml:space="preserve">
+    <value>Установить нельзя: у других устройств ({0}) тот же ИД оборудования, и Windows сменит драйвер и у них, без резервной копии.</value>
+  </data>
+  <data name="Row_ManualOnly" xml:space="preserve">
+    <value>Если нужен</value>
+  </data>
+  <data name="Row_CheckFailed" xml:space="preserve">
+    <value>Не удалось проверить это устройство.</value>
+  </data>
+  <data name="Row_NotChecked" xml:space="preserve">
+    <value>Ещё не проверено</value>
+  </data>
+  <data name="Details_Device" xml:space="preserve">
+    <value>Устройство</value>
+  </data>
+  <data name="Details_Class" xml:space="preserve">
+    <value>Класс</value>
+  </data>
+  <data name="Details_Installed" xml:space="preserve">
+    <value>Установлен</value>
+  </data>
+  <data name="Details_Package" xml:space="preserve">
+    <value>Пакет</value>
+  </data>
+  <data name="Details_MatchedId" xml:space="preserve">
+    <value>Совпавший ИД</value>
+  </data>
+  <data name="Details_Update" xml:space="preserve">
+    <value>ИД обновления</value>
+  </data>
+  <data name="Update_Stop.Content" xml:space="preserve">
+    <value>Остановить</value>
+  </data>
+  <data name="Update_RestartNow.Content" xml:space="preserve">
+    <value>Перезагрузить Windows</value>
+  </data>
+  <data name="Update_ScanAgain.Content" xml:space="preserve">
+    <value>Сканировать снова</value>
+  </data>
+  <data name="Dialog_Cancel" xml:space="preserve">
+    <value>Отмена</value>
+  </data>
+  <data name="Confirm_Body" xml:space="preserve">
+    <value>Сначала DYDUŚ создаст точку восстановления системы и сделает резервную копию каждого заменяемого драйвера. Во время замены устройство может ненадолго перестать работать: экран может мигнуть, а сеть на миг пропасть. Если по ходу установки появятся новые устройства, они сразу получат свои драйверы.</value>
+  </data>
+  <data name="Confirm_StorageWarning" xml:space="preserve">
+    <value>Выбран драйвер контроллера накопителей. Если он не подойдёт вашему компьютеру, Windows может не запуститься. Отменить это поможет точка восстановления.</value>
+  </data>
+  <data name="Confirm_After" xml:space="preserve">
+    <value>После завершения</value>
+  </data>
+  <data name="Confirm_After_Nothing" xml:space="preserve">
+    <value>Ничего не делать</value>
+  </data>
+  <data name="Confirm_After_Restart" xml:space="preserve">
+    <value>Перезагрузить, если нужно</value>
+  </data>
+  <data name="Confirm_After_ShutDown" xml:space="preserve">
+    <value>Выключить компьютер</value>
+  </data>
+  <data name="Confirm_Install" xml:space="preserve">
+    <value>Установить</value>
+  </data>
+  <data name="RestoreOff_Title" xml:space="preserve">
+    <value>Восстановление системы отключено</value>
+  </data>
+  <data name="RestoreOff_Body" xml:space="preserve">
+    <value>Перед установкой драйверов DYDUŚ создаёт точку восстановления, чтобы Windows можно было вернуть в прежнее состояние. На этом компьютере восстановление системы отключено. Включить его для системного диска? Windows выделит под точки восстановления немного места на диске.</value>
+  </data>
+  <data name="RestoreOff_PolicyBody" xml:space="preserve">
+    <value>Восстановление системы отключено политикой на этом компьютере (её задал администратор или ваша организация), поэтому DYDUŚ не будет его включать. Можно установить драйверы без точки восстановления: DYDUŚ всё равно сделает резервную копию каждого заменяемого драйвера.</value>
+  </data>
+  <data name="RestoreOff_CleanupBody" xml:space="preserve">
+    <value>Перед удалением пакетов драйверов DYDUŚ создаёт точку восстановления, чтобы Windows можно было вернуть в прежнее состояние. На этом компьютере восстановление системы отключено. Включить его для системного диска? Windows выделит под точки восстановления немного места на диске.</value>
+  </data>
+  <data name="RestoreOff_CleanupPolicyBody" xml:space="preserve">
+    <value>Восстановление системы отключено политикой на этом компьютере (её задал администратор или ваша организация), поэтому DYDUŚ не будет его включать. Можно удалить пакеты без точки восстановления, но у удалённого пакета нет резервной копии: чтобы его вернуть, понадобится его установщик или файл с сайта производителя устройства.</value>
+  </data>
+  <data name="RestoreOff_TurnOn" xml:space="preserve">
+    <value>Включить и продолжить</value>
+  </data>
+  <data name="RestoreOff_Without" xml:space="preserve">
+    <value>Продолжить без неё</value>
+  </data>
+  <data name="Update_Installing" xml:space="preserve">
+    <value>Установка {0} из {1}: {2}</value>
+  </data>
+  <data name="Update_Working" xml:space="preserve">
+    <value>Скачивание и проверка пакетов...</value>
+  </data>
+  <data name="Update_Checking" xml:space="preserve">
+    <value>Проверка пакетов...</value>
+  </data>
+  <data name="Update_Stopping" xml:space="preserve">
+    <value>Остановка после текущей установки...</value>
+  </data>
+  <data name="Item_WaitingForDownloads" xml:space="preserve">
+    <value>Ждёт остальные загрузки (во время этой установки может пропасть сеть)</value>
+  </data>
+  <data name="Item_WaitingForCatalog" xml:space="preserve">
+    <value>Microsoft Update Catalog занят, продолжение в {0}</value>
+  </data>
+  <data name="Update_WaitingForRestorePoint" xml:space="preserve">
+    <value>Пакеты готовы, ждём точку восстановления...</value>
+  </data>
+  <data name="Update_Options" xml:space="preserve">
+    <value>Изменение опций видеокарты...</value>
+  </data>
+  <data name="Update_AmdSoftware" xml:space="preserve">
+    <value>Установка AMD Software. Это займёт минуту или больше, прервать её нельзя...</value>
+  </data>
+  <data name="Update_WaitingForDevices" xml:space="preserve">
+    <value>Ждём, пока Windows снова найдёт устройство...</value>
+  </data>
+  <data name="Run_Downloaded" xml:space="preserve">
+    <value>Скачано {0} МБ</value>
+  </data>
+  <data name="Run_DownloadedOf" xml:space="preserve">
+    <value>Скачано {0} из {1} МБ</value>
+  </data>
+  <data name="Run_Speed" xml:space="preserve">
+    <value>{0} МБ/с</value>
+  </data>
+  <data name="Run_Time" xml:space="preserve">
+    <value>Время: {0}</value>
+  </data>
+  <data name="Update_LookingForMore" xml:space="preserve">
+    <value>Поиск новых и изменившихся устройств...</value>
+  </data>
+  <data name="Confirm_AlsoUpdates" xml:space="preserve">
+    <value>Установщик NVIDIA обновит и другие устройства: {0}.</value>
+  </data>
+  <data name="Confirm_AlsoUpdatesAmd" xml:space="preserve">
+    <value>Windows поставит драйвер и на вторую видеокарту: {0}.</value>
+  </data>
+  <data name="Confirm_CardWhat" xml:space="preserve">
+    <value>Только видеодрайвер и драйвер звука HDMI, без приложений {0}.</value>
+  </data>
+  <data name="Confirm_CardWhatApp" xml:space="preserve">
+    <value>Видеодрайвер, драйвер звука HDMI и приложение AMD Software.</value>
+  </data>
+  <data name="Summary_RestartHere" xml:space="preserve">
+    <value>Перезагрузите Windows, чтобы завершить. Если нажать кнопку ниже, DYDUŚ потом один раз откроется сам.</value>
+  </data>
+  <data name="Card_RolledBack" xml:space="preserve">
+    <value>Не выбран, потому что вы вернули прежний драйвер</value>
+  </data>
+  <data name="Restarted_Undone_One" xml:space="preserve">
+    <value>Возвращён {0} прежний драйвер</value>
+  </data>
+  <data name="Restarted_Undone_Few" xml:space="preserve">
+    <value>Возвращено {0} прежних драйвера</value>
+  </data>
+  <data name="Restarted_Undone_Many" xml:space="preserve">
+    <value>Возвращено {0} прежних драйверов</value>
+  </data>
+  <data name="Restarted_Options" xml:space="preserve">
+    <value>Изменения для видеокарты применены</value>
+  </data>
+  <data name="Restarted_Failed" xml:space="preserve">
+    <value>Не установлено: {0}. Причина указана на вкладке "История".</value>
+  </data>
+  <data name="Restarted_Nothing" xml:space="preserve">
+    <value>Проверено ещё раз, устанавливать больше нечего.</value>
+  </data>
+  <data name="Restarted_NotChecked" xml:space="preserve">
+    <value>Не удалось проверить остальное. Запустите сканирование, когда будет интернет.</value>
+  </data>
+  <data name="Restarted_Before" xml:space="preserve">
+    <value>Установлено до перезагрузки: {0}.</value>
+  </data>
+  <data name="Restarted_Old" xml:space="preserve">
+    <value>Старые пакеты драйверов: {0}, {1}</value>
+  </data>
+  <data name="Restarted_Clean.Content" xml:space="preserve">
+    <value>Очистить</value>
+  </data>
+  <data name="Restarted_Done.Content" xml:space="preserve">
+    <value>Готово</value>
+  </data>
+  <data name="Summary_RestartGoesOn" xml:space="preserve">
+    <value>Перезагрузите Windows, чтобы завершить. Если нажать кнопку ниже, DYDUŚ потом один раз откроется сам и установит остальное.</value>
+  </data>
+  <data name="Restarted_Checking" xml:space="preserve">
+    <value>Сейчас DYDUŚ проверит, что осталось, и установит это.</value>
+  </data>
+  <data name="Result_Installed" xml:space="preserve">
+    <value>Установлено</value>
+  </data>
+  <data name="Result_RebootRequired" xml:space="preserve">
+    <value>Установлено, нужна перезагрузка</value>
+  </data>
+  <data name="Result_KeptCurrent" xml:space="preserve">
+    <value>Не установлено, остаётся текущий драйвер</value>
+  </data>
+  <data name="Result_Failed" xml:space="preserve">
+    <value>Не установлено</value>
+  </data>
+  <data name="RestorePoint_Creating" xml:space="preserve">
+    <value>Создание точки восстановления...</value>
+  </data>
+  <data name="RestorePoint_TurningOn" xml:space="preserve">
+    <value>Включение восстановления системы...</value>
+  </data>
+  <data name="RestorePoint_Created" xml:space="preserve">
+    <value>Точка восстановления: {0}.</value>
+  </data>
+  <data name="RestorePoint_Reused" xml:space="preserve">
+    <value>Точка восстановления: {0} (Windows создаёт не больше одной за 24 часа, эта подходит и для этого обновления).</value>
+  </data>
+  <data name="RestorePoint_ReusedNoTime" xml:space="preserve">
+    <value>Windows создаёт не больше одной точки восстановления за 24 часа, поэтому оставлена прежняя. Она подходит и для этого обновления.</value>
+  </data>
+  <data name="RestorePoint_Skipped" xml:space="preserve">
+    <value>Без точки восстановления (ваш выбор).</value>
+  </data>
+  <data name="Warning_RestorePointNotClosed" xml:space="preserve">
+    <value>Не удалось закрыть точку восстановления. Windows может её удалить.</value>
+  </data>
+  <data name="Warning_WorkFolder" xml:space="preserve">
+    <value>Не удалось удалить {0}: {1}</value>
+  </data>
+  <data name="Summary_Stopped" xml:space="preserve">
+    <value>Остановлено. {0}</value>
+  </data>
+  <data name="Summary_NoRestorePointWhy" xml:space="preserve">
+    <value>Windows не удалось создать точку восстановления, поэтому DYDUŚ ничего не изменил. Причина в журнале.</value>
+  </data>
+  <data name="Summary_RestartToFinish" xml:space="preserve">
+    <value>Перезагрузите Windows, чтобы завершить.</value>
+  </data>
+  <data name="Restart_Title" xml:space="preserve">
+    <value>Перезагрузка Windows</value>
+  </data>
+  <data name="Restart_Countdown" xml:space="preserve">
+    <value>Windows перезагрузится через {0} сек., чтобы завершить обновление драйверов. Сохраните работу в других приложениях.</value>
+  </data>
+  <data name="Restart_WaitingForWindowsUpdate" xml:space="preserve">
+    <value>Центр обновления Windows ещё ищет. Компьютер перезагрузится, когда поиск закончится.</value>
+  </data>
+  <data name="Restart_Now" xml:space="preserve">
+    <value>Перезагрузить сейчас</value>
+  </data>
+  <data name="ShutDown_Title" xml:space="preserve">
+    <value>Выключение компьютера</value>
+  </data>
+  <data name="ShutDown_Countdown" xml:space="preserve">
+    <value>Компьютер выключится через {0} сек. Сохраните работу в других приложениях.</value>
+  </data>
+  <data name="ShutDown_Now" xml:space="preserve">
+    <value>Выключить сейчас</value>
+  </data>
+  <data name="Error_LockHeld" xml:space="preserve">
+    <value>DYDUŚ уже выполняет другое обновление или откат.</value>
+  </data>
+  <data name="Error_History" xml:space="preserve">
+    <value>Не удалось прочитать историю обновлений, поэтому ничего не установлено.</value>
+  </data>
+  <data name="Error_Restart" xml:space="preserve">
+    <value>Не удалось перезагрузить Windows. Перезагрузите через меню "Пуск".</value>
+  </data>
+  <data name="Error_RestartBusy" xml:space="preserve">
+    <value>Windows не перезагружена: ещё идёт обновление драйвера, откат, исправление устройства или работа с папкой драйверов. Перезагрузите, когда это закончится.</value>
+  </data>
+  <data name="Error_ShutDown" xml:space="preserve">
+    <value>Не удалось выключить компьютер. Выключите его через меню "Пуск".</value>
+  </data>
+  <data name="Error_ShutDownBusy" xml:space="preserve">
+    <value>Компьютер не выключен: ещё идёт установка или исправление драйвера. Выключите его, когда это закончится.</value>
+  </data>
+  <data name="Error_OthersSignedIn" xml:space="preserve">
+    <value>Windows этого не сделала: в систему вошёл кто-то ещё, и его несохранённая работа пропала бы.</value>
+  </data>
+  <data name="Result_Cancelled" xml:space="preserve">
+    <value>Отменено, не установлено</value>
+  </data>
+  <data name="Result_NoRestorePoint" xml:space="preserve">
+    <value>Не установлено: нет точки восстановления</value>
+  </data>
+  <data name="RestorePoint_Off" xml:space="preserve">
+    <value>Восстановление системы отключено.</value>
+  </data>
+  <data name="RestorePoint_OffByPolicy" xml:space="preserve">
+    <value>Восстановление системы отключено политикой.</value>
+  </data>
+  <data name="RestorePoint_None" xml:space="preserve">
+    <value>Точка восстановления не создана.</value>
+  </data>
+  <data name="Nav_History.Content" xml:space="preserve">
+    <value>История</value>
+  </data>
+  <data name="History_Title.Text" xml:space="preserve">
+    <value>История</value>
+  </data>
+  <data name="History_Body.Text" xml:space="preserve">
+    <value>Что DYDUŚ изменил на этом компьютере и как это отменить.</value>
+  </data>
+  <data name="History_Refresh.Content" xml:space="preserve">
+    <value>Обновить</value>
+  </data>
+  <data name="History_Empty.Text" xml:space="preserve">
+    <value>Драйверы ещё не менялись.</value>
+  </data>
+  <data name="History_RunInProgress" xml:space="preserve">
+    <value>Идёт обновление или откат. Обновите историю, когда это закончится.</value>
+  </data>
+  <data name="History_LoadError" xml:space="preserve">
+    <value>Не удалось прочитать историю.</value>
+  </data>
+  <data name="Restore_Along" xml:space="preserve">
+    <value>Windows вернёт его и на другие устройства: {0}.</value>
+  </data>
+  <data name="Restore_Title" xml:space="preserve">
+    <value>Вернуть прежний драйвер?</value>
+  </data>
+  <data name="Restore_Body" xml:space="preserve">
+    <value>{0}: вместо драйвера {1} вернётся {2}, который был до обновления. Пока Windows его устанавливает, устройство может ненадолго перестать работать.</value>
+  </data>
+  <data name="Restore_DontOffer" xml:space="preserve">
+    <value>Больше не предлагать версию {0}</value>
+  </data>
+  <data name="Restore_NotOfferedAgain" xml:space="preserve">
+    <value>Версия {0} больше не будет предлагаться. Это можно изменить на вкладке "Параметры".</value>
+  </data>
+  <data name="Restore_Confirm" xml:space="preserve">
+    <value>Вернуть</value>
+  </data>
+  <data name="Restore_Checking" xml:space="preserve">
+    <value>Проверка сохранённого драйвера: {0}...</value>
+  </data>
+  <data name="Restore_Installing" xml:space="preserve">
+    <value>Установка прежнего драйвера: {0}...</value>
+  </data>
+  <data name="Restore_NotRestored" xml:space="preserve">
+    <value>Драйвер не возвращён</value>
+  </data>
+  <data name="Restore_Done" xml:space="preserve">
+    <value>Прежний драйвер возвращён</value>
+  </data>
+  <data name="Restore_Restart" xml:space="preserve">
+    <value>Перезагрузите Windows, чтобы завершить</value>
+  </data>
+  <data name="Restore_DoneBody" xml:space="preserve">
+    <value>{0}: теперь установлен драйвер {1}.</value>
+  </data>
+  <data name="Restore_RevocationNotChecked" xml:space="preserve">
+    <value>Подпись старого драйвера действительна, но проверить, не отозван ли его сертификат, не удалось (нет связи с серверами сертификатов).</value>
+  </data>
+  <data name="Result_RolledBack" xml:space="preserve">
+    <value>Прежний драйвер возвращён</value>
+  </data>
+  <data name="Result_RollbackFailed" xml:space="preserve">
+    <value>Откат не удался</value>
+  </data>
+  <data name="Details_OldDriver" xml:space="preserve">
+    <value>До</value>
+  </data>
+  <data name="Details_NewDriver" xml:space="preserve">
+    <value>После</value>
+  </data>
+  <data name="Details_Source" xml:space="preserve">
+    <value>Источник</value>
+  </data>
+  <data name="Details_Backup" xml:space="preserve">
+    <value>Резервная копия</value>
+  </data>
+  <data name="Details_BackupDeleted" xml:space="preserve">
+    <value>удалена, больше не нужна</value>
+  </data>
+  <data name="Details_NoBackup" xml:space="preserve">
+    <value>нет (встроенный драйвер остаётся в Windows)</value>
+  </data>
+  <data name="Details_RestorePoint" xml:space="preserve">
+    <value>Точка восстановления</value>
+  </data>
+  <data name="Details_None" xml:space="preserve">
+    <value>нет</value>
+  </data>
+  <data name="Details_Entry" xml:space="preserve">
+    <value>Запись</value>
+  </data>
+  <data name="Row_IgnoreDevice.Content" xml:space="preserve">
+    <value>Игнорировать это устройство</value>
+  </data>
+  <data name="Row_IgnoreVersion" xml:space="preserve">
+    <value>Игнорировать версию {0}</value>
+  </data>
+  <data name="Row_HideInWindowsUpdate" xml:space="preserve">
+    <value>Скрыть в Центре обновления</value>
+  </data>
+  <data name="Row_ShowInWindowsUpdate" xml:space="preserve">
+    <value>Снова показать в Центре обновления</value>
+  </data>
+  <data name="Row_WindowsUpdateHas" xml:space="preserve">
+    <value>В Центре обновления Windows есть: {0}</value>
+  </data>
+  <data name="Error_HideInWindowsUpdate" xml:space="preserve">
+    <value>Центр обновления Windows не принял это изменение.</value>
+  </data>
+  <data name="Error_NotInWindowsUpdate" xml:space="preserve">
+    <value>В Центре обновления Windows этого драйвера больше нет. Запустите сканирование снова.</value>
+  </data>
+  <data name="Row_StopIgnoring.Content" xml:space="preserve">
+    <value>Больше не игнорировать</value>
+  </data>
+  <data name="Row_IgnoredDevice" xml:space="preserve">
+    <value>Игнорируется: обновлений для этого устройства не будет.</value>
+  </data>
+  <data name="Row_IgnoredVersion" xml:space="preserve">
+    <value>Игнорируется версия {0}. Другая версия снова появится.</value>
+  </data>
+  <data name="Warning_Settings" xml:space="preserve">
+    <value>Не удалось прочитать параметры.</value>
+  </data>
+  <data name="Error_SaveSettings" xml:space="preserve">
+    <value>Не удалось сохранить параметры.</value>
+  </data>
+  <data name="Error_KeepOut" xml:space="preserve">
+    <value>Windows не приняла это изменение.</value>
+  </data>
+  <data name="Close_Title" xml:space="preserve">
+    <value>Идёт установка драйверов</value>
+  </data>
+  <data name="Close_Body" xml:space="preserve">
+    <value>"Остановить и закрыть" прервёт скачивание, даст закончить установку текущего драйвера и закроет DYDUŚ. Остальные драйверы не установятся.</value>
+  </data>
+  <data name="Close_Stop" xml:space="preserve">
+    <value>Остановить и закрыть</value>
+  </data>
+  <data name="Close_KeepRunning" xml:space="preserve">
+    <value>Продолжить установку</value>
+  </data>
+  <data name="Restore_ClosingNote" xml:space="preserve">
+    <value>DYDUŚ закроется, когда всё закончится.</value>
+  </data>
+  <data name="Settings_Title.Text" xml:space="preserve">
+    <value>Параметры</value>
+  </data>
+  <data name="Settings_LanguageWindows" xml:space="preserve">
+    <value>Как в Windows ({0})</value>
+  </data>
+  <data name="Settings_LanguageEnglish.Content" xml:space="preserve">
+    <value>English</value>
+  </data>
+  <data name="Settings_LanguagePolish.Content" xml:space="preserve">
+    <value>Polski</value>
+  </data>
+  <data name="Settings_LanguageRussian.Content" xml:space="preserve">
+    <value>Русский</value>
+  </data>
+  <data name="Settings_LanguageRestart.Message" xml:space="preserve">
+    <value>Новый язык включится после перезапуска DYDUŚ.</value>
+  </data>
+  <data name="Settings_RestartApp.Content" xml:space="preserve">
+    <value>Перезапустить DYDUŚ</value>
+  </data>
+  <data name="Error_RestartApp" xml:space="preserve">
+    <value>Не удалось перезапустить DYDUŚ.</value>
+  </data>
+  <data name="Settings_UpdatesHeader.Text" xml:space="preserve">
+    <value>Обновления</value>
+  </data>
+  <data name="Settings_KeepOutTitle.Text" xml:space="preserve">
+    <value>Центр обновления Windows без драйверов</value>
+  </data>
+  <data name="Settings_KeepOutBody.Text" xml:space="preserve">
+    <value>Windows перестанет сама ставить драйверы через Центр обновления. DYDUŚ по-прежнему будет их находить.</value>
+  </data>
+  <data name="Settings_KeepOutHome.Text" xml:space="preserve">
+    <value>Microsoft поддерживает это начиная с Windows Pro. В Домашней версии это может не сработать: тогда скройте драйвер в его строке.</value>
+  </data>
+  <data name="Settings_KeepOutSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Центр обновления Windows без драйверов</value>
+  </data>
+  <data name="Settings_StorageBody.Text" xml:space="preserve">
+    <value>Из-за неподходящего драйвера Windows может не запуститься, поэтому по умолчанию вы выбираете их сами.</value>
+  </data>
+  <data name="Settings_IgnoredAll" xml:space="preserve">
+    <value>Все обновления для этого устройства</value>
+  </data>
+  <data name="Settings_IgnoredVersion" xml:space="preserve">
+    <value>Версия {0}</value>
+  </data>
+  <data name="Gpu_StartTitle.Text" xml:space="preserve">
+    <value>Драйверы видеокарты</value>
+  </data>
+  <data name="Gpu_StartBody.Text" xml:space="preserve">
+    <value>DYDUŚ спрашивает у NVIDIA, AMD и Intel самый новый драйвер для вашей видеокарты, а для карт Intel ищет ещё и в Microsoft Update Catalog. По умолчанию ставится только видеодрайвер (для NVIDIA и AMD ещё и драйвер звука HDMI), без приложений производителя. Кнопка "Сканировать компьютер" на вкладке "Драйверы" проверяет и это.</value>
+  </data>
+  <data name="Gpu_CheckButton.Content" xml:space="preserve">
+    <value>Проверить видеодрайверы</value>
+  </data>
+  <data name="Gpu_Checking.Text" xml:space="preserve">
+    <value>Запрос новейших драйверов у производителей видеокарт...</value>
+  </data>
+  <data name="Gpu_Title.Text" xml:space="preserve">
+    <value>Видеокарта</value>
+  </data>
+  <data name="Gpu_WhatIsInstalled.Text" xml:space="preserve">
+    <value>По умолчанию ставятся только видеодрайвер и драйвер звука HDMI, без приложений производителя.</value>
+  </data>
+  <data name="Gpu_CheckAgain.Content" xml:space="preserve">
+    <value>Проверить снова</value>
+  </data>
+  <data name="Battery_PlugIn" xml:space="preserve">
+    <value>Компьютер работает от батареи. Сначала подключите зарядку: если он выключится во время установки, устройство может остаться без рабочего драйвера.</value>
+  </data>
+  <data name="Battery_TooLow" xml:space="preserve">
+    <value>Заряд батареи {0} %. Чтобы начать установку, подключите зарядку: если компьютер выключится в процессе, устройство может остаться без рабочего драйвера.</value>
+  </data>
+  <data name="Gpu_ConfirmLaptop" xml:space="preserve">
+    <value>Это ноутбук, и у его производителя может быть свой видеодрайвер на странице поддержки. Если этот не подойдёт, DYDUŚ сообщит об этом и больше не будет его предлагать.</value>
+  </data>
+  <data name="Gpu_TroubleHeader.Text" xml:space="preserve">
+    <value>Проблемы с драйвером видеокарты?</value>
+  </data>
+  <data name="Gpu_TroubleBody.Text" xml:space="preserve">
+    <value>Если игры вылетают, экран мерцает или установка раз за разом не удаётся, часто помогает чистая переустановка драйвера. Display Driver Uninstaller (DDU) от Wagnardsoft удаляет драйвер видеокарты полностью.</value>
+  </data>
+  <data name="Gpu_TroubleSteps.Text" xml:space="preserve">
+    <value>1. Скачайте DDU с сайта Wagnardsoft.
+2. Запустите Windows в безопасном режиме (для DDU его советует Wagnardsoft).
+3. В DDU выберите производителя видеокарты, удалите драйвер и перезагрузите компьютер.
+4. Откройте DYDUŚ и установите драйвер на этой вкладке.</value>
+  </data>
+  <data name="Gpu_TroubleNote.Text" xml:space="preserve">
+    <value>DYDUŚ не скачивает и не запускает DDU. После чистого удаления видеокарта работает на базовом видеодрайвере Windows, а эта вкладка предложит установить драйвер производителя.</value>
+  </data>
+  <data name="Gpu_Install.Content" xml:space="preserve">
+    <value>Установить</value>
+  </data>
+  <data name="Gpu_Channel.Text" xml:space="preserve">
+    <value>Версия драйвера</value>
+  </data>
+  <data name="Gpu_ChannelGameReady" xml:space="preserve">
+    <value>Game Ready</value>
+  </data>
+  <data name="Gpu_ChannelStudio" xml:space="preserve">
+    <value>Studio</value>
+  </data>
+  <data name="Gpu_ChannelRecommended" xml:space="preserve">
+    <value>Рекомендуемая (WHQL)</value>
+  </data>
+  <data name="Gpu_ChannelOptional" xml:space="preserve">
+    <value>Необязательная (тестовая)</value>
+  </data>
+  <data name="Gpu_SizeMb" xml:space="preserve">
+    <value>{0} МБ</value>
+  </data>
+  <data name="Gpu_SizeUnknown" xml:space="preserve">
+    <value>размер неизвестен</value>
+  </data>
+  <data name="Gpu_NotSupported" xml:space="preserve">
+    <value>У DYDUŚ нет источника драйверов для производителя этой видеокарты.</value>
+  </data>
+  <data name="Gpu_NoOffer" xml:space="preserve">
+    <value>У {0} нет драйвера "{1}" для этой видеокарты.</value>
+  </data>
+  <data name="Gpu_UpdateAvailable" xml:space="preserve">
+    <value>Есть более новый драйвер, от {0}</value>
+  </data>
+  <data name="Gpu_UpToDate" xml:space="preserve">
+    <value>Драйвер актуален</value>
+  </data>
+  <data name="Gpu_NoVendorDriver" xml:space="preserve">
+    <value>DYDUŚ не трогает драйвер от {0}, потому что он сделан для этого компьютера. Более новый ищите на странице поддержки {0} для вашей модели.</value>
+  </data>
+  <data name="Gpu_NotForThisCard" xml:space="preserve">
+    <value>Попытка {0} показала, что {1} не подходит этой видеокарте, поэтому остаётся текущий драйвер. Загляните на страницу поддержки производителя компьютера.</value>
+  </data>
+  <data name="Gpu_Unknown" xml:space="preserve">
+    <value>Установленную версию нельзя сравнить с {0}, поэтому остаётся текущий драйвер.</value>
+  </data>
+  <data name="Gpu_NoneFound" xml:space="preserve">
+    <value>Видеокарта NVIDIA, AMD или Intel не найдена.</value>
+  </data>
+  <data name="Gpu_ConfirmTitle" xml:space="preserve">
+    <value>Установить драйвер видеокарты?</value>
+  </data>
+  <data name="Gpu_ConfirmWhat" xml:space="preserve">
+    <value>{0} ({1}) для: {2}.
+Текущий драйвер: {3}. Скачать: {4}, источник: {5}.</value>
+  </data>
+  <data name="Gpu_ConfirmBody" xml:space="preserve">
+    <value>Установятся только видеодрайвер и драйвер звука HDMI вместе со вспомогательными компонентами из самого пакета, но без приложений {0}. Сначала создаётся точка восстановления. Во время установки экран может ненадолго погаснуть.</value>
+  </data>
+  <data name="Gpu_ConfirmBodyApp" xml:space="preserve">
+    <value>Установятся видеодрайвер, драйвер звука HDMI и приложение AMD Software вместе со вспомогательными компонентами из самого пакета. Сначала создаётся точка восстановления. Во время установки экран может ненадолго погаснуть.</value>
+  </data>
+  <data name="Gpu_RunTitle" xml:space="preserve">
+    <value>Установка: {0}</value>
+  </data>
+  <data name="Gpu_PartSkipped" xml:space="preserve">
+    <value>{0} остаётся без изменений: {1}</value>
+  </data>
+  <data name="Gpu_Installing" xml:space="preserve">
+    <value>Прервать это уже нельзя. Экран может ненадолго погаснуть.</value>
+  </data>
+  <data name="Gpu_RollbackNote" xml:space="preserve">
+    <value>Вспомогательные программы из нового драйвера останутся.</value>
+  </data>
+  <data name="Gpu_IntelLeftOut" xml:space="preserve">
+    <value>В прошлый раз новейший драйвер Intel использовать не удалось. DYDUŚ попробует снова через неделю, подробности в журнале.</value>
+  </data>
+  <data name="Gpu_IntelNoOffer" xml:space="preserve">
+    <value>Ни у Intel, ни в каталоге Microsoft нет драйвера для этой видеокарты.</value>
+  </data>
+  <data name="Gpu_RunFailed" xml:space="preserve">
+    <value>Установка прервана из-за ошибки</value>
+  </data>
+  <data name="Gpu_OtherCardInTheWay" xml:space="preserve">
+    <value>{0} не предлагается: установщик NVIDIA заменил бы и драйвер {1}, а тот новее или получен от производителя компьютера.</value>
+  </data>
+  <data name="Gpu_TwinInTheWay" xml:space="preserve">
+    <value>{0} не предлагается: Windows поставит его и на вторую видеокарту {1}, а для неё это не обновление.</value>
+  </data>
+  <data name="Gpu_CardSpecific" xml:space="preserve">
+    <value>DYDUŚ не трогает текущий драйвер, потому что он сделан именно для этой видеокарты, а {0} универсальный. Более новый ищите на странице поддержки производителя компьютера.</value>
+  </data>
+  <data name="Gpu_ConfirmBodyIntel" xml:space="preserve">
+    <value>Установится видеодрайвер Intel с сертификатом WHQL вместе со вспомогательными компонентами из самого пакета. Установщик Intel не запускается. Сначала создаётся точка восстановления. Во время установки экран может ненадолго погаснуть.</value>
+  </data>
+  <data name="Results_FromAcerPack" xml:space="preserve">
+    <value>Это результаты из пакета драйверов Acer для модели {0} ({1}). Из него устанавливаются только драйверы с подписью Microsoft (WHQL).</value>
+  </data>
+  <data name="Error_AcerPack" xml:space="preserve">
+    <value>Пакет драйверов Acer использовать нельзя.</value>
+  </data>
+  <data name="Warning_ContinueFailed" xml:space="preserve">
+    <value>Не удалось проверить менее важные устройства. Чтобы проверить их, запустите сканирование снова.</value>
+  </data>
+  <data name="Check_Title" xml:space="preserve">
+    <value>Проверка драйверов</value>
+  </data>
+  <data name="Check_AcerTitle" xml:space="preserve">
+    <value>Проверка пакета драйверов Acer</value>
+  </data>
+  <data name="Check_Details.Header" xml:space="preserve">
+    <value>Подробности</value>
+  </data>
+  <data name="Step_Scan" xml:space="preserve">
+    <value>Устройства компьютера</value>
+  </data>
+  <data name="Step_ScanDone" xml:space="preserve">
+    <value>устройств: {0}</value>
+  </data>
+  <data name="Step_WindowsUpdate" xml:space="preserve">
+    <value>Центр обновления Windows</value>
+  </data>
+  <data name="Step_OemCatalog" xml:space="preserve">
+    <value>Каталог драйверов {0}</value>
+  </data>
+  <data name="Step_OemNoCatalog" xml:space="preserve">
+    <value>нет для этой модели компьютера</value>
+  </data>
+  <data name="Step_AmdChipset" xml:space="preserve">
+    <value>Пакет для чипсета AMD</value>
+  </data>
+  <data name="Step_AmdChipsetDownload" xml:space="preserve">
+    <value>{0} из {1} МБ</value>
+  </data>
+  <data name="Step_AmdChipsetUnpacking" xml:space="preserve">
+    <value>распаковка, около минуты</value>
+  </data>
+  <data name="Step_AmdChipsetDone" xml:space="preserve">
+    <value>версия {0}, обновлений: {1}</value>
+  </data>
+  <data name="Step_Catalog" xml:space="preserve">
+    <value>Microsoft Update Catalog</value>
+  </data>
+  <data name="Step_CatalogProgress" xml:space="preserve">
+    <value>{0} из {1}</value>
+  </data>
+  <data name="Step_AcerDownload" xml:space="preserve">
+    <value>Скачивание пакета драйверов</value>
+  </data>
+  <data name="Step_AcerDownloadDetail" xml:space="preserve">
+    <value>{0} из {1} МБ</value>
+  </data>
+  <data name="Step_AcerRead" xml:space="preserve">
+    <value>Чтение драйверов из пакета</value>
+  </data>
+  <data name="Step_AcerUnpack" xml:space="preserve">
+    <value>Распаковка более новых драйверов</value>
+  </data>
+  <data name="Details_Title" xml:space="preserve">
+    <value>Подробности проверки</value>
+  </data>
+  <data name="Details_Copy" xml:space="preserve">
+    <value>Копировать</value>
+  </data>
+  <data name="Dialog_Close" xml:space="preserve">
+    <value>Закрыть</value>
+  </data>
+  <data name="Nav_About.Content" xml:space="preserve">
+    <value>О программе</value>
+  </data>
+  <data name="About_Title.Text" xml:space="preserve">
+    <value>О программе</value>
+  </data>
+  <data name="About_Promise.Text" xml:space="preserve">
+    <value>Бесплатно и с открытым кодом. Без телеметрии и рекламы, в фоне ничего не работает, пока вы сами это не включите.</value>
+  </data>
+  <data name="About_License.Text" xml:space="preserve">
+    <value>Лицензия: GNU GPL версии 3.</value>
+  </data>
+  <data name="About_Libraries.Content" xml:space="preserve">
+    <value>Библиотеки</value>
+  </data>
+  <data name="About_LibrariesTitle" xml:space="preserve">
+    <value>Библиотеки и их лицензии</value>
+  </data>
+  <data name="About_SystemHeader.Text" xml:space="preserve">
+    <value>Сведения о системе</value>
+  </data>
+  <data name="About_SystemBody.Text" xml:space="preserve">
+    <value>Сведения читаются только с этого компьютера и никуда не отправляются. "Копировать" помещает их в буфер обмена на английском, готовыми для сообщения об ошибке.</value>
+  </data>
+  <data name="About_CopyInfo.Content" xml:space="preserve">
+    <value>Копировать</value>
+  </data>
+  <data name="About_CopyFailed" xml:space="preserve">
+    <value>Не удалось скопировать в буфер обмена.</value>
+  </data>
+  <data name="About_ReadFailed" xml:space="preserve">
+    <value>Не удалось прочитать сведения о системе.</value>
+  </data>
+  <data name="About_Windows" xml:space="preserve">
+    <value>Windows</value>
+  </data>
+  <data name="About_WindowsValue" xml:space="preserve">
+    <value>{0} (сборка {1}, {2})</value>
+  </data>
+  <data name="About_Firmware" xml:space="preserve">
+    <value>Встроенное ПО</value>
+  </data>
+  <data name="About_SecureBootOn" xml:space="preserve">
+    <value>безопасная загрузка включена</value>
+  </data>
+  <data name="About_SecureBootOff" xml:space="preserve">
+    <value>безопасная загрузка отключена</value>
+  </data>
+  <data name="About_Computer" xml:space="preserve">
+    <value>Компьютер</value>
+  </data>
+  <data name="About_Laptop" xml:space="preserve">
+    <value>ноутбук</value>
+  </data>
+  <data name="About_Desktop" xml:space="preserve">
+    <value>настольный компьютер</value>
+  </data>
+  <data name="About_Motherboard" xml:space="preserve">
+    <value>Материнская плата</value>
+  </data>
+  <data name="About_Bios" xml:space="preserve">
+    <value>BIOS</value>
+  </data>
+  <data name="About_Processor" xml:space="preserve">
+    <value>Процессор</value>
+  </data>
+  <data name="About_ProcessorValue" xml:space="preserve">
+    <value>{0}, ядер: {1}, потоков: {2}</value>
+  </data>
+  <data name="About_Memory" xml:space="preserve">
+    <value>Память</value>
+  </data>
+  <data name="About_MemoryValue" xml:space="preserve">
+    <value>{0} (доступно {1})</value>
+  </data>
+  <data name="About_MemoryUsable" xml:space="preserve">
+    <value>доступно {0}</value>
+  </data>
+  <data name="About_Graphics" xml:space="preserve">
+    <value>Видеокарта</value>
+  </data>
+  <data name="About_GraphicsValue" xml:space="preserve">
+    <value>{0} (драйвер {1})</value>
+  </data>
+  <data name="About_Disks" xml:space="preserve">
+    <value>Диски</value>
+  </data>
+  <data name="About_Network" xml:space="preserve">
+    <value>Сеть</value>
+  </data>
+  <data name="About_Sound" xml:space="preserve">
+    <value>Звук</value>
+  </data>
+  <data name="Nav_Tools.Content" xml:space="preserve">
+    <value>Инструменты</value>
+  </data>
+  <data name="Tools_Title.Text" xml:space="preserve">
+    <value>Инструменты</value>
+  </data>
+  <data name="Tools_Refresh.Content" xml:space="preserve">
+    <value>Обновить</value>
+  </data>
+  <data name="Tools_Empty.Text" xml:space="preserve">
+    <value>Ни одно устройство не сообщает о проблеме.</value>
+  </data>
+  <data name="Tools_Hidden" xml:space="preserve">
+    <value>{0} (скрытое)</value>
+  </data>
+  <data name="Tools_HintFirmware" xml:space="preserve">
+    <value>Отключено в параметрах встроенного ПО (BIOS/UEFI). Включить можно только там.</value>
+  </data>
+  <data name="Tools_HintDriver" xml:space="preserve">
+    <value>Может помочь более новый драйвер: проверьте обновления на вкладке "Драйверы".</value>
+  </data>
+  <data name="Tools_HintNoReinstall" xml:space="preserve">
+    <value>DYDUŚ не переустанавливает это устройство: Windows не нашла бы его снова (программное устройство), либо это контроллер накопителей, либо через него подключён диск.</value>
+  </data>
+  <data name="Tools_Enable.Content" xml:space="preserve">
+    <value>Включить</value>
+  </data>
+  <data name="Tools_Restart.Content" xml:space="preserve">
+    <value>Перезапустить устройство</value>
+  </data>
+  <data name="Tools_Reinstall.Content" xml:space="preserve">
+    <value>Переустановить драйвер</value>
+  </data>
+  <data name="Tools_RestartWindows.Content" xml:space="preserve">
+    <value>Перезагрузить Windows</value>
+  </data>
+  <data name="Tools_ConfirmEnableTitle" xml:space="preserve">
+    <value>Включить устройство?</value>
+  </data>
+  <data name="Tools_ConfirmEnableBody" xml:space="preserve">
+    <value>Устройство {0} снова включится. Возможно, его отключили намеренно.</value>
+  </data>
+  <data name="Tools_ConfirmEnableButton" xml:space="preserve">
+    <value>Включить</value>
+  </data>
+  <data name="Tools_ConfirmRestartTitle" xml:space="preserve">
+    <value>Перезапустить устройство?</value>
+  </data>
+  <data name="Tools_ConfirmRestartBody" xml:space="preserve">
+    <value>Устройство {0} остановится и запустится снова с тем же драйвером. Ненадолго оно перестанет работать.</value>
+  </data>
+  <data name="Tools_ConfirmRestartButton" xml:space="preserve">
+    <value>Перезапустить</value>
+  </data>
+  <data name="Tools_ConfirmReinstallTitle" xml:space="preserve">
+    <value>Переустановить драйвер?</value>
+  </data>
+  <data name="Tools_ConfirmReinstallBody" xml:space="preserve">
+    <value>Устройство {0} будет удалено, затем Windows найдёт его снова и сама подберёт драйвер: обычно тот же, что сейчас, но может выбрать и другой. Устройство ненадолго перестанет работать, это может занять до минуты.</value>
+  </data>
+  <data name="Tools_ConfirmReinstallButton" xml:space="preserve">
+    <value>Переустановить</value>
+  </data>
+  <data name="Tools_ConfirmRestartWindowsTitle" xml:space="preserve">
+    <value>Перезагрузить Windows?</value>
+  </data>
+  <data name="Tools_ConfirmRestartWindowsBody" xml:space="preserve">
+    <value>Устройство {0} заработает после перезагрузки Windows. Сначала сохраните работу в других приложениях.</value>
+  </data>
+  <data name="Tools_ConfirmRestartWindowsButton" xml:space="preserve">
+    <value>Перезагрузить сейчас</value>
+  </data>
+  <data name="Tools_Enabling" xml:space="preserve">
+    <value>Включение: {0}...</value>
+  </data>
+  <data name="Tools_Restarting" xml:space="preserve">
+    <value>Перезапуск: {0}...</value>
+  </data>
+  <data name="Tools_Reinstalling" xml:space="preserve">
+    <value>Переустановка: {0}. Это может занять до минуты...</value>
+  </data>
+  <data name="Tools_Works" xml:space="preserve">
+    <value>Исправлено</value>
+  </data>
+  <data name="Tools_WorksBody" xml:space="preserve">
+    <value>Устройство {0} работает.</value>
+  </data>
+  <data name="Tools_StillProblem" xml:space="preserve">
+    <value>Всё ещё не работает</value>
+  </data>
+  <data name="Tools_StillProblemBody" xml:space="preserve">
+    <value>Устройство {0} всё ещё сообщает о проблеме: {1}</value>
+  </data>
+  <data name="Tools_RestartToFinish" xml:space="preserve">
+    <value>Перезагрузите Windows, чтобы завершить</value>
+  </data>
+  <data name="Tools_RestartToFinishBody" xml:space="preserve">
+    <value>Изменение для устройства {0} вступит в силу после перезагрузки Windows.</value>
+  </data>
+  <data name="Tools_NotBack" xml:space="preserve">
+    <value>Устройство ещё не вернулось</value>
+  </data>
+  <data name="Tools_NotBackBody" xml:space="preserve">
+    <value>Устройство {0} удалено, и Windows пока не нашла его снова. Она найдёт его после перезагрузки.</value>
+  </data>
+  <data name="Tools_Failed" xml:space="preserve">
+    <value>Исправить не удалось</value>
+  </data>
+  <data name="Tools_ReadFailed" xml:space="preserve">
+    <value>Не удалось прочитать список устройств.</value>
+  </data>
+  <data name="Tools_DriverChanged" xml:space="preserve">
+    <value>Windows выбрала другой драйвер: {0} (раньше: {1}).</value>
+  </data>
+  <data name="Tools_HintNoFix" xml:space="preserve">
+    <value>Здесь нечего исправлять: Windows ставит этот код на время или намеренно (например, при отладке ядра или из-за политики безопасности). Диспетчер устройств объясняет этот код.</value>
+  </data>
+  <data name="Tools_Body.Text" xml:space="preserve">
+    <value>То, что нужно лишь время от времени.</value>
+  </data>
+  <data name="Tools_Back.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Назад ко всем инструментам</value>
+  </data>
+  <data name="Tools_How.Content" xml:space="preserve">
+    <value>Как это работает</value>
+  </data>
+  <data name="Tools_Working" xml:space="preserve">
+    <value>Сейчас работает...</value>
+  </data>
+  <data name="Tools_OtherWorking" xml:space="preserve">
+    <value>Сейчас работает инструмент "{0}". Здесь можно будет продолжить, когда он закончит.</value>
+  </data>
+  <data name="Tools_ReadAgain" xml:space="preserve">
+    <value>Обновить список</value>
+  </data>
+  <data name="Tools_HintRestore" xml:space="preserve">
+    <value>DYDUŚ установил этот драйвер {0}. Если проблема началась тогда, верните прежний на вкладке "История".</value>
+  </data>
+  <data name="Tools_HintNewest" xml:space="preserve">
+    <value>DYDUŚ установил этот драйвер {0}, и он был самым новым из найденных. Сначала попробуйте перезапустить устройство.</value>
+  </data>
+  <data name="Cleanup_Title.Text" xml:space="preserve">
+    <value>Старые пакеты драйверов</value>
+  </data>
+  <data name="Cleanup_Body.Text" xml:space="preserve">
+    <value>Освободите место, занятое старыми версиями, которые уже не используются.</value>
+  </data>
+  <data name="Cleanup_Find.Content" xml:space="preserve">
+    <value>Найти</value>
+  </data>
+  <data name="Cleanup_NotConnected.Content" xml:space="preserve">
+    <value>Также пакеты, которые нужны только неподключённым устройствам</value>
+  </data>
+  <data name="Cleanup_Remove.Content" xml:space="preserve">
+    <value>Удалить выбранные</value>
+  </data>
+  <data name="Cleanup_ReasonOlder" xml:space="preserve">
+    <value>Старая версия: в хранилище драйверов есть {0}.</value>
+  </data>
+  <data name="Cleanup_ReasonNotConnected" xml:space="preserve">
+    <value>Только для неподключённого устройства: {0}</value>
+  </data>
+  <data name="Cleanup_ReasonOlderForThisPc" xml:space="preserve">
+    <value>Старая версия: в хранилище драйверов есть {0}. Она поддерживает меньше оборудования, чем эта, но всё, что было на этом компьютере до сих пор.</value>
+  </data>
+  <data name="Cleanup_LastConnected" xml:space="preserve">
+    <value>{0} (последнее подключение: {1})</value>
+  </data>
+  <data name="Cleanup_SizeUnknown" xml:space="preserve">
+    <value>размер неизвестен</value>
+  </data>
+  <data name="Cleanup_Finding" xml:space="preserve">
+    <value>Чтение хранилища драйверов...</value>
+  </data>
+  <data name="Cleanup_ReadFailed" xml:space="preserve">
+    <value>Не удалось прочитать хранилище драйверов.</value>
+  </data>
+  <data name="Cleanup_UnreadTitle" xml:space="preserve">
+    <value>Некоторые пакеты прочитать не удалось</value>
+  </data>
+  <data name="Cleanup_Unread" xml:space="preserve">
+    <value>{0}: {1}</value>
+  </data>
+  <data name="Cleanup_Empty" xml:space="preserve">
+    <value>Старых пакетов драйверов нет. Пакетов сторонних производителей в хранилище драйверов: {0}.</value>
+  </data>
+  <data name="Cleanup_EmptyHidden" xml:space="preserve">
+    <value>Пакетов только для неподключённых устройств: {0} (чтобы увидеть их, поставьте флажок выше).</value>
+  </data>
+  <data name="Cleanup_Total" xml:space="preserve">
+    <value>Выбрано пакетов: {0}, {1}</value>
+  </data>
+  <data name="Cleanup_Removing" xml:space="preserve">
+    <value>Удаление старых пакетов драйверов...</value>
+  </data>
+  <data name="Cleanup_RemovingOne" xml:space="preserve">
+    <value>Удаление {0}...</value>
+  </data>
+  <data name="Cleanup_Failed" xml:space="preserve">
+    <value>Пакеты не удалены</value>
+  </data>
+  <data name="Cleanup_ConfirmTitle" xml:space="preserve">
+    <value>Удалить выбранные пакеты драйверов ({0})?</value>
+  </data>
+  <data name="Cleanup_ConfirmBody" xml:space="preserve">
+    <value>Освободится {0}. Сначала создаётся точка восстановления. Кнопка "Откатить" в Диспетчере устройств не вернёт удалённую версию, а драйверы, которые заменил DYDUŚ, остаются в его собственной резервной копии (вкладка "История"). Прямо перед удалением каждого пакета DYDUŚ ещё раз проверяет, что его не использует ни одно устройство.</value>
+  </data>
+  <data name="Cleanup_ConfirmNotConnected" xml:space="preserve">
+    <value>Сначала неподключённые устройства будут удалены из Windows. Когда такое устройство подключат снова, Windows установит лучший драйвер из имеющихся или поищет его в Центре обновления Windows.</value>
+  </data>
+  <data name="Cleanup_ConfirmButton" xml:space="preserve">
+    <value>Удалить</value>
+  </data>
+  <data name="Cleanup_NoRestorePoint" xml:space="preserve">
+    <value>Не удалось создать точку восстановления ({0}), поэтому ничего не удалено.</value>
+  </data>
+  <data name="Cleanup_NothingRemoved" xml:space="preserve">
+    <value>Ничего не удалено</value>
+  </data>
+  <data name="Cleanup_Cancelled" xml:space="preserve">
+    <value>Удаление отменено до того, как был удалён хотя бы один пакет.</value>
+  </data>
+  <data name="Cleanup_RemovedBody" xml:space="preserve">
+    <value>Удалено пакетов: {0}, освобождено {1}.</value>
+  </data>
+  <data name="Cleanup_InUse" xml:space="preserve">
+    <value>{0}: оставлен, его ещё использует устройство ({1}).</value>
+  </data>
+  <data name="Cleanup_Changed" xml:space="preserve">
+    <value>{0}: не удалён, он изменился после чтения списка.</value>
+  </data>
+  <data name="Cleanup_FailedOne" xml:space="preserve">
+    <value>{0}: ошибка ({1}).</value>
+  </data>
+  <data name="Cleanup_ExtensionNote" xml:space="preserve">
+    <value>Это пакет расширения. Ни одно устройство не указывает, что использует его, но Windows не документирует эту запись, поэтому он не выбран.</value>
+  </data>
+  <data name="Cleanup_RestartWindows" xml:space="preserve">
+    <value>Перезагрузите Windows, чтобы завершить удаление неподключённых устройств.</value>
+  </data>
+  <data name="Cleanup_Removed" xml:space="preserve">
+    <value>Удалено</value>
+  </data>
+  <data name="Cleanup_PartlyRemoved" xml:space="preserve">
+    <value>Удалено не всё</value>
+  </data>
+  <data name="Cleanup_Know" xml:space="preserve">
+    <value>Сначала создаётся точка восстановления</value>
+  </data>
+  <data name="Cleanup_Intro.Text" xml:space="preserve">
+    <value>Windows хранит все версии драйверов, которые когда-либо устанавливала. Нажмите "Найти", чтобы увидеть, какие можно убрать. Ничего не удалится, пока вы сами не выберете и не подтвердите.</value>
+  </data>
+  <data name="Cleanup_How" xml:space="preserve">
+    <value>DYDUŚ сравнивает пакеты драйверов, которые хранит Windows, с устройствами этого компьютера. Пакет попадает в список, если его не использует ни одно устройство, а у Windows есть его более новая версия.
+
+Перед удалением создаётся точка восстановления, а прямо перед каждым пакетом DYDUŚ ещё раз проверяет, что его не использует ни одно устройство. Драйверы, которые заменил DYDUŚ, остаются в его собственной резервной копии, так что вернуть их на вкладке "История" по-прежнему можно.</value>
+  </data>
+  <data name="Settings_BackgroundHeader.Text" xml:space="preserve">
+    <value>Фоновая проверка</value>
+  </data>
+  <data name="Settings_BackgroundBody.Text" xml:space="preserve">
+    <value>Только уведомляет и никогда ничего не устанавливает. После отключения от неё ничего не остаётся.</value>
+  </data>
+  <data name="Settings_FrequencyDaily.Content" xml:space="preserve">
+    <value>Каждый день</value>
+  </data>
+  <data name="Settings_FrequencyWeekly.Content" xml:space="preserve">
+    <value>Каждую неделю</value>
+  </data>
+  <data name="Settings_FrequencyMonthly.Content" xml:space="preserve">
+    <value>Каждый месяц</value>
+  </data>
+  <data name="Settings_CheckNow.Content" xml:space="preserve">
+    <value>Проверить сейчас</value>
+  </data>
+  <data name="Settings_CheckStarted" xml:space="preserve">
+    <value>Идёт проверка, она займёт минуту или две. Если что-то найдётся, появится уведомление.</value>
+  </data>
+  <data name="Settings_LastCheckNever" xml:space="preserve">
+    <value>Проверок ещё не было.</value>
+  </data>
+  <data name="Settings_LastCheckOk" xml:space="preserve">
+    <value>Последняя проверка: {0}.</value>
+  </data>
+  <data name="Settings_LastCheckFailed" xml:space="preserve">
+    <value>Последняя проверка: {0}, не удалась.</value>
+  </data>
+  <data name="Settings_LastCheckElevated" xml:space="preserve">
+    <value>Последняя проверка: {0}, шла с правами администратора, поэтому Windows не смогла показать уведомление.</value>
+  </data>
+  <data name="Settings_LastCheckOther" xml:space="preserve">
+    <value>Последняя проверка: {0}, завершилась с кодом 0x{1}.</value>
+  </data>
+  <data name="Settings_NextCheck" xml:space="preserve">
+    <value>Следующая: {0}.</value>
+  </data>
+  <data name="Settings_TurnedOffPartly" xml:space="preserve">
+    <value>Фоновая проверка отключена, но удалить регистрацию её уведомлений не удалось. Чтобы попробовать ещё раз, включите и снова отключите её.</value>
+  </data>
+  <data name="Settings_CopyFailed" xml:space="preserve">
+    <value>Параметры сохранены, но фоновая проверка не получила новые.</value>
+  </data>
+  <data name="Error_Background" xml:space="preserve">
+    <value>Не удалось изменить фоновую проверку.</value>
+  </data>
+  <data name="Settings_RuleReleaseName" xml:space="preserve">
+    <value>Новые версии DYDUŚ</value>
+  </data>
+  <data name="Settings_RuleReleaseOff" xml:space="preserve">
+    <value>Никогда не уведомлять</value>
+  </data>
+  <data name="Settings_OtherUser" xml:space="preserve">
+    <value>Фоновая проверка включена для другой учётной записи на этом компьютере ({0}). Чтобы пользоваться ею здесь, отключите её в той учётной записи.</value>
+  </data>
+  <data name="Settings_NotifierElsewhere" xml:space="preserve">
+    <value>Фоновая проверка всё ещё запускает DYDUŚ из папки, где её включили, а не из этой. Чтобы она использовала эту копию, отключите её и включите снова.</value>
+  </data>
+  <data name="Settings_TaskDisabled" xml:space="preserve">
+    <value>Проверка отключена в самой Windows, поэтому не запускается. Отключите её здесь и включите снова.</value>
+  </data>
+  <data name="Settings_On" xml:space="preserve">
+    <value>Вкл.</value>
+  </data>
+  <data name="Settings_Off" xml:space="preserve">
+    <value>Откл.</value>
+  </data>
+  <data name="Settings_BackgroundTitle.Text" xml:space="preserve">
+    <value>Проверять обновления в фоне</value>
+  </data>
+  <data name="Settings_BackgroundSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Проверять обновления в фоне</value>
+  </data>
+  <data name="Settings_FrequencyTitle.Text" xml:space="preserve">
+    <value>Как часто</value>
+  </data>
+  <data name="Settings_FrequencyList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Как часто</value>
+  </data>
+  <data name="Settings_LastCheckNothing" xml:space="preserve">
+    <value>Последняя проверка: {0}, новых драйверов нет.</value>
+  </data>
+  <data name="Settings_LastCheckFound" xml:space="preserve">
+    <value>Последняя проверка: {0}, новых драйверов: {1}.</value>
+  </data>
+  <data name="Settings_LastCheckOffline" xml:space="preserve">
+    <value>Последняя проверка: {0}, нет подключения к интернету.</value>
+  </data>
+  <data name="Settings_StorageTitle.Text" xml:space="preserve">
+    <value>Выбирать и драйверы контроллеров накопителей</value>
+  </data>
+  <data name="Settings_StorageSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Выбирать и драйверы контроллеров накопителей</value>
+  </data>
+  <data name="Settings_SkippedNoneTitle.Text" xml:space="preserve">
+    <value>Пропущенных обновлений нет</value>
+  </data>
+  <data name="Settings_SkippedNoneBody.Text" xml:space="preserve">
+    <value>Чтобы пропускать устройство или одну версию, раскройте строку устройства в результатах сканирования.</value>
+  </data>
+  <data name="Settings_SkippedCount" xml:space="preserve">
+    <value>Пропущено обновлений: {0}</value>
+  </data>
+  <data name="Settings_SkippedEverywhere" xml:space="preserve">
+    <value>В DYDUŚ и в уведомлениях</value>
+  </data>
+  <data name="Settings_SkippedInNotifications" xml:space="preserve">
+    <value>Только в уведомлениях</value>
+  </data>
+  <data name="Settings_SkippedRemove.Content" xml:space="preserve">
+    <value>Больше не пропускать</value>
+  </data>
+  <data name="Settings_AppHeader.Text" xml:space="preserve">
+    <value>Приложение</value>
+  </data>
+  <data name="Settings_LanguageTitle.Text" xml:space="preserve">
+    <value>Язык</value>
+  </data>
+  <data name="Settings_LanguageBody.Text" xml:space="preserve">
+    <value>Сменится после перезапуска DYDUŚ.</value>
+  </data>
+  <data name="Settings_LanguageList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Язык</value>
+  </data>
+  <data name="Settings_LastCheckIncomplete" xml:space="preserve">
+    <value>Последняя проверка: {0}, ничего нового, но ответили не все источники.</value>
+  </data>
+  <data name="Results_BackgroundOffer" xml:space="preserve">
+    <value>Проверять обновления в фоне раз в неделю? DYDUŚ только уведомит, сам он никогда ничего не устанавливает.</value>
+  </data>
+  <data name="Results_BackgroundTurnOn.Content" xml:space="preserve">
+    <value>Включить</value>
+  </data>
+  <data name="Results_BackgroundNoThanks.Content" xml:space="preserve">
+    <value>Нет, спасибо</value>
+  </data>
+  <data name="Results_BackgroundOn" xml:space="preserve">
+    <value>Фоновая проверка включена: раз в неделю. Это можно изменить на вкладке "Параметры".</value>
+  </data>
+  <data name="About_CheckRelease.Content" xml:space="preserve">
+    <value>Проверить обновления</value>
+  </data>
+  <data name="About_ReleaseNewest" xml:space="preserve">
+    <value>У вас самая новая версия.</value>
+  </data>
+  <data name="About_ReleaseAvailable" xml:space="preserve">
+    <value>Доступна новая версия: {0} {1} ({2}).</value>
+  </data>
+  <data name="About_ReleaseNone" xml:space="preserve">
+    <value>Ни одной версии ещё не выпущено.</value>
+  </data>
+  <data name="AppUpdate_Title" xml:space="preserve">
+    <value>Обновить DYDUŚ до {0}?</value>
+  </data>
+  <data name="AppUpdate_Body" xml:space="preserve">
+    <value>У вас версия {0}. DYDUŚ скачает новую с GitHub, проверит её, закроется и снова откроется после установки. Параметры и история останутся.</value>
+  </data>
+  <data name="AppUpdate_Update" xml:space="preserve">
+    <value>Обновить</value>
+  </data>
+  <data name="AppUpdate_WhatsNew" xml:space="preserve">
+    <value>Что нового</value>
+  </data>
+  <data name="AppUpdate_OpenPage" xml:space="preserve">
+    <value>Открыть страницу</value>
+  </data>
+  <data name="AppUpdate_Line" xml:space="preserve">
+    <value>Доступен DYDUŚ {0}.</value>
+  </data>
+  <data name="AppUpdate_Busy" xml:space="preserve">
+    <value>Не сейчас: ещё идёт обновление драйвера, откат, исправление устройства или работа с папкой драйверов. Обновите DYDUŚ, когда это закончится.</value>
+  </data>
+  <data name="AppUpdate_Failed" xml:space="preserve">
+    <value>DYDUŚ не обновлён.</value>
+  </data>
+  <data name="AppUpdate_Done" xml:space="preserve">
+    <value>DYDUŚ обновлён до {0}.</value>
+  </data>
+  <data name="AppUpdate_NotDone" xml:space="preserve">
+    <value>DYDUŚ {0} не установился, у вас по-прежнему {1}. Причина на вкладке "Журналы". Попробуйте ещё раз или скачайте его со страницы.</value>
+  </data>
+  <data name="About_UpdateTo" xml:space="preserve">
+    <value>Обновить до {0}</value>
+  </data>
+  <data name="Portable_InstallButton.Content" xml:space="preserve">
+    <value>Установить</value>
+  </data>
+  <data name="Portable_Install" xml:space="preserve">
+    <value>Установить</value>
+  </data>
+  <data name="Portable_ConfirmTitle" xml:space="preserve">
+    <value>Установить DYDUŚ?</value>
+  </data>
+  <data name="Portable_ConfirmBody" xml:space="preserve">
+    <value>DYDUŚ скачает установщик последней версии с GitHub, проверит его и установит DYDUŚ в Program Files. Затем это окно закроется, и откроется установленный DYDUŚ. Параметры и история останутся.</value>
+  </data>
+  <data name="Portable_Downloading" xml:space="preserve">
+    <value>Скачивание установщика...</value>
+  </data>
+  <data name="Portable_Progress" xml:space="preserve">
+    <value>Скачивание установщика: {0} из {1} МБ</value>
+  </data>
+  <data name="Portable_ProgressNoTotal" xml:space="preserve">
+    <value>Скачивание установщика: {0} МБ</value>
+  </data>
+  <data name="Portable_Starting" xml:space="preserve">
+    <value>Запуск установщика...</value>
+  </data>
+  <data name="Portable_Failed" xml:space="preserve">
+    <value>DYDUŚ не установлен.</value>
+  </data>
+  <data name="Portable_Busy" xml:space="preserve">
+    <value>Не сейчас: ещё идёт обновление драйвера, откат, исправление устройства или работа с папкой драйверов. Установите, когда это закончится.</value>
+  </data>
+  <data name="Portable_CardTitle.Text" xml:space="preserve">
+    <value>Установить DYDUŚ на этот компьютер</value>
+  </data>
+  <data name="Portable_CardBody.Text" xml:space="preserve">
+    <value>У вас портативная версия. Установленная умеет ещё и проверять обновления в фоне.</value>
+  </data>
+  <data name="Portable_Note" xml:space="preserve">
+    <value>Установленная версия DYDUŚ умеет ещё и проверять обновления в фоне (только уведомляет, ничего не устанавливает).</value>
+  </data>
+  <data name="Log_Check" xml:space="preserve">
+    <value>Проверка драйверов</value>
+  </data>
+  <data name="Log_GraphicsCheck" xml:space="preserve">
+    <value>Проверка видеокарты</value>
+  </data>
+  <data name="Log_Update" xml:space="preserve">
+    <value>Обновление драйверов</value>
+  </data>
+  <data name="Log_GraphicsUpdate" xml:space="preserve">
+    <value>Обновление драйвера видеокарты</value>
+  </data>
+  <data name="Log_Rollback" xml:space="preserve">
+    <value>Откат драйвера</value>
+  </data>
+  <data name="Log_Cleanup" xml:space="preserve">
+    <value>Очистка пакетов драйверов</value>
+  </data>
+  <data name="Log_Fix" xml:space="preserve">
+    <value>Исправление устройства</value>
+  </data>
+  <data name="Log_Crash" xml:space="preserve">
+    <value>Отчёт о сбое</value>
+  </data>
+  <data name="Log_CrashNotifier" xml:space="preserve">
+    <value>Отчёт о сбое (фоновая проверка)</value>
+  </data>
+  <data name="Log_Succeeded" xml:space="preserve">
+    <value>Готово</value>
+  </data>
+  <data name="Log_Failed" xml:space="preserve">
+    <value>Ошибка</value>
+  </data>
+  <data name="Log_Cancelled" xml:space="preserve">
+    <value>Отменено</value>
+  </data>
+  <data name="Log_ReadFailed" xml:space="preserve">
+    <value>Не удалось открыть журнал.</value>
+  </data>
+  <data name="Log_ListFailed" xml:space="preserve">
+    <value>Не удалось прочитать журналы.</value>
+  </data>
+  <data name="Log_CopyFailed" xml:space="preserve">
+    <value>Не удалось скопировать.</value>
+  </data>
+  <data name="Logs_Title.Text" xml:space="preserve">
+    <value>Журналы</value>
+  </data>
+  <data name="Logs_Body.Text" xml:space="preserve">
+    <value>Обо всём, что делает DYDUŚ, на этом компьютере остаётся журнал (хранятся 30 последних), рядом лежат отчёты о сбоях. Никуда ничего не отправляется. В журналах могут быть названия и ИД устройств: просмотрите журнал, прежде чем делиться им.</value>
+  </data>
+  <data name="Logs_Empty.Text" xml:space="preserve">
+    <value>Журналов пока нет. Первый появится здесь после первой проверки.</value>
+  </data>
+  <data name="Nav_Logs.Content" xml:space="preserve">
+    <value>Журналы</value>
+  </data>
+  <data name="Logs_Refresh.Content" xml:space="preserve">
+    <value>Обновить</value>
+  </data>
+  <data name="Logs_Copy.Content" xml:space="preserve">
+    <value>Копировать</value>
+  </data>
+  <data name="Logs_CopyPath.Content" xml:space="preserve">
+    <value>Копировать путь</value>
+  </data>
+  <data name="Log_Show.Content" xml:space="preserve">
+    <value>Показать журнал</value>
+  </data>
+  <data name="Confirm_Item" xml:space="preserve">
+    <value>{0} -&gt; {1}, источник: {2}</value>
+  </data>
+  <data name="Report_TextFile" xml:space="preserve">
+    <value>Текстовый файл</value>
+  </data>
+  <data name="Report_CsvFile" xml:space="preserve">
+    <value>Файл CSV (Excel)</value>
+  </data>
+  <data name="Report_Saved" xml:space="preserve">
+    <value>Отчёт о драйверах сохранён: {0}</value>
+  </data>
+  <data name="Report_SaveFailed" xml:space="preserve">
+    <value>Не удалось сохранить отчёт.</value>
+  </data>
+  <data name="Offline_Title.Text" xml:space="preserve">
+    <value>Компьютер без интернета</value>
+  </data>
+  <data name="Offline_Body.Text" xml:space="preserve">
+    <value>Перенесите драйверы на флешке, если после установки Windows нет сети.</value>
+  </data>
+  <data name="Offline_Step1Title.Text" xml:space="preserve">
+    <value>Компьютер без интернета</value>
+  </data>
+  <data name="Offline_Step1Body.Text" xml:space="preserve">
+    <value>На компьютере, где нет интернета: сохраните список его устройств на флешку. Скопируйте туда же DYDUŚ (портативную версию).</value>
+  </data>
+  <data name="Offline_SaveList.Content" xml:space="preserve">
+    <value>Сохранить список устройств...</value>
+  </data>
+  <data name="Offline_Step2Title.Text" xml:space="preserve">
+    <value>Компьютер с интернетом</value>
+  </data>
+  <data name="Offline_Step2Body.Text" xml:space="preserve">
+    <value>На компьютере с интернетом: откройте папку с сохранённым списком. DYDUŚ покажет найденные драйверы, а вы выберете, что скачать. Здесь ничего не установится.</value>
+  </data>
+  <data name="Offline_DownloadFor.Content" xml:space="preserve">
+    <value>Открыть папку со списком...</value>
+  </data>
+  <data name="Offline_Step3Title.Text" xml:space="preserve">
+    <value>Компьютер без интернета</value>
+  </data>
+  <data name="Offline_Step3Body.Text" xml:space="preserve">
+    <value>Снова на компьютере без интернета: откройте папку. Драйверы из неё появятся на вкладке "Драйверы", и вы установите их как обычно.</value>
+  </data>
+  <data name="Offline_InstallFrom.Content" xml:space="preserve">
+    <value>Установить из папки...</value>
+  </data>
+  <data name="Offline_Stop.Content" xml:space="preserve">
+    <value>Остановить</value>
+  </data>
+  <data name="Offline_CheckRest.Content" xml:space="preserve">
+    <value>Проверить остальные</value>
+  </data>
+  <data name="Offline_DownloadSelected.Content" xml:space="preserve">
+    <value>Скачать в папку</value>
+  </data>
+  <data name="Offline_NetworkBadge.Text" xml:space="preserve">
+    <value>Нужен для интернета</value>
+  </data>
+  <data name="Offline_PickSave" xml:space="preserve">
+    <value>Выберите, куда сохранить список устройств (например, флешку)</value>
+  </data>
+  <data name="Offline_PickDownload" xml:space="preserve">
+    <value>Выберите папку с сохранённым списком устройств</value>
+  </data>
+  <data name="Offline_PickInstall" xml:space="preserve">
+    <value>Выберите папку со скачанными драйверами</value>
+  </data>
+  <data name="Offline_Saving" xml:space="preserve">
+    <value>Сканирование компьютера и сохранение списка устройств...</value>
+  </data>
+  <data name="Offline_SavedTitle" xml:space="preserve">
+    <value>Список устройств сохранён</value>
+  </data>
+  <data name="Offline_Saved" xml:space="preserve">
+    <value>Список сохранён в {1}, устройств в нём: {0}. Теперь перенесите флешку на компьютер с интернетом, откройте там DYDUŚ и перейдите к шагу 2.</value>
+  </data>
+  <data name="Offline_SaveFailed" xml:space="preserve">
+    <value>Не удалось сохранить список устройств.</value>
+  </data>
+  <data name="Offline_ReplaceTitle" xml:space="preserve">
+    <value>Заменить сохранённый список?</value>
+  </data>
+  <data name="Offline_ReplaceBody" xml:space="preserve">
+    <value>В {0} уже есть сохранённый список устройств. Новый его заменит.</value>
+  </data>
+  <data name="Offline_ReplaceBodyDrivers" xml:space="preserve">
+    <value>В {0} уже есть сохранённый список устройств и скачанные для него драйверы ({1}). Новый список заменит старый, а эти драйверы будут удалены.</value>
+  </data>
+  <data name="Offline_ReplaceButton" xml:space="preserve">
+    <value>Заменить</value>
+  </data>
+  <data name="Offline_NoListTitle" xml:space="preserve">
+    <value>В этой папке нет списка устройств</value>
+  </data>
+  <data name="Offline_NoList" xml:space="preserve">
+    <value>В {0} нет сохранённого списка устройств. Сначала сохраните его на компьютере без интернета (шаг 1).</value>
+  </data>
+  <data name="Offline_ListUnreadable" xml:space="preserve">
+    <value>Не удалось прочитать сохранённый список устройств.</value>
+  </data>
+  <data name="Offline_Checking" xml:space="preserve">
+    <value>Проверка драйверов: {0}...</value>
+  </data>
+  <data name="Offline_CheckingOem" xml:space="preserve">
+    <value>Проверка каталога драйверов {0}...</value>
+  </data>
+  <data name="Offline_CheckingCatalog" xml:space="preserve">
+    <value>Поиск в Microsoft Update Catalog: устройство {0} из {1}...</value>
+  </data>
+  <data name="Offline_CheckFailed" xml:space="preserve">
+    <value>Проверка не удалась.</value>
+  </data>
+  <data name="Offline_ListTitle" xml:space="preserve">
+    <value>Список устройств: {0}, сохранён {1}</value>
+  </data>
+  <data name="Offline_NotChecked" xml:space="preserve">
+    <value>Ещё не проверено устройств: {0}. Microsoft Update Catalog сейчас занят. Проверьте остальные через несколько минут или скачайте уже найденное.</value>
+  </data>
+  <data name="Offline_NoNetworkDriver" xml:space="preserve">
+    <value>Не найден драйвер для: {0}. DYDUŚ берёт драйверы только из официальных источников. Поищите нужный на странице поддержки производителя компьютера или материнской платы.</value>
+  </data>
+  <data name="Offline_CardFailed" xml:space="preserve">
+    <value>В списке нет драйвера видеокарты. Чтобы попробовать ещё раз, откройте эту папку позже.</value>
+  </data>
+  <data name="Offline_CardOldList" xml:space="preserve">
+    <value>Этот список сохранён более старой версией DYDUŚ, поэтому драйвера видеокарты здесь нет. Чтобы получить и его, сохраните список ещё раз этой версией.</value>
+  </data>
+  <data name="Offline_NoneFoundTitle" xml:space="preserve">
+    <value>Скачивать нечего</value>
+  </data>
+  <data name="Offline_NoneFound" xml:space="preserve">
+    <value>Более новых драйверов для этого списка не нашлось.</value>
+  </data>
+  <data name="Offline_Total" xml:space="preserve">
+    <value>Выбрано: {0}, {1}</value>
+  </data>
+  <data name="Offline_TotalAtLeast" xml:space="preserve">
+    <value>Выбрано: {0}, не меньше {1}</value>
+  </data>
+  <data name="Offline_Downloading" xml:space="preserve">
+    <value>Скачивание и проверка драйверов...</value>
+  </data>
+  <data name="Offline_DownloadFailed" xml:space="preserve">
+    <value>Скачать не удалось.</value>
+  </data>
+  <data name="Offline_RowSkipped" xml:space="preserve">
+    <value>Пропущен: {0}</value>
+  </data>
+  <data name="Offline_RowDownloading" xml:space="preserve">
+    <value>Скачивание... {0}%</value>
+  </data>
+  <data name="Offline_RowSaving" xml:space="preserve">
+    <value>Запись в папку...</value>
+  </data>
+  <data name="Offline_RowDownloaded" xml:space="preserve">
+    <value>Скачан, ждёт своей очереди</value>
+  </data>
+  <data name="Offline_RowSavingPercent" xml:space="preserve">
+    <value>Запись в папку... {0}%</value>
+  </data>
+  <data name="Offline_RowReadingBack" xml:space="preserve">
+    <value>Проверка записанного... {0}%</value>
+  </data>
+  <data name="Offline_RowSaved" xml:space="preserve">
+    <value>Сохранён в папке</value>
+  </data>
+  <data name="Offline_RowAlreadyInFolder" xml:space="preserve">
+    <value>Уже есть в папке</value>
+  </data>
+  <data name="Offline_RowNotAnUpdate" xml:space="preserve">
+    <value>Не сохранён: {0}</value>
+  </data>
+  <data name="Offline_RowCancelled" xml:space="preserve">
+    <value>Остановлен, не сохранён</value>
+  </data>
+  <data name="Offline_RowFailed" xml:space="preserve">
+    <value>Не сохранён: {0}</value>
+  </data>
+  <data name="Offline_RowBadDrive" xml:space="preserve">
+    <value>Не сохранён: носитель вернул не те данные, что на него записали</value>
+  </data>
+  <data name="Drive_BadTitle" xml:space="preserve">
+    <value>Носитель вернул не те данные, что на него записали</value>
+  </data>
+  <data name="Drive_Bad" xml:space="preserve">
+    <value>DYDUŚ записал драйверы и прочитал их обратно, но они не совпали. Попробуйте ещё раз. Если это повторится, возьмите другую флешку, а с этой скопируйте всё, что вам ещё нужно.</value>
+  </data>
+  <data name="Offline_DownloadStoppedTitle" xml:space="preserve">
+    <value>Скачивание остановлено</value>
+  </data>
+  <data name="Offline_DownloadStopped" xml:space="preserve">
+    <value>Сохранено драйверов: {0} из {1}, папка {2}. Остальные скачайте позже или уже сейчас перенесите флешку на компьютер без интернета.</value>
+  </data>
+  <data name="Offline_NothingSavedTitle" xml:space="preserve">
+    <value>Ничего не сохранено</value>
+  </data>
+  <data name="Offline_NothingSaved" xml:space="preserve">
+    <value>Ни один драйвер сохранить не удалось. Причина указана у каждого из них, а подробности откроет кнопка "Показать журнал".</value>
+  </data>
+  <data name="Offline_DownloadedTitle" xml:space="preserve">
+    <value>Драйверы скачаны</value>
+  </data>
+  <data name="Offline_PartlyDownloadedTitle" xml:space="preserve">
+    <value>Скачана часть драйверов</value>
+  </data>
+  <data name="Offline_Downloaded" xml:space="preserve">
+    <value>Сохранено драйверов: {0} из {1}, папка {2}. Верните флешку на компьютер без интернета, откройте там DYDUŚ и перейдите к шагу 3.</value>
+  </data>
+  <data name="Offline_NoDriversTitle" xml:space="preserve">
+    <value>В этой папке нет драйверов</value>
+  </data>
+  <data name="Offline_NoDrivers" xml:space="preserve">
+    <value>В {0} ещё нет скачанных драйверов. Сначала скачайте их на компьютере с интернетом (шаг 2).</value>
+  </data>
+  <data name="Offline_DriversBusyTitle" xml:space="preserve">
+    <value>Вкладка "Драйверы" занята</value>
+  </data>
+  <data name="Offline_DriversBusy" xml:space="preserve">
+    <value>На вкладке "Драйверы" идёт проверка или обновление. Дождитесь конца или остановите его, затем откройте папку снова.</value>
+  </data>
+  <data name="Offline_Stopping" xml:space="preserve">
+    <value>Остановка...</value>
+  </data>
+  <data name="Offline_UnknownPc" xml:space="preserve">
+    <value>неизвестный компьютер</value>
+  </data>
+  <data name="Log_OfflineDownload" xml:space="preserve">
+    <value>Скачивание для компьютера без интернета</value>
+  </data>
+  <data name="Check_OfflineTitle" xml:space="preserve">
+    <value>Чтение драйверов из папки</value>
+  </data>
+  <data name="Step_OfflineRead" xml:space="preserve">
+    <value>Сравнение драйверов из папки с этим компьютером</value>
+  </data>
+  <data name="Step_OfflineReadDone" xml:space="preserve">
+    <value>пакетов: {0}</value>
+  </data>
+  <data name="Error_OfflineFolder" xml:space="preserve">
+    <value>Эту папку использовать нельзя.</value>
+  </data>
+  <data name="Results_FromOfflineFolder" xml:space="preserve">
+    <value>Это результаты из папки {0} (скачано {1}): с этим компьютером сравнивались только драйверы из неё. Без интернета здесь нельзя проверить, не отозваны ли сертификаты; это сделал компьютер, который скачивал драйверы.</value>
+  </data>
+  <data name="Offline_Readme" xml:space="preserve">
+    <value>Драйверы DYDUŚ для компьютера без интернета
+===========================================
+
+Эту папку создал DYDUŚ, бесплатная программа для обновления драйверов с открытым кодом
+(https://github.com/xNexon501/dydus).
+
+Что здесь лежит:
+- devices.json: список устройств компьютера без интернета. В нём ИД оборудования, версии драйверов, версия
+  Windows, производитель и модель компьютера. Серийные номера, сетевые адреса (MAC) и имена, которые люди
+  дали своим устройствам (наушникам Bluetooth, принтерам), удалены. Из этой папки никуда ничего не отправляется.
+- packages и manifest.json: драйверы, скачанные для этого списка, только из официальных источников (каталог
+  производителя компьютера, Microsoft Update Catalog, а также Intel, NVIDIA или AMD), с их хешами SHA-256.
+
+Как этим пользоваться:
+1. На компьютере без интернета: DYDUŚ &gt; Инструменты &gt; Компьютер без интернета &gt; Сохранить список устройств.
+2. На компьютере с интернетом: DYDUŚ &gt; Инструменты &gt; Компьютер без интернета &gt; шаг 2 &gt; Открыть папку
+   со списком, затем выберите эту папку.
+3. Снова на компьютере без интернета: DYDUŚ &gt; Инструменты &gt; Компьютер без интернета &gt; шаг 3 &gt; Установить
+   из папки.
+Перед установкой каждый пакет проверяется ещё раз (подпись и то, что он подходит устройству).
+Когда папка станет не нужна, её можно удалить.
+</value>
+  </data>
+  <data name="Offline_Know" xml:space="preserve">
+    <value>Нужны флешка и второй компьютер</value>
+  </data>
+  <data name="Offline_How" xml:space="preserve">
+    <value>1. На компьютере без интернета сохраните список его устройств на флешку. Серийные номера, сетевые адреса и имена, которые вы дали устройствам, туда не попадают.
+2. На компьютере с интернетом откройте ту же папку. DYDUŚ найдёт драйверы в официальных источниках, проверит их и сохранит на флешку. На том компьютере ничего не установится.
+3. Снова на первом компьютере откройте папку и установите драйверы как обычно, с точкой восстановления.
+
+Скопируйте на флешку и DYDUŚ (портативную версию), чтобы запускать его на обоих компьютерах.</value>
+  </data>
+  <data name="Offline_Step1Caption.Text" xml:space="preserve">
+    <value>Сохраните список устройств</value>
+  </data>
+  <data name="Offline_Step2Caption.Text" xml:space="preserve">
+    <value>Скачайте драйверы</value>
+  </data>
+  <data name="Offline_Step3Caption.Text" xml:space="preserve">
+    <value>Установите с флешки</value>
+  </data>
+  <data name="Offline_OtherFolder" xml:space="preserve">
+    <value>Другая папка...</value>
+  </data>
+  <data name="Offline_Folder" xml:space="preserve">
+    <value>Папка: {0}</value>
+  </data>
+  <data name="Offline_ListNote.Text" xml:space="preserve">
+    <value>Когда тот компьютер выйдет в интернет, обычное сканирование может найти больше: Центр обновления Windows проверяет только тот компьютер, на котором работает.</value>
+  </data>
+  <data name="Backup_Title.Text" xml:space="preserve">
+    <value>Копия драйверов</value>
+  </data>
+  <data name="Backup_Body.Text" xml:space="preserve">
+    <value>Сохраните драйверы перед переустановкой Windows и верните их после неё.</value>
+  </data>
+  <data name="Backup_Step1Title.Text" xml:space="preserve">
+    <value>До переустановки</value>
+  </data>
+  <data name="Backup_Step1Body.Text" xml:space="preserve">
+    <value>Выберите драйверы и сохраните их на флешку или другой диск. Драйверы видеокарты и принтеров в копию не входят: после переустановки скачайте свежие у их производителей.</value>
+  </data>
+  <data name="Backup_Find.Content" xml:space="preserve">
+    <value>Выбрать драйверы</value>
+  </data>
+  <data name="Backup_Step2Title.Text" xml:space="preserve">
+    <value>После переустановки</value>
+  </data>
+  <data name="Backup_Step2Body.Text" xml:space="preserve">
+    <value>Откройте папку с копией. На вкладке "Драйверы" появятся драйверы, которые подходят этому компьютеру.</value>
+  </data>
+  <data name="Backup_Restore.Content" xml:space="preserve">
+    <value>Восстановить из копии...</value>
+  </data>
+  <data name="Backup_NotConnected.Text" xml:space="preserve">
+    <value>Устройства, которые сейчас не подключены</value>
+  </data>
+  <data name="Backup_Save.Content" xml:space="preserve">
+    <value>Сохранить копию...</value>
+  </data>
+  <data name="Backup_PickSave" xml:space="preserve">
+    <value>Выберите, куда сохранить копию драйверов (например, флешку)</value>
+  </data>
+  <data name="Backup_PickRestore" xml:space="preserve">
+    <value>Выберите папку с копией драйверов</value>
+  </data>
+  <data name="Backup_RowDevices" xml:space="preserve">
+    <value>Устройств: {0}</value>
+  </data>
+  <data name="Backup_RowAddonFailed" xml:space="preserve">
+    <value>Сохранён, но без дополнения: {0}</value>
+  </data>
+  <data name="Backup_EmptyTitle" xml:space="preserve">
+    <value>Сохранять нечего</value>
+  </data>
+  <data name="Backup_Empty" xml:space="preserve">
+    <value>Если не считать видеокарт и принтеров, устройства этого компьютера работают на драйверах из состава Windows.</value>
+  </data>
+  <data name="Backup_Unread" xml:space="preserve">
+    <value>Нет ни в списке, ни в копии, потому что DYDUŚ не смог их прочитать: {0}</value>
+  </data>
+  <data name="Backup_Saving" xml:space="preserve">
+    <value>Сохранение драйверов...</value>
+  </data>
+  <data name="Backup_Checking" xml:space="preserve">
+    <value>Проверка подписей: {0} из {1}</value>
+  </data>
+  <data name="Backup_Copying" xml:space="preserve">
+    <value>Сохранение {0} из {1}: {2}</value>
+  </data>
+  <data name="Backup_ReadingBack" xml:space="preserve">
+    <value>Проверка записанного на носитель: {0} из {1}</value>
+  </data>
+  <data name="Backup_SaveFailed" xml:space="preserve">
+    <value>Не удалось сохранить копию.</value>
+  </data>
+  <data name="Backup_StoppedTitle" xml:space="preserve">
+    <value>Сохранение остановлено</value>
+  </data>
+  <data name="Backup_Stopped" xml:space="preserve">
+    <value>Ничего не сохранено: недописанная папка удалена.</value>
+  </data>
+  <data name="Backup_NothingSaved" xml:space="preserve">
+    <value>Ни один драйвер сохранить не удалось. Причина указана у каждого из них.</value>
+  </data>
+  <data name="Backup_SavedTitle" xml:space="preserve">
+    <value>Копия сохранена</value>
+  </data>
+  <data name="Backup_PartlySavedTitle" xml:space="preserve">
+    <value>Сохранена часть драйверов</value>
+  </data>
+  <data name="Backup_Saved" xml:space="preserve">
+    <value>Сохранено драйверов: {0} из {1} ({2}), папка {3}.</value>
+  </data>
+  <data name="Backup_SavedNext" xml:space="preserve">
+    <value>После переустановки перейдите к шагу 2.</value>
+  </data>
+  <data name="Backup_SavedNetwork" xml:space="preserve">
+    <value>Если программа установки Windows не найдёт сеть, выберите в ней установку драйвера и укажите {0}.</value>
+  </data>
+  <data name="Backup_SavedOnWindowsDrive" xml:space="preserve">
+    <value>Это диск с Windows, и переустановка может его стереть. Скопируйте папку на флешку или другой диск.</value>
+  </data>
+  <data name="Backup_NoneTitle" xml:space="preserve">
+    <value>В этой папке нет копии</value>
+  </data>
+  <data name="Backup_None" xml:space="preserve">
+    <value>В {0} нет копии драйверов. Её папка называется DYDUS-backup с датой.</value>
+  </data>
+  <data name="Backup_UnknownPc" xml:space="preserve">
+    <value>неизвестный компьютер</value>
+  </data>
+  <data name="Results_FolderNoUpdates" xml:space="preserve">
+    <value>В папке нет ничего новее для этого компьютера</value>
+  </data>
+  <data name="Results_FolderDetail" xml:space="preserve">
+    <value>Сравнено устройств: {0}. Уже актуальны: {1}.</value>
+  </data>
+  <data name="Results_FromBackup" xml:space="preserve">
+    <value>Драйверы из копии в {0}, сохранённой {1} ({2}). С этим компьютером сравнивалась только копия; обычное сканирование может найти драйверы новее.</value>
+  </data>
+  <data name="Results_BackupUnusable" xml:space="preserve">
+    <value>Повреждены в копии: {0}.</value>
+  </data>
+  <data name="Results_BackupOlder" xml:space="preserve">
+    <value>Это самая новая копия здесь. Чтобы взять более старую, выберите её папку.</value>
+  </data>
+  <data name="Log_Backup" xml:space="preserve">
+    <value>Копия драйверов</value>
+  </data>
+  <data name="Backup_Readme" xml:space="preserve">
+    <value>Копия драйверов DYDUŚ
+=====================
+
+Эту папку создал DYDUŚ, бесплатная программа для обновления драйверов с открытым кодом
+(https://github.com/xNexon501/dydus).
+
+Что здесь лежит:
+- packages: драйверы, на которых работали устройства этого компьютера, скопированы из Windows без изменений.
+- manifest.json: список этих драйверов с их хешами SHA-256, а также производитель и модель компьютера.
+Драйверов видеокарт и принтеров здесь нет: установите свежие от их производителей.
+
+Как этим пользоваться:
+1. Храните эту папку на флешке или другом диске. Переустановка Windows может стереть системный диск.
+2. Если программа установки Windows не найдёт сеть: выберите в ней установку драйвера и укажите папку
+   "Network" внутри packages.
+3. После переустановки: DYDUŚ &gt; Инструменты &gt; Копия драйверов &gt; шаг 2 &gt; Восстановить из копии, затем
+   выберите эту папку.
+Перед установкой каждый драйвер проверяется ещё раз (подпись и то, что он подходит устройству). Если в Windows
+уже есть более новая версия драйвера, она останется без изменений.
+</value>
+  </data>
+  <data name="Backup_Know" xml:space="preserve">
+    <value>Работает и без интернета</value>
+  </data>
+  <data name="Backup_How" xml:space="preserve">
+    <value>Перед переустановкой DYDUŚ копирует драйверы, на которых работает этот компьютер, в папку на флешке или другом диске. После неё откройте эту папку: на вкладке "Драйверы" появятся драйверы, которые подходят этому компьютеру, и вы установите их как обычно, с точкой восстановления. Каждый драйвер сначала проверяется ещё раз.
+
+Скопируйте на флешку и DYDUŚ (портативную версию).</value>
+  </data>
+  <data name="Backup_Step1Caption.Text" xml:space="preserve">
+    <value>Сохраните драйверы</value>
+  </data>
+  <data name="Backup_Step2Caption.Text" xml:space="preserve">
+    <value>Верните их</value>
+  </data>
+  <data name="Row_MissingAddon" xml:space="preserve">
+    <value>Драйвер актуален. Не хватает дополнения производителя из копии: {0}.</value>
+  </data>
+  <data name="Row_ComponentOf" xml:space="preserve">
+    <value>{0}: {1}</value>
+  </data>
+  <data name="Confirm_Addon" xml:space="preserve">
+    <value>Только дополнение: {0} ({1}). Драйвер остаётся без изменений.</value>
+  </data>
+  <data name="Versions_Addon" xml:space="preserve">
+    <value>Дополнение: {0}</value>
+  </data>
+  <data name="Result_AddonKept" xml:space="preserve">
+    <value>Не установлено, дополнение уже есть</value>
+  </data>
+  <data name="Problems_Title.Text" xml:space="preserve">
+    <value>Устройства с проблемами</value>
+  </data>
+  <data name="Problems_Body.Text" xml:space="preserve">
+    <value>Включите, перезапустите или переустановите устройство, которое не работает.</value>
+  </data>
+  <data name="Problems_Count" xml:space="preserve">
+    <value>Устройств с проблемой: {0}</value>
+  </data>
+  <data name="Problems_How" xml:space="preserve">
+    <value>В списке те устройства, которые Диспетчер устройств помечает ошибкой. У каждого есть кнопки с тем, что может помочь: включить устройство, перезапустить его или переустановить драйвер. При переустановке Windows удаляет устройство, находит его снова и сама подбирает драйвер.
+
+Здесь DYDUŚ ничего не скачивает. Чтобы найти драйвер новее, запустите сканирование на вкладке "Драйверы".</value>
+  </data>
+  <data name="Kind_Network" xml:space="preserve">
+    <value>сеть</value>
+  </data>
+  <data name="Kind_Bluetooth" xml:space="preserve">
+    <value>Bluetooth</value>
+  </data>
+  <data name="Kind_Graphics" xml:space="preserve">
+    <value>видеокарта</value>
+  </data>
+  <data name="Kind_Audio" xml:space="preserve">
+    <value>звук</value>
+  </data>
+  <data name="Kind_Storage" xml:space="preserve">
+    <value>накопители</value>
+  </data>
+  <data name="Kind_Usb" xml:space="preserve">
+    <value>USB</value>
+  </data>
+  <data name="Kind_System" xml:space="preserve">
+    <value>чипсет и система</value>
+  </data>
+  <data name="Kind_Camera" xml:space="preserve">
+    <value>камера</value>
+  </data>
+  <data name="Kind_Input" xml:space="preserve">
+    <value>клавиатура, мышь, управление</value>
+  </data>
+  <data name="Kind_Monitor" xml:space="preserve">
+    <value>монитор</value>
+  </data>
+  <data name="Kind_Biometric" xml:space="preserve">
+    <value>вход по отпечатку или лицу</value>
+  </data>
+  <data name="Kind_Firmware" xml:space="preserve">
+    <value>встроенное ПО</value>
+  </data>
+  <data name="Kind_Processor" xml:space="preserve">
+    <value>процессор</value>
+  </data>
+  <data name="Kind_Ports" xml:space="preserve">
+    <value>порты COM и LPT</value>
+  </data>
+  <data name="Kind_Component" xml:space="preserve">
+    <value>программный компонент</value>
+  </data>
+  <data name="Kind_Extension" xml:space="preserve">
+    <value>дополнение к драйверу</value>
+  </data>
+  <data name="Kind_Scanner" xml:space="preserve">
+    <value>сканер или камера</value>
+  </data>
+  <data name="Log_Partly" xml:space="preserve">
+    <value>Частично</value>
+  </data>
+  <data name="Plural_Rule" xml:space="preserve">
+    <value>ru</value>
+  </data>
+  <data name="KindName_Network" xml:space="preserve">
+    <value>Сетевой адаптер</value>
+  </data>
+  <data name="KindName_Bluetooth" xml:space="preserve">
+    <value>Bluetooth</value>
+  </data>
+  <data name="KindName_Graphics" xml:space="preserve">
+    <value>Видеокарта</value>
+  </data>
+  <data name="KindName_Audio" xml:space="preserve">
+    <value>Звук</value>
+  </data>
+  <data name="KindName_Storage" xml:space="preserve">
+    <value>Контроллер накопителей</value>
+  </data>
+  <data name="KindName_Usb" xml:space="preserve">
+    <value>USB</value>
+  </data>
+  <data name="KindName_System" xml:space="preserve">
+    <value>Чипсет</value>
+  </data>
+  <data name="KindName_Camera" xml:space="preserve">
+    <value>Камера</value>
+  </data>
+  <data name="KindName_Scanner" xml:space="preserve">
+    <value>Сканер или камера</value>
+  </data>
+  <data name="KindName_Input" xml:space="preserve">
+    <value>Клавиатура, мышь или управление</value>
+  </data>
+  <data name="KindName_Monitor" xml:space="preserve">
+    <value>Монитор</value>
+  </data>
+  <data name="KindName_Biometric" xml:space="preserve">
+    <value>Вход по отпечатку или лицу</value>
+  </data>
+  <data name="KindName_Firmware" xml:space="preserve">
+    <value>Встроенное ПО</value>
+  </data>
+  <data name="KindName_Processor" xml:space="preserve">
+    <value>Процессор</value>
+  </data>
+  <data name="KindName_Ports" xml:space="preserve">
+    <value>Порт COM или LPT</value>
+  </data>
+  <data name="KindName_Component" xml:space="preserve">
+    <value>Программный компонент</value>
+  </data>
+  <data name="KindName_Extension" xml:space="preserve">
+    <value>Дополнение к драйверу</value>
+  </data>
+  <data name="Name_WithMaker" xml:space="preserve">
+    <value>{0} ({1})</value>
+  </data>
+  <data name="Name_Unknown" xml:space="preserve">
+    <value>Неизвестное устройство</value>
+  </data>
+  <data name="Problem_WithCode" xml:space="preserve">
+    <value>{0} (код {1})</value>
+  </data>
+  <data name="Problem_1" xml:space="preserve">
+    <value>Устройство настроено неправильно</value>
+  </data>
+  <data name="Problem_3" xml:space="preserve">
+    <value>Драйвер может быть повреждён, или не хватает памяти</value>
+  </data>
+  <data name="Problem_10" xml:space="preserve">
+    <value>Устройство не запускается</value>
+  </data>
+  <data name="Problem_12" xml:space="preserve">
+    <value>У Windows нет свободных ресурсов для устройства</value>
+  </data>
+  <data name="Problem_14" xml:space="preserve">
+    <value>Чтобы устройство заработало, перезагрузите Windows</value>
+  </data>
+  <data name="Problem_18" xml:space="preserve">
+    <value>Драйвер нужно переустановить</value>
+  </data>
+  <data name="Problem_19" xml:space="preserve">
+    <value>Параметры устройства в Windows повреждены</value>
+  </data>
+  <data name="Problem_21" xml:space="preserve">
+    <value>Windows удаляет устройство</value>
+  </data>
+  <data name="Problem_22" xml:space="preserve">
+    <value>Устройство отключено</value>
+  </data>
+  <data name="Problem_24" xml:space="preserve">
+    <value>Устройства нет, или оно работает неправильно</value>
+  </data>
+  <data name="Problem_28" xml:space="preserve">
+    <value>Драйвер не установлен</value>
+  </data>
+  <data name="Problem_29" xml:space="preserve">
+    <value>Устройство отключено во встроенном ПО компьютера (BIOS/UEFI)</value>
+  </data>
+  <data name="Problem_31" xml:space="preserve">
+    <value>Windows не может загрузить драйвер</value>
+  </data>
+  <data name="Problem_32" xml:space="preserve">
+    <value>Драйвер отключён в Windows</value>
+  </data>
+  <data name="Problem_37" xml:space="preserve">
+    <value>Драйвер сообщает об ошибке</value>
+  </data>
+  <data name="Problem_38" xml:space="preserve">
+    <value>Ещё работает старая копия драйвера, перезагрузите Windows</value>
+  </data>
+  <data name="Problem_39" xml:space="preserve">
+    <value>Драйвер повреждён или отсутствует</value>
+  </data>
+  <data name="Problem_40" xml:space="preserve">
+    <value>Параметры драйвера в Windows повреждены</value>
+  </data>
+  <data name="Problem_43" xml:space="preserve">
+    <value>Устройство сообщило об ошибке и остановлено</value>
+  </data>
+  <data name="Problem_45" xml:space="preserve">
+    <value>Устройство не подключено</value>
+  </data>
+  <data name="Problem_47" xml:space="preserve">
+    <value>Устройство подготовлено к безопасному извлечению</value>
+  </data>
+  <data name="Problem_48" xml:space="preserve">
+    <value>Windows блокирует этот драйвер</value>
+  </data>
+  <data name="Problem_52" xml:space="preserve">
+    <value>Windows не может проверить подпись драйвера</value>
+  </data>
+  <data name="Problem_Other" xml:space="preserve">
+    <value>Windows сообщает о проблеме с устройством</value>
+  </data>
+  <data name="Reason_Other" xml:space="preserve">
+    <value>Ошибка, которую DYDUŚ не может объяснить. Точное сообщение есть в подробностях этого устройства на вкладке "История", там же кнопка для копирования.</value>
+  </data>
+  <data name="Reason_WindowsKeptCurrent" xml:space="preserve">
+    <value>Windows считает текущий драйвер более подходящим. Эта версия больше не будет предлагаться.</value>
+  </data>
+  <data name="Reason_NotNewer" xml:space="preserve">
+    <value>Пакет не новее текущего драйвера.</value>
+  </data>
+  <data name="Reason_OnlySetup" xml:space="preserve">
+    <value>В пакете только программа установки от производителя, а DYDUŚ её не запускает. Она есть на странице поддержки производителя.</value>
+  </data>
+  <data name="Reason_NotForDevice" xml:space="preserve">
+    <value>Пакет не подходит этому устройству. Попробуйте драйвер со страницы поддержки производителя компьютера или материнской платы.</value>
+  </data>
+  <data name="Reason_NotInCatalog" xml:space="preserve">
+    <value>Центр обновления Windows знает этот драйвер, но Microsoft не даёт его скачать. Установить его может сам Центр обновления.</value>
+  </data>
+  <data name="Reason_DownloadFailed" xml:space="preserve">
+    <value>Скачивание прервалось, или сервер не ответил. Попробуйте ещё раз. Если сайты в браузере открываются, проблема на стороне сервера.</value>
+  </data>
+  <data name="Reason_DownloadTimedOut" xml:space="preserve">
+    <value>Скачивание шло слишком долго. Попробуйте позже.</value>
+  </data>
+  <data name="Reason_NoDiskSpace" xml:space="preserve">
+    <value>На диске не хватает свободного места.</value>
+  </data>
+  <data name="Reason_Damaged" xml:space="preserve">
+    <value>Скачанный файл повреждён, поэтому не использован. Попробуйте позже.</value>
+  </data>
+  <data name="Reason_Signature" xml:space="preserve">
+    <value>С подписью пакета что-то не так, поэтому он не использован.</value>
+  </data>
+  <data name="Reason_DeviceGone" xml:space="preserve">
+    <value>Устройство больше не подключено.</value>
+  </data>
+  <data name="Reason_DeviceDisabled" xml:space="preserve">
+    <value>Устройство отключено. Сначала включите его в Диспетчере устройств или на вкладке "Инструменты".</value>
+  </data>
+  <data name="Reason_SharedId" xml:space="preserve">
+    <value>У других устройств тот же ИД оборудования, и Windows сменила бы драйвер и у них.</value>
+  </data>
+  <data name="Reason_BackupFailed" xml:space="preserve">
+    <value>Не удалось сделать резервную копию текущего драйвера, поэтому он не заменён.</value>
+  </data>
+  <data name="Reason_Interrupted" xml:space="preserve">
+    <value>DYDUŚ или Windows прекратили работу посреди установки. Запустите сканирование снова, чтобы увидеть, какой драйвер у устройства сейчас.</value>
+  </data>
+  <data name="Reason_DeviceProblem" xml:space="preserve">
+    <value>Установлено, но Windows сообщает о проблеме: {0}.</value>
+  </data>
+  <data name="Reason_DeviceProblemFirst" xml:space="preserve">
+    <value>Сначала перезагрузите Windows.</value>
+  </data>
+  <data name="Results_Missing_One" xml:space="preserve">
+    <value>{0} устройство без драйвера</value>
+  </data>
+  <data name="Results_Missing_Many" xml:space="preserve">
+    <value>{0} устройств без драйвера</value>
+  </data>
+  <data name="Results_Missing_Few" xml:space="preserve">
+    <value>{0} устройства без драйвера</value>
+  </data>
+  <data name="Results_UpdateCount_One" xml:space="preserve">
+    <value>{0} обновление</value>
+  </data>
+  <data name="Results_UpdateCount_Many" xml:space="preserve">
+    <value>{0} обновлений</value>
+  </data>
+  <data name="Results_UpdateCount_Few" xml:space="preserve">
+    <value>{0} обновления</value>
+  </data>
+  <data name="Results_AddonCount_One" xml:space="preserve">
+    <value>{0} недостающее дополнение</value>
+  </data>
+  <data name="Results_AddonCount_Many" xml:space="preserve">
+    <value>{0} недостающих дополнений</value>
+  </data>
+  <data name="Results_AddonCount_Few" xml:space="preserve">
+    <value>{0} недостающих дополнения</value>
+  </data>
+  <data name="Results_AllCurrent" xml:space="preserve">
+    <value>Всё актуально</value>
+  </data>
+  <data name="Results_NothingYet" xml:space="preserve">
+    <value>Пока ничего нового</value>
+  </data>
+  <data name="Results_WaitingForWindowsUpdate" xml:space="preserve">
+    <value>Центр обновления Windows ещё ищет.</value>
+  </data>
+  <data name="Results_NothingToInstall" xml:space="preserve">
+    <value>Устанавливать нечего</value>
+  </data>
+  <data name="Results_Offline" xml:space="preserve">
+    <value>Не удалось проверить драйверы</value>
+  </data>
+  <data name="Results_OfflineDetail" xml:space="preserve">
+    <value>Ни один источник не отвечает.</value>
+  </data>
+  <data name="Results_OfflineTitle.Text" xml:space="preserve">
+    <value>Нет подключения к интернету</value>
+  </data>
+  <data name="Results_OfflineBody.Text" xml:space="preserve">
+    <value>Проверьте подключение и попробуйте ещё раз. Если на этом компьютере ещё нет драйвера сетевого адаптера, драйверы для него можно скачать на другом компьютере.</value>
+  </data>
+  <data name="Results_TryAgain.Content" xml:space="preserve">
+    <value>Попробовать снова</value>
+  </data>
+  <data name="Results_OfflineTool.Content" xml:space="preserve">
+    <value>Компьютер без интернета...</value>
+  </data>
+  <data name="Results_CurrentRestart.Text" xml:space="preserve">
+    <value>Перезагрузите Windows, чтобы завершить последнее обновление.</value>
+  </data>
+  <data name="Results_CurrentTitle.Text" xml:space="preserve">
+    <value>Ваши драйверы актуальны</value>
+  </data>
+  <data name="Results_CheckedAt" xml:space="preserve">
+    <value>Проверено: {0}</value>
+  </data>
+  <data name="Results_Checked" xml:space="preserve">
+    <value>Проверено устройств: {0}.</value>
+  </data>
+  <data name="Results_AllChecked" xml:space="preserve">
+    <value>Проверены все устройства: {0}.</value>
+  </data>
+  <data name="Results_LaterMinute_One" xml:space="preserve">
+    <value>Ещё {0} менее важное проверится само, примерно через {1} мин.</value>
+  </data>
+  <data name="Results_LaterMinute_Many" xml:space="preserve">
+    <value>Ещё {0} менее важных проверятся сами, примерно через {1} мин.</value>
+  </data>
+  <data name="Results_LaterMinute_Few" xml:space="preserve">
+    <value>Ещё {0} менее важных проверятся сами, примерно через {1} мин.</value>
+  </data>
+  <data name="Results_CheckingRest" xml:space="preserve">
+    <value>Проверяются менее важные: {0} из {1}.</value>
+  </data>
+  <data name="Results_FoundMore" xml:space="preserve">
+    <value>Найдено позже: {0}.</value>
+  </data>
+  <data name="Results_LaterWhy" xml:space="preserve">
+    <value>Microsoft Update Catalog сейчас занят. Остальное DYDUŚ проверит сам, пока открыто это окно.</value>
+  </data>
+  <data name="Results_NewDevices" xml:space="preserve">
+    <value>Новых устройств без драйвера: {0}. Чтобы найти для них драйверы, запустите сканирование снова.</value>
+  </data>
+  <data name="Results_More.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ещё</value>
+  </data>
+  <data name="Results_MenuDetails.Text" xml:space="preserve">
+    <value>Показать, как шла проверка</value>
+  </data>
+  <data name="Results_MenuReport.Text" xml:space="preserve">
+    <value>Сохранить отчёт...</value>
+  </data>
+  <data name="Results_AcerName" xml:space="preserve">
+    <value>Пакет драйверов Acer для модели {0}</value>
+  </data>
+  <data name="Results_AcerText" xml:space="preserve">
+    <value>От {0}. Для проверки скачивается весь пакет, около 2 ГБ.</value>
+  </data>
+  <data name="Results_AcerButton" xml:space="preserve">
+    <value>Проверить пакет</value>
+  </data>
+  <data name="Results_RealtekText" xml:space="preserve">
+    <value>Сайт Realtek требует ввести капчу, поэтому скачайте его сами: выберите там {0} в разделе Windows.</value>
+  </data>
+  <data name="Results_RealtekLines" xml:space="preserve">
+    <value>выпуск {0} -&gt; {1}</value>
+  </data>
+  <data name="Results_RealtekButton" xml:space="preserve">
+    <value>Открыть страницу</value>
+  </data>
+  <data name="Group_MissingDriver" xml:space="preserve">
+    <value>Нет драйвера</value>
+  </data>
+  <data name="Group_Updates" xml:space="preserve">
+    <value>Обновления</value>
+  </data>
+  <data name="Group_MissingAddon" xml:space="preserve">
+    <value>Недостающие дополнения к драйверам</value>
+  </data>
+  <data name="Group_NoDriverFound" xml:space="preserve">
+    <value>Драйвер не найден</value>
+  </data>
+  <data name="Group_NotInstallable" xml:space="preserve">
+    <value>Здесь установить нельзя</value>
+  </data>
+  <data name="Group_UpToDate" xml:space="preserve">
+    <value>Актуальные</value>
+  </data>
+  <data name="Group_Ignored" xml:space="preserve">
+    <value>Игнорируются</value>
+  </data>
+  <data name="Group_Elsewhere" xml:space="preserve">
+    <value>Где ещё поискать</value>
+  </data>
+  <data name="Group_NoDriverFoundNote" xml:space="preserve">
+    <value>Ни в одном официальном источнике нет для них драйвера. Поищите на странице поддержки производителя компьютера или материнской платы; найти нужный поможет ИД оборудования.</value>
+  </data>
+  <data name="Row_None" xml:space="preserve">
+    <value>нет</value>
+  </data>
+  <data name="Row_ManualOnlyWhy" xml:space="preserve">
+    <value>Из-за неработающего драйвера контроллера накопителей Windows может не запуститься.</value>
+  </data>
+  <data name="Row_CheckError" xml:space="preserve">
+    <value>Ошибка</value>
+  </data>
+  <data name="Row_LastTime" xml:space="preserve">
+    <value>В прошлый раз не установлено. {0}</value>
+  </data>
+  <data name="Row_OlderBack" xml:space="preserve">
+    <value>Вернулся более старый драйвер. DYDUŚ ставил сюда {0} ({1})</value>
+  </data>
+  <data name="Results_OlderBack" xml:space="preserve">
+    <value>Вернулись более старые драйверы: {0}. Возможно, их поставил Центр обновления Windows.</value>
+  </data>
+  <data name="Results_OlderBackButton.Content" xml:space="preserve">
+    <value>Открыть параметры</value>
+  </data>
+  <data name="Row_CopyId.Content" xml:space="preserve">
+    <value>Копировать ИД</value>
+  </data>
+  <data name="Row_SearchCatalog.Content" xml:space="preserve">
+    <value>Искать в каталоге</value>
+  </data>
+  <data name="Row_SearchCatalog.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Открывает каталог драйверов Microsoft в браузере</value>
+  </data>
+  <data name="Row_NoDate" xml:space="preserve">
+    <value>без даты</value>
+  </data>
+  <data name="Size_Mb" xml:space="preserve">
+    <value>{0} МБ</value>
+  </data>
+  <data name="Card_Name" xml:space="preserve">
+    <value>Видеокарта {0}</value>
+  </data>
+  <data name="Card_Missing" xml:space="preserve">
+    <value>Работает без драйвера производителя: игры и видео будут тормозить</value>
+  </data>
+  <data name="Card_Update" xml:space="preserve">
+    <value>Устанавливается отдельно, на вкладке "Видеокарта"</value>
+  </data>
+  <data name="Card_Problem" xml:space="preserve">
+    <value>Установлен самый новый драйвер, но Windows сообщает о проблеме</value>
+  </data>
+  <data name="Card_NotChecked" xml:space="preserve">
+    <value>Обновляется только пакетом производителя, на вкладке "Видеокарта"</value>
+  </data>
+  <data name="Card_NotOffered" xml:space="preserve">
+    <value>DYDUŚ не трогает её драйвер, причина на вкладке "Видеокарта"</value>
+  </data>
+  <data name="Card_NotTogether" xml:space="preserve">
+    <value>В этом компьютере две видеокарты NVIDIA, которым нужны разные драйверы. Установите их по очереди на вкладке "Видеокарта", когда будет интернет.</value>
+  </data>
+  <data name="Card_Running" xml:space="preserve">
+    <value>Её драйвер сейчас устанавливается</value>
+  </data>
+  <data name="Card_WithParts" xml:space="preserve">
+    <value>Пакет обновит и другие устройства: {0}</value>
+  </data>
+  <data name="Card_Open" xml:space="preserve">
+    <value>Открыть</value>
+  </data>
+  <data name="Card_Install" xml:space="preserve">
+    <value>Установить</value>
+  </data>
+  <data name="Copy_Failed" xml:space="preserve">
+    <value>Не удалось скопировать.</value>
+  </data>
+  <data name="Step_Scan_What" xml:space="preserve">
+    <value>Читаем список устройств и их драйверы.</value>
+  </data>
+  <data name="Step_WindowsUpdate_What" xml:space="preserve">
+    <value>Драйверы, которые Microsoft рекомендует для этого компьютера.</value>
+  </data>
+  <data name="Step_WindowsUpdateRunning" xml:space="preserve">
+    <value>ждём {0}, обычно до минуты</value>
+  </data>
+  <data name="Step_Catalog_What" xml:space="preserve">
+    <value>Библиотека подписанных драйверов Microsoft.</value>
+  </data>
+  <data name="Step_CatalogDone" xml:space="preserve">
+    <value>проверено: {0}</value>
+  </data>
+  <data name="Step_CatalogPartly" xml:space="preserve">
+    <value>проверено {0}, ещё {1} чуть позже</value>
+  </data>
+  <data name="Step_Graphics" xml:space="preserve">
+    <value>Видеокарта</value>
+  </data>
+  <data name="Step_Graphics_What" xml:space="preserve">
+    <value>Драйвер прямо от производителя видеокарты.</value>
+  </data>
+  <data name="Step_GraphicsRunning" xml:space="preserve">
+    <value>спрашиваем: {0}</value>
+  </data>
+  <data name="Step_OemCatalog_What" xml:space="preserve">
+    <value>Драйверы производителя компьютера для этой модели.</value>
+  </data>
+  <data name="Step_AmdChipset_What" xml:space="preserve">
+    <value>Самые новые драйверы чипсета от AMD.</value>
+  </data>
+  <data name="Step_AcerDownload_What" xml:space="preserve">
+    <value>Около 2 ГБ.</value>
+  </data>
+  <data name="Step_AcerRead_What" xml:space="preserve">
+    <value>Сравниваем их с этим компьютером.</value>
+  </data>
+  <data name="Step_AcerUnpack_What" xml:space="preserve">
+    <value>Только те, что новее ваших.</value>
+  </data>
+  <data name="Step_OfflineRead_What" xml:space="preserve">
+    <value>Читаем только папку, не интернет.</value>
+  </data>
+  <data name="Reason_Remark" xml:space="preserve">
+    <value>В журнале есть замечание об этом.</value>
+  </data>
+  <data name="Update_Title_One" xml:space="preserve">
+    <value>Обновляется {0} драйвер</value>
+  </data>
+  <data name="Update_Title_Few" xml:space="preserve">
+    <value>Обновляются {0} драйвера</value>
+  </data>
+  <data name="Update_Title_Many" xml:space="preserve">
+    <value>Обновляются {0} драйверов</value>
+  </data>
+  <data name="Summary_All_One" xml:space="preserve">
+    <value>Установлен {0} драйвер</value>
+  </data>
+  <data name="Summary_All_Few" xml:space="preserve">
+    <value>Установлено {0} драйвера</value>
+  </data>
+  <data name="Summary_All_Many" xml:space="preserve">
+    <value>Установлено {0} драйверов</value>
+  </data>
+  <data name="Summary_Some_One" xml:space="preserve">
+    <value>Установлено {1} из {0} драйвера</value>
+  </data>
+  <data name="Summary_Some_Few" xml:space="preserve">
+    <value>Установлено {1} из {0} драйверов</value>
+  </data>
+  <data name="Summary_Some_Many" xml:space="preserve">
+    <value>Установлено {1} из {0} драйверов</value>
+  </data>
+  <data name="Summary_Nothing" xml:space="preserve">
+    <value>Ничего не установлено</value>
+  </data>
+  <data name="Summary_AfterRestart" xml:space="preserve">
+    <value>{0} - после перезагрузки</value>
+  </data>
+  <data name="Summary_CardWaits" xml:space="preserve">
+    <value>Ещё ждёт установки драйвера {0}</value>
+  </data>
+  <data name="Summary_Restore" xml:space="preserve">
+    <value>Вернуть прежний</value>
+  </data>
+  <data name="Summary_ShowLog" xml:space="preserve">
+    <value>Показать журнал</value>
+  </data>
+  <data name="Summary_InstalledTitle.Text" xml:space="preserve">
+    <value>Установлено</value>
+  </data>
+  <data name="Update_Done.Content" xml:space="preserve">
+    <value>Готово</value>
+  </data>
+  <data name="Update_Finishing" xml:space="preserve">
+    <value>Завершение...</value>
+  </data>
+  <data name="Gpu_Problem" xml:space="preserve">
+    <value>Установлен самый новый драйвер, но Windows сообщает о проблеме: {0}. Сначала перезагрузите Windows. Если не поможет, верните прежний драйвер на вкладке "История".</value>
+  </data>
+  <data name="Gpu_ChannelGameReady_What" xml:space="preserve">
+    <value>Самая новая, с исправлениями для новых игр</value>
+  </data>
+  <data name="Gpu_ChannelStudio_What" xml:space="preserve">
+    <value>Выходит реже, проверена с программами для творчества</value>
+  </data>
+  <data name="Gpu_ChannelRecommended_What" xml:space="preserve">
+    <value>Проверена и сертифицирована Microsoft</value>
+  </data>
+  <data name="Gpu_ChannelOptional_What" xml:space="preserve">
+    <value>Новее, но проверена меньше</value>
+  </data>
+  <data name="Gpu_Installed" xml:space="preserve">
+    <value>Драйвер видеокарты установлен</value>
+  </data>
+  <data name="Gpu_HasNow" xml:space="preserve">
+    <value>Теперь у вашей видеокарты драйвер {0}.</value>
+  </data>
+  <data name="Gpu_CheckTitle.Text" xml:space="preserve">
+    <value>Проверка видеокарты</value>
+  </data>
+  <data name="Gpu_RollbackAudio" xml:space="preserve">
+    <value>Драйвер звука HDMI остаётся без изменений.</value>
+  </data>
+  <data name="Confirm_Title_One" xml:space="preserve">
+    <value>Установить {0} драйвер?</value>
+  </data>
+  <data name="Confirm_Title_Few" xml:space="preserve">
+    <value>Установить {0} драйвера?</value>
+  </data>
+  <data name="Confirm_Title_Many" xml:space="preserve">
+    <value>Установить {0} драйверов?</value>
+  </data>
+  <data name="Nav_DriversText.Text" xml:space="preserve">
+    <value>Драйверы</value>
+  </data>
+  <data name="Nav_GpuText.Text" xml:space="preserve">
+    <value>Видеокарта</value>
+  </data>
+  <data name="Step_Answered" xml:space="preserve">
+    <value>ответ через {0}</value>
+  </data>
+  <data name="Results_RestartNeeded" xml:space="preserve">
+    <value>Перезагрузите Windows, чтобы завершить последнее обновление.</value>
+  </data>
+  <data name="Card_Nameless" xml:space="preserve">
+    <value>Видеокарта {0}</value>
+  </data>
+  <data name="Details_Message" xml:space="preserve">
+    <value>Сообщение</value>
+  </data>
+  <data name="Reason_LessSpecific" xml:space="preserve">
+    <value>Текущий драйвер сделан именно для этого устройства, а этот пакет универсальный.</value>
+  </data>
+  <data name="Group_NotWorking" xml:space="preserve">
+    <value>Не работают</value>
+  </data>
+  <data name="Group_NotWorkingNote" xml:space="preserve">
+    <value>У них самый новый драйвер, который знает DYDUŚ. Сначала перезагрузите Windows. Если не поможет, верните прежний драйвер на вкладке "История" или перезапустите устройство на вкладке "Инструменты".</value>
+  </data>
+  <data name="Gpu_ChannelList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Версия драйвера</value>
+  </data>
+  <data name="Gpu_ChannelGameReady_Checking" xml:space="preserve">
+    <value>Проверка драйверов Game Ready...</value>
+  </data>
+  <data name="Gpu_ChannelStudio_Checking" xml:space="preserve">
+    <value>Проверка драйверов Studio...</value>
+  </data>
+  <data name="Gpu_ChannelRecommended_Checking" xml:space="preserve">
+    <value>Проверка рекомендуемых драйверов...</value>
+  </data>
+  <data name="Gpu_ChannelOptional_Checking" xml:space="preserve">
+    <value>Проверка необязательных драйверов...</value>
+  </data>
+  <data name="Gpu_OpenHistory.Content" xml:space="preserve">
+    <value>Открыть историю</value>
+  </data>
+  <data name="Gpu_NotChecked" xml:space="preserve">
+    <value>Эта версия ещё не проверена. Нажмите "Проверить снова".</value>
+  </data>
+  <data name="History_Today" xml:space="preserve">
+    <value>Сегодня</value>
+  </data>
+  <data name="History_Yesterday" xml:space="preserve">
+    <value>Вчера</value>
+  </data>
+  <data name="History_RunInstalled_One" xml:space="preserve">
+    <value>установлено {1} из {0}</value>
+  </data>
+  <data name="History_RunInstalled_Few" xml:space="preserve">
+    <value>установлено {1} из {0}</value>
+  </data>
+  <data name="History_RunInstalled_Many" xml:space="preserve">
+    <value>установлено {1} из {0}</value>
+  </data>
+  <data name="History_RunStopped" xml:space="preserve">
+    <value>, затем остановлено</value>
+  </data>
+  <data name="History_RunNothing" xml:space="preserve">
+    <value>ничего не установлено</value>
+  </data>
+  <data name="History_RunNothingStopped" xml:space="preserve">
+    <value>остановлено, ничего не установлено</value>
+  </data>
+  <data name="History_RunCard" xml:space="preserve">
+    <value>видеокарта</value>
+  </data>
+  <data name="History_RunRollback" xml:space="preserve">
+    <value>откат драйвера</value>
+  </data>
+  <data name="About_OpenLink.Content" xml:space="preserve">
+    <value>Открыть в браузере</value>
+  </data>
+  <data name="Link_Copied" xml:space="preserve">
+    <value>Не удалось открыть браузер. Адрес в буфере обмена: {0}</value>
+  </data>
+  <data name="Link_NotOpened" xml:space="preserve">
+    <value>Не удалось открыть браузер. Адрес: {0}</value>
+  </data>
+  <data name="Gpu_ReleaseNotes.Content" xml:space="preserve">
+    <value>Описание версии</value>
+  </data>
+  <data name="Gpu_IntelPage.Content" xml:space="preserve">
+    <value>Страница Intel</value>
+  </data>
+  <data name="Logs_Back.Content" xml:space="preserve">
+    <value>Все журналы</value>
+  </data>
+  <data name="History_RunAll_One" xml:space="preserve">
+    <value>установлен {0} драйвер</value>
+  </data>
+  <data name="History_RunAll_Few" xml:space="preserve">
+    <value>установлено {0} драйвера</value>
+  </data>
+  <data name="History_RunAll_Many" xml:space="preserve">
+    <value>установлено {0} драйверов</value>
+  </data>
+  <data name="History_Restore" xml:space="preserve">
+    <value>Вернуть</value>
+  </data>
+  <data name="History_Undo" xml:space="preserve">
+    <value>Отменить</value>
+  </data>
+  <data name="History_RunUndo" xml:space="preserve">
+    <value>отмена опции</value>
+  </data>
+  <data name="Options_Title.Text" xml:space="preserve">
+    <value>Дополнительные опции</value>
+  </data>
+  <data name="Options_Always.Text" xml:space="preserve">
+    <value>Устанавливаются всегда</value>
+  </data>
+  <data name="Options_AlwaysWhat.Text" xml:space="preserve">
+    <value>Видеодрайвер и звук через HDMI и DisplayPort</value>
+  </data>
+  <data name="Options_Remembered.Text" xml:space="preserve">
+    <value>DYDUŚ запомнит этот выбор. Отменить изменения можно на вкладке "История".</value>
+  </data>
+  <data name="Options_LeftOut_Nvidia" xml:space="preserve">
+    <value>Не устанавливаются: NVIDIA App, телеметрия, запись экрана (ShadowPlay), FrameView и виртуальная звуковая карта.</value>
+  </data>
+  <data name="Options_LeftOut_Amd" xml:space="preserve">
+    <value>Не устанавливаются: AMD User Experience Program (телеметрия), запись экрана и дополнение для VR.</value>
+  </data>
+  <data name="OptionGroup_Add" xml:space="preserve">
+    <value>Добавить к драйверу</value>
+  </data>
+  <data name="OptionGroup_Add_Note" xml:space="preserve">
+    <value>По умолчанию из этого списка ничего не устанавливается</value>
+  </data>
+  <data name="OptionGroup_Disable" xml:space="preserve">
+    <value>Отключить в драйвере</value>
+  </data>
+  <data name="OptionGroup_Disable_Note" xml:space="preserve">
+    <value>По умолчанию из этого списка ничего не отключено</value>
+  </data>
+  <data name="OptionGroup_More" xml:space="preserve">
+    <value>Ещё</value>
+  </data>
+  <data name="Option_PhysX" xml:space="preserve">
+    <value>Установить PhysX</value>
+  </data>
+  <data name="Option_PhysX_What" xml:space="preserve">
+    <value>Нужен только некоторым старым играм</value>
+  </data>
+  <data name="Option_AmdSoftware" xml:space="preserve">
+    <value>Установить AMD Software</value>
+  </data>
+  <data name="Option_AmdSoftware_What" xml:space="preserve">
+    <value>Приложение AMD с разгоном и настройками игр. Запускается вместе с Windows, драйвер работает и без него. Генерация кадров (AFMF) без него не работает, но в таком виде мы её не проверяли.</value>
+  </data>
+  <data name="Option_AmdSoftware_Done" xml:space="preserve">
+    <value>AMD Software установлено</value>
+  </data>
+  <data name="Option_AmdSoftware_Uninstall" xml:space="preserve">
+    <value>Удалить AMD Software</value>
+  </data>
+  <data name="Option_AudioSleepOff" xml:space="preserve">
+    <value>Отключить засыпание звука HDMI</value>
+  </data>
+  <data name="Option_AudioSleepOff_What" xml:space="preserve">
+    <value>Засыпание обрезает начало звука после паузы</value>
+  </data>
+  <data name="Option_AudioSleepOff_Done" xml:space="preserve">
+    <value>Засыпание звука HDMI отключено</value>
+  </data>
+  <data name="Option_AnselOff" xml:space="preserve">
+    <value>Отключить Ansel</value>
+  </data>
+  <data name="Option_AnselOff_What" xml:space="preserve">
+    <value>Снимки и фильтры в играх</value>
+  </data>
+  <data name="Option_AnselOff_Done" xml:space="preserve">
+    <value>Ansel отключён</value>
+  </data>
+  <data name="Option_BugReportToolOff" xml:space="preserve">
+    <value>Отключить AMD Bug Report Tool</value>
+  </data>
+  <data name="Option_BugReportToolOff_What" xml:space="preserve">
+    <value>После сбоя драйвера окно отчёта для AMD больше не откроется</value>
+  </data>
+  <data name="Option_BugReportToolOff_Done" xml:space="preserve">
+    <value>AMD Bug Report Tool отключён</value>
+  </data>
+  <data name="Option_CrashDefenderOff" xml:space="preserve">
+    <value>Отключить AMD Crash Defender</value>
+  </data>
+  <data name="Option_CrashDefenderOff_What" xml:space="preserve">
+    <value>Фоновая служба, которая сохраняет данные после сбоя драйвера</value>
+  </data>
+  <data name="Option_CrashDefenderOff_Done" xml:space="preserve">
+    <value>AMD Crash Defender отключён</value>
+  </data>
+  <data name="Option_ControllerEmulationOff" xml:space="preserve">
+    <value>Отключить эмуляцию геймпада</value>
+  </data>
+  <data name="Option_ControllerEmulationOff_What" xml:space="preserve">
+    <value>Виртуальный геймпад для AMD Link</value>
+  </data>
+  <data name="Option_ControllerEmulationOff_Done" xml:space="preserve">
+    <value>Эмуляция геймпада отключена</value>
+  </data>
+  <data name="Option_NoiseSuppressionOff" xml:space="preserve">
+    <value>Отключить шумоподавление</value>
+  </data>
+  <data name="Option_NoiseSuppressionOff_What" xml:space="preserve">
+    <value>Очищает звук микрофона</value>
+  </data>
+  <data name="Option_NoiseSuppressionOff_Done" xml:space="preserve">
+    <value>Шумоподавление отключено</value>
+  </data>
+  <data name="Option_OverlaysOff" xml:space="preserve">
+    <value>Отключить оверлеи MPO</value>
+  </data>
+  <data name="Option_OverlaysOff_What" xml:space="preserve">
+    <value>Помогает, если экран мерцает или чернеет. В новых версиях Windows может не сработать.</value>
+  </data>
+  <data name="Option_OverlaysOff_Done" xml:space="preserve">
+    <value>Оверлеи MPO отключены</value>
+  </data>
+  <data name="Option_DlssIndicator" xml:space="preserve">
+    <value>Показывать индикатор DLSS</value>
+  </data>
+  <data name="Option_DlssIndicator_What" xml:space="preserve">
+    <value>Надпись с версией DLSS в углу игры</value>
+  </data>
+  <data name="Option_DlssIndicator_Done" xml:space="preserve">
+    <value>Индикатор DLSS включён</value>
+  </data>
+  <data name="Option_Applied" xml:space="preserve">
+    <value>Готово</value>
+  </data>
+  <data name="Option_Undone" xml:space="preserve">
+    <value>Отменено.</value>
+  </data>
+  <data name="Option_Failed" xml:space="preserve">
+    <value>Не удалось, причина в журнале.</value>
+  </data>
+  <data name="Option_NotUndone" xml:space="preserve">
+    <value>Не отменено</value>
+  </data>
+  <data name="Versions_Option" xml:space="preserve">
+    <value>Опция: {0}</value>
+  </data>
+  <data name="Details_Option" xml:space="preserve">
+    <value>Опция</value>
+  </data>
+  <data name="Gpu_ConfirmOptions" xml:space="preserve">
+    <value>Выбранные дополнительные опции:</value>
+  </data>
+  <data name="Undo_Title" xml:space="preserve">
+    <value>Отменить это изменение?</value>
+  </data>
+  <data name="Undo_Body" xml:space="preserve">
+    <value>"{0}": настройка вернётся к прежнему значению.</value>
+  </data>
+  <data name="Undo_BodyPart" xml:space="preserve">
+    <value>"{0}": эта часть драйвера будет снова установлена из сохранённой копии.</value>
+  </data>
+  <data name="Undo_BodyApp" xml:space="preserve">
+    <value>AMD Software будет удалено. Драйвер останется.</value>
+  </data>
+  <data name="Undo_Busy" xml:space="preserve">
+    <value>Отмена "{0}"...</value>
+  </data>
+  <data name="Undo_Done" xml:space="preserve">
+    <value>Изменение отменено</value>
+  </data>
+  <data name="Undo_DoneBody" xml:space="preserve">
+    <value>Отметка "{0}" в дополнительных опциях снята.</value>
+  </data>
+  <data name="Options_Apply.Content" xml:space="preserve">
+    <value>Применить</value>
+  </data>
+  <data name="Options_ApplyNote" xml:space="preserve">
+    <value>Меняет только эти опции, драйвер остаётся без изменений.</value>
+  </data>
+  <data name="Options_NothingToApply" xml:space="preserve">
+    <value>Менять нечего, всё уже так и настроено.</value>
+  </data>
+  <data name="Options_RestartFirst" xml:space="preserve">
+    <value>Драйвер ждёт перезагрузки Windows. Опции можно будет изменить после неё.</value>
+  </data>
+  <data name="Options_ReadFailed" xml:space="preserve">
+    <value>Не удалось прочитать текущее состояние.</value>
+  </data>
+  <data name="Options_WithInstallOnly" xml:space="preserve">
+    <value>{0}. Только вместе с установкой драйвера.</value>
+  </data>
+  <data name="OptionNote_NoAudioDevice" xml:space="preserve">
+    <value>Сейчас у этой видеокарты нет звукового устройства HDMI.</value>
+  </data>
+  <data name="OptionNote_CannotRead" xml:space="preserve">
+    <value>Сейчас прочитать нельзя, флажок показывает ваш выбор.</value>
+  </data>
+  <data name="OptionNote_AfterApply" xml:space="preserve">
+    <value>Изменится после нажатия "Применить".</value>
+  </data>
+  <data name="OptionNote_ServiceDisabled" xml:space="preserve">
+    <value>Установлено, но служба уже была отключена не через DYDUŚ.</value>
+  </data>
+  <data name="OptionNote_OutsideDydus" xml:space="preserve">
+    <value>Уже настроено не через DYDUŚ.</value>
+  </data>
+  <data name="OptionNote_OverlaysOtherWay" xml:space="preserve">
+    <value>MPO уже отключены другой программой, другим способом.</value>
+  </data>
+  <data name="OptionNote_OtherValue" xml:space="preserve">
+    <value>Другая программа задала здесь другое значение.</value>
+  </data>
+  <data name="OptionNote_WithDriver" xml:space="preserve">
+    <value>Установится вместе со следующим драйвером.</value>
+  </data>
+  <data name="OptionNote_Installed" xml:space="preserve">
+    <value>Установлено. Чтобы удалить, снимите флажок и нажмите "Применить".</value>
+  </data>
+  <data name="OptionNote_MakersSetup" xml:space="preserve">
+    <value>Установлено собственным установщиком AMD, поэтому DYDUŚ это не трогает. Удалить можно в Параметрах Windows.</value>
+  </data>
+  <data name="Option_PhysX_Uninstall" xml:space="preserve">
+    <value>Удалить PhysX</value>
+  </data>
+  <data name="Options_UndoName" xml:space="preserve">
+    <value>Отмена: {0}</value>
+  </data>
+  <data name="Options_PartsDownload" xml:space="preserve">
+    <value>{0}: у DYDUŚ нет копии, поэтому пакет AMD {1} будет скачан ещё раз ({2}).</value>
+  </data>
+  <data name="Options_PartsGone" xml:space="preserve">
+    <value>{0}: у DYDUŚ нет копии, а AMD больше не предлагает вашу версию драйвера. Эта часть вернётся со следующим обновлением драйвера.</value>
+  </data>
+  <data name="Options_PartsNotAsked" xml:space="preserve">
+    <value>{0}: у DYDUŚ нет копии, а запросить пакет у AMD не удалось: {1}</value>
+  </data>
+  <data name="Options_AppDownload" xml:space="preserve">
+    <value>AMD Software: DYDUŚ скачает пакет AMD {0} ({1}) и установит из него только приложение, а ещё библиотеку Microsoft Visual C++, если её нет на этом компьютере.</value>
+  </data>
+  <data name="Options_AppGone" xml:space="preserve">
+    <value>AMD Software: версия должна совпадать с драйвером, а AMD больше не предлагает вашу. Установится со следующим обновлением драйвера.</value>
+  </data>
+  <data name="Options_AppNotAsked" xml:space="preserve">
+    <value>AMD Software: запросить пакет у AMD не удалось: {0}</value>
+  </data>
+  <data name="Option_CrashDefenderOff_Part" xml:space="preserve">
+    <value>AMD Crash Defender</value>
+  </data>
+  <data name="Option_ControllerEmulationOff_Part" xml:space="preserve">
+    <value>Эмуляция геймпада</value>
+  </data>
+  <data name="Option_NoiseSuppressionOff_Part" xml:space="preserve">
+    <value>Шумоподавление</value>
+  </data>
+  <data name="Options_ConfirmPhysX" xml:space="preserve">
+    <value>PhysX будет удалён. Некоторые старые игры станут работать медленнее или без части эффектов. Вернуть его можно только вместе с установкой драйвера.</value>
+  </data>
+  <data name="Options_ConfirmAmdSoftware" xml:space="preserve">
+    <value>AMD Software будет удалено. Драйвер останется.</value>
+  </data>
+  <data name="Options_ConfirmTitle" xml:space="preserve">
+    <value>Изменить эти опции?</value>
+  </data>
+  <data name="Options_ConfirmApply" xml:space="preserve">
+    <value>Будет изменено:</value>
+  </data>
+  <data name="Options_ConfirmTakeBack" xml:space="preserve">
+    <value>Будет отменено:</value>
+  </data>
+  <data name="Options_ConfirmBody" xml:space="preserve">
+    <value>Сам драйвер не меняется. Сначала создаётся точка восстановления.</value>
+  </data>
+  <data name="Options_ConfirmAudio" xml:space="preserve">
+    <value>Звук через HDMI ненадолго пропадёт.</value>
+  </data>
+  <data name="Options_PhysXLater" xml:space="preserve">
+    <value>PhysX пропущен: он ставится только вместе с драйвером.</value>
+  </data>
+  <data name="Options_RunTitle" xml:space="preserve">
+    <value>Изменение опций</value>
+  </data>
+  <data name="Options_Running" xml:space="preserve">
+    <value>Сейчас прервать это нельзя.</value>
+  </data>
+  <data name="Options_RunFailed" xml:space="preserve">
+    <value>Изменение опций прервано из-за ошибки</value>
+  </data>
+  <data name="Options_DoneTitle" xml:space="preserve">
+    <value>Опции изменены</value>
+  </data>
+  <data name="Options_SomeFailed" xml:space="preserve">
+    <value>Удалось изменить не все опции</value>
+  </data>
+  <data name="Options_NothingChanged" xml:space="preserve">
+    <value>Ничего не изменено</value>
+  </data>
+  <data name="Option_NotChanged" xml:space="preserve">
+    <value>Не изменено</value>
+  </data>
+  <data name="History_RunOptions" xml:space="preserve">
+    <value>опции видеокарты</value>
+  </data>
+  <data name="Log_GraphicsOptions" xml:space="preserve">
+    <value>Опции видеокарты</value>
+  </data>
+  <data name="Row_MakersDriver" xml:space="preserve">
+    <value>Драйвер производителя вместо стандартного из Windows</value>
+  </data>
+  <data name="Log_AppUpdate" xml:space="preserve">
+    <value>Обновление DYDUŚ</value>
+  </data>
+  <data name="Log_AppInstall" xml:space="preserve">
+    <value>Установка DYDUŚ</value>
+  </data>
+  <data name="StoreApp_NvidiaControlPanel" xml:space="preserve">
+    <value>Панель управления NVIDIA</value>
+  </data>
+  <data name="StoreApp_NvidiaControlPanel_What" xml:space="preserve">
+    <value>Классическая панель, не NVIDIA App. Драйвер работает и без неё, а NVIDIA её больше не развивает.</value>
+  </data>
+  <data name="StoreApp_Open.Content" xml:space="preserve">
+    <value>Открыть в Microsoft Store</value>
+  </data>
+  <data name="StoreApp_Installed" xml:space="preserve">
+    <value>Установлена.</value>
+  </data>
+  <data name="StoreApp_CannotRead" xml:space="preserve">
+    <value>Сейчас нельзя проверить, установлена ли она.</value>
+  </data>
+  <data name="Store_Copied" xml:space="preserve">
+    <value>Не удалось открыть Microsoft Store. Адрес страницы в буфере обмена: {0}</value>
+  </data>
+  <data name="Store_NotOpened" xml:space="preserve">
+    <value>Не удалось открыть Microsoft Store. Адрес страницы: {0}</value>
+  </data>
+  <data name="Column_Now.Text" xml:space="preserve">
+    <value>Сейчас</value>
+  </data>
+  <data name="Column_New.Text" xml:space="preserve">
+    <value>Новый</value>
+  </data>
+  <data name="Column_Size.Text" xml:space="preserve">
+    <value>Размер</value>
+  </data>
+  <data name="Column_Was.Text" xml:space="preserve">
+    <value>Было</value>
+  </data>
+  <data name="Column_State.Text" xml:space="preserve">
+    <value>Состояние</value>
+  </data>
+  <data name="Details_Version" xml:space="preserve">
+    <value>Версия</value>
+  </data>
+  <data name="Details_Date" xml:space="preserve">
+    <value>Дата</value>
+  </data>
+  <data name="Details_Maker" xml:space="preserve">
+    <value>Производитель</value>
+  </data>
+  <data name="Details_From" xml:space="preserve">
+    <value>Источник</value>
+  </data>
+  <data name="Details_Now" xml:space="preserve">
+    <value>Сейчас</value>
+  </data>
+  <data name="Details_New" xml:space="preserve">
+    <value>Новый</value>
+  </data>
+  <data name="Details_Was" xml:space="preserve">
+    <value>Было</value>
+  </data>
+  <data name="Details_Is" xml:space="preserve">
+    <value>Стало</value>
+  </data>
+  <data name="Details_Tech" xml:space="preserve">
+    <value>Для специалистов</value>
+  </data>
+  <data name="Details_Inf" xml:space="preserve">
+    <value>INF-файл</value>
+  </data>
+  <data name="Details_CopyAll.Content" xml:space="preserve">
+    <value>Копировать всё</value>
+  </data>
+  <data name="Details_WhatChanged.Content" xml:space="preserve">
+    <value>Что нового</value>
+  </data>
+  <data name="Log_LiveTitle.Text" xml:space="preserve">
+    <value>Ход работы</value>
+  </data>
+  <data name="Log_ShowLive" xml:space="preserve">
+    <value>Показать ход работы</value>
+  </data>
+  <data name="Log_HideLive" xml:space="preserve">
+    <value>Скрыть ход работы</value>
+  </data>
+  <data name="Log_ShowLiveButton.Content" xml:space="preserve">
+    <value>Показать ход работы</value>
+  </data>
+  <data name="Log_HideLiveButton.Content" xml:space="preserve">
+    <value>Скрыть ход работы</value>
+  </data>
+  <data name="Run_Drivers.Text" xml:space="preserve">
+    <value>Драйверы</value>
+  </data>
+  <data name="Ring_Devices" xml:space="preserve">
+    <value>из {0} устройств</value>
+  </data>
+  <data name="Ring_Megabytes" xml:space="preserve">
+    <value>из {0} МБ</value>
+  </data>
+  <data name="Check_Last" xml:space="preserve">
+    <value>Проверено: {0}</value>
+  </data>
+  <data name="Check_StillWaiting" xml:space="preserve">
+    <value>Ещё ждём: {0}, {1}</value>
+  </data>
+  <data name="Check_Step" xml:space="preserve">
+    <value>{0}, {1}</value>
+  </data>
+  <data name="Step_GraphicsDone" xml:space="preserve">
+    <value>проверена</value>
+  </data>
+  <data name="Results_Download" xml:space="preserve">
+    <value>Скачать: {0}</value>
+  </data>
+  <data name="Results_DownloadAtLeast" xml:space="preserve">
+    <value>Скачать: не меньше {0}</value>
+  </data>
+  <data name="Results_NothingSelected" xml:space="preserve">
+    <value>Ничего не выбрано</value>
+  </data>
+  <data name="Results_Signatures.Text" xml:space="preserve">
+    <value>Подпись каждого драйвера проверяется перед установкой</value>
+  </data>
+  <data name="Results_UpdateSelected" xml:space="preserve">
+    <value>Обновить выбранные</value>
+  </data>
+  <data name="Results_UpdateDrivers_One" xml:space="preserve">
+    <value>Обновить {0} драйвер</value>
+  </data>
+  <data name="Results_UpdateDrivers_Few" xml:space="preserve">
+    <value>Обновить {0} драйвера</value>
+  </data>
+  <data name="Results_UpdateDrivers_Many" xml:space="preserve">
+    <value>Обновить {0} драйверов</value>
+  </data>
+  <data name="Results_InstallCount_One" xml:space="preserve">
+    <value>Установить {0} драйвер</value>
+  </data>
+  <data name="Results_InstallCount_Few" xml:space="preserve">
+    <value>Установить {0} драйвера</value>
+  </data>
+  <data name="Results_InstallCount_Many" xml:space="preserve">
+    <value>Установить {0} драйверов</value>
+  </data>
+  <data name="Row_From" xml:space="preserve">
+    <value>источник: {0}</value>
+  </data>
+  <data name="Row_CardOptions.Content" xml:space="preserve">
+    <value>Опции карты</value>
+  </data>
+  <data name="State_Waiting" xml:space="preserve">
+    <value>Ожидание</value>
+  </data>
+  <data name="State_Downloading" xml:space="preserve">
+    <value>Скачивание</value>
+  </data>
+  <data name="State_Checking" xml:space="preserve">
+    <value>Проверка</value>
+  </data>
+  <data name="State_Copying" xml:space="preserve">
+    <value>Копирование</value>
+  </data>
+  <data name="State_Unpacking" xml:space="preserve">
+    <value>Распаковка</value>
+  </data>
+  <data name="State_Installing" xml:space="preserve">
+    <value>Установка</value>
+  </data>
+  <data name="State_Skipped" xml:space="preserve">
+    <value>Пропущен</value>
+  </data>
+  <data name="State_Cancelled" xml:space="preserve">
+    <value>Отменено</value>
+  </data>
+  <data name="State_Failed" xml:space="preserve">
+    <value>Не удалось</value>
+  </data>
+  <data name="Detail_Downloaded" xml:space="preserve">
+    <value>уже скачан</value>
+  </data>
+  <data name="Detail_DownloadOf" xml:space="preserve">
+    <value>{0} из {1} МБ</value>
+  </data>
+  <data name="Detail_Download" xml:space="preserve">
+    <value>{0} МБ</value>
+  </data>
+  <data name="Detail_Signature" xml:space="preserve">
+    <value>подпись и содержимое</value>
+  </data>
+  <data name="Detail_Ready" xml:space="preserve">
+    <value>подпись проверена</value>
+  </data>
+  <data name="Detail_SameFile" xml:space="preserve">
+    <value>тот же файл, что у другого</value>
+  </data>
+  <data name="Detail_OtherDownloads" xml:space="preserve">
+    <value>остальных загрузок</value>
+  </data>
+  <data name="Detail_Catalog" xml:space="preserve">
+    <value>каталог занят до {0}</value>
+  </data>
+  <data name="Detail_Copied" xml:space="preserve">
+    <value>уже скопирован</value>
+  </data>
+  <data name="Detail_FromFolder" xml:space="preserve">
+    <value>из папки</value>
+  </data>
+  <data name="Detail_Device" xml:space="preserve">
+    <value>возвращения устройства</value>
+  </data>
+  <data name="Detail_CardTime" xml:space="preserve">
+    <value>{0}, обычно 3-6 мин</value>
+  </data>
+  <data name="Detail_Restart" xml:space="preserve">
+    <value>нужна перезагрузка</value>
+  </data>
+  <data name="Detail_Kept" xml:space="preserve">
+    <value>остаётся текущий</value>
+  </data>
+  <data name="Detail_AddonKept" xml:space="preserve">
+    <value>уже есть</value>
+  </data>
+  <data name="Detail_NoRestorePoint" xml:space="preserve">
+    <value>нет точки восстановления</value>
+  </data>
+  <data name="History_Errors_One" xml:space="preserve">
+    <value>{0} ошибка</value>
+  </data>
+  <data name="History_Errors_Few" xml:space="preserve">
+    <value>{0} ошибки</value>
+  </data>
+  <data name="History_Errors_Many" xml:space="preserve">
+    <value>{0} ошибок</value>
+  </data>
+  <data name="History_RestoreTip" xml:space="preserve">
+    <value>Возвращает прежний драйвер</value>
+  </data>
+  <data name="History_UndoTip" xml:space="preserve">
+    <value>Отменяет эту опцию</value>
+  </data>
+  <data name="Details_Signature" xml:space="preserve">
+    <value>Подпись</value>
+  </data>
+  <data name="Details_SignedWhql" xml:space="preserve">
+    <value>Microsoft (WHQL), проверена</value>
+  </data>
+  <data name="Details_SignedBy" xml:space="preserve">
+    <value>{0}, проверена</value>
+  </data>
+  <data name="Details_BackupSaved" xml:space="preserve">
+    <value>сохранена</value>
+  </data>
+  <data name="Details_BackupFolder" xml:space="preserve">
+    <value>Папка копии</value>
+  </data>
+  <data name="Details_WindowsVersion" xml:space="preserve">
+    <value>Номер версии в Windows</value>
+  </data>
+  <data name="Item_Queued" xml:space="preserve">
+    <value>В очереди</value>
+  </data>
+  <data name="Item_Downloading" xml:space="preserve">
+    <value>Скачивание...</value>
+  </data>
+  <data name="Item_Verifying" xml:space="preserve">
+    <value>Проверка хеша, подписей и INF...</value>
+  </data>
+  <data name="Source_Devices" xml:space="preserve">
+    <value>{0} (устройств: {1})</value>
+  </data>
+  <data name="Answer_NoInternet" xml:space="preserve">
+    <value>Windows не видит подключения к интернету. Подключите компьютер и попробуйте ещё раз.</value>
+  </data>
+  <data name="Answer_NoAnswer" xml:space="preserve">
+    <value>{0} не отвечает. Если сайты в браузере открываются, проблема на стороне сервера. Попробуйте позже.</value>
+  </data>
+  <data name="Answer_NotSecure" xml:space="preserve">
+    <value>Нет безопасного соединения с {0}. Проверьте, правильны ли дата и время на этом компьютере.</value>
+  </data>
+  <data name="Answer_ServerError" xml:space="preserve">
+    <value>Сервер {0} сообщает об ошибке. Ваш компьютер ни при чём, попробуйте позже.</value>
+  </data>
+  <data name="Answer_Unreadable" xml:space="preserve">
+    <value>DYDUŚ не может разобрать ответ от {0}. Если это повторяется, поищите более новую версию DYDUŚ.</value>
+  </data>
+  <data name="Answer_Busy" xml:space="preserve">
+    <value>Сервер {0} сейчас занят. Попробуйте через несколько минут.</value>
+  </data>
+  <data name="Answer_TurnedOff" xml:space="preserve">
+    <value>{0}: отключено на этом компьютере.</value>
+  </data>
+  <data name="Answer_Own" xml:space="preserve">
+    <value>DYDUŚ не смог проверить {0}. Причина в журнале.</value>
+  </data>
+  <data name="Step_NoAnswer" xml:space="preserve">
+    <value>нет ответа</value>
+  </data>
+  <data name="Step_NotSecure" xml:space="preserve">
+    <value>нет безопасного соединения</value>
+  </data>
+  <data name="Step_ServerError" xml:space="preserve">
+    <value>их сервер сообщает об ошибке</value>
+  </data>
+  <data name="Step_Unreadable" xml:space="preserve">
+    <value>ответ не удалось разобрать</value>
+  </data>
+  <data name="Step_Busy" xml:space="preserve">
+    <value>сервер занят</value>
+  </data>
+  <data name="Step_TurnedOff" xml:space="preserve">
+    <value>отключено на этом компьютере</value>
+  </data>
+  <data name="Step_Own" xml:space="preserve">
+    <value>ошибка, причина в журнале</value>
+  </data>
+  <data name="Step_CatalogFailed" xml:space="preserve">
+    <value>проверено устройств: {0}, не проверено: {1}, {2}</value>
+  </data>
+  <data name="Reason_DownloadRefused" xml:space="preserve">
+    <value>Сервер не отдал файл. Ваш интернет ни при чём, попробуйте позже.</value>
+  </data>
+  <data name="Group_NoDriverFoundNotAll" xml:space="preserve">
+    <value>У источников, которые ответили, драйвера для них нет. Он может быть у остальных: запустите сканирование позже.</value>
+  </data>
+  <data name="AppUpdate_ByHand" xml:space="preserve">
+    <value>Новую версию можно скачать и самостоятельно: {0}</value>
+  </data>
+  <data name="Portable_ByHand" xml:space="preserve">
+    <value>Установщик можно скачать и самостоятельно: {0}</value>
+  </data>
+  <data name="Warning_SettingsBody" xml:space="preserve">
+    <value>DYDUŚ использует параметры по умолчанию, поэтому игнорируемые обновления снова в списке и выбраны.</value>
+  </data>
+  <data name="Fault_Details" xml:space="preserve">
+    <value>Подробности</value>
+  </data>
+  <data name="Fault_Copy" xml:space="preserve">
+    <value>Копировать подробности</value>
+  </data>
+  <data name="Fault_Copied" xml:space="preserve">
+    <value>Скопировано</value>
+  </data>
+  <data name="Fault_NotCopied" xml:space="preserve">
+    <value>Не удалось скопировать, попробуйте ещё раз</value>
+  </data>
+  <data name="Fault_CheckStopped" xml:space="preserve">
+    <value>Проверка остановилась, не дойдя до конца.</value>
+  </data>
+  <data name="Fault_InstallStopped" xml:space="preserve">
+    <value>Установка остановилась, не дойдя до конца.</value>
+  </data>
+  <data name="Fault_NothingInstalled" xml:space="preserve">
+    <value>Ничего не установлено: рабочую папку DYDUŚ использовать нельзя.</value>
+  </data>
+  <data name="Fault_NothingChanged" xml:space="preserve">
+    <value>Ничего не изменено: рабочую папку DYDUŚ использовать нельзя.</value>
+  </data>
+  <data name="Fault_FolderPicker" xml:space="preserve">
+    <value>Окно выбора папки не открылось.</value>
+  </data>
+  <data name="Sources_Title" xml:space="preserve">
+    <value>Не удалось проверить: {0}</value>
+  </data>
+  <data name="Sources_Body" xml:space="preserve">
+    <value>Здесь может не хватать некоторых драйверов.</value>
+  </data>
+  <data name="Sources_InternetWorks" xml:space="preserve">
+    <value>Сервер не ответил. Ваш интернет работает, так что проблема, скорее всего, на его стороне. Попробуйте позже.</value>
+  </data>
+  <data name="Cause_Unknown" xml:space="preserve">
+    <value>DYDUŚ не знает эту ошибку. Попробуйте ещё раз. Если она повторится, скопируйте подробности: они помогут в поиске, в вопросе к ИИ или в сообщении на GitHub.</value>
+  </data>
+  <data name="Cause_DiskFull" xml:space="preserve">
+    <value>Диск заполнен. Освободите немного места и попробуйте ещё раз.</value>
+  </data>
+  <data name="Cause_InUse" xml:space="preserve">
+    <value>Файл занят другой программой, часто это антивирус. Подождите немного и попробуйте ещё раз.</value>
+  </data>
+  <data name="Cause_NoAccess" xml:space="preserve">
+    <value>Windows отказала в доступе. Обычно дело в антивирусе или в правах на папку.</value>
+  </data>
+  <data name="Cause_Gone" xml:space="preserve">
+    <value>Файла, папки или диска больше нет. Может быть, вынули флешку?</value>
+  </data>
+  <data name="Cause_BadFile" xml:space="preserve">
+    <value>Файл повреждён, или у него не тот формат, что ожидался.</value>
+  </data>
+  <data name="Cause_NotTrusted" xml:space="preserve">
+    <value>Файл не прошёл проверку безопасности (подпись или содержимое), поэтому DYDUŚ его не использовал.</value>
+  </data>
+  <data name="Cause_NoAnswer" xml:space="preserve">
+    <value>Сервер не ответил. Если сайты в браузере открываются, проблема на стороне сервера. Попробуйте позже.</value>
+  </data>
+  <data name="Cause_NotSecure" xml:space="preserve">
+    <value>Не удалось установить безопасное соединение. Проверьте, правильны ли дата и время на этом компьютере.</value>
+  </data>
+  <data name="Cause_ServerError" xml:space="preserve">
+    <value>Сервер сообщает о собственной ошибке. Ваш компьютер ни при чём, попробуйте позже.</value>
+  </data>
+  <data name="Cause_Unreadable" xml:space="preserve">
+    <value>DYDUŚ не может разобрать ответ: скорее всего, изменилась страница или список. Если это повторяется, поищите более новую версию DYDUŚ.</value>
+  </data>
+  <data name="Cause_Busy" xml:space="preserve">
+    <value>Сейчас занято. Попробуйте через несколько минут.</value>
+  </data>
+  <data name="Cause_TurnedOff" xml:space="preserve">
+    <value>Отключено на этом компьютере в параметрах или другой программой.</value>
+  </data>
+  <data name="Cause_Windows" xml:space="preserve">
+    <value>Windows отклонила этот шаг. Причину объясняет код в подробностях.</value>
+  </data>
+  <data name="Sources_TitleMany" xml:space="preserve">
+    <value>Не проверено источников: {0}</value>
+  </data>
+</root>

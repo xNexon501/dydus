@@ -176,6 +176,7 @@
                                 <ComboBoxItem x:Name="LanguageWindows" />
                                 <ComboBoxItem x:Uid="Settings_LanguageEnglish" />
                                 <ComboBoxItem x:Uid="Settings_LanguagePolish" />
+                                <ComboBoxItem x:Uid="Settings_LanguageRussian" />
                             </local:SteadyComboBox>
                         </StackPanel>
                     </Grid>

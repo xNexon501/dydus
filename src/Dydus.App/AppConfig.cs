@@ -38,16 +38,20 @@ internal static class AppConfig
     }
 #endif
 
-    /// <summary>The language tag the UI resources are loaded in.</summary>
-    public static string LanguageTag(UiLanguage language) => language switch
-    {
-        UiLanguage.English => "en-US",
-        UiLanguage.Polish => "pl-PL",
+    /// <summary>The language the UI is in with this setting, never <see cref="UiLanguage.Windows"/>.</summary>
+    /// <remarks>
+    /// CurrentUICulture is the Windows display language (GetUserDefaultUILanguage; the process never sets it).
+    /// WHY not left to MRT: on its own it follows the user's language list, which can differ from what Windows
+    /// shows (seen: English Windows with Polish first in the list gave Polish WinUI strings next to English ones).
+    /// </remarks>
+    public static UiLanguage Shown(UiLanguage setting) => setting.Shown(CultureInfo.CurrentUICulture);
 
-        // CurrentUICulture is the Windows display language (GetUserDefaultUILanguage; the process never sets it).
-        // WHY not left to MRT: on its own it follows the user's language list, which can differ from what Windows
-        // shows (seen: English Windows with Polish first in the list gave Polish WinUI strings next to English ones).
-        _ => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "pl" ? "pl-PL" : "en-US",
+    /// <summary>The language tag the UI resources are loaded in.</summary>
+    public static string LanguageTag(UiLanguage setting) => Shown(setting) switch
+    {
+        UiLanguage.Polish => "pl-PL",
+        UiLanguage.Russian => "ru-RU",
+        _ => "en-US",
     };
 
     /// <summary>Saves <paramref name="next"/> and makes it current. False with <paramref name="error"/> when it could not be written.</summary>

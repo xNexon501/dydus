@@ -158,7 +158,7 @@ After that, every few months, or whenever a device acts up or a new game wants a
 - Can check in the background once in a while and show a notification. It's off until you turn it on, and it never installs anything by itself.
 - Shows a log of every check and install, also while it runs, so you can see exactly what it does.
 - Has a command line version, `dydus.exe`.
-- Speaks English and Polish.
+- Speaks English, Polish and Russian.
 
 ![DYDUŚ during a check: a ring with 25 of 99 devices checked, and under it the sources it asks](.github/readme/check.png)
 

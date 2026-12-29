@@ -1,6 +1,7 @@
 using System.Globalization;
 using Dydus.Core;
 using Dydus.Core.Background;
+using Dydus.Core.Settings;
 using Dydus.Engine;
 using Dydus.Windows;
 using Microsoft.UI.Dispatching;
@@ -35,9 +36,12 @@ public static class Program
             // WHY not from the string resources: reading those needs the files that could not be unpacked.
             StartError.Show(
                 ProductInfo.Name,
-                (CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "pl"
-                    ? "Nie udało się rozpakować plików programu.\n\n"
-                    : "The app's files could not be unpacked.\n\n") + ex.Message);
+                UiLanguage.Windows.Shown(CultureInfo.CurrentUICulture) switch
+                {
+                    UiLanguage.Polish => "Nie udało się rozpakować plików programu.",
+                    UiLanguage.Russian => "Не удалось распаковать файлы программы.",
+                    _ => "The app's files could not be unpacked.",
+                } + "\n\n" + ex.Message);
             return 1;
         }
 

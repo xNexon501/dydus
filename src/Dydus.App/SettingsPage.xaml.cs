@@ -9,7 +9,7 @@ namespace Dydus.App;
 /// <summary>The Settings tab: background check, Windows Update and drivers, storage controller drivers, skipped updates, language. Every change is saved at once.</summary>
 public sealed partial class SettingsPage : Page
 {
-    private static readonly UiLanguage[] _languages = [UiLanguage.Windows, UiLanguage.English, UiLanguage.Polish];
+    private static readonly UiLanguage[] _languages = [UiLanguage.Windows, UiLanguage.English, UiLanguage.Polish, UiLanguage.Russian];
 
     private bool _loading;
 
@@ -19,8 +19,7 @@ public sealed partial class SettingsPage : Page
     public SettingsPage()
     {
         InitializeComponent();
-        string windowsLanguage = AppConfig.LanguageTag(UiLanguage.Windows) == "pl-PL" ? "Polski" : "English";
-        LanguageWindows.Content = Strings.Format("Settings_LanguageWindows", windowsLanguage);
+        LanguageWindows.Content = Strings.Format("Settings_LanguageWindows", Strings.Get($"Settings_Language{AppConfig.Shown(UiLanguage.Windows)}/Content"));
         KeepOutHome.Visibility = EngineCalls.Current.CanKeepDriversOut() ? Visibility.Collapsed : Visibility.Visible;
         AppConfig.Changed += (_, _) =>
         {

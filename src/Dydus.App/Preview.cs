@@ -22,7 +22,7 @@ namespace Dydus.App;
 /// <summary>
 /// Shows the app with made-up results, for screens that no single PC has (missing drivers, every notice at once, failed
 /// installs). Development builds only: a release build compiles none of this.
-/// <c>Dydus.exe --preview new-pc|laptop|asus|intel|up-to-date|nothing-new|offline|cards|twins|twins-refused|nvidia-twins|nvidia-mixed [--lang pl|en] [--theme light|dark] [--fast] [--restore-off] [--restarted] [--continue] [--new-version] [--updated] [--not-updated] [--download-fails] [--late <seconds after the other sources that Windows Update answers>]</c>.
+/// <c>Dydus.exe --preview new-pc|laptop|asus|intel|up-to-date|nothing-new|offline|cards|twins|twins-refused|nvidia-twins|nvidia-mixed [--lang pl|en|ru] [--theme light|dark] [--fast] [--restore-off] [--restarted] [--continue] [--new-version] [--updated] [--not-updated] [--download-fails] [--late <seconds after the other sources that Windows Update answers>]</c>.
 /// WHY refused with admin rights: on the Tools tab only the list of devices is made up, and without admin rights Windows
 /// itself refuses to change a device or a driver. What needs no admin rights (the background check's task and its files in the user's
 /// profile) is made up too, or the preview would change the real ones. Start it with the environment variable <c>__COMPAT_LAYER=RunAsInvoker</c>.
@@ -72,7 +72,7 @@ internal static partial class Preview
         new InstallHistory(InstallHistory.CurrentSchemaVersion, pc.History).Save(HistoryPath);
         AppConfig.UseInMemory(AppSettings.Default with
         {
-            Language = Value("--lang") switch { "pl" => UiLanguage.Polish, "en" => UiLanguage.English, _ => UiLanguage.Windows },
+            Language = Value("--lang") switch { "pl" => UiLanguage.Polish, "ru" => UiLanguage.Russian, "en" => UiLanguage.English, _ => UiLanguage.Windows },
             Ignored = pc.Ignored,
             UpdatingTo = rest.Contains("--updated") ? BackgroundCheck.RunningVersion.ToString() : rest.Contains("--not-updated") ? NextVersion.ToString() : null,
         });

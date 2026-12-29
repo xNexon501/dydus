@@ -45,7 +45,7 @@ Tests never use the network and never install drivers. Driver installs are teste
 - The build has no warnings (warnings are errors), tests pass, and `dotnet format --verify-no-changes` is clean.
 - Commit messages: a conventional prefix and an English description, for example `fix: skip phantom devices in scan`.
 - Comments explain *why* when the reason is not obvious (a Windows quirk, a security reason).
-- Text the user sees uses a plain hyphen `-`, not an em dash. App texts come in English and Polish (`src/Dydus.App/Strings`).
+- Text the user sees uses a plain hyphen `-`, not an em dash. App texts come in English, Polish and Russian (`src/Dydus.App/Strings`).
 
 ## License
 
