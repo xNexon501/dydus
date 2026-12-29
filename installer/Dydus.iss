@@ -64,14 +64,18 @@ OutputBaseFilename=Dydus-{#AppVersion}-setup
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "pl"; MessagesFile: "compiler:Languages\Polish.isl"
+Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [CustomMessages]
 en.DydusRunning=DYDUŚ is running. Close it, then click OK to continue, or click Cancel to stop.
 pl.DydusRunning=DYDUŚ jest uruchomiony. Zamknij go i kliknij OK, aby kontynuować, albo kliknij Anuluj, aby przerwać.
+ru.DydusRunning=DYDUŚ запущен. Закройте его и нажмите "ОК", чтобы продолжить, или "Отмена", чтобы прервать.
 en.StillRunning=DYDUŚ is still running. Close it and run Setup again.
 pl.StillRunning=DYDUŚ nadal działa. Zamknij go i uruchom instalator ponownie.
+ru.StillRunning=DYDUŚ всё ещё работает. Закройте его и запустите установщик снова.
 en.WrongFolder=DYDUŚ installs only into %1.
 pl.WrongFolder=DYDUŚ instaluje się tylko w folderze %1.
+ru.WrongFolder=DYDUŚ устанавливается только в папку %1.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
