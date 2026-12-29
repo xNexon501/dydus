@@ -7,6 +7,7 @@ using Dydus.Core.Gpu;
 
 namespace Dydus.Core.Settings;
 
+[JsonConverter(typeof(UiLanguageConverter))]
 public enum UiLanguage
 {
     /// <summary>The language Windows is in when DYDUŚ has it, English otherwise.</summary>
@@ -34,6 +35,30 @@ public static class UiLanguages
             "ru" => UiLanguage.Russian,
             _ => UiLanguage.English,
         };
+    }
+}
+
+/// <summary>
+/// A language this version does not know is read as <see cref="UiLanguage.Windows"/>. WHY: it was chosen in a newer DYDUŚ on the same
+/// PC (the installed and the portable one share the file), and the ignored updates must not be lost because of it.
+/// </summary>
+internal sealed class UiLanguageConverter : JsonConverter<UiLanguage>
+{
+    public override UiLanguage Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        var language = reader.TokenType switch
+        {
+            JsonTokenType.String => Enum.TryParse(reader.GetString(), ignoreCase: true, out UiLanguage named) ? named : UiLanguage.Windows,
+            JsonTokenType.Number => reader.TryGetInt32(out int number) ? (UiLanguage)number : UiLanguage.Windows,
+            _ => throw new JsonException("The language is neither a name nor a number."),
+        };
+        return Enum.IsDefined(language) ? language : UiLanguage.Windows;
+    }
+
+    public override void Write(Utf8JsonWriter writer, UiLanguage value, JsonSerializerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        writer.WriteStringValue(value.ToString());
     }
 }
 
@@ -193,8 +218,7 @@ public sealed record AppSettings(
             throw new InvalidDataException($"Unsupported settings schema version {settings.SchemaVersion}.");
         }
 
-        if (!Enum.IsDefined(settings.Language)
-            || settings.NvidiaChannel is not (GpuChannel.GameReady or GpuChannel.Studio)
+        if (settings.NvidiaChannel is not (GpuChannel.GameReady or GpuChannel.Studio)
             || settings.AmdChannel is not (GpuChannel.Recommended or GpuChannel.Optional)
             || (settings.NvidiaOptions ?? []).Concat(settings.AmdOptions ?? []).Any(o => !Enum.IsDefined(o))
             || settings.Ignored is null

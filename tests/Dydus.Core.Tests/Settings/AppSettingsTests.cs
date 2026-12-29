@@ -103,7 +103,6 @@ public class AppSettingsTests
 
     [Theory]
     [InlineData("{\"schemaVersion\": 2, \"language\": \"Windows\", \"selectStorageDrivers\": false, \"ignored\": []}")]
-    [InlineData("{\"schemaVersion\": 1, \"language\": 7, \"selectStorageDrivers\": false, \"ignored\": []}")]
     [InlineData("{\"schemaVersion\": 1, \"language\": \"Windows\", \"selectStorageDrivers\": false}")]
     [InlineData("{\"schemaVersion\": 1, \"language\": \"Windows\", \"selectStorageDrivers\": false, \"ignored\": [{\"deviceName\": \"X\"}]}")]
     [InlineData("{\"schemaVersion\": 1, \"language\": \"Windows\", \"selectStorageDrivers\": false, \"ignored\": [], \"nvidiaChannel\": \"Recommended\"}")]
@@ -143,6 +142,20 @@ public class AppSettingsTests
 
         Assert.Equal(expected, settings.Language);
         Assert.Equal(expected, AppSettings.Deserialize(settings.Serialize()).Language);
+    }
+
+    /// <summary>Chosen in a newer DYDUŚ that shares the file: only the language is not known, the rest still counts.</summary>
+    [Theory]
+    [InlineData("\"Klingon\"")]
+    [InlineData("7")]
+    [InlineData("\"99\"")]
+    public void Language_ThisVersionDoesNotKnow_KeepsTheOtherSettings(string saved)
+    {
+        var settings = AppSettings.Deserialize($$"""{"schemaVersion": 1, "language": {{saved}}, "selectStorageDrivers": true, "ignored": [{"deviceInstanceId": "A", "deviceName": "B"}]}""");
+
+        Assert.Equal(UiLanguage.Windows, settings.Language);
+        Assert.True(settings.SelectStorageDrivers);
+        Assert.Single(settings.Ignored);
     }
 
     [Theory]
